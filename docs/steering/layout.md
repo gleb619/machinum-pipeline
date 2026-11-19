@@ -48,6 +48,8 @@ Every top-level section states its status directly under the heading. A section 
 | What | Endpoint | Used by |
 |---|---|---|
 | Pipelines | `GET /api/pipelines` → `{ path, declared }[]` | Pipelines screen |
+| Pipeline source | `GET /api/pipelines/source?declared=<declared>` → `{ declared, path, text }` (planned, T268) | Editor pane (§10.4) |
+| Pipeline graph | `GET /api/pipelines/graph?declared=<declared>` → `{ declared, pipelines }` (planned, T268) | Graph pane (§10.5) |
 | Runs | `GET /api/runs` → `{ id, state, started? }[]` | Runs screen |
 | Start | `POST /api/runs/start` `{ pipeline: declared }` → `{ runId }` | `Run` button |
 | Pause | `POST /api/runs/:id/pause` | `Pause` button |
@@ -329,8 +331,11 @@ Keys: `Ctrl+Enter` run, `Ctrl+S` save, `Ctrl+B` sidebar, `Ctrl+J` focus graph, `
 - `monaco-editor` loaded lazily (`defineAsyncComponent` + dynamic `import()`); never in the initial chunk.
 - Workers bundled in Vite via `vite-plugin-monaco-editor-esm` (only `editorWorkerService` + `typescript`); a missing
   worker is a build-time/CI failure, not a runtime surprise.
-- Theme `vs-dark`, language `typescript`; type definitions of `@mt/core` DSL fed as extra lib so `definePipeline()`
-  completes. Read from `GET /api/pipelines/:declared/source` (planned); v1 may be read-only.
+- Theme follows the page theme: `vs` when the document theme is light (the default), `vs-dark` when
+  `html[data-theme='dark']`; the theme is read from the same source as the rest of the app (no separate editor
+  setting in v1). Language `typescript`; type definitions of `@mt/core` DSL fed as extra lib so `definePipeline()`
+  completes. Read from `GET /api/pipelines/source?declared=<declared>` (planned; `declared` is a path with
+  slashes, so it travels as a query parameter, never as one URL segment); v1 may be read-only.
 - Editor owns the source of truth; graph never writes back in v1.
 
 ### 10.5 Graph pane (Vue Flow)
@@ -340,8 +345,10 @@ and the default theme once; override colours with the §5 palette.
 
 - **Data**: nodes/edges come from the server, not from parsing TS in the browser. Pipelines are real modules (loops,
   helpers, conditionals), so static AST parsing is unreliable. Use `mt explain --json` shape served as
-  `GET /api/pipelines/:declared/graph` → `{ nodes: { id, type, name, step }[], edges: { source, target }[] }` (planned;
-  reuses the `explain` loader, runs no Runner). Refresh debounced (500 ms) after save, not per keystroke.
+  `GET /api/pipelines/graph?declared=<declared>` →
+  `{ declared, pipelines: { name, nodes: { id, kind, name, step, loc? }[], edges: { source, target }[] }[] }` (planned;
+  reuses the `explain` loader, runs no Runner). v1 answers for the first declared pipeline only; the array keeps a
+  pipeline selector additive. Refresh debounced (500 ms) after save, not per keystroke.
 - **Node types** (custom node per step kind): `source`, `tool`, `flatMap`, `tap`, `subflow`, `fork`, `target`.
   Header = kind badge + name; body = key config (URI, batch size); right/left `Handle`s for edges.
 - **Run state**: `data.state` maps to the §5 colours (border + dot). Live updates from the run's `/events` SSE
@@ -485,21 +492,24 @@ vertically: one line per open tab, with the active one expanded in place.
 
 #### Deep links and restore
 
-Web routes map 1:1 to tab ids; every route is open-or-focus, never a second copy:
+Web routes are **hash routes** — the SPA is served as static files at whatever path `mt serve` uses, so a
+fragment is the only routing surface that needs no server rewrite. Each route maps 1:1 to a tab id; every route
+is open-or-focus, never a second copy:
 
 | Route | Tab |
 |---|---|
-| `/pipelines` | `view:pipelines` |
-| `/runs` | `view:runs` |
-| `/router` | `view:router` |
-| `/workers` | `view:workers` |
-| `/p/:declared` | `pipeline:<declared>` |
-| `/runs/:id` | `run:<id>` |
+| `#/pipelines` | `view:pipelines` |
+| `#/runs` | `view:runs` |
+| `#/router` | `view:router` |
+| `#/workers` | `view:workers` |
+| `#/settings` | `view:settings` |
+| `#/p/<encodeURIComponent(declared)>` | `pipeline:<declared>` |
+| `#/runs/<id>` | `run:<id>` |
 
 - Browser back/forward walks **workspace history** (open, focus, close, preview replacement), not document reloads.
   Push history on open/activate/pin; use `replaceState` when a preview is replaced in place.
 - Load precedence: **URL > `mt-workspace` restore > default**. A valid URL wins over persisted state; a route that
-  cannot be resolved (unknown `:declared`, pruned run) drops that tab, rewrites the URL to `/pipelines`, and opens
+  cannot be resolved (unknown `:declared`, pruned run) drops that tab, rewrites the hash to `#/pipelines`, and opens
   `view:pipelines` if nothing else remains. Unknown ids loaded from restore are dropped silently (§10.9 rule 8).
 - `pipeline:` / `run:` routes must work on a cold load with an empty store; they never depend on the sidebar.
 - TUI equivalent (planned): startup flags `--view <pipelines|runs|router|workers>`, `--run <id>`,
