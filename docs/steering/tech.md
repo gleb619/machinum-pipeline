@@ -57,6 +57,8 @@ Run `pnpm lint` to check, `pnpm format` to auto-fix.
 - Test names describe behaviour in business terms
 - Integration tests use temp dirs (`os.tmpdir()`) for isolation
 - Architecture tests live in `tests/` inside each package (`.arch.test.ts` suffix)
+- Vitest never watches: scripts call `vitest run`, configs pin `watch: false` + `bail: 1`
+  (first failure stops the run). Guarded by `scripts/vitest-run-mode.test.ts` (part of `pnpm test`)
 
 ## Import Layer Rules (enforced)
 

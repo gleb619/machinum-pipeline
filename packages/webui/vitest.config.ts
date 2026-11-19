@@ -9,5 +9,7 @@ export default defineConfig({
       MT_ROUTER_VAULT: 'false',
       MT_ROUTER_VAULT_POLL_MS: '0',
     },
+    watch: false,
+    bail: 1,
   },
 })

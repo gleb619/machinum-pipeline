@@ -30,8 +30,7 @@
     "example": "pnpm run runner",
     "cleanup": "rm -rf chapters/en chapters/ru chapters/schema chapters/book chapters/titles.json chapters/glossary.json .mt .mt-translate-prompts.jsonl",
     "lint": "biome check .",
-    "test": "vitest run --no-file-parallelism",
-    "test:watch": "vitest"
+    "test": "vitest run --no-file-parallelism"
   },
   "dependencies": {
     "@mt/cli": "workspace:*",

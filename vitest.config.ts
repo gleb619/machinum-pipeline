@@ -4,5 +4,7 @@ export default defineConfig({
   test: {
     include: ['scripts/**/*.test.ts'],
     environment: 'node',
+    watch: false,
+    bail: 1,
   },
 })

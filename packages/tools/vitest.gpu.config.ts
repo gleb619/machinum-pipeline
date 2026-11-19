@@ -8,5 +8,7 @@ export default defineConfig({
   test: {
     include: ['tests/it/**/*.it.test.ts'],
     testTimeout: 30_000,
+    watch: false,
+    bail: 1,
   },
 })

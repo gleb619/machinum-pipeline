@@ -32,9 +32,10 @@ samples/sampleN/
    - `runner` — `NODE_OPTIONS='--import tsx' mt run ./pipelines/<file>.ts`
    - `example` — one-command demo (prepare input + run)
    - `cleanup` — `rm -rf` every generated output + `.mt`
-   - `test` / `test:watch` — `vitest run` / `vitest`
+   - `test` — `vitest run` (no watch script: vitest never runs in watch mode here)
 4. **`mt.json`** — `{ "project": { "name": "sampleN" }, "defaults": { retry, onError, concurrency } }` (copy `sample1-tutorial`).
-5. **`vitest.config.ts`** — `include: ['tests/**/*.test.ts']`, `fileParallelism: false`, timeouts 15–20s.
+5. **`vitest.config.ts`** — `include: ['tests/**/*.test.ts']`, `fileParallelism: false`, `watch: false`,
+   `bail: 1`, timeouts 15–20s.
 6. **Pipeline** in `pipelines/`: string URIs preferred, `import '@mt/waypoint'` for side-effect scheme registration.
 
    ```ts
