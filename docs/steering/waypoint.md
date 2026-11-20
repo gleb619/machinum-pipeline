@@ -447,6 +447,14 @@ layouts. `md://<file>` single-file mode ignores `mdOutputs` entirely.
 3. Re-export from `packages/waypoint/src/index.ts`
 4. Write tests in `packages/waypoint/tests/builtins/`
 
+### Adding a Built-in Alias
+
+Aliases live in `packages/waypoint/src/builtin-aliases.ts`
+(`BUILTIN_SCHEME_ALIASES = { mem: 'ephemeral' }`). Add the shorthand there and
+register the scheme list with `schemeAliases('<canonical>')` — never repeat the
+alias inline. `schemeAliases()` returns the canonical scheme first, then every
+alias, so one `registerWaypointPair()` call covers all spellings.
+
 ## Tests
 
 ```text

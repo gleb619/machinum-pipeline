@@ -1,6 +1,7 @@
 import type { Exchange, SourceContext, TargetContext } from '@mt/core'
 import { registry } from '@mt/core'
 import { describe, expect, it } from 'vitest'
+import { BUILTIN_SCHEME_ALIASES, schemeAliases } from '../../src/builtin-aliases.js'
 import '../../src/ephemeral.js'
 
 const tctx = { run: { global: { settings: {} } } } as unknown as TargetContext
@@ -24,6 +25,11 @@ async function read(uri: string): Promise<number[]> {
 }
 
 describe('mem:// alias for ephemeral://', () => {
+  it('is declared in the built-in alias table', () => {
+    expect(BUILTIN_SCHEME_ALIASES.mem).toBe('ephemeral')
+    expect(schemeAliases('ephemeral')).toEqual(['ephemeral', 'mem'])
+  })
+
   it('registers source and target', () => {
     expect(registry.hasSource('mem')).toBe(true)
     expect(registry.hasTarget('mem')).toBe(true)

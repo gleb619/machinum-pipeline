@@ -1,8 +1,12 @@
 import type { SourceContext, TargetContext } from '@mt/core'
 import type { Exchange, Source, Target } from '@mt/core'
 import type { ParsedUri } from '@mt/core'
+import { schemeAliases } from './builtin-aliases.js'
 import { annotateWaypoint, registerWaypointPair } from './registration.js'
 import { resumeFrom } from './resume.js'
+
+/** `ephemeral` plus its built-in aliases (`mem`). */
+const EPHEMERAL_SCHEMES = schemeAliases('ephemeral')
 
 /**
  * Module-level in-memory buffer shared between ephemeral sources and targets.
@@ -104,13 +108,13 @@ registerWaypointPair({
     factory: createEphemeralSource,
     name: 'ephemeral source',
     description: 'Reads envelopes from a process-local in-memory buffer.',
-    schemes: ['ephemeral', 'mem'],
+    schemes: EPHEMERAL_SCHEMES,
   },
   target: {
     factory: createEphemeralTarget,
     name: 'ephemeral target',
     description: 'Writes envelopes to a process-local in-memory buffer.',
-    schemes: ['ephemeral', 'mem'],
+    schemes: EPHEMERAL_SCHEMES,
   },
 })
 // The named forms back the scheme aliases — annotated, but registered by the caller.
