@@ -1,8 +1,10 @@
+import { type ToolContext, createExchange, setVariable } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import {
   type ChapterQuality,
   THRESHOLDS,
   buildQuality,
+  createCollectChapterQuality,
   flawedQuoteParagraph,
   foreignScriptPct,
   isProperNoun,
@@ -128,6 +130,36 @@ describe('buildQuality', () => {
     expect(artifact.chapters[0]?.pass).toBe(true)
     expect(artifact.chapters[0]?.reasons).toEqual([])
     expect(artifact.verdict).toBe('translate')
+  })
+})
+
+describe('collectChapterQuality proper-noun memo', () => {
+  it('resolves the names once per project context', async () => {
+    let calls = 0
+    const tool = createCollectChapterQuality({
+      names: () => {
+        calls++
+        return new Set(['kestrel'])
+      },
+    })
+    const ctxFor = (global: object) =>
+      ({
+        run: { global, logger: { debug() {}, info() {}, warn() {}, error() {} } },
+      }) as unknown as ToolContext
+    const input = () =>
+      setVariable(
+        createExchange('# Chapter\n\nKestrel flies.', { meta: { chapterNum: 1 } }),
+        'lang',
+        'en',
+      )
+
+    const project = { env: {}, settings: {} }
+    await tool.invoke(input(), ctxFor(project))
+    await tool.invoke(input(), ctxFor(project))
+    expect(calls).toBe(1)
+
+    await tool.invoke(input(), ctxFor({ env: {}, settings: {} }))
+    expect(calls).toBe(2)
   })
 })
 

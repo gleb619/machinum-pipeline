@@ -1,6 +1,5 @@
 import { annotate, definePipeline, defineProcess, useCase } from '@mt/core'
 import '@mt/filters'
-import { createGlossaryExtractor, createSummaryTool, defineStatFreq } from '@mt/tools'
 import '@mt/waypoint'
 import {
   VOCAB_MAX_NGRAM,
@@ -9,10 +8,13 @@ import {
   collectProperNouns,
   createCollectChapterQuality,
   createEmitCleanChapter,
+  createGlossaryExtractor,
   createGlossaryIndexTool,
   createPreprocessChapterTool,
+  createSummaryTool,
   createWritePreprocessReport,
   createWriteQualityTool,
+  defineStatFreq,
   writeEntities,
   writeGlossary,
   writeSummaries,
@@ -103,16 +105,12 @@ export const glossaryIndex = definePipeline({ id: 'practical-glossary-index' })
   .subflow('batch://?size=1000', glossaryIndexChild)
 
 /** Quality gate (CPU only): per-chapter signals aggregated into `schema/quality.json`. */
-let qualityNamesCache: ReadonlySet<string> | undefined
-function qualityNames(): ReadonlySet<string> {
-  qualityNamesCache ??= collectProperNouns(properNounSources())
-  return qualityNamesCache
-}
-
-const collectChapterQuality = createCollectChapterQuality({ names: qualityNames })
+const collectChapterQuality = createCollectChapterQuality({
+  names: () => collectProperNouns(properNounSources()),
+})
 const writeQuality = createWriteQualityTool({
-  source: () => qualitySourceUri(),
-  ratioToMean: () => readRatioToMean(),
+  source: qualitySourceUri,
+  ratioToMean: readRatioToMean,
 })
 
 const qualityChild = definePipeline({ id: 'practical-quality-child' }).use(collectChapterQuality)

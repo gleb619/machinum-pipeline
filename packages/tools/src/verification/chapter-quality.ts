@@ -420,8 +420,27 @@ export function serializeQuality(artifact: QualityArtifact): string {
   return `${compactArrays(JSON.stringify(artifact, null, 2))}\n`
 }
 
+/**
+ * Resolve a lazily-built proper-noun corpus once per project context. The corpus files are
+ * produced by earlier stages of the same run, so the thunk must stay lazy; the memo must not
+ * outlive the project either, or a rerun after NER/glossary regeneration would keep stale names.
+ */
+function namesOfProject(
+  cache: WeakMap<object, ReadonlySet<string>>,
+  project: object,
+  resolve: () => ReadonlySet<string>,
+): ReadonlySet<string> {
+  const cached = cache.get(project)
+  if (cached !== undefined) return cached
+  const names = resolve()
+  cache.set(project, names)
+  return names
+}
+
 /** Stage A: measure one batch member and stash its row on the envelope. */
 export function createCollectChapterQuality(options: { names?: () => ReadonlySet<string> } = {}) {
+  // Memo per project context: lazy corpus, dropped with the project.
+  const namesByProject = new WeakMap<object, ReadonlySet<string>>()
   return defineTool<string, string>({
     name: 'collect-chapter-quality',
     version: '1.0.0',
@@ -436,7 +455,9 @@ export function createCollectChapterQuality(options: { names?: () => ReadonlySet
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext) {
       const n = Number(env.meta.chapterNum ?? 0)
-      const names = options.names?.()
+      const names = options.names
+        ? namesOfProject(namesByProject, ctx.run.global, options.names)
+        : undefined
       const signals = await analyzeChapter(env.item, names, ctx)
       return setVariable(env, VAR_CHAPTER_QUALITY, { n, ...signals } satisfies ChapterQuality)
     },
