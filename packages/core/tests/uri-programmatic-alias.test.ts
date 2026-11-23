@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { annotationOf } from '../src/annotation.js'
 import type { BufferWriter, Source, Splitter, Target } from '../src/types.js'
 import type { Settings } from '../src/types.js'
 import { UriRegistry, registry } from '../src/uri.js'
@@ -229,6 +230,11 @@ describe('programmatic builders', () => {
     expect(() => defineSchemeAlias('p-missing-scheme').register()).toThrow(
       /has no canonical target/,
     )
+  })
+
+  it('annotates the alias builders with use case UC085', () => {
+    expect(annotationOf(defineWaypointAlias, 'useCase')?.id).toBe('UC085')
+    expect(annotationOf(defineSchemeAlias, 'useCase')?.id).toBe('UC085')
   })
 
   it('registers a scheme alias on the global registry', () => {

@@ -1,3 +1,4 @@
+import { annotate, useCase } from './annotation.js'
 import type { UriAliasEntry } from './uri.js'
 import { registry } from './uri.js'
 
@@ -94,3 +95,11 @@ export function defineSchemeAlias(alias: string): SchemeAliasBuilder {
   }
   return builder
 }
+
+const programmaticAliasUseCase = useCase('UC085', {
+  name: 'Define and use programmatic aliases',
+  description: 'Register transparent tool, waypoint and scheme aliases through builder APIs.',
+})
+
+annotate(defineWaypointAlias, programmaticAliasUseCase)
+annotate(defineSchemeAlias, programmaticAliasUseCase)

@@ -1,4 +1,4 @@
-import { annotate, annotationsOf } from './annotation.js'
+import { annotate, annotationsOf, useCase } from './annotation.js'
 import type { Tool } from './types.js'
 
 const TOOL_ALIAS_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
@@ -145,3 +145,10 @@ export function resolveToolAlias(alias: string): Tool<unknown, unknown> {
 export function listToolAliases(): ToolAliasEntry[] {
   return toolAliases.list()
 }
+
+const programmaticAliasUseCase = useCase('UC085', {
+  name: 'Define and use programmatic aliases',
+  description: 'Register transparent tool, waypoint and scheme aliases through builder APIs.',
+})
+
+annotate(defineToolAlias, programmaticAliasUseCase)

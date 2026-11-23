@@ -125,6 +125,10 @@ describe('tool aliases', () => {
     expect(annotationOf(facade, 'tool')?.id).toBe('TL999')
   })
 
+  it('annotates defineToolAlias with use case UC085', () => {
+    expect(annotationOf(defineToolAlias, 'useCase')?.id).toBe('UC085')
+  })
+
   it('lists aliases in registration order and resets the registry', () => {
     const target = makeTool('alias-target-list')
     defineToolAlias('test-alias-list-a').to(target).register()
