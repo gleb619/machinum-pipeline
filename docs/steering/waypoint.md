@@ -447,13 +447,56 @@ layouts. `md://<file>` single-file mode ignores `mdOutputs` entirely.
 3. Re-export from `packages/waypoint/src/index.ts`
 4. Write tests in `packages/waypoint/tests/builtins/`
 
-### Adding a Built-in Alias
+### Aliases (programmatic)
 
-Aliases live in `packages/waypoint/src/builtin-aliases.ts`
-(`BUILTIN_SCHEME_ALIASES = { mem: 'ephemeral' }`). Add the shorthand there and
-register the scheme list with `schemeAliases('<canonical>')` — never repeat the
-alias inline. `schemeAliases()` returns the canonical scheme first, then every
-alias, so one `registerWaypointPair()` call covers all spellings.
+Two kinds of alias, both registered from code through builder APIs in `@mt/core`. Aliases are
+transparent: no new Source/Target, no engine node — just registry indirection.
+
+#### URI aliases (`@name`)
+
+`@name` in `.from()` / `.to()` is resolved against the project's `mt.json` `uris` table first,
+then against code-registered aliases:
+
+```ts
+import { defineWaypointAlias } from '@mt/core'
+
+defineWaypointAlias('@en')
+  .to('md://./chapters/en')
+  .describe('English chapter directory')   // optional
+  .register()
+```
+
+After that `.from('@en')` behaves exactly like `.from('md://./chapters/en')`. Chains are
+supported (`@en` → `@chapters` → real URI) with the same `MAX_URI_ALIAS_DEPTH = 10` cap and
+cycle detection as `mt.json` aliases; the full chain appears in the error. Registering the same
+name with the same target is a no-op; a different target is a hard definition-time error.
+Because the `mt.json` table is consulted first, project config stays the operator's override
+surface for any name both sources define.
+
+#### Scheme aliases
+
+A scheme alias is a shorthand scheme that resolves to the canonical scheme's
+Source/Target/splitter/buffer-writer factories and shares its key space (`mem://buffer` and
+`ephemeral://buffer` address one buffer: process-local, target clears on open). Register one
+with:
+
+```ts
+import { defineSchemeAlias } from '@mt/core'
+
+defineSchemeAlias('mem')
+  .to('ephemeral')
+  .describe('Short form of ephemeral://')   // optional
+  .register()
+```
+
+Alias→alias chains are allowed up to 10 hops; cycles are rejected at registration. A duplicate
+pointing at the same canonical scheme is a no-op; a conflicting one (different target, or a name
+already used as a canonical scheme) is a hard error.
+
+`packages/waypoint/src/builtin-aliases.ts` now registers the built-in `mem → ephemeral` alias
+through `defineSchemeAlias()` instead of a literal table. `schemeAliases('<canonical>')` still
+returns the canonical scheme first, then every registered alias, so one `registerWaypointPair()`
+call covers all spellings — never repeat an alias inline.
 
 ## Tests
 

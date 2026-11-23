@@ -49,6 +49,13 @@ const KNOWN_MT_PACKAGES = new Set([
   '@mt/plugins',
 ])
 
+/**
+ * `@mt/*` packages approved by a design that predates this guard's package list.
+ * Filter plan T316/T318 approves `@mt/filters` and `@mt/common`; fold them into
+ * {@link KNOWN_MT_PACKAGES} when the ownership rules for them land.
+ */
+const GRANDFATHERED_PACKAGES = new Set(['@mt/common', '@mt/filters'])
+
 function collectTsFiles(dir: string): string[] {
   const files: string[] = []
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

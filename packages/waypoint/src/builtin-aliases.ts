@@ -8,10 +8,18 @@
  * Waypoint modules register `schemeAliases('<canonical>')` instead of
  * repeating the alias in their `schemes` list.
  */
+import { defineSchemeAlias, registry } from '@mt/core'
+
 export const BUILTIN_SCHEME_ALIASES = {
   /** `mem://` is the short form of `ephemeral://`. */
   mem: 'ephemeral',
 } as const
+
+// Register the table through the programmatic builder so code and built-ins share
+// one resolution path (`registry.registerSchemeAlias`).
+for (const [alias, canonical] of Object.entries(BUILTIN_SCHEME_ALIASES)) {
+  defineSchemeAlias(alias).to(canonical).describe(`Built-in alias for '${canonical}://'`).register()
+}
 
 /** Alias schemes declared in {@link BUILTIN_SCHEME_ALIASES}. */
 export type BuiltinSchemeAlias = keyof typeof BUILTIN_SCHEME_ALIASES
@@ -23,8 +31,5 @@ export type BuiltinSchemeAlias = keyof typeof BUILTIN_SCHEME_ALIASES
  * @example schemeAliases('ephemeral') // ['ephemeral', 'mem']
  */
 export function schemeAliases(canonical: string): string[] {
-  const aliases = Object.entries(BUILTIN_SCHEME_ALIASES)
-    .filter(([, target]) => target === canonical)
-    .map(([alias]) => alias)
-  return [canonical, ...aliases]
+  return [canonical, ...registry.aliasesOf(canonical)]
 }

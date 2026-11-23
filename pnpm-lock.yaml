@@ -76,6 +76,18 @@ importers:
         specifier: ^2.1.0
         version: 2.1.9(@types/node@20.19.39)(sass@1.108.2)(terser@5.46.2)
 
+  packages/common:
+    devDependencies:
+      '@types/node':
+        specifier: ^20.14.0
+        version: 20.19.39
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.0
+        version: 2.1.9(@types/node@20.19.39)(sass@1.108.2)(terser@5.46.2)
+
   packages/components:
     dependencies:
       vue:
@@ -122,6 +134,25 @@ importers:
       '@vitest/coverage-v8':
         specifier: ^2.1.0
         version: 2.1.9(vitest@2.1.9(@types/node@20.19.39)(sass@1.108.2)(terser@5.46.2))
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.0
+        version: 2.1.9(@types/node@20.19.39)(sass@1.108.2)(terser@5.46.2)
+
+  packages/filters:
+    dependencies:
+      '@mt/common':
+        specifier: workspace:*
+        version: link:../common
+      '@mt/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@types/node':
+        specifier: ^20.14.0
+        version: 20.19.39
       typescript:
         specifier: ^5.6.0
         version: 5.9.3

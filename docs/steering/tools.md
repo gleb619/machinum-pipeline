@@ -57,6 +57,7 @@ only and is not written to dead-letter entries or `jsonl://` targets. Ephemeral 
   - [`word-counter.ts`](#word-counterts)
   - [`chapter-indexer.ts`](#chapter-indexerts)
   - [`token-counter.ts`](#token-counterts)
+- [Tool aliases (programmatic)](#tool-aliases-programmatic)
 - [LLM toolkit](#llm-toolkit)
   - [LLM config precedence (`resolveLlmConfig`, pure)](#llm-config-precedence-resolvellmconfig-pure)
   - [Prompt precedence (`resolvePrompt(name, vars, sources, env)`)](#prompt-precedence-resolvepromptname-vars-sources-env)
@@ -101,6 +102,33 @@ names live in `packages/tools/src/annotation-categories.ts` (`TOOL_CATEGORIES`):
 Categories are a dev marker only: grep `category([` or run
 `pnpm annotations --kind category`. They carry no runtime behaviour, and `annotations` is
 optional — user-defined tools can omit it entirely.
+
+## Tool aliases (programmatic)
+
+A tool alias is a second name for an already-built `Tool` instance — no wrapper logic, no new
+implementation. The builders live in `@mt/core` (`packages/core/src/tool-aliases.ts`):
+
+```ts
+import { defineToolAlias, resolveToolAlias, listToolAliases } from '@mt/core'
+
+const short = defineToolAlias('short-name')
+  .to(someTool)                 // Tool instance, or another registered alias name (string)
+  .describe('Catalogue text')   // optional
+  .register()                   // returns a Tool facade: same invoke/flags/args, name = alias
+
+resolveToolAlias('short-name')  // facade; throws listing known aliases when unknown
+listToolAliases()               // [{ alias, target, description? }]
+```
+
+- Alias names match `/^[A-Za-z0-9][A-Za-z0-9._-]*$/`.
+- Re-registering the same alias with the same target is a no-op; a different target is a hard
+  definition-time error.
+- The facade copies the target's annotations — the shared `TL###` annotation object (no new
+  ID); `pnpm annotations` scans values, so it shows the alias name as an extra row next to the
+  target — and otherwise delegates exactly: `invoke`, `cacheable`, `idempotent` and `args` are
+  the target's.
+- There is no central tool-name registry: pipelines still pass `Tool` instances to `.use()`.
+  Aliases exist for catalogue/diagnostic names and `resolveToolAlias()` lookups.
 
 ### `chapter-validator.ts`
 

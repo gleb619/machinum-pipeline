@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.34.4 | 2026-11-19 -->
+<!-- skill-version: 1.34.5 | 2026-11-23 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,webui,waypoint,tools}.md -->
 
 # mt (machinum-pipeline) for coding agents
@@ -152,13 +152,36 @@ export default definePipeline({ id: 'translate', retry: { max: 3, backoffMs: 100
 | `events://<channel>` | source: live subscription to the process-wide event bus — a custom channel (published with `emitEvent()`) or a lifecycle type (`events://started`); `?only=a,b` filters lifecycle types, `?limit=N` / `?timeout=<ms>` end the stream. target: run-scoped lifecycle log |
 | `emit://<channel>` | target: publishes one custom event per envelope on the process-wide bus (`?payload=item\|items\|envelope\|meta`, default `item`); an `events://<channel>` source in the same process receives it. Target-only |
 | `chunks://<ns>` … `words://<ns>` | typed ladder buffers, source + target; fill with a split-form subflow child writing `.to('chunks://ladder')` and read with `.from('chunks://ladder')` (omitted ns = `default`) |
-| `@name` | alias from `mt.json` `"uris": { "en": "md://./chapters/en" }` -> `.to('@en')` |
+| `@name` | alias from `mt.json` `"uris": { "en": "md://./chapters/en" }` or code (`defineWaypointAlias`) -> `.to('@en')` |
 
 Custom steps: a Tool is `{ name, version, invoke(exchange, ctx), cacheable? }`; set `cacheable: true`
 for content-hash memoization in `.mt/cache/`. Use `defineWaypoint` for custom Sources/Targets.
 Publish a tool as a standalone CLI with `runToolCli(tool)` from `mt`: the bin script is
 `#!/usr/bin/env node` + `process.exitCode = await runToolCli(tool)`; it reads one JSON exchange on
 stdin and writes the persisted envelope as one stdout JSON line (errors on stderr, exit 1).
+
+### Programmatic aliases
+
+Tools and waypoints share the `define*Alias(name).to(target).register()` builder shape:
+
+```ts
+import { defineSchemeAlias, defineToolAlias, defineWaypointAlias } from 'mt'
+
+const short = defineToolAlias('short-name').to(someTool).describe('…').register()
+// returns a Tool facade: same invoke/cacheable/idempotent/args, name = alias
+
+defineWaypointAlias('@en').to('md://./chapters/en').register()   // code-level @name
+defineSchemeAlias('mem').to('ephemeral').register()             // scheme shorthand
+```
+
+- Tool aliases accept a `Tool` or another alias name; inspect with `resolveToolAlias(name)` /
+  `listToolAliases()`.
+- `@name` resolution order: `mt.json` `uris` first, then code aliases; chains cap at 10 hops with
+  cycle detection.
+- Scheme aliases share the canonical scheme's Source/Target/splitter/buffer factories and key
+  space; cycles are rejected at registration. `mem://` is registered this way.
+- Duplicate alias with the same target is a no-op; a different target is a hard definition-time
+  error.
 
 ### Runtime annotations
 

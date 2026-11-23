@@ -21,6 +21,23 @@ export type SourceFactory<T> = (uri: ParsedUri) => Source<T>
 export type TargetFactory<T> = (uri: ParsedUri) => Target<T>
 
 /**
+ * A code-registered `@name` waypoint alias and the URI it resolves to.
+ */
+export interface UriAliasEntry {
+  alias: string
+  target: string
+  description?: string
+}
+
+/**
+ * A code-registered scheme alias and the canonical scheme it resolves to.
+ */
+export interface SchemeAliasEntry {
+  alias: string
+  target: string
+}
+
+/**
  * Maximum number of alias-to-alias hops before expansion fails.
  */
 export const MAX_URI_ALIAS_DEPTH = 10
@@ -28,6 +45,29 @@ export const MAX_URI_ALIAS_DEPTH = 10
 const ALIAS_PREFIX = '@'
 const EVENT_SHORTCUT_PREFIX = '#'
 const EVENT_DEFAULT_NAME = 'default'
+const SCHEME_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9+.-]*$/
+
+/**
+ * Normalize a `@name` alias to its bare name, or `undefined` when invalid.
+ */
+function normalizeUriAliasName(raw: string): string | undefined {
+  const trimmed = raw.trim()
+  const name = trimmed.startsWith(ALIAS_PREFIX) ? trimmed.slice(1) : trimmed
+  if (!name || /\s/.test(name)) return undefined
+  if (name.startsWith(EVENT_SHORTCUT_PREFIX)) return undefined
+  if (name.includes('://') || name.includes('/')) return undefined
+  return name
+}
+
+/**
+ * Normalize a scheme name: trim, drop one trailing `://`, lowercase.
+ */
+function normalizeSchemeName(raw: string): string {
+  return raw
+    .trim()
+    .replace(/:\/\/$/, '')
+    .toLowerCase()
+}
 
 /**
  * URI registry singleton.
@@ -37,6 +77,8 @@ class UriRegistry {
   private targets = new Map<string, TargetFactory<unknown>>()
   private splitters = new Map<string, Splitter<unknown>>()
   private bufferWriters = new Map<string, BufferWriterFactory>()
+  private uriAliases = new Map<string, UriAliasEntry>()
+  private schemeAliases = new Map<string, { target: string; description?: string }>()
 
   /**
    * Register a source factory for a URI scheme.
@@ -65,7 +107,7 @@ class UriRegistry {
    * Check if a scheme has a registered splitter.
    */
   hasSplitter(scheme: string): boolean {
-    return this.splitters.has(scheme)
+    return this.splitters.has(this.resolveSchemeAlias(scheme))
   }
 
   /**
@@ -83,7 +125,9 @@ class UriRegistry {
           `${known.length > 0 ? known.join(', ') : '(none)'}`,
       )
     }
-    return reference.includes('://') ? this.parse(reference).scheme : reference
+    return reference.includes('://')
+      ? this.resolveSchemeAlias(this.parse(reference).scheme)
+      : this.resolveSchemeAlias(reference)
   }
 
   /**
@@ -125,15 +169,16 @@ class UriRegistry {
 
   /** True when `scheme` has an entity buffer writer (a ladder/package rung). */
   hasBufferWriter(scheme: string): boolean {
-    return this.bufferWriters.has(scheme)
+    return this.bufferWriters.has(this.resolveSchemeAlias(scheme))
   }
 
   /** Resolve the namespace-scoped writer for an entity buffer scheme. */
   resolveBufferWriter(scheme: string, namespace: string): BufferWriter {
-    const factory = this.bufferWriters.get(scheme)
+    const canonical = this.resolveSchemeAlias(scheme)
+    const factory = this.bufferWriters.get(canonical)
     if (!factory) {
       throw new Error(
-        `No buffer writer registered for scheme: ${scheme}. Import '@mt/waypoint' (which registers the entity buffers).`,
+        `No buffer writer registered for scheme: ${canonical}. Import '@mt/waypoint' (which registers the entity buffers).`,
       )
     }
     return factory(namespace)
@@ -142,6 +187,180 @@ class UriRegistry {
   /** Get all registered buffer-writer schemes. */
   getBufferWriterSchemes(): string[] {
     return Array.from(this.bufferWriters.keys())
+  }
+
+  /**
+   * Register a code-level `@name` waypoint alias (programmatic equivalent of an
+   * mt.json `"uris"` entry). Duplicate registration with the same target is a
+   * no-op; a different target is a hard error.
+   */
+  registerUriAlias(name: string, target: string, description?: string): UriAliasEntry {
+    const alias = normalizeUriAliasName(name)
+    if (!alias) {
+      throw new Error(`Invalid waypoint alias '${name}' — expected a bare name like 'en' or '@en'`)
+    }
+    const rawTarget = typeof target === 'string' ? target.trim() : ''
+    if (!rawTarget) {
+      throw new Error(`Waypoint alias '@${alias}' target must be a non-empty URI string`)
+    }
+    if (rawTarget.startsWith(ALIAS_PREFIX)) {
+      if (!normalizeUriAliasName(rawTarget)) {
+        throw new Error(
+          `Waypoint alias '@${alias}' target is not a valid alias reference: '${rawTarget}'`,
+        )
+      }
+    } else {
+      try {
+        this.parse(rawTarget)
+      } catch {
+        throw new Error(`Waypoint alias '${alias}' target is not a URI: '${rawTarget}'`)
+      }
+    }
+
+    const existing = this.uriAliases.get(alias)
+    if (existing) {
+      if (existing.target === rawTarget) return existing
+      throw new Error(
+        `Waypoint alias '@${alias}' already registered for '${existing.target}'; ` +
+          `refusing to replace it with '${rawTarget}'`,
+      )
+    }
+    const entry: UriAliasEntry =
+      description === undefined
+        ? { alias, target: rawTarget }
+        : { alias, target: rawTarget, description }
+    this.uriAliases.set(alias, entry)
+    return entry
+  }
+
+  /** Resolve a code-registered `@name` alias to its stored target. */
+  resolveUriAlias(name: string): string {
+    const alias = normalizeUriAliasName(name)
+    const entry = alias ? this.uriAliases.get(alias) : undefined
+    if (!entry) {
+      const known = this.listUriAliases().map((item) => `@${item.alias}`)
+      throw new Error(
+        `Unknown waypoint alias '${name}'` +
+          `${known.length > 0 ? `. Known aliases: ${known.join(', ')}` : ''}`,
+      )
+    }
+    return entry.target
+  }
+
+  /** Look up a code-registered `@name` alias entry. */
+  uriAliasEntry(name: string): UriAliasEntry | undefined {
+    const alias = normalizeUriAliasName(name)
+    return alias ? this.uriAliases.get(alias) : undefined
+  }
+
+  /** True when a code-registered `@name` alias exists. */
+  hasUriAlias(name: string): boolean {
+    const alias = normalizeUriAliasName(name)
+    return alias !== undefined && this.uriAliases.has(alias)
+  }
+
+  /** All code-registered `@name` aliases in insertion order. */
+  listUriAliases(): UriAliasEntry[] {
+    return Array.from(this.uriAliases.values())
+  }
+
+  /**
+   * Register a programmatic scheme alias (`mem` → `ephemeral`). The alias shares
+   * the canonical scheme's Source/Target factories and key space.
+   */
+  registerSchemeAlias(alias: string, canonical: string, description?: string): void {
+    const aliasName = normalizeSchemeName(alias)
+    const canonicalName = normalizeSchemeName(canonical)
+    if (!SCHEME_NAME_PATTERN.test(aliasName)) {
+      throw new Error(`Invalid scheme alias '${alias}' — expected a scheme like 'mem'`)
+    }
+    if (!SCHEME_NAME_PATTERN.test(canonicalName)) {
+      throw new Error(
+        `Invalid canonical scheme '${canonical}' — expected a scheme like 'ephemeral'`,
+      )
+    }
+    if (aliasName === canonicalName) {
+      throw new Error(`Scheme alias '${aliasName}' cannot point at itself`)
+    }
+    const existing = this.schemeAliases.get(aliasName)
+    if (existing) {
+      if (existing.target === canonicalName) return
+      throw new Error(
+        `Scheme alias '${aliasName}' already registered for '${existing.target}'; ` +
+          `refusing to replace it with '${canonicalName}'`,
+      )
+    }
+    if (
+      this.sources.has(aliasName) ||
+      this.targets.has(aliasName) ||
+      this.splitters.has(aliasName) ||
+      this.bufferWriters.has(aliasName)
+    ) {
+      throw new Error(
+        `Scheme alias '${aliasName}' collides with an already registered scheme; choose another alias name`,
+      )
+    }
+
+    const chain = [aliasName]
+    let cursor = canonicalName
+    while (true) {
+      if (cursor === aliasName) {
+        throw new Error(`Circular scheme alias: ${[...chain, cursor].join(' -> ')}`)
+      }
+      chain.push(cursor)
+      const next = this.schemeAliases.get(cursor)?.target
+      if (!next) break
+      if (chain.length > MAX_URI_ALIAS_DEPTH) {
+        throw new Error(
+          `Scheme alias chain exceeds ${MAX_URI_ALIAS_DEPTH} hops: ${chain.join(' -> ')}`,
+        )
+      }
+      cursor = next
+    }
+
+    this.schemeAliases.set(
+      aliasName,
+      description === undefined
+        ? { target: canonicalName }
+        : { target: canonicalName, description },
+    )
+  }
+
+  /**
+   * Resolve a scheme through the alias table to its canonical scheme.
+   * Unknown schemes are returned unchanged.
+   */
+  resolveSchemeAlias(scheme: string): string {
+    let current = normalizeSchemeName(scheme)
+    const chain: string[] = []
+    while (this.schemeAliases.has(current)) {
+      if (chain.includes(current)) {
+        throw new Error(`Circular scheme alias: ${[...chain, current].join(' -> ')}`)
+      }
+      if (chain.length >= MAX_URI_ALIAS_DEPTH) {
+        throw new Error(
+          `Scheme alias chain exceeds ${MAX_URI_ALIAS_DEPTH} hops: ${[...chain, current].join(' -> ')}`,
+        )
+      }
+      chain.push(current)
+      current = this.schemeAliases.get(current)?.target ?? current
+    }
+    return current
+  }
+
+  /** Direct aliases pointing at `canonical` (canonical itself excluded), in insertion order. */
+  aliasesOf(canonical: string): string[] {
+    const target = normalizeSchemeName(canonical)
+    const aliases: string[] = []
+    for (const [alias, entry] of this.schemeAliases) {
+      if (entry.target === target) aliases.push(alias)
+    }
+    return aliases
+  }
+
+  /** All code-registered scheme aliases in insertion order. */
+  listSchemeAliases(): SchemeAliasEntry[] {
+    return Array.from(this.schemeAliases, ([alias, entry]) => ({ alias, target: entry.target }))
   }
 
   /**
@@ -174,9 +393,10 @@ class UriRegistry {
   ): T {
     const resolvedUri = this.expandAliases(uri, settings)
     const parsed = this.parse(resolvedUri)
-    const factory = factories.get(parsed.scheme)
+    const scheme = this.resolveSchemeAlias(parsed.scheme)
+    const factory = factories.get(scheme)
     if (!factory) {
-      throw new Error(`No ${kind} registered for scheme: ${parsed.scheme} (URI: ${resolvedUri})`)
+      throw new Error(`No ${kind} registered for scheme: ${scheme} (URI: ${resolvedUri})`)
     }
     return factory(parsed)
   }
@@ -204,7 +424,8 @@ class UriRegistry {
   }
 
   /**
-   * Expand a '@name' URI alias through the project's "uris" table (mt.json).
+   * Expand a '@name' URI alias through the project's "uris" table (mt.json)
+   * first, then through code-registered aliases (`defineWaypointAlias`).
    * Alias values may themselves be aliases (chained, up to MAX_URI_ALIAS_DEPTH).
    * Returns the input unchanged when it is not an alias candidate.
    */
@@ -233,11 +454,15 @@ class UriRegistry {
         current = expanded
         continue
       }
-      const next = aliases[current.slice(ALIAS_PREFIX.length)]
+      const key = current.slice(ALIAS_PREFIX.length)
+      const fromSettings = aliases[key]
+      const next =
+        typeof fromSettings === 'string' ? fromSettings : this.uriAliases.get(key)?.target
       if (typeof next !== 'string') {
         throw new Error(
           `Unknown URI alias '${current}'${chain.length > 0 ? ` (chained from '${uri}')` : ''}. ` +
-            `Define it in mt.json: "uris": { "${current.slice(ALIAS_PREFIX.length)}": "<scheme>://..." }`,
+            `Define it in mt.json: "uris": { "${key}": "<scheme>://..." } ` +
+            `or programmatically with defineWaypointAlias('@${key}').to('<scheme>://...').register()`,
         )
       }
       chain.push(current)
@@ -294,28 +519,28 @@ class UriRegistry {
    * Check if a scheme has a registered source.
    */
   hasSource(scheme: string): boolean {
-    return this.sources.has(scheme)
+    return this.sources.has(this.resolveSchemeAlias(scheme))
   }
 
   /**
    * Check if a scheme has a registered target.
    */
   hasTarget(scheme: string): boolean {
-    return this.targets.has(scheme)
+    return this.targets.has(this.resolveSchemeAlias(scheme))
   }
 
   /**
    * Get the registered Source factory for a scheme (for composite wrapping).
    */
   getSourceFactory<T = unknown>(scheme: string): SourceFactory<T> | undefined {
-    return this.sources.get(scheme) as SourceFactory<T> | undefined
+    return this.sources.get(this.resolveSchemeAlias(scheme)) as SourceFactory<T> | undefined
   }
 
   /**
    * Get the registered Target factory for a scheme (for composite wrapping).
    */
   getTargetFactory<T = unknown>(scheme: string): TargetFactory<T> | undefined {
-    return this.targets.get(scheme) as TargetFactory<T> | undefined
+    return this.targets.get(this.resolveSchemeAlias(scheme)) as TargetFactory<T> | undefined
   }
 
   /**

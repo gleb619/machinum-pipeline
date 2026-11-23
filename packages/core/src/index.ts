@@ -356,7 +356,22 @@ export type { ProcessMode } from './process.js'
 export { runToolCli } from './tool-cli.js'
 export type { ToolCliOptions } from './tool-cli.js'
 export { registry, UriRegistry, MAX_URI_ALIAS_DEPTH } from './uri.js'
-export type { SourceFactory, TargetFactory } from './uri.js'
+export type { SchemeAliasEntry, SourceFactory, TargetFactory, UriAliasEntry } from './uri.js'
+export {
+  ToolAliasRegistry,
+  defineToolAlias,
+  listToolAliases,
+  resolveToolAlias,
+  toolAliases,
+} from './tool-aliases.js'
+export type { ToolAliasBuilder, ToolAliasEntry } from './tool-aliases.js'
+export {
+  defineSchemeAlias,
+  defineWaypointAlias,
+  listWaypointAliases,
+  resolveWaypointAlias,
+} from './waypoint-aliases.js'
+export type { SchemeAliasBuilder, WaypointAliasBuilder } from './waypoint-aliases.js'
 export { discoverPipelines } from './discovery.js'
 export { derivePipelineId } from './dsl.js'
 export { StageError, defineStage, wrap } from './wrap.js'
