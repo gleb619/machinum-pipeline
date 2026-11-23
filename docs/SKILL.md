@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.37.0 | 2026-11-23 -->
+<!-- skill-version: 1.38.0 | 2026-11-23 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli, filters, filter-uri), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,webui,waypoint,tools,filters}.md -->
 
 # mt (machinum-pipeline) for coding agents
@@ -155,7 +155,8 @@ export default definePipeline({ id: 'translate', retry: { max: 3, backoffMs: 100
   `gt/<n>`, `lt/<n>`, `between/<a>..<b>`, `non-empty`, `matches/<pattern>`, `id-starts/<prefix>`,
   `non-blank`, `no-url`, `no-ads`, `no-boilerplate`, `no-repetition?min=8`, `no-typo-symbols`,
   `min-length/<n>`, `max-length/<n>`, `chapter-longer-than-avg?factor=1.5` (stateful: keeps chapters over
-  `factor`× the stream mean, for a following split) and the `series-filter` alias. Catalogue:
+  `factor`× the stream mean, for a following split), `preprocess-needed?plan=<path>[&force=true]` (stateful:
+  keeps the whole stream only when the quality artifact verdict is `preprocess`) and the `series-filter` alias. Catalogue:
   `pnpm filters` (Markdown/`--json`), annotations: `pnpm annotations --kind filter` (`FT###`). There is
   no `mt/filters` subpath export yet — import `@mt/filters`, or register filters in your own module.
 - `pipe()` is `definePipeline()` under a child-oriented name (same builder; the idiomatic argument to a

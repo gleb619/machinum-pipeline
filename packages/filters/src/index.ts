@@ -17,6 +17,7 @@ import { noUrl } from './no-url.js'
 import { nonBlank } from './non-blank.js'
 import { nonEmpty } from './non-empty.js'
 import { between, even, gt, lt, odd } from './numeric.js'
+import { preprocessNeeded } from './preprocess-needed.js'
 import { SERIES_FILTER_TARGET, seriesFilter } from './series-filter.js'
 
 export {
@@ -42,6 +43,7 @@ export { noUrl } from './no-url.js'
 export { nonBlank } from './non-blank.js'
 export { nonEmpty } from './non-empty.js'
 export { between, even, gt, lt, odd } from './numeric.js'
+export { preprocessNeeded } from './preprocess-needed.js'
 export { SERIES_FILTER_TARGET, seriesFilter } from './series-filter.js'
 
 /** Every builtin in registration order — the catalogue source. */
@@ -63,6 +65,7 @@ export const BUILTIN_FILTERS: readonly BuiltinFilterDefinition[] = Object.freeze
   minLength,
   maxLength,
   chapterLongerThanAvg,
+  preprocessNeeded,
 ])
 
 /** Every builtin alias in registration order — the catalogue source. */

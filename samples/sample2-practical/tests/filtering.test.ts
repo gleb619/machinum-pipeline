@@ -84,20 +84,13 @@ function runFilter(stage: 'cleanup' | 'seriesSplit'): void {
   run(join(SAMPLE_DIR, 'pipelines', 'filtering.ts'), {
     pipeline: stage,
     cwd: fixtureRoot,
-    env: { MT_FILTER_ROOT: FILTER_ROOT(), MT_SPLIT_ROOT: `md://${outRoot}` },
+    env: { MT_FILTER_ROOT: FILTER_ROOT() },
     timeout: 120_000,
   })
 }
 
 beforeAll(async () => {
   await buildFixture()
-  // `seriesSplit` reads the stats artefact to pin the splitter to the book threshold.
-  run(join(SAMPLE_DIR, 'pipelines', 'normalization.ts'), {
-    pipeline: 'stats',
-    cwd: fixtureRoot,
-    env: { MT_SPLIT_ROOT: `md://${outRoot}` },
-    timeout: 120_000,
-  })
   runFilter('cleanup')
   runFilter('seriesSplit')
 }, 240_000)
@@ -120,7 +113,10 @@ describe('filtering', () => {
 
   it('keeps only the oversized chapter for the split hand-off', async () => {
     const map = JSON.parse(
-      await readFile(join(outRoot, 'filtered', 'series-split', 'schema', 'chapter-map.json'), 'utf-8'),
+      await readFile(
+        join(outRoot, 'filtered', 'series-split', 'schema', 'chapter-map.json'),
+        'utf-8',
+      ),
     ) as Record<string, ChapterMapEntry>
     const entries = Object.entries(map).map(([id, entry]) => ({ id: Number(id), ...entry }))
 
@@ -133,7 +129,10 @@ describe('filtering', () => {
 
   it('writes one split file per renumbered part and nothing else', async () => {
     const map = JSON.parse(
-      await readFile(join(outRoot, 'filtered', 'series-split', 'schema', 'chapter-map.json'), 'utf-8'),
+      await readFile(
+        join(outRoot, 'filtered', 'series-split', 'schema', 'chapter-map.json'),
+        'utf-8',
+      ),
     ) as Record<string, ChapterMapEntry>
     const total = Object.keys(map).length
 
@@ -152,7 +151,10 @@ describe('filtering', () => {
     )
     runFilter('seriesSplit')
     expect(
-      await readFile(join(outRoot, 'filtered', 'series-split', 'schema', 'chapter-map.json'), 'utf-8'),
+      await readFile(
+        join(outRoot, 'filtered', 'series-split', 'schema', 'chapter-map.json'),
+        'utf-8',
+      ),
     ).toBe(before)
   })
 })

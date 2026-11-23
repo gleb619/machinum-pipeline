@@ -35,9 +35,7 @@ export const stats = definePipeline({ id: 'practical-stats' })
   .to('@schema')
 
 /** Split oversized chapters and assign stable book-wide ids → `schema/chapter-map.json`. */
-const splitChapter = createSplitChapterTool()
-
-const splitChild = definePipeline({ id: 'practical-split-child' }).use(splitChapter)
+const splitChild = definePipeline({ id: 'practical-split-child' }).use(createSplitChapterTool())
 
 const splitAggregateChild = definePipeline({ id: 'practical-split-aggregate' }).use(
   writeSplitOutputs,

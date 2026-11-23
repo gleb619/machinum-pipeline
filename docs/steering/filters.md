@@ -291,6 +291,7 @@ machine output.
 | FT015 | `min-length` | `filter://min-length/<n>` | string | `n` path (≥ 0) | Keeps strings at least `n` characters long (UTF-16 code units); drops non-string items | `length.ts` |
 | FT016 | `max-length` | `filter://max-length/<n>` | string | `n` path (≥ 0) | Keeps strings at most `n` characters long (UTF-16 code units); drops non-string items | `length.ts` |
 | FT017 | `chapter-longer-than-avg` | `filter://chapter-longer-than-avg?factor=<number>` | string | `factor` query (default 1.5, ≥ 0) | **`prepare`**: keeps chapters whose body exceeds `factor ×` the stream mean; drops non-text items | `chapter-longer-than-avg.ts` |
+| FT019 | `preprocess-needed` | `filter://preprocess-needed?plan=<path>[&force=<bool>]` | exchange | `plan` query (required), `force` query (default false) | **`prepare`**: keeps the whole stream only when the quality artifact at `plan` has `verdict: 'preprocess'` (or `force=true`); drops everything on a missing, unreadable or malformed artifact, or any other verdict | `preprocess-needed.ts` |
 
 Export names are the camelCase symbols in the last column's file (`nonEmpty`, `noTypoSymbols`, ...) -
 one definition record per filter, re-exported by `packages/filters/src/index.ts`.
@@ -300,6 +301,13 @@ one definition record per filter, re-exported by `packages/filters/src/index.ts`
 oversized. The boundary is strictly greater (a chapter exactly at `factor × mean` drops); an empty or
 text-free segment yields a zero threshold, so only an empty chapter drops. Batch packages contribute all
 their members to the mean.
+
+`preprocess-needed` is the reusable stage gate of a book pipeline: `plan` points at the quality artifact
+(`schema/quality.json`), read once by `prepare` (never per envelope); a relative `plan` resolves against
+`ctx.run.global.project.root`, an absolute one is used as-is. Missing, unreadable or malformed artifacts
+and any verdict other than `preprocess` drop the whole stream; `force=true` keeps everything regardless
+(the `MT_FORCE_BRANCH=preprocess` equivalent). It carries no logging of its own - the engine's
+`filter '...' kept N dropped M` summary is the observation point.
 
 ## Builtin aliases
 
@@ -436,7 +444,7 @@ Tracked in [kanban](../kanban.md); documented here so nobody re-derives them:
 `non-empty` · `FT007` `matches` · `FT008` `id-starts` · `FT009` `non-blank` · `FT010` `no-url` ·
 `FT011` `no-ads` · `FT012` `no-boilerplate` · `FT013` `no-repetition` · `FT014` `no-typo-symbols` ·
 `FT015` `min-length` · `FT016` `max-length` · `FT017` `chapter-longer-than-avg` · `FT018`
-`series-filter` (alias)
+`series-filter` (alias) · `FT019` `preprocess-needed`
 
 IDs are sealed `filter` annotations - `FT` + at least 3 digits (`^FT\d{3,}$`), unique across
 `@mt/filters`, allocated by taking the next free number in [Builtin filters](#builtin-filters). The

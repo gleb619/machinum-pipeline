@@ -23,20 +23,24 @@ no per-stage `call` or mock callbacks.
 
 ## Pipes
 
-Exactly three pipeline modules. Each module exports its individual stages as named pipelines and a
-default process that runs them in order; the process keeps one run/checkpoint per stage.
+Three phase modules plus a filtering example. Each phase module exports its individual stages as
+named pipelines and a default process that runs them in order; the process keeps one run/checkpoint
+per stage.
 
 | Phase | Entry point | Stages (named exports) |
 |---|---|---|
 | Normalization | `pipelines/normalization.ts` | `extractEn` → `stats` → `split` |
 | Preparation | `pipelines/preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossaryIndex` → `quality` → `preprocess` |
 | Translation | `pipelines/translation.ts` | `translateTitles` → `translateChapters` → `assemble` |
+| Filtering (example) | `pipelines/filtering.ts` | `cleanup` → `seriesSplit` |
 
 | Stage export | Job |
 |---|---|
 | `normalization.ts#extractEn` | `books/book2` → `chapters/en/chapter<N>.md` (skips `index.md` / `plot.md`) |
 | `normalization.ts#stats` | measure every chapter → `chapters/schema/stats.json` |
 | `normalization.ts#split` | split oversized chapters → `chapters/schema/chapter-map.json` (+ `chapters/split/`) |
+| `filtering.ts#cleanup` | drop blank/whitespace-only/stub chapters → `chapters/filtered/cleanup/` |
+| `filtering.ts#seriesSplit` | keep chapters over 1.5x the average, then split those → `chapters/filtered/series-split/` |
 | `preparation.ts#summary` | per-chapter summary → `chapters/schema/chapter<N>.summary.md` (prompt context only) |
 | `preparation.ts#ner` | book entities → `chapters/schema/entities.json` + per-chapter projections |
 | `preparation.ts#vocabulary` | statistical n-grams → `chapters/schema/vocabulary.json` |
@@ -61,6 +65,30 @@ names), skips `index.md`/`plot.md` and stamps `meta.chapterNum`; `.to('@en')` th
 `chapter<N>.md`. No `flatMap`/`chapterIndexer` step is needed. Chapter-source aliases live in
 `mt.json`: `@book2-chapters`, `@en-chapters`, `@ru-chapters`.
 
+## Filtering example (`filter://`)
+
+`pipelines/filtering.ts` is the keep/drop side of the engine on the same book: deterministic,
+offline, no LLM calls.
+
+- `cleanup` — `filter://non-empty` → `filter://min-length/200` → `.filter(cb)` → md. Empty,
+  whitespace-only and stub chapters are dropped as values (counted and logged, never an error),
+  so a dirty book degrades instead of failing the run.
+- `seriesSplit` — the same cleanup, then `filter://series-filter` (the readable alias of
+  `filter://chapter-longer-than-avg?factor=1.5`), then the existing split tool. Only chapters
+  above the threshold reach the splitter; normal chapters never pay for a split attempt. It reads
+  `chapters/schema/stats.json`, so run `pnpm run runner:stats` first (the `split` stage does the
+  same).
+
+The builtins come from `@mt/filters`, imported at the top of the module: importing the package
+registers every `filter://` name process-wide. Nothing in the `mt` runtime imports it yet (T340),
+so a pipeline that uses builtins must import it itself. Full reference:
+[`docs/steering/filters.md`](../../docs/steering/filters.md).
+
+Output lands under `chapters/filtered/`; `MT_FILTER_ROOT` overrides that root. On the stock
+`book2` every chapter is healthy, so `cleanup` keeps all 21 and `seriesSplit` has nothing above the
+threshold; `tests/filtering.test.ts` injects empty, stub and 3x-sized chapters to exercise the drops
+and the split hand-off.
+
 ## How to run
 
 ```bash
@@ -69,6 +97,9 @@ MT_ALLOW_MOCK=1 pnpm run example   # all three phases, offline mock backend
 pnpm run runner:normalization
 pnpm run runner:preparation
 pnpm run runner:translation
+pnpm run runner:stats             # size artefact the split/filter stages read
+pnpm run runner:filter-cleanup    # filter:// demo: drop junk chapters
+pnpm run runner:filter-series     # filter://series-filter → split
 pnpm run runner:summary   # or one stage
 pnpm run runner:chapters
 pnpm run lint:parity      # standalone EN/RU line-parity table
@@ -129,6 +160,8 @@ chapters/
 ├── en/chapter<N>.md            # extracted source
 ├── ru/chapter<N>.md            # translated chapters
 ├── schema/chapter<N>.summary.md
+├── filtered/cleanup/           # chapters kept by the filter:// cleanup demo
+├── filtered/series-split/      # only oversized chapters, broken into parts
 ├── titles.json                 # { "<n>": { en, ru } }
 ├── glossary.json               # edit by hand, re-runs keep your edits
 └── book/{book.md,book.json}    # assembled book + TOC/warnings

@@ -540,6 +540,9 @@ importers:
       '@mt/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@mt/filters':
+        specifier: workspace:*
+        version: link:../../packages/filters
       '@mt/tools':
         specifier: workspace:*
         version: link:../../packages/tools
