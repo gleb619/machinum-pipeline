@@ -18,6 +18,14 @@ function assertValidAlias(alias: string): void {
   }
 }
 
+/**
+ * Same tool across module graphs (src + dist imported in one process). Tool names are
+ * unique inside this workspace, so equal name+version means the alias is already set up.
+ */
+function sameTool(a: Tool<unknown, unknown>, b: Tool<unknown, unknown>): boolean {
+  return a === b || (a.name === b.name && a.version === b.version)
+}
+
 function createFacade(entry: ToolAliasEntry): Tool<unknown, unknown> {
   const facade: Tool<unknown, unknown> = {
     ...entry.target,
@@ -36,7 +44,7 @@ export class ToolAliasRegistry {
     assertValidAlias(alias)
     const existing = this.entries.get(alias)
     if (existing) {
-      if (existing.target === target) return existing
+      if (sameTool(existing.target, target)) return existing
       throw new Error(
         `Tool alias '${alias}' already registered for tool '${existing.target.name}'; refusing to alias '${target.name}'`,
       )

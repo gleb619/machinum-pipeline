@@ -76,6 +76,15 @@ describe('tool aliases', () => {
     )
   })
 
+  it('treats a same-name/version instance from another module graph as the same target', () => {
+    const target = makeTool('alias-target-graph')
+    const copy = makeTool('alias-target-graph')
+    expect(copy).not.toBe(target)
+    defineToolAlias('test-alias-graph').to(target).register()
+    expect(() => defineToolAlias('test-alias-graph').to(copy).register()).not.toThrow()
+    expect(toolAliases.resolve('test-alias-graph')).toBe(target)
+  })
+
   it('resolves a chained alias target and rejects an unknown string target', () => {
     const target = makeTool('alias-target-chain')
     const base = defineToolAlias('test-alias-chain-base').to(target).register()

@@ -493,10 +493,13 @@ Alias→alias chains are allowed up to 10 hops; cycles are rejected at registrat
 pointing at the same canonical scheme is a no-op; a conflicting one (different target, or a name
 already used as a canonical scheme) is a hard error.
 
-`packages/waypoint/src/builtin-aliases.ts` now registers the built-in `mem → ephemeral` alias
-through `defineSchemeAlias()` instead of a literal table. `schemeAliases('<canonical>')` still
-returns the canonical scheme first, then every registered alias, so one `registerWaypointPair()`
-call covers all spellings — never repeat an alias inline.
+**Built-in scheme aliases are declared only in `packages/waypoint/src/builtin-aliases.ts`**
+(`BUILTIN_SCHEME_ALIASES`), which registers each entry through `defineSchemeAlias()` at module
+load — the table is the one place where shorthands are visible and reviewed. `schemeAliases('<canonical>')`
+returns the canonical scheme first, then every registered alias, so one
+`registerWaypointPair()` call covers all spellings — never repeat an alias inline in another
+module. Code-level `@name` URI aliases are declared where the pipeline/project module is defined
+with `defineWaypointAlias()`; per-project overrides stay in `mt.json` `uris`.
 
 ## Tests
 

@@ -129,6 +129,10 @@ listToolAliases()               // [{ alias, target, description? }]
   the target's.
 - There is no central tool-name registry: pipelines still pass `Tool` instances to `.use()`.
   Aliases exist for catalogue/diagnostic names and `resolveToolAlias()` lookups.
+- **Built-in aliases are declared only in `packages/tools/src/builtin-aliases.ts`**
+  (`BUILTIN_TOOL_ALIASES`), which `@mt/tools` imports for its side effect. Add the alias to
+  that table and register it with `defineToolAlias()` there — never call `defineToolAlias()`
+  inline in another module. Current builtins: `context-shrink` -> the `context-window` tool.
 
 ### `chapter-validator.ts`
 

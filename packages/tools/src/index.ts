@@ -208,6 +208,7 @@ export type FixerInput = FI
 export type FixerOutput = FO
 
 export { wordCounter } from './normalization/word-counter.js'
+
 export {
   textNormalizer,
   createTextNormalizer,
@@ -1078,3 +1079,6 @@ export * from './verification/chapter-quality.js'
 export * from './modification/book-outputs.js'
 export * from './modification/preprocess.js'
 export * from './modification/batch-title-translator.js'
+
+// Side-effect import — registers the built-in tool aliases declared in builtin-aliases.ts.
+import './builtin-aliases.js'
