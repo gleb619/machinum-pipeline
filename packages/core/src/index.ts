@@ -119,6 +119,20 @@ export {
   useEmbedKey,
 } from './secrets.js'
 export { getSetting } from './settings.js'
+export {
+  GATE_EVENT,
+  gateNeedsWork,
+  readGatePlan,
+  resolveGate,
+  resolveGateConfig,
+} from './gate.js'
+export type {
+  GateArtifact,
+  GateConfig,
+  GateEventPayload,
+  GateOverrides,
+  GatePlan,
+} from './gate.js'
 export { emitEvent, subscribeBusRuns, subscribeEvent } from './event-bus.js'
 export type { BusEvent, BusEventListener } from './event-bus.js'
 export * from './types/domain.js'

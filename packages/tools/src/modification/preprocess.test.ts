@@ -1,16 +1,27 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Exchange, MdOutputEntry, ToolContext } from '@mt/core'
+import {
+  MD_OUTPUTS_VARIABLE,
+  createExchange,
+  getVariable,
+  setVariable,
+  withBatchMembers,
+  withMeta,
+} from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { inferRuGrammar } from '../normalization/ru-grammar.js'
 import type { Glossary, GlossaryTerm } from '../normalization/term-tagger.js'
 import {
   type PreprocessReport,
-  chapterNeedsWork,
+  type PreprocessRow,
+  VAR_PREPROCESS_ROW,
+  createPreprocessChapterTool,
+  createWritePreprocessReport,
   digitMultiset,
   genderPins,
   pinnedGender,
-  readPreprocessPlan,
   serializePreprocessReport,
 } from './preprocess.js'
 
@@ -25,6 +36,27 @@ function writeQuality(value: unknown): void {
   writeFileSync(qualityPath(), JSON.stringify(value), 'utf-8')
 }
 
+const logger = { debug() {}, info() {}, warn() {}, error() {} }
+
+function ctxFor(settings: Record<string, unknown>, env: Record<string, string> = {}): ToolContext {
+  return {
+    run: {
+      global: { project: { root }, settings, env },
+      logger,
+    },
+  } as unknown as ToolContext
+}
+
+function batchPackage(members: Exchange<unknown>[]): Exchange<unknown> {
+  return withBatchMembers(
+    createExchange(
+      members.map((member) => member.item),
+      { items: members.map((member) => member.item) },
+    ),
+    members,
+  ) as Exchange<unknown>
+}
+
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'mt-tools-preprocess-'))
 })
@@ -33,56 +65,80 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-describe('readPreprocessPlan', () => {
-  it('defaults to a translate no-op when quality.json is missing', () => {
-    const plan = readPreprocessPlan(qualityPath())
-    expect(plan).toMatchObject({ verdict: 'translate', forced: false, skip: true })
-    expect(plan.chapters.size).toBe(0)
-  })
-
-  it('reads the verdict and per-chapter gate results', () => {
-    writeQuality({
-      verdict: 'preprocess',
-      chapters: [{ n: 1, pass: true }, { n: 2, pass: false }, { n: 3 }],
+describe('createPreprocessChapterTool', () => {
+  it('passes a passing chapter through without resolving the LLM', async () => {
+    writeQuality({ verdict: 'preprocess', chapters: [{ n: 1, pass: true }] })
+    const tool = createPreprocessChapterTool({
+      llm: () => {
+        throw new Error('llm must not be resolved for a passing chapter')
+      },
     })
-    const plan = readPreprocessPlan(qualityPath())
-    expect(plan).toMatchObject({ verdict: 'preprocess', forced: false, skip: false })
-    expect([...plan.chapters.entries()]).toEqual([
-      [1, true],
-      [2, false],
-      [3, true],
-    ])
+    const env = withMeta(createExchange('passing chapter'), { chapterNum: 1 })
+    const out = await tool.invoke(env, ctxFor({ 'gates.preprocess.artifact': qualityPath() }))
+
+    expect(out.item).toBe('passing chapter')
+    const row = getVariable<PreprocessRow>(out, VAR_PREPROCESS_ROW)
+    expect(row).toMatchObject({
+      n: 1,
+      text: 'passing chapter',
+      llmFixed: false,
+      linesChanged: 0,
+      digitsEqual: true,
+      calls: 0,
+    })
   })
 
-  it('honours the explicit force flag even on a translate verdict', () => {
-    writeQuality({ verdict: 'translate', chapters: [{ n: 1, pass: true }] })
-    const plan = readPreprocessPlan(qualityPath(), { force: true })
-    expect(plan).toMatchObject({ verdict: 'translate', forced: true, skip: false })
-  })
-
-  it('falls back to translate when the file is unreadable JSON', () => {
-    mkdirSync(join(root, 'chapters', 'schema'), { recursive: true })
-    writeFileSync(qualityPath(), '{not json', 'utf-8')
-    const plan = readPreprocessPlan(qualityPath())
-    expect(plan).toMatchObject({ verdict: 'translate', skip: true })
+  it('throws the core resolution-chain error when the gate has no artifact config', async () => {
+    const tool = createPreprocessChapterTool({ gate: 'unconfigured-gate' })
+    const env = withMeta(createExchange('chapter'), { chapterNum: 1 })
+    await expect(tool.invoke(env, ctxFor({}))).rejects.toThrow(
+      /Gate 'unconfigured-gate': no artifact configured/,
+    )
   })
 })
 
-describe('chapterNeedsWork', () => {
-  it('processes failed, missing and unknown chapters; skips passing ones', () => {
-    const plan = {
-      verdict: 'preprocess' as const,
-      forced: false,
-      skip: false,
-      chapters: new Map([
-        [1, true],
-        [2, false],
-      ]),
-    }
-    expect(chapterNeedsWork(plan, 1)).toBe(false)
-    expect(chapterNeedsWork(plan, 2)).toBe(true)
-    expect(chapterNeedsWork(plan, 3)).toBe(true)
-    expect(chapterNeedsWork({ ...plan, forced: true }, 1)).toBe(true)
+describe('createWritePreprocessReport', () => {
+  it('writes verdict and forced from the gate artifact over the batch rows', async () => {
+    writeQuality({ verdict: 'preprocess', chapters: [{ n: 1, pass: false }] })
+    const members = [
+      setVariable(withMeta(createExchange('chapter one'), { chapterNum: 1 }), VAR_PREPROCESS_ROW, {
+        n: 1,
+        text: 'chapter one',
+        llmFixed: true,
+        linesChanged: 2,
+        digitsEqual: true,
+        calls: 1,
+      } satisfies PreprocessRow),
+      setVariable(withMeta(createExchange('chapter two'), { chapterNum: 2 }), VAR_PREPROCESS_ROW, {
+        n: 2,
+        text: 'chapter two',
+        llmFixed: false,
+        linesChanged: 0,
+        digitsEqual: true,
+        calls: 0,
+      } satisfies PreprocessRow),
+    ]
+
+    const out = await createWritePreprocessReport().invoke(
+      batchPackage(members),
+      ctxFor({
+        'gates.preprocess.artifact': qualityPath(),
+        'gates.preprocess.force': true,
+      }),
+    )
+    const outputs = getVariable<MdOutputEntry[]>(out, MD_OUTPUTS_VARIABLE) ?? []
+    expect(outputs).toHaveLength(1)
+    expect(outputs[0]).toMatchObject({
+      name: 'preprocess-report',
+      subdir: 'schema',
+      filename: 'preprocess-report.json',
+    })
+
+    const parsed = JSON.parse(outputs[0]?.content ?? '{}') as PreprocessReport
+    expect(parsed.verdict).toBe('preprocess')
+    expect(parsed.forced).toBe(true)
+    expect(parsed.chapters.map((chapter) => chapter.n)).toEqual([1, 2])
+    expect(parsed.chapters[0]?.calls).toBe(1)
   })
 })
 

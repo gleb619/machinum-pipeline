@@ -25,6 +25,9 @@
   "settings": {
     "llm.tool": "mock",
     "llm.model": "",
-    "llm.cache": true
+    "llm.cache": true,
+    "gates.preprocess.artifact": "md://./chapters/schema/quality.json",
+    "gates.preprocess.forceEnv": "MT_FORCE_BRANCH",
+    "gates.preprocess.forceValue": "preprocess"
   }
 }

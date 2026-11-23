@@ -1,10 +1,8 @@
-import { join } from 'node:path'
-import { annotate, definePipeline, defineProcess, log, useCase } from '@mt/core'
+import { annotate, definePipeline, defineProcess, useCase } from '@mt/core'
 import '@mt/filters'
 import { createGlossaryExtractor, createSummaryTool, defineStatFreq } from '@mt/tools'
 import '@mt/waypoint'
 import {
-  type PreprocessPlan,
   VOCAB_MAX_NGRAM,
   VOCAB_MIN_WORD_LEN,
   VOCAB_TOP_K,
@@ -22,16 +20,13 @@ import {
 } from '@mt/tools'
 import {
   chaptersDirOf,
-  forcedBranch,
   properNounSources,
   qualityChapterSource,
-  qualityRootPath,
   qualityRootUri,
   qualitySourceUri,
   readRatioToMean,
 } from '../lib/config.js'
 import { installSampleMock } from '../lib/mock-llm.js'
-import { SKIP_LOG, readPreprocessPlan } from '../lib/preprocess.js'
 
 /**
  * Phase 2 — preparation: every artefact the translator needs, derived from the EN book.
@@ -137,45 +132,23 @@ export const quality = annotate(
 
 /**
  * Preprocess (LLM, failed chapters only): clean text → `chapters/clean/` plus
- * `schema/preprocess-report.json`. A `translate` verdict is a lazy no-op (no model call).
+ * `schema/preprocess-report.json`. The gate name is all this module configures:
+ * `filter://gate/preprocess` and the tools resolve the artifact from
+ * `settings["gates.preprocess.*"]` / `MT_GATE_PREPROCESS_*` at run time. A `translate`
+ * verdict is a lazy no-op (no model call, no file).
  */
-let preprocessPlanCache: PreprocessPlan | undefined
-function preprocessPlan(): PreprocessPlan {
-  preprocessPlanCache ??= readPreprocessPlan()
-  return preprocessPlanCache
-}
-
-/**
- * The whole stage keeps or drops the stream before any batch/tool work: the builtin
- * `filter://preprocess-needed` reads the quality artifact once and drops everything unless
- * the verdict is `preprocess` (or `force=true`, mirroring `MT_FORCE_BRANCH=preprocess`).
- * The plan is read lazily by the filter, so a combined phase sees the gate that ran earlier.
- */
-const preprocessGate = `filter://preprocess-needed?plan=${encodeURIComponent(
-  join(qualityRootPath(), 'schema', 'quality.json'),
-)}${forcedBranch() === 'preprocess' ? '&force=true' : ''}`
-
-/** Observes the same gate decision for the one skip log line (`tap` keeps, the filter drops). */
-let preprocessSkipLogged = false
-function logPreprocessSkip(): void {
-  if (!preprocessPlan().skip || preprocessSkipLogged) return
-  preprocessSkipLogged = true
-  log.info(SKIP_LOG)
-}
-
 const preprocessChapterChild = definePipeline({ id: 'practical-preprocess-chapter' }).use(
-  createPreprocessChapterTool({ plan: preprocessPlan }),
+  createPreprocessChapterTool(),
 )
 
 const preprocessReportChild = definePipeline({ id: 'practical-preprocess-report' }).use(
-  createWritePreprocessReport(preprocessPlan),
+  createWritePreprocessReport(),
 )
 
 export const preprocess = annotate(
   definePipeline({ id: 'practical-preprocess' })
     .from(qualityChapterSource())
-    .tap(logPreprocessSkip)
-    .subflow(preprocessGate)
+    .subflow('filter://gate/preprocess')
     .subflow('batch://members', preprocessChapterChild)
     .subflow('batch://', preprocessReportChild)
     .use(createEmitCleanChapter())

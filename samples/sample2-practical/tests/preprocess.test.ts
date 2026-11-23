@@ -19,7 +19,6 @@ import {
   inferRuGrammar,
 } from '@mt/tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { SKIP_LOG } from '../lib/preprocess.js'
 import { CHAPTERS, SAMPLE_DIR, clean, run } from './helpers.js'
 
 const SCHEMA_DIR = join(CHAPTERS, 'schema')
@@ -99,7 +98,11 @@ describe('preprocess branch decision', () => {
       env: NO_LLM_ENV,
       timeout: 120_000,
     })
-    const skipLines = output.split('\n').filter((line) => line.includes(SKIP_LOG))
+    const skipLines = output
+      .split('\n')
+      .filter((line) =>
+        line.includes('gate active=preprocess verdict=translate forced=false skip=true'),
+      )
     expect(skipLines).toHaveLength(1)
     expect(existsSync(CLEAN_DIR)).toBe(false)
     expect(existsSync(REPORT_FILE)).toBe(false)

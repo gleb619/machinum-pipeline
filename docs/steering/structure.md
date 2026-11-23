@@ -145,7 +145,7 @@ All tools live in `packages/tools/src/`, each as a `defineTool()` export:
 | `entity-projection.ts` | `projectEntities`, `writeEntities` | Glossary-to-chapter NER projection |
 | `chapter-quality.ts` | `analyzeChapter`, `buildQuality`, `createWriteQualityTool` | Offline quality gate + verdict |
 | `book-outputs.ts` | `writeSummaries`, `writeGlossary`, `writeTitles`, `tagWithGlossary`, `sortChapters` | Deterministic book-stage emitters |
-| `preprocess.ts` | `readPreprocessPlan`, `preprocessText`, `createPreprocessChapterTool` | Conditional typo/proofread/gender branch |
+| `preprocess.ts` | `preprocessText`, `createPreprocessChapterTool`, `createWritePreprocessReport` | Gate-aware (`readGatePlan` from core) typo/proofread/gender branch |
 | `batch-title-translator.ts` | `createBatchTitleTranslator` | One-request title batches |
 
 ## Runtime State Directory (`.mt/`)

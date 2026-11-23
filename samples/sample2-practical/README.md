@@ -47,7 +47,7 @@ per stage.
 | `preparation.ts#glossary` | cross-chapter term extraction → `chapters/glossary.json` |
 | `preparation.ts#glossaryIndex` | project the glossary onto the chapters where it occurs |
 | `preparation.ts#quality` | offline quality gate → `chapters/schema/quality.json` |
-| `preparation.ts#preprocess` | conditional typo/proofread/gender pass → `chapters/clean/` (the whole stage is a `filter://preprocess-needed` no-op on a `translate` verdict) |
+| `preparation.ts#preprocess` | conditional typo/proofread/gender pass → `chapters/clean/` (the whole stage is a `filter://gate/preprocess` no-op on a `translate` verdict) |
 | `translation.ts#translateTitles` | batch titles of five chapters → `chapters/titles.json` |
 | `translation.ts#translateChapters` | glossary-tagged body, one LLM call per line/block, summary injection, parity lint → `chapters/ru/chapter<N>.md` |
 | `translation.ts#assemble` | numeric chapter sort → `bookCompiler` → `chapters/book/book.md` + `book.json` |

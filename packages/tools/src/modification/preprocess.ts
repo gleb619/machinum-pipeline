@@ -1,4 +1,3 @@
-import { existsSync, readFileSync } from 'node:fs'
 import {
   type Exchange,
   type ToolContext,
@@ -6,7 +5,9 @@ import {
   category,
   createExchange,
   defineTool,
+  gateNeedsWork,
   getVariable,
+  readGatePlan,
   setVariable,
   tool,
 } from '@mt/core'
@@ -26,10 +27,11 @@ import {
 /**
  * Book preprocess stage: typos, proofreading, character gender.
  *
- * The decision is data: the quality artefact (`schema/quality.json`, path supplied by the
- * caller) says which chapters failed the gate. `{ force: true }` processes every chapter
- * (tests, manual overrides); a `translate` verdict without the override is a no-op (no LLM
- * call, no file).
+ * The decision is a gate-artifact projection: the tools take a gate name and
+ * `readGatePlan` resolves the artifact from exchange variable/meta, env and settings, then
+ * says which chapters failed the gate. Forcing the gate processes every chapter (tests,
+ * manual overrides); a non-active verdict without the override is a no-op (no LLM call, no
+ * file). Config is resolved inside `@mt/core`, never by the caller.
  *
  * Chapter text is cleaned with the shipped `createLlmTypoFix` tool (`chunkMode:'auto'`, its
  * line-count guard is reused as-is: a reply with a different line count is rejected and the
@@ -44,8 +46,6 @@ export const PREPROCESS_VERSION = 1
 /** Variable carrying one chapter's report row (and its cleaned text) between the stages. */
 export const VAR_PREPROCESS_ROW = 'preprocessRow'
 
-type Branch = 'translate' | 'preprocess'
-
 export interface PreprocessChapterReport {
   n: number
   llmFixed: boolean
@@ -57,7 +57,8 @@ export interface PreprocessChapterReport {
 /** `chapters/schema/preprocess-report.json` (stable order, no timestamps). */
 export interface PreprocessReport {
   version: number
-  verdict: Branch
+  /** Gate verdict exactly as recorded in the artifact (`'missing'` when unreadable). */
+  verdict: string
   forced: boolean
   chapters: PreprocessChapterReport[]
 }
@@ -65,17 +66,6 @@ export interface PreprocessReport {
 export interface PreprocessRow extends PreprocessChapterReport {
   /** Cleaned chapter (the exact bytes written to `chapters/clean/`). */
   text: string
-}
-
-export interface PreprocessPlan {
-  /** Verdict read from `quality.json` (`translate` when the file is absent/unreadable). */
-  verdict: Branch
-  /** `force` overrides the verdict for the whole book. */
-  forced: boolean
-  /** True when the stage must do nothing at all. */
-  skip: boolean
-  /** Chapter number -> `pass` as measured by the quality gate. */
-  chapters: Map<number, boolean>
 }
 
 /**
@@ -88,8 +78,8 @@ export interface PreprocessLlm {
 }
 
 export interface PreprocessChapterToolOptions {
-  /** Resolved at invoke time so a combined phase sees the quality gate that ran earlier. */
-  plan: () => PreprocessPlan
+  /** Gate name; resolves settings/env config (`gates.<name>.*`, `MT_GATE_<NAME>_*`). */
+  gate?: string
   /**
    * Explicit backend override. Precedence: this option > process-level installed provider /
    * picked backend > error. Resolved lazily at invoke time, never on the no-op branch.
@@ -97,52 +87,6 @@ export interface PreprocessChapterToolOptions {
   llm?: () => PreprocessLlm
   /** Lazy glossary: never read when no chapter is processed. */
   glossary?: () => Glossary
-}
-
-export interface ReadPreprocessPlanOptions {
-  /** Force the preprocess branch for the whole book. Default: false. */
-  force?: boolean
-}
-
-interface QualityLike {
-  verdict?: unknown
-  chapters?: { n?: unknown; pass?: unknown }[]
-}
-
-/** Reads the branch decision and the per-chapter verdicts from the quality artefact. */
-export function readPreprocessPlan(
-  qualityPath: string,
-  options: ReadPreprocessPlanOptions = {},
-): PreprocessPlan {
-  const forced = options.force === true
-  const chapters = new Map<number, boolean>()
-  let verdict: Branch = 'translate'
-
-  if (existsSync(qualityPath)) {
-    try {
-      const artifact = JSON.parse(readFileSync(qualityPath, 'utf-8')) as QualityLike
-      verdict = artifact.verdict === 'preprocess' ? 'preprocess' : 'translate'
-      for (const row of artifact.chapters ?? []) {
-        if (typeof row.n !== 'number' || !Number.isFinite(row.n)) continue
-        chapters.set(row.n, row.pass !== false)
-      }
-    } catch {
-      verdict = 'translate'
-    }
-  }
-
-  return {
-    verdict,
-    forced,
-    skip: (forced ? 'preprocess' : verdict) !== 'preprocess',
-    chapters,
-  }
-}
-
-/** A chapter is processed when it failed the gate (or the whole book is forced). */
-export function chapterNeedsWork(plan: PreprocessPlan, n: number): boolean {
-  if (plan.forced) return true
-  return plan.chapters.get(n) !== true
 }
 
 const GENDER_LABEL: Record<RuGender, string> = {
@@ -299,7 +243,7 @@ function passThrough(env: Exchange<string>, n: number): Exchange<string> {
 }
 
 /** Per-chapter stage: copy the chapter, or run the merged typo/gender pass when it failed. */
-export function createPreprocessChapterTool(options: PreprocessChapterToolOptions) {
+export function createPreprocessChapterTool(options: PreprocessChapterToolOptions = {}) {
   return defineTool<string, string>({
     name: 'preprocess-chapter',
     version: '1.0.0',
@@ -315,7 +259,9 @@ export function createPreprocessChapterTool(options: PreprocessChapterToolOption
     ],
     async invoke(env, ctx) {
       const n = Number(env.meta.chapterNum ?? 0)
-      if (!chapterNeedsWork(options.plan(), n)) return passThrough(env, n)
+      const gate = options.gate ?? 'preprocess'
+      const plan = readGatePlan(gate, env, ctx)
+      if (!gateNeedsWork(plan, n)) return passThrough(env, n)
       const llm = options.llm?.() ?? resolveProcessLlm()
       if (!llm) {
         throw new LlmError(
@@ -363,7 +309,7 @@ export function createEmitCleanChapter() {
 }
 
 /** Aggregation stage: writes `chapters/schema/preprocess-report.json` from the batch rows. */
-export function createWritePreprocessReport(plan: () => PreprocessPlan) {
+export function createWritePreprocessReport(gate = 'preprocess') {
   return defineTool<unknown, unknown>({
     name: 'write-preprocess-report',
     version: '1.0.0',
@@ -377,6 +323,7 @@ export function createWritePreprocessReport(plan: () => PreprocessPlan) {
       category(['analyzer']),
     ],
     async invoke(env, ctx) {
+      const plan = readGatePlan(gate, env, ctx)
       const members = batchMembersOf<unknown>(env) ?? []
       const rows = members
         .map((member) => getVariable<PreprocessRow>(member, VAR_PREPROCESS_ROW))
@@ -396,8 +343,8 @@ export function createWritePreprocessReport(plan: () => PreprocessPlan) {
         filename: 'preprocess-report.json',
         content: serializePreprocessReport({
           version: PREPROCESS_VERSION,
-          verdict: plan().verdict,
-          forced: plan().forced,
+          verdict: plan.verdict,
+          forced: plan.forced,
           chapters: rows,
         }),
       })

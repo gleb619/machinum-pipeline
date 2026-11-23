@@ -1413,6 +1413,19 @@ Pipelines therefore call `createSplitChapterTool()` with no arguments when the p
 the URI and the `statsUri` / `statsPath` overrides.
 
 Pure helpers (`buildStats`, `planSplit`, `buildQuality`, `buildGlossaryIndex`,
-`renderPriorTerms`, `buildVocabularyReport`, `projectEntities`, `readPreprocessPlan`) are
-exported for tests and custom pipelines. `withBookTitle`/TL273 was removed: `bookCompiler`
-takes `{ title, chapters }` directly.
+`renderPriorTerms`, `buildVocabularyReport`, `projectEntities`) are exported for tests and
+custom pipelines. `withBookTitle`/TL273 was removed: `bookCompiler` takes `{ title, chapters }`
+directly.
+
+### Gate-aware preprocess tools
+
+`createPreprocessChapterTool({ gate?, llm?, glossary? })` and
+`createWritePreprocessReport(gate = 'preprocess')` take a **gate name**, not a plan callback.
+Both call `readGatePlan(gate, env, ctx)` from `@mt/core` at invoke time: the artifact comes from
+exchange variable/meta overrides, then env `MT_GATE_<NAME>_ARTIFACT`, then settings
+`gates.<name>.artifact` (mt.json); `force` follows the same chain (`MT_GATE_<NAME>_FORCE`,
+`gates.<name>.force`, `gates.<name>.forceEnv`/`forceValue`). The chapter tool keeps
+`gateNeedsWork(plan, n)` so a passing chapter is copied byte-identically with no LLM resolved;
+the report tool reads the plan once per invoke and writes the unchanged
+`{ version, verdict, forced, chapters }` shape. A missing artifact *file* means verdict
+`missing` (skip unless forced); missing *config* throws the core resolution-chain error.

@@ -745,6 +745,35 @@ Content-hash keyed memoisation. `computeKey(tool, exchange)` (id + ephemeral var
 
 Atomic file I/O under `.mt/`. All writes: write to temp file → `fs.rename()`. `readJson/writeJson/append/exists/ensureDir`.
 
+## Stage gate (`gate.ts`)
+
+Generic primitive behind `filter://gate/<name>` (see [filters.md](filters.md)): a stage decides
+whether to run from a JSON **artifact** written by an earlier stage (`quality.json`).
+
+- **Control vs observability** — the artifact is the only control plane: it survives `mt resume`
+  and a fresh process. `GATE_EVENT` (`'gate'`) plus the caller's log line are observability only;
+  bus events are not persisted.
+- **API** — `resolveGateConfig(name, overrides, ctx)` resolves the config (throws when no artifact
+  is configured), `resolveGate(artifact, config)` is a pure projection, `gateNeedsWork(plan, n)`
+  answers per-chapter work, and `readGatePlan(name, exchange, ctx, uriOverrides?)` composes config
+  resolution + file read + projection. `GATE_EVENT` / `GateEventPayload` describe the decision.
+- **Resolution chain (first wins)** — artifact: exchange variable `gate.artifact` → `meta.gate.artifact`
+  → URI override → env `MT_GATE_<NAME>_ARTIFACT` → `settings["gates.<name>.artifact"]`. Force:
+  variable → `meta.gate` → URI override → env `MT_GATE_<NAME>_FORCE` (`'true'`/`'false'`) →
+  `settings["gates.<name>.force"]` → `gates.<name>.forceEnv` matching `gates.<name>.forceValue` →
+  `false`. `<NAME>` upper-cases the gate name and replaces non-alphanumerics with `_`. Env is
+  `{ ...process.env, ...ctx.run.global.env }`.
+- **Why lazy** — nothing is read at module load, so a rerun in the same process sees fresh env,
+  settings and artifact. No run-keyed globals or one-shot flags; the only module state is the read
+  cache.
+- **Decision** — `skip = !forced && verdict !== active`; a missing/unreadable/malformed artifact
+  file is not an error (verdict `'missing'`, skip unless forced). A missing artifact *config* throws
+  with the chain.
+- **Artifact addressing** — absolute path, project-relative path (`project.root`), `md://` URI, or
+  `@alias` resolved through the URI registry (alias expansion failure falls back to the raw string).
+- **Cache** — parsed JSON keyed by `(resolvedPath, mtimeNs, size)` with `statSync(..., { bigint: true })`;
+  a rewritten artifact invalidates itself. Missing files are never cached.
+
 ## Adding a New Built-in Source
 
 1. Create `packages/core/src/builtins/<scheme>-source.ts` implementing `Source<T>`
