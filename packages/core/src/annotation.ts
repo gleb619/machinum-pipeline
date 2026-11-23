@@ -25,7 +25,13 @@ import type {
  */
 
 /** Closed set of annotation kinds. Adding a kind is a deliberate core API change. */
-export const ANNOTATION_KINDS = Object.freeze(['tool', 'waypoint', 'useCase', 'category'] as const)
+export const ANNOTATION_KINDS = Object.freeze([
+  'tool',
+  'waypoint',
+  'useCase',
+  'category',
+  'filter',
+] as const)
 
 export type AnnotationKind = (typeof ANNOTATION_KINDS)[number]
 
@@ -112,21 +118,25 @@ export const waypoint = createAnnotationKind('waypoint', 'WT')
 /** Use-case annotation — `UC###` (the use-case index in docs/guiding/uc.md). */
 export const useCase = createAnnotationKind('useCase', 'UC')
 
+/** Filter annotation — `FT###` (the filter index in docs/steering/filters.md). */
+export const filter = createAnnotationKind('filter', 'FT')
+
 /** Category annotation — `category(['validator', 'markdown'])`. */
 export const category = createCategoryFactory()
 
-/** Every kind factory, keyed by kind. Sealed to the four kinds above. */
+/** Every kind factory, keyed by kind. Sealed to the five kinds above. */
 export const ANNOTATION_FACTORIES: Readonly<AnnotationFactories> = Object.freeze({
   tool,
   waypoint,
   useCase,
   category,
+  filter,
 })
 
 function assertAnnotation(value: unknown): asserts value is Annotation {
   if (typeof value !== 'object' || value === null) {
     throw new Error(
-      'Annotation must be an object created by tool(), waypoint(), useCase() or category()',
+      'Annotation must be an object created by tool(), waypoint(), useCase(), filter() or category()',
     )
   }
   const kind = (value as { kind?: unknown }).kind
@@ -137,7 +147,7 @@ function assertAnnotation(value: unknown): asserts value is Annotation {
   }
   if (!Object.isFrozen(value)) {
     throw new Error(
-      'Annotation must be frozen — create it with tool(), waypoint(), useCase() or category()',
+      'Annotation must be frozen — create it with tool(), waypoint(), useCase(), filter() or category()',
     )
   }
   if (kind === 'category') {

@@ -255,6 +255,9 @@ importers:
       '@mt/cli':
         specifier: workspace:*
         version: link:../cli
+      '@mt/common':
+        specifier: workspace:*
+        version: link:../common
       '@mt/components':
         specifier: workspace:*
         version: link:../components
@@ -341,6 +344,9 @@ importers:
       '@markschema/mdshape':
         specifier: ^1.0.0
         version: 1.0.0
+      '@mt/common':
+        specifier: workspace:*
+        version: link:../common
       '@mt/core':
         specifier: workspace:*
         version: link:../core
@@ -506,6 +512,9 @@ importers:
       '@mt/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@mt/filters':
+        specifier: workspace:*
+        version: link:../../packages/filters
       '@mt/tools':
         specifier: workspace:*
         version: link:../../packages/tools

@@ -64,6 +64,7 @@ export interface AnnotationFactories {
   readonly waypoint: AnnotationKindFactory
   readonly useCase: AnnotationKindFactory
   readonly category: CategoryFactory
+  readonly filter: AnnotationKindFactory
 }
 
 /** Record kept by the process-wide registry for every annotated value. */

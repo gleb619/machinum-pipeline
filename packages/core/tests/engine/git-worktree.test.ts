@@ -128,7 +128,9 @@ function mockTarget<T>(): Target<T> & { written: Envelope<T>[]; opened: boolean;
 // Core git-worktree engine functions
 // ---------------------------------------------------------------------------
 
-describe('git-worktree engine', () => {
+// Real `git rebase`/`merge` calls run slower when the workspace builds and tests in
+// parallel; the 5s default trips on load only, so give the suite a wider margin.
+describe('git-worktree engine', { timeout: 30_000 }, () => {
   let repoRoot: string
 
   beforeEach(() => {

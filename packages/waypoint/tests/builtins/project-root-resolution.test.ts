@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ParsedUri, SourceContext, TargetContext } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createChapterOutputSource, createChapterOutputTarget } from '../../src/chapter-output.js'
+import { createChapterInputSource } from '../../src/chapter-input.js'
+import { createChapterOutputTarget } from '../../src/chapter-output.js'
 import { createJsonlSource, createJsonlTarget } from '../../src/jsonl.js'
 import { createSchemaDocSource, createSchemaDocTarget } from '../../src/schema-doc.js'
 
@@ -94,12 +95,12 @@ describe('waypoint paths resolve against project.root, not process.cwd()', () =>
     expect(existsSync(join(otherCwd, 'chapters'))).toBe(false)
   })
 
-  it('chapter-output source reads a relative dir under project.root', async () => {
+  it('chapter source reads a relative dir under project.root', async () => {
     mkdirSync(join(projectRoot, 'chapters'))
     writeFileSync(join(projectRoot, 'chapters', 'chapter1.md'), '# Ch 1')
 
     const out: unknown[] = []
-    for await (const env of createChapterOutputSource<string>(uri('chapter', 'chapters')).start(
+    for await (const env of createChapterInputSource<string>(uri('chapter', 'chapters')).start(
       ctx(),
     )) {
       out.push(env.item)

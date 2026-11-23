@@ -10,6 +10,8 @@
     "runner:en": "NODE_OPTIONS='--import tsx' mt run ./pipelines/normalization.ts --pipeline extractEn",
     "runner:stats": "NODE_OPTIONS='--import tsx' mt run ./pipelines/normalization.ts --pipeline stats",
     "runner:split": "NODE_OPTIONS='--import tsx' mt run ./pipelines/normalization.ts --pipeline split",
+    "runner:filter-cleanup": "NODE_OPTIONS='--import tsx' mt run ./pipelines/filtering.ts --pipeline cleanup",
+    "runner:filter-series": "NODE_OPTIONS='--import tsx' mt run ./pipelines/filtering.ts --pipeline seriesSplit",
     "runner:quality": "NODE_OPTIONS='--import tsx' mt run ./pipelines/preparation.ts --pipeline quality",
     "runner:preprocess": "NODE_OPTIONS='--import tsx' mt run ./pipelines/preparation.ts --pipeline preprocess",
     "runner:titles": "NODE_OPTIONS='--import tsx' mt run ./pipelines/translation.ts --pipeline translateTitles",
@@ -28,13 +30,14 @@
     "compare": "tsx scripts/compare-runs.ts",
     "info": "mt info",
     "example": "pnpm run runner",
-    "cleanup": "rm -rf chapters/en chapters/ru chapters/schema chapters/book chapters/titles.json chapters/glossary.json .mt .mt-translate-prompts.jsonl",
+    "cleanup": "rm -rf chapters/en chapters/ru chapters/schema chapters/book chapters/filtered chapters/titles.json chapters/glossary.json .mt .mt-translate-prompts.jsonl",
     "lint": "biome check .",
     "test": "vitest run --no-file-parallelism"
   },
   "dependencies": {
     "@mt/cli": "workspace:*",
     "@mt/core": "workspace:*",
+    "@mt/filters": "workspace:*",
     "@mt/tools": "workspace:*",
     "@mt/waypoint": "workspace:*"
   },

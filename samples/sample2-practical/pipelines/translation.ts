@@ -20,8 +20,7 @@ import {
   writeTitles,
 } from '@mt/tools'
 import '@mt/waypoint'
-import { CHAPTERS_DIR, chapterDocs } from '../lib/config.js'
-import { bookSource } from '../lib/input.js'
+import { CHAPTERS_DIR, bookChapterSource } from '../lib/config.js'
 import { installSampleMock } from '../lib/mock-llm.js'
 
 /**
@@ -61,8 +60,7 @@ const titlesChild = definePipeline({ id: 'practical-translate-titles-child' })
   .to('@chapters')
 
 export const translateTitles = definePipeline({ id: 'practical-translate-titles' })
-  .from('@book2')
-  .flatMap(async (markdown) => chapterDocs(markdown))
+  .from('@book2-chapters')
   .subflow('batch://?size=5', titlesChild)
 
 /** Bodies: tag terms, translate titles, translate blocks, lint parity, write `chapters/ru/`. */
@@ -91,8 +89,7 @@ const chaptersChild = annotate(
 
 export const translateChapters = annotate(
   definePipeline({ id: 'practical-translate-chapters' })
-    .from(bookSource())
-    .flatMap(async (markdown) => chapterDocs(markdown))
+    .from(bookChapterSource())
     .subflow('batch://?size=5', chaptersChild),
   useCase('UC013', { name: 'Batch items (Item[])' }),
 )
@@ -106,8 +103,7 @@ const assembleChild = definePipeline({ id: 'practical-assemble-child' })
   .to('book://./chapters/book')
 
 export const assemble = definePipeline({ id: 'practical-assemble' })
-  .from('@ru')
-  .flatMap(async (markdown) => chapterDocs(markdown))
+  .from('@ru-chapters')
   .subflow('batch://?size=1000', assembleChild)
 
 export default defineProcess([translateTitles, translateChapters, assemble], {

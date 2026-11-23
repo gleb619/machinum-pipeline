@@ -16,6 +16,7 @@ import type { GlobalContext, Pipeline, Process } from '@mt/core'
 // Ensure built-in sources/targets are registered before resolving URIs
 import '@mt/waypoint'
 
+import { registerConfiguredFilters } from '../utils/filters-config.js'
 import { DuplexLogger } from '../utils/logger.js'
 import type { LogFormat } from '../utils/logger.js'
 import { type RemoteRunFlags, runOnWorker, runRemotePipeline } from '../utils/remote-run.js'
@@ -182,6 +183,10 @@ export async function runCommand(args: string[]): Promise<void> {
     if (outcome.exitCode !== 0) process.exit(outcome.exitCode)
     return
   }
+
+  // Project-scoped mt.json filters must be registered before the pipeline module is
+  // imported: `.subflow('filter://…')` resolves code names at definition time.
+  await registerConfiguredFilters(projectRoot)
 
   // Load the runnable export (pipeline or process)
   const runnable = await loadRunnable(pipelineFile, pipelineName)

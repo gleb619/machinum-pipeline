@@ -108,6 +108,7 @@ Import `'@mt/waypoint'` as a side-effect to register all URI schemes:
 | `hs://` / `http://` | `http-server.ts` | Long-lived HTTP source (POST endpoint) |
 | `http://` / `https://` | `http-target.ts` | Outbound HTTP client target (one request per exchange) |
 | `chapter://` | `chapter-output.ts` | Chapter output (language-folder target) |
+| `chapter://` | `chapter-input.ts` | Chapter source: `meta.chapterNum` stamped, non-chapter `.md` skipped |
 | `schema-doc://` | `schema-doc.ts` | Per-chapter schema-doc output |
 | `git://` | `git-worktree.ts` | Git worktree-aware source/target with optional commit |
 | `range://` | `range.ts` | Integer range source (`<start>..<end>`, `?step=` magnitude) |

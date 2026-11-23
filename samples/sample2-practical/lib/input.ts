@@ -1,1 +1,7 @@
-export { BOOK2, bookSource, chapterDocs, chapterNumberOf, chapterOnly } from './config.js'
+export {
+  BOOK2,
+  bookChapterSource,
+  bookSource,
+  chapterNumberOf,
+  qualityChapterSource,
+} from './config.js'

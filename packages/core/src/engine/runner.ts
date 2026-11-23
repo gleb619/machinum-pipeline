@@ -16,6 +16,7 @@ import {
   toExchange,
   withBatchMembers,
 } from '../exchange.js'
+import { resolveFilter } from '../filters.js'
 import { formatLogLine } from '../logging.js'
 import {
   type MetricsRecorder,
@@ -29,7 +30,14 @@ import type {
   CheckpointNode,
   Envelope,
   ExchangeInput,
+  FilterContext,
+  FilterDecision,
+  FilterPredicate,
+  FilterPrepare,
+  FilterRef,
+  FilterStepStats,
   GlobalContext,
+  InlineFilterPredicate,
   Logger,
   ParsedUri,
   Pipeline,
@@ -144,6 +152,73 @@ function toBatchEnvelope(group: Envelope<unknown>[]): Envelope<unknown> {
  */
 async function* normalizeStream(source: AsyncIterable<ExchangeInput<unknown>>): EnvelopeStream {
   for await (const raw of source) yield toExchange(raw)
+}
+
+/** Replayable view of an upstream stream, handed to a stateful filter's `prepare` hook. */
+interface PreparedInput {
+  /** Envelopes pulled by the hook; every one is buffered for replay. */
+  readonly input: AsyncIterable<Envelope<unknown>>
+  /** Buffered prefix followed by the live tail; what the filter loop consumes. */
+  replay(): AsyncIterable<Envelope<unknown>>
+}
+
+/**
+ * Tee an upstream stream so a `prepare` hook can consume it and the filter loop still sees
+ * every envelope, in order. Nothing is pulled until the hook (or the replay loop, when the
+ * hook consumes nothing) asks for it, so a hook that ignores its input costs nothing.
+ *
+ * The hook's iterator is detached: ending it early (a `break` in `for await`) never closes
+ * the upstream, it just stops the pre-pass.
+ */
+function teeForPrepare(source: AsyncIterable<Envelope<unknown>>): PreparedInput {
+  const iterator = source[Symbol.asyncIterator]()
+  const buffered: Envelope<unknown>[] = []
+  let sourceDone = false
+
+  const pull = async (): Promise<IteratorResult<Envelope<unknown>>> => {
+    if (sourceDone) return { done: true, value: undefined }
+    const next = await iterator.next()
+    if (next.done) sourceDone = true
+    return next
+  }
+
+  const input: AsyncIterable<Envelope<unknown>> = {
+    async *[Symbol.asyncIterator]() {
+      while (true) {
+        const next = await pull()
+        if (next.done) return
+        buffered.push(next.value)
+        yield next.value
+      }
+    },
+  }
+
+  return {
+    input,
+    async *replay() {
+      for (const env of buffered) yield env
+      buffered.length = 0
+      while (true) {
+        const next = await pull()
+        if (next.done) return
+        yield next.value
+      }
+    },
+  }
+}
+
+/** Validate a filter decision; a non-boolean result is an item error. */
+function decodeFilterDecision(
+  decision: FilterDecision,
+  filterName: string,
+): { keep: boolean; reason?: string } {
+  if (typeof decision === 'boolean') return { keep: decision }
+  if (decision !== null && typeof decision === 'object' && typeof decision.keep === 'boolean') {
+    return decision.reason === undefined
+      ? { keep: decision.keep }
+      : { keep: decision.keep, reason: decision.reason }
+  }
+  throw new TypeError(`filter '${filterName}' returned a non-boolean decision: ${String(decision)}`)
 }
 
 /**
@@ -534,6 +609,9 @@ export class Runner {
 
       const upstream = stream
 
+      // Set by a `filter` step so its drained stream can report counters on `step-done`.
+      let stepStats: FilterStepStats | undefined
+
       switch (step.type) {
         case 'source': {
           hasSourceStep = true
@@ -655,6 +733,17 @@ export class Runner {
           })()
           break
         }
+        case 'filter': {
+          if (!stream && !hasSourceStep) {
+            stream = emptyEnvelope()
+          }
+          if (!stream) {
+            throw new Error('Filter step requires a preceding stream or source step')
+          }
+          stepStats = { filter: String(step.config.uri ?? ''), kept: 0, dropped: 0 }
+          stream = this.filterStream(step, stream, stepId, pipeline, runContext, stepStats)
+          break
+        }
         case 'fork': {
           if (!stream && !hasSourceStep) {
             stream = emptyEnvelope()
@@ -685,7 +774,7 @@ export class Runner {
       // A stream-shaped step ends where its consumer stops pulling, so the boundary is
       // only observable on the stream itself — record it as the envelopes run out.
       if (stream && stream !== upstream) {
-        stream = this.trackStep(stepId, stream)
+        stream = this.trackStep(stepId, stream, stepStats)
       }
     }
 
@@ -1284,6 +1373,191 @@ export class Runner {
   }
 
   /**
+   * Run an engine-internal `filter` step over a stream: one envelope at a time, strictly
+   * sequential and order preserving — the predicate decides pass/drop, the stream shrinks.
+   *
+   * An envelope carrying `items[]` is a batch package: the predicate is applied to each member
+   * as a read-only projection (`item` = the member, `items` = the full package, package
+   * id/meta/variables). Non-matching members are removed and a package left with zero members
+   * is dropped; otherwise the package is rebuilt once through the exchange helpers with its
+   * id/meta/variables preserved. Plain envelopes are judged on `item`. One rule for both.
+   *
+   * A `filter` step is DSL-only (`.subflow('filter://…')`), like `batch`. Emitted envelopes
+   * keep their id/meta/variables untouched; a drop is not an error. A resolved ref carries its
+   * filter and coerced params from definition time; a pending ref (an unknown name at
+   * definition) is resolved here, before the first pull — it may be a project declaration.
+   * A throw or a non-boolean decision is an item error under the pipeline `onError` policy;
+   * for a batch package the error applies to the whole package, never to one member.
+   *
+   * A stateful filter (`prepare`) runs its pre-pass lazily at the first pull, once per attempt,
+   * over the current stream segment (the resumed tail after a crash). The upstream is teed:
+   * the envelopes the hook pulls are buffered and replayed into the loop. The derived predicate
+   * lives only in this attempt — nothing about `prepare` is checkpointed, so resume re-runs it.
+   * A throw in `prepare` fails the step (never an item error: there is no item to skip).
+   *
+   * `stats` accumulates `kept`/`dropped` for this attempt. Batch packages count MEMBERS — the
+   * package itself is only the transport. A dropped package contributes its dropped members and
+   * nothing else; a package skipped by the error policy contributes nothing (an error is not a
+   * filter drop). One INFO summary line is emitted when the stream drains.
+   */
+  private filterStream(
+    step: PipelineStep,
+    sourceStream: EnvelopeStream,
+    stepId: string,
+    pipeline: Pipeline,
+    runContext: RunContext,
+    stats: FilterStepStats,
+  ): EnvelopeStream {
+    const uri = String(step.config.uri ?? '')
+    const inline = step.config.predicate as InlineFilterPredicate | undefined
+    const ref = step.config.ref as FilterRef | undefined
+    const named =
+      inline === undefined ? (ref?.kind === 'filter' ? ref : resolveFilter(uri)) : undefined
+    const filterName = named ? named.filter.name : String(step.config.name ?? uri)
+    const prepare: FilterPrepare | undefined =
+      named && 'prepare' in named.filter ? named.filter.prepare : undefined
+    const onError =
+      (step.config.onError as ErrorPolicy | undefined) ??
+      pipeline.onError ??
+      this.globalContext.defaults.onError
+    const stepInfo: StepInfo = { stepId, name: filterName, type: 'filter', index: 0 }
+    const stepRun = this.stepRunContext(runContext, stepId)
+    const filterCtx: FilterContext = { run: stepRun, step: stepInfo }
+    const logger = this.logger(stepId)
+
+    const fail = async (env: Envelope<unknown>, error: unknown): Promise<void> => {
+      const failure = error instanceof Error ? error : new Error(String(error))
+      if (onError === 'fail-run') throw failure
+      if (onError === 'dead-letter') {
+        await writeDeadLetter(this.store, runContext.runId, env, failure, stepId)
+        logger.warn(`Filter ${filterName} failed, written to dead-letter queue: ${failure}`)
+        return
+      }
+      logger.warn(`Filter ${filterName} failed, skipping item: ${failure}`)
+    }
+
+    const evaluate = (
+      env: Envelope<unknown>,
+      ctx: FilterContext,
+      prepared: FilterPredicate | undefined,
+    ): FilterDecision | Promise<FilterDecision> => {
+      if (inline) return inline(env, ctx)
+      if (!named) {
+        throw new Error(`Step ${stepId}: filter step has neither a ref nor an inline predicate`)
+      }
+      if (prepared) return prepared(env, named.params, ctx)
+      if ('when' in named.filter) return named.filter.when(env, named.params, ctx)
+      throw new Error(`Step ${stepId}: filter '${filterName}' has no predicate to evaluate`)
+    }
+
+    return (async function* () {
+      let stream: AsyncIterable<Envelope<unknown>> = sourceStream
+      let prepared: FilterPredicate | undefined
+      if (prepare && named) {
+        const tee = teeForPrepare(sourceStream)
+        try {
+          const predicate = await prepare(tee.input, named.params, filterCtx)
+          if (typeof predicate !== 'function') {
+            throw new TypeError(
+              `filter '${filterName}' prepare() must return a predicate function, got ${typeof predicate}`,
+            )
+          }
+          prepared = predicate
+        } catch (error) {
+          throw error instanceof Error ? error : new Error(String(error))
+        }
+        stream = tee.replay()
+      }
+
+      for await (const env of stream) {
+        const items = env.items
+        // A package is judged per member; a plain envelope on its own `item`. One rule for both.
+        if (items !== undefined) {
+          const kept: unknown[] = []
+          // Per-package counters: committed only when the package completes, so a package
+          // skipped by the error policy does not leave a half-counted tally behind.
+          let membersKept = 0
+          let membersDropped = 0
+          let failed = false
+          for (const [index, member] of items.entries()) {
+            try {
+              const decision = await evaluate(
+                { id: env.id, item: member, items, meta: env.meta, variables: env.variables },
+                filterCtx,
+                prepared,
+              )
+              const { keep, reason } = decodeFilterDecision(decision, filterName)
+              if (keep) {
+                kept.push(member)
+                membersKept += 1
+              } else {
+                membersDropped += 1
+                logger.debug(
+                  `filter '${uri}' dropped ${env.id} member ${index}`,
+                  reason === undefined
+                    ? { filter: uri, id: env.id, index }
+                    : { filter: uri, id: env.id, index, reason },
+                )
+              }
+            } catch (error) {
+              // A member failure is an item error for the WHOLE package: one dead-letter entry,
+              // whole envelope skipped. No per-member error policy.
+              await fail(env, error)
+              failed = true
+              break
+            }
+          }
+          if (failed) continue
+          stats.kept += membersKept
+          stats.dropped += membersDropped
+          if (kept.length === 0) continue
+          // Rebuilt through the exchange helpers once; id/meta/variables stay as they were.
+          yield createExchange(kept, {
+            id: env.id,
+            meta: env.meta,
+            variables: env.variables,
+            items: kept,
+          })
+          continue
+        }
+
+        let decision: FilterDecision
+        try {
+          decision = await evaluate(env, filterCtx, prepared)
+        } catch (error) {
+          await fail(env, error)
+          continue
+        }
+        let outcome: { keep: boolean; reason?: string }
+        try {
+          outcome = decodeFilterDecision(decision, filterName)
+        } catch (error) {
+          await fail(env, error)
+          continue
+        }
+        if (!outcome.keep) {
+          stats.dropped += 1
+          logger.debug(
+            `filter '${uri}' dropped ${env.id}`,
+            outcome.reason === undefined
+              ? { filter: uri, id: env.id }
+              : { filter: uri, id: env.id, reason: outcome.reason },
+          )
+          continue
+        }
+        stats.kept += 1
+        yield env
+      }
+
+      logger.info(`filter '${uri}' kept ${stats.kept} dropped ${stats.dropped}`, {
+        filter: uri,
+        kept: stats.kept,
+        dropped: stats.dropped,
+      })
+    })()
+  }
+
+  /**
    * Write a stream into a target, then close it (with optional auto-commit).
    * A target is a sink — the stream it consumed stays exhausted for downstream steps.
    */
@@ -1462,11 +1736,17 @@ export class Runner {
    * lifecycle of every run of the process. Lifecycle events never register the publishing
    * run as an emitter of their channel.
    */
-  private async emitEvent(type: RunEventType, stepId?: string, error?: string): Promise<void> {
+  private async emitEvent(
+    type: RunEventType,
+    stepId?: string,
+    error?: string,
+    stats?: FilterStepStats,
+  ): Promise<void> {
     if (!this.runId) return
     const event: RunEvent = { type, ts: new Date().toISOString(), runId: this.runId }
     if (stepId) event.stepId = stepId
     if (error) event.error = error
+    if (stats) event.stats = { ...stats }
     await this.store.append(`${JSON.stringify(event)}\n`, 'runs', this.runId, 'events.jsonl')
     this.publishEvent(event)
     publishBusEvent(event)
@@ -1505,13 +1785,17 @@ export class Runner {
    * The event is skipped when the consumer abandons the stream early (a throw upstream),
    * so a step never reports completion it did not reach.
    */
-  private trackStep(stepId: string, stream: EnvelopeStream): EnvelopeStream {
+  private trackStep(
+    stepId: string,
+    stream: EnvelopeStream,
+    stats?: FilterStepStats,
+  ): EnvelopeStream {
     const runner = this
     return (async function* () {
       for await (const env of stream) {
         yield env
       }
-      await runner.emitEvent('step-done', stepId)
+      await runner.emitEvent('step-done', stepId, undefined, stats)
       // No persist here: intermediate streams drain inside the target's write loop,
       // before the target closes — a persist at this point would clamp the cursor
       // to not-yet-committed output. The target step's step-done persist covers it.

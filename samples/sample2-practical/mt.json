@@ -17,7 +17,10 @@
     "chapters": "md://./chapters",
     "en": "md://./chapters/en",
     "ru": "md://./chapters/ru",
-    "schema": "md://./chapters/schema"
+    "schema": "md://./chapters/schema",
+    "book2-chapters": "chapter://../../books/book2",
+    "en-chapters": "chapter://./chapters/en",
+    "ru-chapters": "chapter://./chapters/ru"
   },
   "settings": {
     "llm.tool": "mock",

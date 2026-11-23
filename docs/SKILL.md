@@ -2,8 +2,8 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.36.0 | 2026-11-23 -->
-<!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,webui,waypoint,tools}.md -->
+<!-- skill-version: 1.37.0 | 2026-11-23 -->
+<!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli, filters, filter-uri), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,webui,waypoint,tools,filters}.md -->
 
 # mt (machinum-pipeline) for coding agents
 
@@ -36,6 +36,7 @@ pipelines/*.ts       pipeline modules (default export = the pipeline)
 `mt init` scaffolds `mt.json`, `.mt/`, `.gitignore` entries and `.mt/master.key`.
 
 `mt.json` keys you will touch: `project.name`, `pipelines[]`, `uris{}` (named aliases),
+`filters{}` (project `filter://` names, see Pipeline DSL),
 `settings.llm.{tool,model,use}`, `settings.constants.<NAME>` (tunable overrides, below), `secrets.envFile`,
 `imports[]`, `defaults.{retry,onError,concurrency}`,
 `scripts.{install,start,end,stop,exit,resume,error}` (paths to hook pipelines), `router.port`,
@@ -67,6 +68,8 @@ export default definePipeline({ id: 'translate', retry: { max: 3, backoffMs: 100
   .subflow('batch://', bareBatchPipe)        // bare form: size from MT_BATCH_SIZE (default 5)
   .subflow('batch://members', memberPipe)    // per-member child: source + return injected
   .subflow(otherPipeline)                    // inline nested pipeline, same Runner
+  .subflow('filter://no-repetition?min=8')   // named filter: keep/drop pass, no child pipeline
+  .filter((ex) => typeof ex.item === 'string') // inline predicate filter step (same engine node)
   .fork(branchA, branchB, branchC)           // parallel: branches per envelope, deterministic merge
   .forkSync(childPipeline)                   // sequential: child Runner per envelope
   .to('md://./out')                          // Target
@@ -130,6 +133,42 @@ export default definePipeline({ id: 'translate', retry: { max: 3, backoffMs: 100
   each merging back in arrival order. Both forms validate at definition time: every branch must
   be a pipeline without its own `.from()`; a branch without a target merges back into the parent
   stream, an explicit `.to()` redirects it.
+- **Filters** drop items instead of transforming them. `.subflow('filter://<name>[/<pos>…][?<key>=<value>…]')`
+  pushes one engine-internal `filter` step (a real, checkpointed step: no child pipeline, no nested
+  run); `.filter(predicate)` is the same step with an inline predicate — `.filter('filter://odd')` and
+  `.filter('odd')` are TypeErrors, named filters go through `.subflow()`, and a child pipeline passed to
+  the filter form is rejected too. `true` (or `{ keep, reason? }`) keeps the envelope, `false` drops it;
+  a throw is an item error under `onError`, never a drop. A batch package is judged per member and a
+  package that keeps nothing is dropped whole; survivor ids/meta/variables stay. The pass is sequential
+  and order-preserving. Drops log at DEBUG (`MT_LOG_LEVEL=debug`); every step ends with INFO
+  `filter '<uri>' kept N dropped M` and `step-done` stats `{ filter, kept, dropped }` in `events.jsonl`.
+- Named filters resolve through the process-wide registry in `@mt/core`:
+  `defineFilter(name).params([{ name, in: 'path'|'query', type: 'string'|'number'|'boolean'|'range' }])`
+  `.describe('…').appliesTo('number'|'string'|'exchange')` then exactly one of
+  `.when((ex, params, ctx) => …)` (stateless) or `.prepare(async (input, params, ctx) => predicate)`
+  (a pre-pass over a replayable tee of the input — derived state is **never** persisted, a resumed run
+  re-derives it), finished with `.register()`. `defineFilterAlias(name).to('filter://…').describe('…')
+  .register()` is a transparent second name (no engine node). Filters and aliases share one namespace;
+  a duplicate name is a definition-time error, re-registering the same definition is a no-op.
+- Builtins: the `@mt/filters` package registers them as a side effect of being imported (like
+  `mt/waypoint` for URI schemes): `odd`, `even`,
+  `gt/<n>`, `lt/<n>`, `between/<a>..<b>`, `non-empty`, `matches/<pattern>`, `id-starts/<prefix>`,
+  `non-blank`, `no-url`, `no-ads`, `no-boilerplate`, `no-repetition?min=8`, `no-typo-symbols`,
+  `min-length/<n>`, `max-length/<n>`, `chapter-longer-than-avg?factor=1.5` (stateful: keeps chapters over
+  `factor`× the stream mean, for a following split) and the `series-filter` alias. Catalogue:
+  `pnpm filters` (Markdown/`--json`), annotations: `pnpm annotations --kind filter` (`FT###`). There is
+  no `mt/filters` subpath export yet — import `@mt/filters`, or register filters in your own module.
+- `pipe()` is `definePipeline()` under a child-oriented name (same builder; the idiomatic argument to a
+  real `.subflow('<source>', pipe)` child).
+- mt.json `filters` declares project-scoped names, bound before the pipeline module is imported so
+  `.subflow('filter://mine')` resolves at definition time:
+  `{ "short": { "kind": "builtin", "use": "min-length", "n": 200 } }` (binds an already-registered
+  filter; every extra key is one of its params) or `{ "title-only": { "kind": "module",
+  "from": "filters/title-only.ts" } }` (default export = predicate function or
+  `{ when | predicate | prepare, params?, appliesTo?, description? }`; `from` must stay inside the
+  project tree). `describe` is optional catalogue text. A colliding name fails at load. Only local
+  `mt run` / `mt resume` / `mt explain` bind them (`--remote`, `mt serve` and MCP do not yet), and a
+  `builtin` binding needs that filter already registered in the process.
 - `onError`: `fail-run` (default) | `skip-item` | `dead-letter` (-> `.mt/runs/<id>/dead-letter.jsonl`).
 - A **root** pipeline with a source and no target is valid: the Runner appends a `void://` target
   that discards the envelopes (and counts them for the checkpoint). Nested children keep their own
@@ -143,7 +182,7 @@ export default definePipeline({ id: 'translate', retry: { max: 3, backoffMs: 100
 |---|---|
 | `jsonl://./f.jsonl` | JSON lines; source accepts globs; each line `{ "item": ... }` |
 | `md://./dir` or `md://./f.md` | Markdown files / single file; source `?split=chunks\|paragraphs\|lines` fans each file out with that registered splitter; target `?series=true` runs the registered `series` splitter before writing (the split a `.subflow('series://', pipe)` side branch performs). Dir mode writes `chapter<num>.md` from `meta.chapterNum` (must be a non-negative integer — negative/fractional/string values and duplicate numbers throw instead of being rewritten or overwriting, `0` is honoured); the legacy `meta.chapter` routing key may also be one safe path segment (`chapter1-counts.md`) |
-| `chapter://./en/` | language-folder chapter layout |
+| `chapter://./en/` | chapter target: writes `<dir>/[<lang>/]chapter<num>.md` from `meta.lang` + `meta.chapterNum`. `chapter://<dir>` or `chapter://<file.md>` source: one envelope per chapter with `meta.chapterNum` already stamped — file **names** decide the corpus (normalized `chapter7.md`, or authored `chapter-1.en.md` with the inline lang beating the folder), and the `# Chapter N` / `# Глава N` heading fallback runs only when no name in the corpus carries a number, so derived artefacts that repeat a chapter heading (`schema/chapter1.summary.md`) stay out; a single `.md` file root yields one envelope; `?only=1,3` narrows (else `MT_ONLY_CHAPTERS`), order is lang → number — not `md://`'s path order, so replacing a `md://` entry point reorders the stream and invalidates existing run cursors |
 | `book://./out/book` | book target — writes `book.md` (the book) + `book.json` (TOC + warnings); feed it the output of the `bookCompiler` tool (`mt/tools`) |
 | `hs://http://...` | HTTP source (`POST <path>` ingest). Shares the `mt serve` listener when run in the same process/port; `/health` and `/events` move under the ingest path when shared; `/api/*` ingest paths are rejected |
 | `http://host/path` / `https://host/path` | HTTP target — one request per exchange; `?method=POST\|PUT\|PATCH\|DELETE`, `?bearer=ENV_NAME` (env/vault ref, never inline), `?timeoutMs=`, `?retries=`, `?batch=true` (body carries `items[]`), `?contentType=json\|item\|text`, `?header.X-Foo=bar`; `hs://` is source-only |
@@ -164,20 +203,24 @@ stdin and writes the persisted envelope as one stdout JSON line (errors on stder
 
 ### Programmatic aliases
 
-Tools and waypoints share the `define*Alias(name).to(target).register()` builder shape:
+Tools, waypoints, schemes and filters share the `define*Alias(name).to(target).register()` builder shape:
 
 ```ts
-import { defineSchemeAlias, defineToolAlias, defineWaypointAlias } from 'mt'
+import { defineFilterAlias, defineSchemeAlias, defineToolAlias, defineWaypointAlias } from 'mt'
 
 const short = defineToolAlias('short-name').to(someTool).describe('…').register()
 // returns a Tool facade: same invoke/cacheable/idempotent/args, name = alias
 
 defineWaypointAlias('@en').to('md://./chapters/en').register()   // code-level @name
 defineSchemeAlias('mem').to('ephemeral').register()             // scheme shorthand
+defineFilterAlias('cheap').to('filter://lt/10').register()      // filter:// namespace
 ```
 
 - Tool aliases accept a `Tool` or another alias name; inspect with `resolveToolAlias(name)` /
   `listToolAliases()`.
+- Filter aliases accept any `filter://` URI and are transparent (no engine node, no runtime cost): they
+  expand inside `resolveFilter()`, share one namespace with filters, cap chains at 10 hops and reject
+  cycles. Inspect with `listFilterAliases()` / `resolveFilter('filter://cheap')`.
 - `@name` resolution order: `mt.json` `uris` first, then code aliases; chains cap at 10 hops with
   cycle detection.
 - Scheme aliases share the canonical scheme's Source/Target/splitter/buffer factories and key
@@ -187,8 +230,8 @@ defineSchemeAlias('mem').to('ephemeral').register()             // scheme shorth
 
 ### Runtime annotations
 
-One mechanism, four sealed kinds: `tool` (`TL###`), `waypoint` (`WT###`), `useCase` (`UC###`)
-carry an ID; `category([...])` carries a non-empty list of lowercase kebab-case names
+One mechanism, five sealed kinds: `tool` (`TL###`), `waypoint` (`WT###`), `useCase` (`UC###`),
+`filter` (`FT###`) carry an ID; `category([...])` carries a non-empty list of lowercase kebab-case names
 (e.g. `category(['validator', 'markdown'])`). Annotations are frozen records attached to runtime
 values; the annotated value's shape does not change. `annotations` is **optional** on `defineTool` —
 user-defined tools may omit it entirely.
@@ -199,6 +242,7 @@ import {
   annotationsOf,
   category,
   defineTool,
+  filter,
   listAnnotations,
   tool,
   useCase,
@@ -225,12 +269,16 @@ listAnnotations('useCase')       // process-wide registry, optionally filtered b
 ```text
 
 - `annotate(target, ...annotations)` returns the same value; at most one annotation per kind.
-- `tool(id, spec?)`, `waypoint(id, spec?)`, `useCase(id, spec?)` validate the ID (`^PREFIX\d{3,}$`)
-  and freeze the record. `category([...], spec?)` takes a non-empty list of lowercase kebab-case
-  names (deduped, frozen) and has no `id`. `spec` accepts `name`, `description`, `refs` and `meta`.
+- `tool(id, spec?)`, `waypoint(id, spec?)`, `useCase(id, spec?)`, `filter(id, spec?)` validate the ID
+  (`^PREFIX\d{3,}$`) and freeze the record. `category([...], spec?)` takes a non-empty list of lowercase
+  kebab-case names (deduped, frozen) and has no `id`. `spec` accepts `name`, `description`, `refs` and
+  `meta`.
 - `annotationsOf(target)` reads the annotations on one value; `listAnnotations(kind?)` reads the
-  process-wide registry. Use-case IDs may repeat across implementations; tool/waypoint IDs should
+  process-wide registry. Use-case IDs may repeat across implementations; tool/waypoint/filter IDs should
   be unique. `annotationOf(target, 'category')` narrows to the category record.
+- `FT###` IDs are allocated by `@mt/filters` (`defineBuiltinFilter()` seals the annotation on the
+  definition record, because registry entries are frozen); index and next free number:
+  `docs/steering/filters.md`, or `pnpm annotations --kind filter`.
 
 ### Tool argument declarations
 
@@ -519,7 +567,8 @@ Runner never enters it. `paused -> done` is illegal.
 - Order per event: run-level events write `state.json` + `context.json`, then append `events.jsonl`,
   then notify listeners. `step-done` appends `events.jsonl` then notifies listeners; its checkpoint
   persist is scheduled/coalesced (not before the event).
-- Event types: `started`, `step-done` (with `stepId`), `paused`, `resumed`, `done`, `failed` (with `error`).
+- Event types: `started`, `step-done` (with `stepId`; a `filter` step adds
+  `stats: { filter, kept, dropped }`), `paused`, `resumed`, `done`, `failed` (with `error`).
 - The checkpoint tree lives in `.mt/runs/<id>/state.json`; with the source cursor it is the resume
   source of truth. Resume keeps the run id and emits no new `started`.
 - File writes are atomic (temp then rename); safe to kill the process.
@@ -566,6 +615,10 @@ const off = subscribeEvent('chapterReady', (event) => log.info('got', event))
 |---|---|---|
 | `mt` prints tape usage | `/usr/bin/mt` shadows the binary | use `mt-cli` or the full path |
 | URI scheme not resolved | missing `import 'mt/waypoint'` | add the side-effect import |
+| `unknown filter 'x' — registered filters include …` | name not in the filter registry | import the `@mt/filters` package for the builtins, declare `filters.<name>` in `mt.json`, or register it with `defineFilter()` |
+| `.filter(cb): expected a predicate function` | named filter passed to `.filter()` | use `.subflow('filter://odd')`; `.filter()` takes a predicate only |
+| `filter 'gt' requires parameter 'n'` / `has no option 'k'` | `filter://` URI params do not match the declaration | fix the URI (`filter://gt/5`, `filter://no-repetition?min=8`); see `pnpm filters` |
+| `filters.<name>.use: unknown filter '…'` | mt.json `builtin` binding whose target is not registered yet | `registerConfiguredFilters()` runs before the pipeline import — import `@mt/filters` from a `kind: "module"` filter listed first, or register the filter in code |
 | `pipelineId mismatch` on resume | pipeline `id` changed | restore the id, or start a new run |
 | resume says no pipeline file | run predates recorded `pipelineFile` | `mt resume <id> <pipeline.ts>` |
 | `apiKey ... plaintext` rejected | raw key in vault | `mt vault add --api-key` (moves it to `embed:`) or use a ref |

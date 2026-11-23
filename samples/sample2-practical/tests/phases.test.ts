@@ -26,11 +26,16 @@ afterAll(() => {
 })
 
 describe('pipeline phases', () => {
-  it('keeps exactly three pipeline entry points', async () => {
+  it('keeps the phase modules and the filtering example as entry points', async () => {
     const files = (await readdir(join(SAMPLE_DIR, 'pipelines'))).filter((file) =>
       file.endsWith('.ts'),
     )
-    expect(files.sort()).toEqual(['normalization.ts', 'preparation.ts', 'translation.ts'])
+    expect(files.sort()).toEqual([
+      'filtering.ts',
+      'normalization.ts',
+      'preparation.ts',
+      'translation.ts',
+    ])
   })
 
   it('groups the book flow into normalization, preparation and translation', () => {

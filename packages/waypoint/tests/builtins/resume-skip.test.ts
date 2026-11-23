@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Envelope, ParsedUri, SourceContext } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createChapterOutputSource } from '../../src/chapter-output.js'
+import { createChapterInputSource } from '../../src/chapter-input.js'
 import { createEphemeralSource, createEphemeralTarget } from '../../src/ephemeral.js'
 import { createMdSource } from '../../src/md.js'
 import { createSchemaDocSource } from '../../src/schema-doc.js'
@@ -69,7 +69,7 @@ describe('resumable sources honor the resume cursor (T098)', () => {
     writeFileSync(join(tempDir, 'en', 'chapter2.md'), '# Ch 2', 'utf-8')
     writeFileSync(join(tempDir, 'en', 'chapter3.md'), '# Ch 3', 'utf-8')
 
-    const source = createChapterOutputSource<string>(fileUri('chapter', tempDir))
+    const source = createChapterInputSource<string>(fileUri('chapter', tempDir))
     if (!source.resume) throw new Error('resume not supported')
 
     const tail = await collect(source.resume(ctx, 2))

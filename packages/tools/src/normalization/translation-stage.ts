@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   category,
+  chapterSelection,
   defineTool,
   mapConcurrent,
   setVariable,
@@ -41,11 +42,7 @@ import { parseTranslationReply } from './translation-reply.js'
 export function onlyChapters(
   env: Record<string, string | undefined> = process.env,
 ): Set<number> | undefined {
-  const nums = (env.MT_ONLY_CHAPTERS ?? '')
-    .split(',')
-    .map((s) => Number(s.trim()))
-    .filter((n) => Number.isInteger(n) && n > 0)
-  return nums.length > 0 ? new Set(nums) : undefined
+  return chapterSelection(env)
 }
 
 /** Paragraph concurrency (`MT_TRANSLATE_CONCURRENCY`, default 1 = slow and gentle). */

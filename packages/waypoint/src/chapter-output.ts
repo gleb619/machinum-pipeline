@@ -1,15 +1,13 @@
 import { mkdirSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { isAbsolute, join, relative } from 'node:path'
-import type { SourceContext, TargetContext } from '@mt/core'
-import type { Exchange, ExchangeInput, MdOutputEntry, Source, Target } from '@mt/core'
+import type { TargetContext } from '@mt/core'
+import type { Exchange, MdOutputEntry, Target } from '@mt/core'
 import type { ParsedUri } from '@mt/core'
 import { MD_OUTPUTS_VARIABLE, atomicWriteFile } from '@mt/core'
 import { assertChapterNum, chapterFileName, discoverChapterFiles } from './chapter-files.js'
 import { exchangeField } from './fields.js'
 import { mdOutputsRejectionError } from './md-outputs.js'
 import { registerWaypointPair } from './registration.js'
-import { resumeFrom } from './resume.js'
 import { resolveUriInContext } from './settings.js'
 
 /**
@@ -116,54 +114,8 @@ export function createChapterOutputTarget<T>(uri: ParsedUri): Target<T> {
   }
 }
 
-/**
- * Chapter Output Source — reads chapter files from a chapter-output directory.
- *
- * Recursively walks <base-dir> to find chapter{N}.md files.
- * Yields each file's content as an envelope with meta:
- *   - lang: subdirectory name (if nested under a lang directory)
- *   - chapterNum: parsed from filename
- *   - filePath: full path to the chapter file
- */
-async function* readChapterEnvelopes<T>(baseDir: string): AsyncIterable<ExchangeInput<T>> {
-  const files = await discoverChapterFiles(baseDir)
-  for (const file of files) {
-    const content = await readFile(file.path, 'utf-8')
-    yield {
-      id: `chapter-output:${file.path}`,
-      item: content as T,
-      meta: {
-        chapterNum: file.chapterNum,
-        lang: file.lang,
-        filePath: file.path,
-      },
-    }
-  }
-}
-
-export function createChapterOutputSource<T>(uri: ParsedUri): Source<T> {
-  return {
-    uri: uri.raw,
-    lifestyle: 'resumable',
-    async *start(ctx: SourceContext): AsyncIterable<ExchangeInput<T>> {
-      const baseDir = resolveUriInContext(uri, 'chapter-output', ctx)
-      yield* readChapterEnvelopes(baseDir)
-    },
-    async *resume(ctx: SourceContext, cursor: unknown): AsyncIterable<ExchangeInput<T>> {
-      const baseDir = resolveUriInContext(uri, 'chapter-output', ctx)
-      yield* resumeFrom(() => readChapterEnvelopes(baseDir), cursor)
-    },
-  }
-}
-
 registerWaypointPair({
   id: 'WT004',
-  source: {
-    factory: createChapterOutputSource,
-    name: 'chapter-output source',
-    description: 'Reads chapter files recursively from a chapter-output directory.',
-    schemes: ['chapter'],
-  },
   target: {
     factory: createChapterOutputTarget,
     name: 'chapter-output target',

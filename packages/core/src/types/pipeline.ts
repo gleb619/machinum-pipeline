@@ -132,10 +132,21 @@ export interface BufferWriter {
  * the DSL creates it only through the batch subflow form
  * `.subflow('batch://[tumbling|slide][?size=N][&slide=true|false]', pipe)` — its config is
  * `{ size, slide, pipeline }`, the child running once per package (`batch://group|members|return`
- * are the child-side views).
+ * are the child-side views). A `filter` step is engine-internal too: `.subflow('filter://…')`
+ * pushes one, its config is a {@link FilterStepConfig}.
  */
 export interface PipelineStep {
-  type: 'source' | 'tool' | 'target' | 'fork' | 'batch' | 'flatmap' | 'split' | 'tap' | 'subflow'
+  type:
+    | 'source'
+    | 'tool'
+    | 'target'
+    | 'fork'
+    | 'batch'
+    | 'flatmap'
+    | 'split'
+    | 'tap'
+    | 'subflow'
+    | 'filter'
   config: Record<string, unknown>
 }
 

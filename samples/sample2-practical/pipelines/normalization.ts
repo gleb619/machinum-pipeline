@@ -1,6 +1,5 @@
 import { annotate, definePipeline, defineProcess, useCase } from '@mt/core'
 import {
-  chapterIndexer,
   collectChapterStats,
   createSplitChapterTool,
   tokenCounterBatchCached,
@@ -9,7 +8,7 @@ import {
   writeStats,
 } from '@mt/tools'
 import '@mt/waypoint'
-import { chapterDocs, statsPath } from '../lib/config.js'
+import { statsPath } from '../lib/config.js'
 
 /**
  * Phase 1 — normalization: raw book → stable numbered chapters. CPU only, no LLM.
@@ -19,14 +18,11 @@ import { chapterDocs, statsPath } from '../lib/config.js'
 
 /** Extract `# Chapter N` documents into `chapters/en/chapter<N>.md`. */
 export const extractEn = definePipeline({ id: 'practical-extract-en' })
-  .from('@book2')
-  .flatMap(async (markdown) => chapterDocs(markdown))
-  .use(chapterIndexer)
+  .from('@book2-chapters')
   .to('@en')
 
 /** Measure every chapter (words, tokens, body length) → `schema/stats.json`. */
 const statsChild = definePipeline({ id: 'practical-stats-child' })
-  .use(chapterIndexer)
   .use(wordCounter)
   .use(tokenCounterBatchCached)
   .use(collectChapterStats)
@@ -34,8 +30,7 @@ const statsChild = definePipeline({ id: 'practical-stats-child' })
 const statsAggregateChild = definePipeline({ id: 'practical-stats-aggregate' }).use(writeStats)
 
 export const stats = definePipeline({ id: 'practical-stats' })
-  .from('@book2')
-  .flatMap(async (markdown) => chapterDocs(markdown))
+  .from('@book2-chapters')
   .subflow('batch://members', statsChild)
   .subflow('batch://', statsAggregateChild)
   .to('@schema')
@@ -43,9 +38,7 @@ export const stats = definePipeline({ id: 'practical-stats' })
 /** Split oversized chapters and assign stable book-wide ids → `schema/chapter-map.json`. */
 const splitChapter = createSplitChapterTool({ statsPath })
 
-const splitChild = definePipeline({ id: 'practical-split-child' })
-  .use(chapterIndexer)
-  .use(splitChapter)
+const splitChild = definePipeline({ id: 'practical-split-child' }).use(splitChapter)
 
 const splitAggregateChild = definePipeline({ id: 'practical-split-aggregate' }).use(
   writeSplitOutputs,
@@ -53,8 +46,7 @@ const splitAggregateChild = definePipeline({ id: 'practical-split-aggregate' }).
 
 export const split = annotate(
   definePipeline({ id: 'practical-split' })
-    .from('@book2')
-    .flatMap(async (markdown) => chapterDocs(markdown))
+    .from('@book2-chapters')
     .subflow('batch://members', splitChild)
     .subflow('batch://', splitAggregateChild)
     .to('@chapters'),

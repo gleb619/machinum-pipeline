@@ -19,9 +19,19 @@ line-by-line translation, the LLM tool gallery, and the secret-backend demo.
 | `pipe08-translate-mock.ts` | Glossary-aware EN→RU titles + body, parity lint, plain/xml/properties modes, generic title/paragraph translators |
 | `pipe09-llm-tools.ts` | One tiny pipeline per LLM tool (summary, notes, entities, NER, vocabulary, metadata, schema, typo-fix, glossary, statdata, stat-dict-translate, proofread) |
 | `pipe10-secrets.ts` | Vault ref resolution with the built-in `embed:` backend (key length only, never the key) |
+| `pipe12-filters.ts` | `filter://` steps: a named builtin (`.subflow('filter://odd')`), the `.filter()` inline sugar, and a `pipe()` child with `filter://gt/3` |
 
 Everything runs offline: the default LLM backend is `mock`. The lorem-ipsum fixtures are generated
 by `prepare-input.ts`; the HTTP pipe and the gallery use the real `books/book1` chapters.
+
+## Filter example
+
+`pipelines/pipe12-filters.ts` is the smallest filter walkthrough: a `range://1..10` source,
+`.subflow('filter://odd')` for a named builtin, `.filter((ex) => …)` for the inline predicate
+form, and a `pipe()` child that applies `filter://gt/3` before the `md://` target. It also shows
+the required `import '@mt/filters'` side-effect import — the builtins are not registered by the
+`mt` runtime itself. Run it with `pnpm run runner:12`; the full filter API, semantics and the
+builtin catalogue live in [docs/steering/filters.md](../../docs/steering/filters.md).
 
 ## Directory layout
 

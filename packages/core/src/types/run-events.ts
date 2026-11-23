@@ -1,3 +1,5 @@
+import type { FilterStepStats } from './filter.js'
+
 /**
  * Run state enumeration.
  */
@@ -31,7 +33,7 @@ export type RunEventType = 'started' | 'step-done' | 'paused' | 'resumed' | 'don
  * One line of the append-only run event log.
  *
  * Written by the Runner, tailed by the backend and replayed over SSE. `stepId` is set on
- * `step-done` events only; `error` on `failed` ones.
+ * `step-done` events only; `error` on `failed` ones; `stats` on a filter step's `step-done`.
  */
 export interface RunEvent {
   type: RunEventType
@@ -39,6 +41,8 @@ export interface RunEvent {
   runId: string
   stepId?: string
   error?: string
+  /** Per-attempt kept/dropped counters of a `filter` step (`step-done` only). */
+  stats?: FilterStepStats
 }
 
 /**

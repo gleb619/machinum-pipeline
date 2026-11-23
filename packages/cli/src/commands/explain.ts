@@ -22,6 +22,7 @@ import type {
   Target,
   Tool,
 } from '@mt/core'
+import { registerConfiguredFilters } from '../utils/filters-config.js'
 import { loadRunnable } from './run.js'
 
 /**
@@ -240,6 +241,8 @@ async function buildExplanationUncaptured(
   pipelineName: string | undefined,
   projectRoot: string,
 ): Promise<PipelineExplanation> {
+  // Project-scoped mt.json filters resolve at definition time inside the pipeline module.
+  await registerConfiguredFilters(projectRoot)
   const runnable = await loadRunnable(resolve(projectRoot, pipelineFile), pipelineName)
   const config = await readMtConfig(projectRoot)
   const settings = settingsOf(config)
@@ -713,8 +716,8 @@ function effectiveBatchSize(step: PipelineStep): number | undefined {
 }
 
 /**
- * The batch subflow form as a reader writes it: `.subflow('batch://slide?size=5', pipe)`, or
- * `.subflow('batch://slide', pipe)` when the size is deferred to MT_BATCH_SIZE.
+ * The batch subflow form as a reader writes it: `.subflow('batch://slide?size=5', pipe)`,
+ * or `.subflow('batch://slide', pipe)` when the size is deferred to MT_BATCH_SIZE.
  */
 function batchSubflowUri(size: number | undefined, slide: boolean): string {
   const query = size === undefined ? '' : `?size=${size}`

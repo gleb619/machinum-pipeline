@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 const rootDir = resolve(import.meta.dirname, '..')
 const packagesDir = join(rootDir, 'packages')
 
-type Rule = 'defineTool' | 'waypoint'
+type Rule = 'defineTool' | 'waypoint' | 'defineFilter'
 
 interface Violation {
   packageName: string
@@ -24,6 +24,7 @@ const KNOWN_VIOLATIONS = new Set<string>()
 const TOOL_CALL = /\bdefineTool\b\s*(?:<[^(;]*>\s*)?\(/g
 const WAYPOINT_CALL =
   /\b(?:defineSource|defineTarget|defineWaypoint|registerSource|registerTarget)\b\s*(?:<[^(;]*>\s*)?\(/g
+const FILTER_CALL = /\bdefineFilter(?:Alias)?\b\s*(?:<[^(;]*>\s*)?\(/g
 
 const RULES: ReadonlyArray<{
   rule: Rule
@@ -32,13 +33,29 @@ const RULES: ReadonlyArray<{
 }> = [
   { rule: 'defineTool', pattern: TOOL_CALL, owners: new Set(['core', 'tools']) },
   { rule: 'waypoint', pattern: WAYPOINT_CALL, owners: new Set(['core', 'waypoint']) },
+  { rule: 'defineFilter', pattern: FILTER_CALL, owners: new Set(['core', 'filters']) },
 ]
+
+/**
+ * Import directions the filter design (docs/plans/filter.md) forbids. `@mt/common` is the shared
+ * seam between `@mt/filters` and `@mt/tools`, so it must never import either one; `@mt/filters`
+ * reaches tool-side helpers only through `@mt/common`, never directly (never two copies).
+ */
+const FORBIDDEN_IMPORTS: ReadonlyArray<{ dir: string; forbidden: ReadonlySet<string> }> = [
+  { dir: 'common', forbidden: new Set(['@mt/filters', '@mt/tools']) },
+  { dir: 'filters', forbidden: new Set(['@mt/tools']) },
+]
+
+/** An `@mt/*` specifier in an `import`/`export ... from` clause (raw source, strings intact). */
+const MT_IMPORT = /(?:from|import)\s*['"](@[a-z][\w-]*(?:\/[\w-]+)?)['"]/g
 
 /** Existing `@mt/*` package names. Extending this family needs a plan and user approval. */
 const KNOWN_MT_PACKAGES = new Set([
   '@mt/core',
   '@mt/cli',
   '@mt/tools',
+  '@mt/filters',
+  '@mt/common',
   '@mt/waypoint',
   '@mt/router',
   '@mt/webui',
@@ -48,13 +65,6 @@ const KNOWN_MT_PACKAGES = new Set([
   '@mt/chrome-extension',
   '@mt/plugins',
 ])
-
-/**
- * `@mt/*` packages approved by a design that predates this guard's package list.
- * Filter plan T316/T318 approves `@mt/filters` and `@mt/common`; fold them into
- * {@link KNOWN_MT_PACKAGES} when the ownership rules for them land.
- */
-const GRANDFATHERED_PACKAGES = new Set(['@mt/common', '@mt/filters'])
 
 function collectTsFiles(dir: string): string[] {
   const files: string[] = []
@@ -205,6 +215,25 @@ function formatViolations(violations: Violation[]): string[] {
   )
 }
 
+/** `@mt/*` imports forbidden by {@link FORBIDDEN_IMPORTS}, as `file:line specifier` strings. */
+function collectImportViolations(): string[] {
+  const violations: string[] = []
+  for (const { dir, forbidden } of FORBIDDEN_IMPORTS) {
+    const srcDir = join(packagesDir, dir, 'src')
+    if (!existsSync(srcDir)) continue
+    for (const file of collectTsFiles(srcDir)) {
+      const source = readFileSync(file, 'utf8')
+      for (const match of source.matchAll(MT_IMPORT)) {
+        const specifier = match[1] ?? ''
+        if (!forbidden.has(specifier)) continue
+        const line = source.slice(0, match.index).split('\n').length
+        violations.push(`${relative(rootDir, file)}:${line} [layers] ${specifier}`)
+      }
+    }
+  }
+  return violations.sort()
+}
+
 describe('package ownership', () => {
   it('keeps reusable Tool implementations in packages/tools', () => {
     const violations = collectViolations()
@@ -220,6 +249,17 @@ describe('package ownership', () => {
     expect(formatViolations(violations)).toEqual([])
   })
 
+  it('keeps filter implementations in packages/filters', () => {
+    const violations = collectViolations()
+      .filter((violation) => violation.rule === 'defineFilter')
+      .filter((violation) => !KNOWN_VIOLATIONS.has(`${violation.packageName}:${violation.rule}`))
+    expect(formatViolations(violations)).toEqual([])
+  })
+
+  it('keeps @mt/common and @mt/filters inside their import layers', () => {
+    expect(collectImportViolations()).toEqual([])
+  })
+
   it('does not introduce a new @mt/* package for pipeline glue', () => {
     const violations: string[] = []
     for (const entry of readdirSync(packagesDir, { withFileTypes: true })) {
@@ -230,7 +270,7 @@ describe('package ownership', () => {
       if (!isRecord(parsed) || typeof parsed.name !== 'string') continue
       const name = parsed.name
       if (!name.startsWith('@mt/')) continue
-      if (KNOWN_MT_PACKAGES.has(name) || GRANDFATHERED_PACKAGES.has(name)) continue
+      if (KNOWN_MT_PACKAGES.has(name)) continue
       violations.push(
         [
           `${relative(rootDir, packageJsonPath)}: ${name} is a new @mt/* package.`,

@@ -116,6 +116,7 @@ async function buildFixture(): Promise<number> {
         project: { name: 'mt-split-fixture' },
         uris: {
           book2: `md://${fixtureBook}`,
+          'book2-chapters': `chapter://${fixtureBook}`,
           chapters: `md://${fixtureOut}`,
         },
       },

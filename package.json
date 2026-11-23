@@ -10,6 +10,7 @@
     "usecases": "tsx scripts/use-cases.ts",
     "waypoints": "tsx scripts/waypoints.ts",
     "tools": "tsx scripts/tools.ts",
+    "filters": "tsx scripts/filters.ts",
     "lint": "biome check . && pnpm lint:md && pnpm lint:ownership",
     "lint:md": "markdownlint-cli2 --config .markdownlint-cli2.jsonc && markdownlint-cli2 --config .markdownlint-cli2.reports.jsonc && tsx scripts/lint-mermaid.ts",
     "lint:ownership": "vitest run scripts/package-ownership.test.ts",

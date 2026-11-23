@@ -7,6 +7,7 @@ export {
   annotationsOf,
   category,
   decorate,
+  filter,
   findAnnotation,
   isAnnotated,
   listAnnotations,
@@ -161,12 +162,25 @@ export type {
   Exchange,
   ExchangeInput,
   ExchangeMeta,
+  Filter,
+  FilterAliasEntry,
+  FilterAppliesTo,
+  FilterContext,
+  FilterDecision,
+  FilterParamSpec,
+  FilterParams,
+  FilterPredicate,
+  FilterPrepare,
+  FilterRef,
+  FilterStepConfig,
+  FilterStepStats,
   ForkStepConfig,
   GenerateEmbedKeyOptions,
   GlobalContext,
   HttpRouteHandler,
   IdAnnotation,
   IdAnnotationKind,
+  InlineFilterPredicate,
   Lifecycle,
   LineStrategyOptions,
   ListenerLease,
@@ -294,6 +308,7 @@ export type {
   LineWordSplitter,
   ParagraphBodySplitter,
 } from './domain-tree.js'
+export { chapterHeadingNumber, chapterSelection } from './chapters.js'
 export {
   BALANCE_ALLOWED_DEVIATION,
   CHARS_PER_TOKEN_HEURISTIC,
@@ -333,6 +348,7 @@ export * from './constants.js'
 export type { TokenCountFn } from './text-split.js'
 export {
   definePipeline,
+  pipe,
   defineTool,
   chain,
   defineComposableTool,
@@ -365,6 +381,20 @@ export {
   toolAliases,
 } from './tool-aliases.js'
 export type { ToolAliasBuilder, ToolAliasEntry } from './tool-aliases.js'
+export {
+  FILTER_NAME_PATTERN,
+  FilterRegistry,
+  defineFilter,
+  defineFilterAlias,
+  filters,
+  listFilterAliases,
+  listFilters,
+  parseFilterUri,
+  resetFilterRegistry,
+  resolveFilter,
+  tryResolveFilter,
+} from './filters.js'
+export type { FilterAliasBuilder, FilterBuilder } from './filters.js'
 export {
   defineSchemeAlias,
   defineWaypointAlias,

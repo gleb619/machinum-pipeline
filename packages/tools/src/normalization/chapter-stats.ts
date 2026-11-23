@@ -1,4 +1,12 @@
 import {
+  DEFAULT_THRESHOLD_FACTOR,
+  bodyCharsOf,
+  chapterBodyOf,
+  exceedsThreshold,
+  meanLength,
+  thresholdOf,
+} from '@mt/common'
+import {
   batchMembersOf,
   category,
   defineTool,
@@ -15,17 +23,14 @@ import { appendMdOutput } from '../core/md-outputs.js'
  *
  * `bodyChars` excludes the leading `# ` H1 line. The artefact has a stable key order and rounds
  * ratios to four decimals, so a rerun is byte-identical.
+ *
+ * The threshold math (body definition, mean, `mean × factor`) is shared with
+ * `@mt/filters`'s `chapter-longer-than-avg` through `@mt/common`, so the filter that keeps
+ * oversized chapters and the tool that splits them cannot drift apart.
  */
 
-/** Chapter body = the markdown with the leading `# ` H1 line removed. */
-export function chapterBodyOf(markdown: string): string {
-  return markdown.replace(/^#[ \t]+[^\r\n]*(?:\r?\n|$)/, '')
-}
-
-/** Character length of {@link chapterBodyOf}. */
-export function bodyCharsOf(markdown: string): number {
-  return chapterBodyOf(markdown).length
-}
+// Re-exported: `chapterBodyOf`/`bodyCharsOf` moved to `@mt/common` (public API unchanged).
+export { bodyCharsOf, chapterBodyOf }
 
 /** Variable carrying one chapter's measured row between the two glue stages. */
 export const VAR_CHAPTER_STATS = 'chapterStats'
@@ -64,7 +69,7 @@ export interface StatsArtifact {
 }
 
 const VERSION = 1
-const FACTOR = 1.5
+const FACTOR = DEFAULT_THRESHOLD_FACTOR
 
 /** Round to four decimals so a rerun serializes byte-identically. */
 function round4(value: number): number {
@@ -84,8 +89,8 @@ export function buildStats(measures: readonly ChapterMeasure[]): StatsArtifact {
   const ordered = [...measures].sort((left, right) => left.n - right.n)
   const bodyChars = ordered.map((measure) => measure.bodyChars)
   const chapters = ordered.length
-  const mean = chapters > 0 ? round4(bodyChars.reduce((sum, n) => sum + n, 0) / chapters) : 0
-  const threshold = round4(mean * FACTOR)
+  const mean = round4(meanLength(bodyChars))
+  const threshold = round4(thresholdOf(mean, FACTOR))
 
   const rows: ChapterStats[] = ordered.map((measure) => ({
     n: measure.n,
@@ -94,7 +99,7 @@ export function buildStats(measures: readonly ChapterMeasure[]): StatsArtifact {
     bodyChars: measure.bodyChars,
     tokens: measure.tokens,
     ratioToMean: mean > 0 ? round4(measure.bodyChars / mean) : 0,
-    oversize: measure.bodyChars > threshold,
+    oversize: exceedsThreshold(measure.bodyChars, threshold),
   }))
 
   return {

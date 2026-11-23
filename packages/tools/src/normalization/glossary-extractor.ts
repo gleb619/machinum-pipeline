@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { category, defineTool, setVariables, tool } from '@mt/core'
+import { category, chapterHeadingNumber, defineTool, setVariables, tool } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import {
   BRACKET_TERM_MAX_WORDS,
@@ -530,10 +530,9 @@ export function serializeGlossary(glossary: Glossary): string {
   )}\n`
 }
 
-/** Chapter number from a `# Chapter N` heading, else the fallback. */
+/** Chapter number from a `# Chapter N` / `# Глава N` heading, else the fallback. */
 export function chapterNumberOf(md: string, fallback: number): number {
-  const n = /^#\s*Chapter\s+(\d+)/im.exec(md)?.[1]
-  return n ? Number(n) : fallback
+  return chapterHeadingNumber(md) ?? fallback
 }
 
 function chunkArgs(options: ChunkModeOptions): ChunkModeOptions {

@@ -1,5 +1,5 @@
-// Assemble the publishable `mt` package: copy built @mt/{core,tools,waypoint,webui,router,cli} into
-// dist/<name>/ (no maps/tests), rewrite `@mt/<name>[/sub]` specifiers to relative paths so the
+// Assemble the publishable `mt` package: copy built @mt/{common,core,tools,waypoint,webui,router,cli}
+// into dist/<name>/ (no maps/tests), rewrite `@mt/<name>[/sub]` specifiers to relative paths so the
 // tarball is standalone. Third-party deps are declared in package.json `dependencies`.
 // Also copies the built admin UI (packages/components/dist) to dist/ui for `mt serve`.
 import {
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const dist = join(root, 'dist')
-const pkgs = ['core', 'tools', 'waypoint', 'webui', 'router', 'cli']
+const pkgs = ['common', 'core', 'tools', 'waypoint', 'webui', 'router', 'cli']
 
 function* walk(dir) {
   for (const name of readdirSync(dir)) {
@@ -47,7 +47,7 @@ try {
 
 // Only import/export-from contexts, so plain string literals (e.g. embed.ts keys) stay intact.
 const re =
-  /\b(from\s*|import\s*\(\s*|import\s+)(['"])@mt\/(core|tools|waypoint|webui|router|cli)(\/[^'"]*)?\2/g
+  /\b(from\s*|import\s*\(\s*|import\s+)(['"])@mt\/(common|core|tools|waypoint|webui|router|cli)(\/[^'"]*)?\2/g
 let rewritten = 0
 for (const file of walk(dist)) {
   if (!/\.(js|d\.ts)$/.test(file)) continue

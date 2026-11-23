@@ -73,6 +73,7 @@
   "devDependencies": {
     "@mt/webui": "workspace:*",
     "@mt/cli": "workspace:*",
+    "@mt/common": "workspace:*",
     "@mt/core": "workspace:*",
     "@mt/components": "workspace:*",
     "@mt/plugins": "workspace:*",

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { splitTargetChars } from '@mt/common'
 import {
   batchMembersOf,
   category,
@@ -128,7 +129,7 @@ export function createSplitChapterTool(options: SplitChapterToolOptions) {
   let cachedSplitter: ReturnType<typeof createSeriesSplitTool> | undefined
   const splitter = (): ReturnType<typeof createSeriesSplitTool> => {
     cachedSplitter ??= createSeriesSplitTool({
-      targetChars: Math.floor(readStats(resolveStatsPath()).book.threshold),
+      targetChars: splitTargetChars(readStats(resolveStatsPath()).book.threshold),
     })
     return cachedSplitter
   }

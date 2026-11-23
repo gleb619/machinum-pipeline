@@ -27,7 +27,8 @@ This registers: `jsonl://`, `md://`, `hs://` / `http://` (source) and `http://` 
 - [Key Implementation Details](#key-implementation-details)
   - [`jsonl.ts`](#jsonlts), [`range.ts`](#rangets), [`void.ts`](#voidts), [`console.ts`](#consolets)
   - [`review.ts`](#reviewts), [`http-server.ts`](#http-serverts), [`http-target.ts`](#http-targetts)
-  - [`git-worktree.ts`](#git-worktreets), [`schema-doc.ts`](#schema-docts), [`chapter-output.ts`](#chapter-outputts)
+  - [`git-worktree.ts`](#git-worktreets), [`schema-doc.ts`](#schema-docts), [`chapter-input.ts`](#chapter-inputts),
+    [`chapter-output.ts`](#chapter-outputts)
   - [`book.ts`](#bookts), [`emit.ts`](#emitts), [`md.ts`](#mdts), [`settings.ts`](#settingsts)
 - [Listening to run lifecycle](#listening-to-run-lifecycle)
 - [`md://` dir mode — write intents](#md-dir-mode--write-intents)
@@ -45,7 +46,7 @@ This registers: `jsonl://`, `md://`, `hs://` / `http://` (source) and `http://` 
 | WT001 | `jsonl://./file.jsonl` | `jsonl.ts` | ✓ | ✓ | Supports glob patterns for source |
 | WT002 | `md://./chapters/` | `md.ts` | ✓ | ✓ | Markdown files in directory; source `?split=chunks\|paragraphs\|lines` fans each file out with the registered splitter; target `?series=true` splits each document with the registered `series` splitter before writing |
 | WT003 | `hs://` / `http://` / `https://` | `http-server.ts` / `http-target.ts` | ✓ | ✓ | Long-lived HTTP POST endpoint (`hs://`/`http://`); outbound HTTP client (`http://`/`https://`) |
-| WT004 | `chapter://./en/` | `chapter-output.ts` | ✓ | ✓ | Language-folder chapter layout; sample1 registers the same factories under its own `@ru` alias |
+| WT004 | `chapter://./en/` | `chapter-output.ts` | — | ✓ | Language-folder chapter layout (`<dir>/<lang>/chapter<N>.md`); sample1 registers this target under its own `@ru` alias; the read side is WT018 |
 | WT005 | `schema-doc://./docs/` | `schema-doc.ts` | ✓ | ✓ | Per-chapter schema doc files |
 | WT006 | `git://<path>?via=<scheme>&branch=<b>` | `git-worktree.ts` | ✓ | ✓ | Git worktree isolation; `via` (required) names any registered inner scheme; optional auto-commit on close |
 | WT007 | `range://<start>..<end>` | `range.ts` | ✓ | — | Integer generator; `?step=` magnitude, direction derived |
@@ -59,15 +60,17 @@ This registers: `jsonl://`, `md://`, `hs://` / `http://` (source) and `http://` 
 | WT015 | `batches://` … `words://` | `entity-buffers.ts` | ✓ | ✓ (`batches` only) | Typed entity-buffer family: `batches`, `chapters`, `paragraphs`, `chunks`, `tokens`, `lines`, `words`; ladder rungs are source-only |
 | WT016 | `book://./out/book` | `book.ts` | — | ✓ | Writes the assembled book: `book.md` (markdown) + `book.json` (TOC + warnings); needs the `book` variable from the `book-compiler` tool |
 | WT017 | `emit://<channel>` | `emit.ts` | — | ✓ | Publishes each envelope as a custom bus event; `?payload=item\|items\|envelope\|meta`. Consumed by an `events://<channel>` source |
+| WT018 | `chapter://./en/` | `chapter-input.ts` | ✓ | — | Chapter-typed source (directory, or a single `.md` file): one envelope per chapter with `meta.chapterNum` stamped, names decide the corpus and the `# Chapter N` heading fallback runs only on a corpus with no numbered names; `?only=1,3` narrows, else `MT_ONLY_CHAPTERS` |
 
 ## Annotations
 
 Every scheme factory carries one sealed runtime `waypoint` annotation. The ID is the `ID`
-column above; source and target factories share it. `meta.schemes`
-lists the URI schemes the factory serves and `meta.direction` is `source`, `target` or
-`both`. One ID may cover different scheme sets per direction — WT003 is the `hs://`/`http://`
-source and the `http://`/`https://` target. Each module annotates its factory right next to
-the registry call:
+column above; source and target factories share it when they are one waypoint, while a side
+registered under its own ID gets its own row (`chapter://` is WT004 as target, WT018 as source).
+`meta.schemes` lists the URI schemes the factory serves and `meta.direction` is `source`,
+`target` or `both`. One ID may cover different scheme sets per direction — WT003 is the
+`hs://`/`http://` source and the `http://`/`https://` target. Each module annotates its factory
+right next to the registry call:
 
 ```typescript
 // packages/waypoint/src/jsonl.ts
@@ -343,6 +346,30 @@ use the `emit://<channel>` target (WT017): it is the write-side counterpart of t
 - Parses/serialises custom schema-doc format (YAML + CSV sections)
 - `parseSchemaDoc()` / `extractTextContent()` helpers
 
+### `chapter-input.ts`
+
+- Source only: `chapter://<dir|file.md>` emits one envelope per chapter with `meta.chapterNum`
+  stamped, so a book directory can be read without re-filtering it downstream (`md://` is type-blind)
+- Recognition is corpus-level, names win: pass 1 numbers the `*.md` files from their names only —
+  the normalized name the target writes (`chapter7.md`), else the authored name
+  (`chapter-1.en.md` → number + inline lang). If pass 1 found any chapter that is the corpus and the
+  heading fallback never runs (no body is read). Only a corpus with no numbered names at all falls
+  back to the body heading `# Chapter N` / `# Глава N` (`chapterHeadingNumber` in `@mt/core`); a
+  file matching neither is not a chapter and never reaches the stream (`index.md`, `plot.md`). The
+  per-file order would let derived artefacts in — `schema/chapter1.summary.md` repeats the parent
+  chapter's heading verbatim and would enter as a second chapter 1
+- The root may be a single `.md` file (`stat`, `ENOENT` ignored): the same recognition on that one
+  file, zero or one envelope, so `chapter://<file.md>` works where `md://<file.md>` did
+- `meta.lang` comes from the inline name code, else from the deepest subdirectory; envelopes are
+  ordered `lang` → `chapterNum` → path, which is also the resume cursor's order (`resumeFrom`). That
+  is chapter-number order, not `md://`'s path order, so swapping a `md://` entry point for this one
+  reorders the stream and invalidates existing run cursors
+- `?only=1,3` narrows at factory time and wins over `MT_ONLY_CHAPTERS`; a non-numeric entry throws,
+  a number that is not a positive integer is dropped (an `?only=` left with nothing valid falls
+  through to the environment). A missing root (directory or file) yields nothing
+- `id` is `chapter:<absolute file path>`; the read contract is shared with the `chapterNumberOf` /
+  `onlyChapters` helpers in `@mt/tools`, which delegate to the same core functions
+
 ### `chapter-output.ts`
 
 - Writes `<base-dir>/<lang>/chapter<num>.md` per envelope (lang optional → `<base-dir>/chapter<num>.md`)
@@ -513,6 +540,7 @@ packages/waypoint/tests/builtins/
 ├── jsonl.test.ts          # JSONL read/write, glob source
 ├── md.test.ts             # Markdown source/target + dir-mode chapterNum validation
 ├── chapter-output.test.ts # lang/chapterNum path-validation rejections + happy path
+├── chapter-input.test.ts  # chapter-typed source: names win over the heading fallback, ?only=, order, resume tail
 ├── http-server.test.ts    # HTTP source (real Fastify server)
 ├── http-target.test.ts    # HTTP target (local node:http server on an ephemeral port)
 ├── git-worktree.arch.test.ts
@@ -546,7 +574,7 @@ T218 (highest existing id is `UC081`) — so those cells are marked *planned*.
 | WP001 | WT001 | `jsonl://` | `jsonl.ts` | ✓ | ✓ | resumable | storage | UC021 / UC022 | sample1-tutorial |
 | WP002 | WT002 | `md://` | `md.ts` | ✓ | ✓ | resumable | storage | UC082 (planned) | sample1-tutorial, sample2-practical |
 | WP003 | WT003 | `hs://` / `http://` / `https://` | `http-server.ts` / `http-target.ts` | ✓ | ✓ (`http`, `https`) | long-lived (source) | transport | UC023 / UC082 (planned) | sample1-tutorial (`pipe02`) |
-| WP004 | WT004 | `chapter://` | `chapter-output.ts` | ✓ | ✓ | resumable | storage | UC059 | — (sample1 registers the same factories under its own `@ru` alias) |
+| WP004 | WT004 | `chapter://` | `chapter-output.ts` | — | ✓ | resumable | storage | UC059 | — (sample1 registers this target under its own `@ru` alias) |
 | WP005 | WT005 | `schema-doc://` | `schema-doc.ts` | ✓ | ✓ | resumable | storage | UC082 (planned) | — (schema docs use `md://` write intents) |
 | WP006 | WT006 | `git://` (`?via=<inner>`) | `git-worktree.ts` | ✓ | ✓ | resumable | workspace | UC024 / UC025 | — |
 | WP008 | WT007 | `range://` | `range.ts` | ✓ | — | resumable | generator | UC082 (planned) | sample1-tutorial (`pipe06`) |
@@ -560,6 +588,7 @@ T218 (highest existing id is `UC081`) — so those cells are marked *planned*.
 | WP011 | WT015 | `batches://` … `words://` | `entity-buffers.ts` | ✓ | ✓ (`batches` only) | resumable | buffer | UC082 (planned) | sample1-tutorial (`pipe05`: `paragraphs://`, `chunks://`, `tokens://`, `lines://`, `words://`) |
 | —     | WT016 | `book://` | `book.ts` | — | ✓ | — | storage | UC082 (planned) | sample2-practical (`assemble`) |
 | —     | WT017 | `emit://` | `emit.ts` | — | ✓ | — | events | UC082 (planned) | sample1-tutorial (`pipe04`: `emit://chapterReady`) |
+| —     | WT018 | `chapter://` | `chapter-input.ts` | ✓ | — | resumable | storage | UC082 (planned) | — (sample1 registers this source for its own `my-target://` alias) |
 
 `WT015` covers the seven entity-buffer schemes (`batches`, `chapters`, `paragraphs`, `chunks`, `tokens`,
 `lines`, `words`). All but `batches` are source-only ladder rungs; `batches` is the non-ladder package

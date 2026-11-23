@@ -29,6 +29,7 @@ Read the relevant steering file **before editing**:
 | [structure.md](docs/steering/structure.md) | Package layout, import layers, URI schemes |
 | [core.md](docs/steering/core.md) | `packages/core/` types, DSL, engine, URI registry |
 | [tools.md](docs/steering/tools.md) | `packages/tools/` add/modify tools |
+| [filters.md](docs/steering/filters.md) | `packages/filters/` add/modify filters (`filter://`) |
 | [waypoint.md](docs/steering/waypoint.md) | `packages/waypoint/` Sources/Targets |
 | [cli.md](docs/steering/cli.md) | `packages/cli/` commands, pipeline loading |
 | [router.md](docs/steering/router.md) | `packages/router/` OpenRouter proxy |
@@ -49,8 +50,9 @@ pnpm lint:md                                       # markdownlint docs gate + me
 pnpm test                                          # workspace + sample IT
 pnpm test --filter=@mt/tools                       # one package
 pnpm --filter=@mt/tools exec vitest run src/chapter-validator.ts   # one file
-pnpm annotations [--kind tool|waypoint|useCase|category] [--json]  # needs pnpm build first
+pnpm annotations [--kind tool|waypoint|useCase|category|filter] [--json]  # needs pnpm build first
 pnpm tools [--json]                               # tool catalogue as a Markdown table (needs pnpm build first)
+pnpm filters [--json]                             # filter catalogue as a Markdown table (needs pnpm build first)
 pnpm build:bin                                     # standalone `mt` binary (Bun --compile)
 ```
 

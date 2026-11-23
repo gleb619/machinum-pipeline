@@ -4,7 +4,9 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
-    testTimeout: 30_000,
+    // Tests spawn real `mt run` subprocesses (helpers.run allows up to 120s); the vitest
+    // limit must not abort them first when the machine is under parallel build/test load.
+    testTimeout: 120_000,
     hookTimeout: 30_000,
     fileParallelism: false,
     watch: false,

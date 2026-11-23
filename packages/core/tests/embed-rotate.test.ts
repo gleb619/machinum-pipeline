@@ -27,7 +27,9 @@ const SECRET = 'sk-or-v1-ROTATESECRET1234'
 const NEXT_SECRET = 'sk-or-v1-NEXTSECRET5678'
 const SUPPLIED = 'abcdefghijklmnop'
 
-describe('embed rekey / rotate / keyring', () => {
+// Keyring cases run scrypt sealing per secret; under parallel turbo load the 5s default trips
+// even though each test finishes in well under a second on an idle machine.
+describe('embed rekey / rotate / keyring', { timeout: 30_000 }, () => {
   let dir: string
   let storePath: string
 

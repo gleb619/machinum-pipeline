@@ -4,8 +4,6 @@ import { type Logger, createConsoleLogger } from '@mt/core'
 import {
   type ChapterMap,
   type StatsArtifact,
-  chapterNumberOf,
-  onlyChapters,
   readChapterMap,
   readStats,
   splitProduced,
@@ -30,6 +28,7 @@ export type Branch = 'translate' | 'preprocess'
 
 export const FORCE_BRANCH_ENV = 'MT_FORCE_BRANCH'
 export const ROOT_ENV = 'MT_SPLIT_ROOT'
+const FILTER_ROOT_ENV = 'MT_FILTER_ROOT'
 const QUALITY_ROOT_ENV = 'MT_QUALITY_ROOT'
 const QUALITY_BOOK_ENV = 'MT_QUALITY_BOOK'
 
@@ -49,6 +48,15 @@ export function qualityRootUri(env: NodeJS.ProcessEnv = process.env): string {
 /** Output root URI of the split stage. */
 export function splitRootUri(env: NodeJS.ProcessEnv = process.env): string {
   return env[ROOT_ENV]?.trim() || '@chapters'
+}
+
+/** Output root of a filter demo stage (`chapters/filtered/<stage>`); `MT_FILTER_ROOT` overrides. */
+export function filterOutputUri(
+  stage: 'cleanup' | 'series-split',
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const root = env[FILTER_ROOT_ENV]?.trim() || 'md://./chapters/filtered'
+  return `${root.replace(/\/$/, '')}/${stage}`
 }
 
 /** Filesystem path of a project URI (`@alias`, `md://` relative or an absolute path). */
@@ -167,19 +175,26 @@ export function properNounSources(): {
 }
 
 /**
- * Keeps only `# Chapter N` / `# Глава N` documents. A book directory may also contain
- * `index.md` and `plot.md`, which are useful metadata but never chapter units.
+ * Chapter-source equivalent of a markdown/alias URI: the aliases with a dedicated chapter
+ * source, and a generic `md://` -> `chapter://` mapping. Anything else passes through.
  */
-export function chapterOnly(markdown: unknown): boolean {
-  const text = String(markdown)
-  if (!/^#\s+(?:Chapter|Глава)\s+\d+\b/m.test(text)) return false
-  const only = onlyChapters()
-  return only === undefined || only.has(chapterNumberOf(text, 0))
+export function chapterSourceOf(uri: string): string {
+  if (uri === '@book2') return '@book2-chapters'
+  if (uri === '@en' || uri === 'md://./chapters/en') return '@en-chapters'
+  if (uri === '@ru' || uri === 'md://./chapters/ru') return '@ru-chapters'
+  if (uri.startsWith('chapter://')) return uri
+  if (uri.startsWith('md://')) return `chapter://${uri.slice('md://'.length)}`
+  return uri
 }
 
-/** `flatMap` adapter for book sources: chapter documents pass, `index.md`/`plot.md` drop. */
-export function chapterDocs(markdown: unknown): string[] {
-  return chapterOnly(markdown) ? [String(markdown)] : []
+/** Chapter-typed source of the translation stage (same quality gate as `bookSource`). */
+export function bookChapterSource(logger: Logger = createConsoleLogger()): string {
+  return chapterSourceOf(bookSource(logger))
+}
+
+/** Chapter-typed source of the quality/preprocess stage. */
+export function qualityChapterSource(env: NodeJS.ProcessEnv = process.env): string {
+  return chapterSourceOf(qualitySourceUri(env))
 }
 
 export { chapterNumberOf } from '@mt/tools'

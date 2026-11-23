@@ -1,10 +1,5 @@
 import { annotate, definePipeline, defineProcess, log, useCase } from '@mt/core'
-import {
-  chapterIndexer,
-  createGlossaryExtractor,
-  createSummaryTool,
-  defineStatFreq,
-} from '@mt/tools'
+import { createGlossaryExtractor, createSummaryTool, defineStatFreq } from '@mt/tools'
 import '@mt/waypoint'
 import {
   type PreprocessPlan,
@@ -24,9 +19,9 @@ import {
   writeVocabulary,
 } from '@mt/tools'
 import {
-  chapterDocs,
   chaptersDirOf,
   properNounSources,
+  qualityChapterSource,
   qualityRootUri,
   qualitySourceUri,
   readRatioToMean,
@@ -49,8 +44,7 @@ const summaryChild = definePipeline({ id: 'practical-summary-child' })
   .to('@chapters')
 
 export const summary = definePipeline({ id: 'practical-summary' })
-  .from('@book2')
-  .flatMap(async (markdown) => chapterDocs(markdown))
+  .from('@book2-chapters')
   .subflow(BATCH, summaryChild)
 
 /** Book-wide entities in one auto-chunked pass: `schema/entities.json` + per-chapter files. */
@@ -67,8 +61,7 @@ const nerChild = definePipeline({ id: 'practical-ner-child' })
   .to('@schema')
 
 export const ner = definePipeline({ id: 'practical-ner' })
-  .from('@book2')
-  .flatMap(async (markdown) => chapterDocs(markdown))
+  .from('@book2-chapters')
   .subflow(BATCH, nerChild)
 
 /** CPU-only 4/3/2/1-gram vocabulary: `schema/vocabulary.json`. */
@@ -84,8 +77,7 @@ const vocabularyChild = definePipeline({ id: 'practical-vocabulary-child' })
   .to('@schema')
 
 export const vocabulary = definePipeline({ id: 'practical-vocabulary' })
-  .from('@book2')
-  .flatMap(async (markdown) => chapterDocs(markdown))
+  .from('@book2-chapters')
   .subflow(BATCH, vocabularyChild)
 
 /** Book-wide glossary with cross-chapter counts; hand edits in `glossary.json` survive a rerun. */
@@ -101,8 +93,7 @@ const glossaryChild = definePipeline({ id: 'practical-glossary-child' })
   .to('@chapters')
 
 export const glossary = definePipeline({ id: 'practical-glossary' })
-  .from('@book2')
-  .flatMap(async (markdown) => chapterDocs(markdown))
+  .from('@book2-chapters')
   .subflow(BATCH, glossaryChild)
 
 /** CPU-only: project `glossary.json` onto the chapters where each term occurs. */
@@ -111,8 +102,7 @@ const glossaryIndexChild = definePipeline({ id: 'practical-glossary-index-child'
   .to('@chapters')
 
 export const glossaryIndex = definePipeline({ id: 'practical-glossary-index' })
-  .from('md://./chapters/en')
-  .flatMap(async (markdown) => chapterDocs(markdown))
+  .from('@en-chapters')
   .subflow('batch://?size=1000', glossaryIndexChild)
 
 /** Quality gate (CPU only): per-chapter signals aggregated into `schema/quality.json`. */
@@ -128,21 +118,16 @@ const writeQuality = createWriteQualityTool({
   ratioToMean: () => readRatioToMean(),
 })
 
-const qualityChild = definePipeline({ id: 'practical-quality-child' })
-  .from('batch://members')
-  .use(chapterIndexer)
-  .use(collectChapterQuality)
-  .to('batch://return')
+const qualityChild = definePipeline({ id: 'practical-quality-child' }).use(collectChapterQuality)
 
-const qualityAggregateChild = definePipeline({ id: 'practical-quality-aggregate' })
-  .use(writeQuality)
-  .to('batch://return')
+const qualityAggregateChild = definePipeline({ id: 'practical-quality-aggregate' }).use(
+  writeQuality,
+)
 
 export const quality = annotate(
   definePipeline({ id: 'practical-quality' })
-    .from(qualitySourceUri())
-    .flatMap(async (markdown) => chapterDocs(markdown))
-    .subflow(BATCH, qualityChild)
+    .from(qualityChapterSource())
+    .subflow('batch://members', qualityChild)
     .subflow(BATCH, qualityAggregateChild)
     .to(qualityRootUri()),
   useCase('UC057', { name: 'Collect chapter quality warnings' }),
@@ -159,8 +144,8 @@ function preprocessPlan(): PreprocessPlan {
 }
 
 let preprocessSkipLogged = false
-function preprocessDocs(markdown: unknown): string[] {
-  if (!preprocessPlan().skip) return chapterDocs(markdown)
+function preprocessDoc(markdown: unknown): string[] {
+  if (!preprocessPlan().skip) return [String(markdown)]
   if (!preprocessSkipLogged) {
     preprocessSkipLogged = true
     log.info(SKIP_LOG)
@@ -168,21 +153,19 @@ function preprocessDocs(markdown: unknown): string[] {
   return []
 }
 
-const preprocessChapterChild = definePipeline({ id: 'practical-preprocess-chapter' })
-  .from('batch://members')
-  .use(chapterIndexer)
-  .use(createPreprocessChapterTool({ plan: preprocessPlan }))
-  .to('batch://return')
+const preprocessChapterChild = definePipeline({ id: 'practical-preprocess-chapter' }).use(
+  createPreprocessChapterTool({ plan: preprocessPlan }),
+)
 
-const preprocessReportChild = definePipeline({ id: 'practical-preprocess-report' })
-  .use(createWritePreprocessReport(preprocessPlan))
-  .to('batch://return')
+const preprocessReportChild = definePipeline({ id: 'practical-preprocess-report' }).use(
+  createWritePreprocessReport(preprocessPlan),
+)
 
 export const preprocess = annotate(
   definePipeline({ id: 'practical-preprocess' })
-    .from(qualitySourceUri())
-    .flatMap(async (markdown) => preprocessDocs(markdown))
-    .subflow(BATCH, preprocessChapterChild)
+    .from(qualityChapterSource())
+    .flatMap(async (markdown) => preprocessDoc(markdown))
+    .subflow('batch://members', preprocessChapterChild)
     .subflow(BATCH, preprocessReportChild)
     .use(createEmitCleanChapter())
     .to(qualityRootUri()),

@@ -43,7 +43,7 @@ default process that runs them in order; the process keeps one run/checkpoint pe
 | `preparation.ts#glossary` | cross-chapter term extraction → `chapters/glossary.json` |
 | `preparation.ts#glossaryIndex` | project the glossary onto the chapters where it occurs |
 | `preparation.ts#quality` | offline quality gate → `chapters/schema/quality.json` |
-| `preparation.ts#preprocess` | conditional typo/proofread/gender pass → `chapters/clean/` |
+| `preparation.ts#preprocess` | conditional typo/proofread/gender pass → `chapters/clean/` (the whole stage is a `filter://preprocess-needed` no-op on a `translate` verdict) |
 | `translation.ts#translateTitles` | batch titles of five chapters → `chapters/titles.json` |
 | `translation.ts#translateChapters` | glossary-tagged body, one LLM call per line/block, summary injection, parity lint → `chapters/ru/chapter<N>.md` |
 | `translation.ts#assemble` | numeric chapter sort → `bookCompiler` → `chapters/book/book.md` + `book.json` |
@@ -52,12 +52,14 @@ Order matters: `normalization` writes the size and split artefacts; `preparation
 prompt context and the translate/preprocess verdict; `translation` consumes both and assembles
 the RU output. Run the phases in that order.
 
-`stats` and `split` use bare `batch://` subflows: the package size comes from `MT_BATCH_SIZE`,
-declared once on the default process (`100` here), so the stages need no `?size=` query.
+`stats`, `split` and the preparation stages use bare `batch://` subflows: the package size
+comes from `MT_BATCH_SIZE`, declared once on each default process (`100` here), so the stages
+need no `?size=` query.
 
-`extractEn` relies on the `md://` directory target for numbering: `chapterIndexer` stamps
-`meta.chapterNum` and `.to('@en')` (alias `en` → `md://./chapters/en` in `mt.json`) writes
-`chapter<N>.md`. No emitter step is needed for a plain numbered chapter.
+`extractEn` uses the `chapter://` source: it recognises chapter files (authored or normalized
+names), skips `index.md`/`plot.md` and stamps `meta.chapterNum`; `.to('@en')` then writes
+`chapter<N>.md`. No `flatMap`/`chapterIndexer` step is needed. Chapter-source aliases live in
+`mt.json`: `@book2-chapters`, `@en-chapters`, `@ru-chapters`.
 
 ## How to run
 

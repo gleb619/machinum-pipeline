@@ -9,13 +9,13 @@ process.stdout.on('error', (error: NodeJS.ErrnoException) => {
 
 const USAGE = `Usage: pnpm annotations [options]
 
-Lists annotations registered by built @mt/core, @mt/waypoint and @mt/tools output.
+Lists annotations registered by built @mt/core, @mt/waypoint, @mt/tools and @mt/filters output.
 Run \`pnpm build\` first.
 
 Print a Markdown table (default), or JSON with --json.
 
 Options:
-  --kind <kind>   Filter by kind: tool | waypoint | useCase | category
+  --kind <kind>   Filter by kind: tool | waypoint | useCase | category | filter
   --json          Print a JSON array instead of Markdown
   -h, --help      Show this help
 `
@@ -73,9 +73,10 @@ function renderMarkdown(rows: readonly AnnotationRow[]): string {
 
 async function main(): Promise<void> {
   const { ANNOTATION_KINDS, listAnnotations } = await import('../packages/core/dist/index.js')
-  // Import for side effects: register every tool and waypoint annotation.
+  // Import for side effects: register every tool, waypoint and builtin filter annotation.
   await import('../packages/waypoint/dist/index.js')
   await import('../packages/tools/dist/index.js')
+  await import('../packages/filters/dist/index.js')
 
   const parseKind = (value: string | undefined): AnnotationKind => {
     if (!value) {

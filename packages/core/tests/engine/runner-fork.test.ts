@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { pipe } from '../../src/dsl.js'
 import { Runner } from '../../src/engine/runner.js'
+import { defineFilter, resetFilterRegistry } from '../../src/filters.js'
 import type { CheckpointNode, Envelope, Pipeline, RunStateData, Tool } from '../../src/types.js'
 import type { GlobalContext } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -105,6 +107,7 @@ function lastCheckpoint(): CheckpointNode {
 describe('runner fork', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    resetFilterRegistry()
     persistedStates.length = 0
     sourceItems.length = 0
     targetItems.length = 0
@@ -220,5 +223,35 @@ describe('runner fork', () => {
     await expect(new Runner(parentPipeline(child), globalContext).start()).rejects.toThrow(
       'child exploded',
     )
+  })
+
+  it('shrinks the stream with a named filter inside a pipe() fork branch', async () => {
+    defineFilter('fork-odd')
+      .when((ex) => (ex.item as { value: number }).value % 2 === 1)
+      .register()
+    sourceItems.push({ id: 'ex-1', variables: [], item: { value: 1 }, meta: {} })
+    sourceItems.push({ id: 'ex-2', variables: [], item: { value: 2 }, meta: {} })
+    sourceItems.push({ id: 'ex-3', variables: [], item: { value: 3 }, meta: {} })
+
+    // The documented filter-in-fork form: a pipe() child with a filter:// sub-source.
+    const child = pipe({ id: 'odd-branch' }).subflow('filter://fork-odd')
+
+    await new Runner(parentPipeline(child), globalContext).start()
+
+    expect(targetItems.map((env) => (env.item as { value: number }).value)).toEqual([1, 3])
+    expect(targetItems.map((env) => env.id)).toEqual(['ex-1', 'ex-3'])
+  })
+
+  it('shrinks the stream with an inline .filter(cb) inside a fork branch', async () => {
+    sourceItems.push({ id: 'ex-1', variables: [], item: { value: 1 }, meta: {} })
+    sourceItems.push({ id: 'ex-2', variables: [], item: { value: 2 }, meta: {} })
+
+    const child = pipe({ id: 'even-branch' }).filter(
+      (ex) => (ex.item as { value: number }).value % 2 === 0,
+    )
+
+    await new Runner(parentPipeline(child), globalContext).start()
+
+    expect(targetItems.map((env) => (env.item as { value: number }).value)).toEqual([2])
   })
 })

@@ -7,7 +7,7 @@
  * therefore this file) before any URI is resolved.
  *
  * Behaviour is the stock language-folder chapter layout from `@mt/waypoint`
- * (`createChapterOutputSource` / `createChapterOutputTarget`): `meta.lang` picks the
+ * (`createChapterInputSource` / `createChapterOutputTarget`): `meta.lang` picks the
  * subdirectory, `meta.chapterNum` the filename, writes are atomic. Registering the
  * factories under a new scheme name is what makes the URI resolvable.
  *
@@ -15,9 +15,9 @@
  * in every pipeline file that names `my-target://` (directly or through `@ru`).
  */
 import { registry } from '@mt/core'
-import { createChapterOutputSource, createChapterOutputTarget } from '@mt/waypoint'
+import { createChapterInputSource, createChapterOutputTarget } from '@mt/waypoint'
 
 export const MY_TARGET_SCHEME = 'my-target'
 
-registry.registerSource(MY_TARGET_SCHEME, createChapterOutputSource)
+registry.registerSource(MY_TARGET_SCHEME, createChapterInputSource)
 registry.registerTarget(MY_TARGET_SCHEME, createChapterOutputTarget)

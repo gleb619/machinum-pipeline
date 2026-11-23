@@ -26,7 +26,11 @@ export interface Exchange<T = unknown> {
   id: string
   /** Materialized copy of the `item` variable (see {@link ITEM_VARIABLE}); read via {@link itemOf}. */
   item: T
-  /** Batch payload list (the `item` is the same array); read via {@link itemsOf}. */
+  /**
+   * Batch payload list (the `item` is the same array); read via {@link itemsOf}. A `filter` step
+   * narrows it when members are dropped — the only payload mutation filters perform; the
+   * package id/meta/variables are preserved.
+   */
   items?: T[]
   /**
    * In-flight identity data ONLY. Never persisted: dead-letter entries and jsonl targets drop it

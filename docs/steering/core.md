@@ -10,13 +10,19 @@ Core is the engine library — it contains all types, the DSL, the URI registry,
 
 Re-exports everything needed by consumers:
 
-- `definePipeline`, `defineTool`, `defineSource`, `defineTarget`, `defineWaypoint`, `defineProcess` (DSL builders; `defineProcess(pipelines, ...)` = process form, see [Processes](#processes))
+- `definePipeline`, `pipe`, `defineTool`, `defineSource`, `defineTarget`, `defineWaypoint`, `defineProcess` (DSL builders; `defineProcess(pipelines, ...)` = process form, see [Processes](#processes))
 - `isPipeline`, `isProcess` (type guards; see [Processes](#processes))
 - `Exchange` (`Envelope` deprecated alias), `Source`, `Target`, `Tool`, `ToolArg`, `Pipeline`, `Lifecycle`, `RunState` (types)
 - `GlobalContext`, `RunContext`, `ToolContext`, `SourceContext`, `TargetContext` (contexts)
 - `loadGlobalContext`, `parseEnvFile`, `readMtConfig`, `readMtConfigSync`, `MtConfig`, `DEFAULT_MT_CONFIG` (mt.json → `GlobalContext`)
 - `runToolCli` (`ToolCliOptions`) — expose a `Tool` as a standalone stdin/stdout JSON CLI (UC011, see [tool-cli.ts](#tool-clits--runtoolclitool-options))
 - `UriRegistry`, `registry`, `Splitter`, `registerSource`, `registerTarget`, `registerSplitter`, `resolveSource`, `resolveTarget`, `resolveSplitter`, `hasSplitter` (URI + splitter registry)
+- `defineFilter`, `defineFilterAlias`, `filters`, `FilterRegistry`, `resolveFilter`, `tryResolveFilter`,
+  `listFilters`, `listFilterAliases`, `parseFilterUri`, `FILTER_NAME_PATTERN`, `resetFilterRegistry`,
+  and the types `Filter`, `FilterDecision`, `FilterPredicate`,
+  `InlineFilterPredicate`, `FilterPrepare`, `FilterParams`, `FilterParamSpec`, `FilterAppliesTo`,
+  `FilterContext`, `FilterRef`, `FilterStepConfig`, `FilterStepStats`, `ParsedFilterUri`
+  (named `filter://` filters — see [filters.md](filters.md#registry-and-builders))
 - `acquireListener`, `ListenerLease`, `HttpRouteHandler` (refcounted shared HTTP listener registry)
 - `Runner`, `Store`, `Cache`
 - Metrics: `MetricsEvent`, `MetricsRunSummary`, `MetricsRecorder`, `MetricsStore`, `SqliteMetricsStore`,
@@ -211,6 +217,8 @@ definePipeline()
   .log('debug')             // sugar over .tap(): '<ISO-ms> [INFO] [debug] <id> <item>'
   .use(myTool)
   .subflow(otherPipeline)   // inline nested pipeline, same Runner
+  .filter((ex) => typeof ex.item === 'string') // inline predicate → engine-internal `filter` step
+  .subflow('filter://no-repetition?min=8') // named filter from the filter registry
   .fork(branchA, branchB, branchC) // parallel: branches per envelope, deterministic merge
   .forkSync(subPipeline)    // sequential: child pipeline per envelope, checkpoint subtree
   .subflow('batch://?size=5', batchPipe) // fan-in: packages of 5 run through batchPipe
@@ -222,6 +230,7 @@ definePipeline()
 | Method | Signature | Effect |
 |---|---|---|
 | `definePipeline()` | `definePipeline({ id?, retry?, onError? }?)` | Entry point — creates the builder. `id` defaults to the pipeline filename (parent dir for `index.ts`/`pipeline.ts`); defaults: `retry { max: 3, backoffMs: 1000, strategy: 'exp' }`, `onError: 'fail-run'`. |
+| `pipe()` | `pipe<I, O>(config?)` | Same builder, child-oriented name for a subflow child: `pipe({ id: 'titles' }).use(...)` inside `.subflow('batch://?size=5', pipe())`. No separate semantics — see `definePipeline()`. |
 | `defineProcess()` (process form) | `defineProcess(pipelines, { id?, mode? }?)` | Wraps pipelines into a runnable process (`mode` defaults to `'sync'`); call `await proc.run()`. `.parallel(true\|false)` returns a copy with the mode switched. |
 | `.from()` | `.from(Source<T> \| string)` | Sets the Source. URI string (resolved via the registry; a named `mt.json` alias defers to the Runner at run time) or instance (carried through as-is — what lets `defineWaypoint` wrappers reach the run). |
 | `.use()` | `.use(tool)` / `.use(tool, { retry?, onError? })` / `.use(tool, paramsFn)` | Appends a tool step; the tool's output feeds the next step. Per-step `retry`/`onError` overrides beat pipeline + `mt.json` defaults. A `paramsFn` (`(env, ctx) => Exchange \| void \| Promise<…>`, second argument when it is a function) transforms the incoming exchange (e.g. `withMeta`) just before the tool's `invoke` — applied first, then the pipeline's interceptors; it runs inside the step's retry/error policy with the tool's `ToolContext`, and returning void keeps the incoming exchange. |
@@ -232,7 +241,8 @@ definePipeline()
 | `.after()` | `.after((ex, ctx) => Exchange \| void \| Promise<…>)` | Register an `after` interceptor wrapping every `.use()` tool invocation. Runs after a **successful** invoke only — never when the tool or another interceptor failed (including after retries are exhausted). May return a modified exchange to pass downstream. Registrations stack, run in registration order. |
 | `.around()` | `.around((ex, ctx, next) => Promise<Exchange>)` | Register an `around` interceptor — middleware style, like koa. `next(ex)` invokes the remaining around interceptors (onion-nested, first-registered outermost) and finally the tool itself; the return value is the (possibly replaced) output exchange. Supports async work, timing, catching errors and swapping exchanges. |
 | `.flatMap()` | `.flatMap(async (item) => R[])` | Fan-out: one item → many downstream items. Cardinality 1→N. |
-| `.subflow()` | `.subflow(pipeline)` / `.subflow(source, pipeline)` | Pipeline form: inline nested pipeline, same Runner. A steps-only child has its steps spliced into the parent stream (inline transform); a child with its own `source` is self-contained — it runs once after the upstream drains and leaves the parent stream untouched. Split form: resolve the registered `Splitter` for the source URI's scheme and fan the parent stream out 1→N; the child pipeline runs synchronously as a side branch and the PARENT stream passes through unchanged. `'paragraphs://'` and `'#paragraphs'` are equivalent (bare `'paragraphs'` is rejected), likewise for `chunks`, `lines`, `words`, `tokens` and `series`. Publishing into an entity buffer is an explicit target: the child writes with `.to('<scheme>://<namespace>')` (reset at stage start, append per envelope) and the next stage reads `.from('<scheme>://<namespace>')`; a child without a target gets `void://` injected. Definition-time validation: the second argument must be a pipeline and must not declare its own `.from()`. The splitter receives the full `Exchange`; one child envelope per returned entity. Batch form: `.subflow('batch://[tumbling\|slide\|members][?size=N][&slide=true\|false]', pipeline)` groups the parent stream into `items[]` packages (a bare `batch://` takes its size from run env `MT_BATCH_SIZE` — `process.env` > mt.json env > `defineProcess().config({ env })`, default `DEFAULT_BATCH_SIZE` = 5; an explicit `?size=`/`?batchSize=` wins and is validated at definition time, remainder flushed at end) and runs the child once per package — a **batch subflow**, see below. `batch://members` as the source is shorthand for a member child: a source-less child gets `.from('batch://members')` injected, and the return target is still injected. |
+| `.filter()` | `.filter(predicate)` / `.filter<T>((ex, ctx) => ex is Exchange<T>)` | Inline keep/drop predicate → one engine-internal `filter` step (no registry entry, no child pipeline; named `inline:<pipelineId>#<ordinal>`, mirrored in `uri`). The type-guard overload narrows the builder's item type. A non-function argument (a URI or a registered `Filter`) is a `TypeError` pointing at `.subflow('filter://…')` — the named form. Contract, batch and `prepare` semantics: [filters.md](filters.md). |
+| `.subflow()` | `.subflow(pipeline)` / `.subflow(source, pipeline)` / `.subflow('filter://…')` | Pipeline form: inline nested pipeline, same Runner. A steps-only child has its steps spliced into the parent stream (inline transform); a child with its own `source` is self-contained — it runs once after the upstream drains and leaves the parent stream untouched. Split form: resolve the registered `Splitter` for the source URI's scheme and fan the parent stream out 1→N; the child pipeline runs synchronously as a side branch and the PARENT stream passes through unchanged. `'paragraphs://'` and `'#paragraphs'` are equivalent (bare `'paragraphs'` is rejected), likewise for `chunks`, `lines`, `words`, `tokens` and `series`. Publishing into an entity buffer is an explicit target: the child writes with `.to('<scheme>://<namespace>')` (reset at stage start, append per envelope) and the next stage reads `.from('<scheme>://<namespace>')`; a child without a target gets `void://` injected. Definition-time validation: the second argument must be a pipeline and must not declare its own `.from()`. The splitter receives the full `Exchange`; one child envelope per returned entity. Batch form: `.subflow('batch://[tumbling\|slide\|members][?size=N][&slide=true\|false]', pipeline)` groups the parent stream into `items[]` packages (a bare `batch://` takes its size from run env `MT_BATCH_SIZE` — process.env > mt.json env > `defineProcess().config({ env })`, default `DEFAULT_BATCH_SIZE` = 5; an explicit `?size=`/`?batchSize=` wins and is validated at definition time, remainder flushed at end) and runs the child once per package — a **batch subflow**, see below. `batch://members` as the source is shorthand for a member child: a source-less child gets `.from('batch://members')` injected, and the return target is still injected. Filter form: `.subflow('filter://<name>[/<pos>…][?<key>=<value>…]')` pushes the same engine-internal `filter` step as `.filter()` — no child pipeline (a second argument is a `TypeError`), a code-registered name (or alias) resolves with its params validated at definition time, anything else stays pending and resolves at step initialization, where `mt.json` `filters` may have registered it. See [filters.md](filters.md). |
 | `.fork()` / `.forkSync()` | `.fork(...pipelines)` / `.forkSync(...pipelines)` | `.fork()` runs every branch CONCURRENTLY per parent envelope via real `Promise.allSettled`, each on its own isolated deep-cloned envelope; branch outputs are buffered and merged in declaration order (all of parent 0's branches, then parent 1's, ...), and any branch failure fails the run after all branches settle with the first failure in declaration order. One checkpoint node `${stepId}/fork-<n>/branch-<m>` per parent/branch is created in declaration order before work starts. `.forkSync()` pushes one sequential fork step per branch (chained): each parent envelope runs branch 1 to completion, then branch 2, ..., each on its own nested checkpoint node (`stepId/fork-N`), merging results back in arrival order. Both forms validate at definition time: every argument must be a pipeline and must not declare its own `.from()` (branches receive envelopes from the parent stream). A branch without a target merges back into the parent stream; an explicit `.to()` redirects it. |
 | `.to()` | `.to(Target<T> \| string)` | Sets the Target (URI string or instance, like `.from()`) and ends the stage → the builder, which doubles as the `Pipeline`; a further `.from()` starts the next stage (used by batch children: the group stage, then the members stage). Optional: the builder itself implements `Pipeline`, so subflow-only orchestration exports need no `.to()`. |
 
@@ -367,8 +377,8 @@ Public API: `defineStage`, `wrap`, `StageError` + types `Stage`, `StageFn`,
 
 ### `annotation.ts` — runtime annotations
 
-One mechanism, four sealed kinds. Tools, waypoints, use cases and categories are plain runtime values
-(objects/functions), not classes, so annotations are ordinary frozen records attached with
+One mechanism, five sealed kinds. Tools, waypoints, use cases, filters and categories are plain runtime
+values (objects/functions), not classes, so annotations are ordinary frozen records attached with
 `annotate()` — a `WeakMap` plus a non-enumerable `Symbol.for('mt.annotation')` property. The
 annotated value keeps its shape (no enumerable keys, no serialization drift) and `annotate()`
 returns the same value, so it composes inside a definition:
@@ -387,11 +397,13 @@ export const chapterValidator = defineTool({
 })
 ```
 
-- **Closed kind set** — `tool`, `waypoint`, `useCase`, `category` (`ANNOTATION_KINDS`, frozen).
-  The ID kinds are frozen factories with their own namespace: `TL###`, `WT###`, `UC###`
-  (`^PREFIX\d{3,}$`). `category` instead takes a non-empty list of lowercase kebab-case names
+- **Closed kind set** — `tool`, `waypoint`, `useCase`, `category`, `filter` (`ANNOTATION_KINDS`,
+  frozen). The ID kinds are frozen factories with their own namespace: `TL###`, `WT###`, `UC###`,
+  `FT###` (`^PREFIX\d{3,}$`). `category` instead takes a non-empty list of lowercase kebab-case names
   (`category(['validator', 'markdown'])`), stores a frozen, deduped `categories: readonly string[]`,
   and carries no `id`. There is no public factory for new kinds; adding one is a core API change.
+  `filter` IDs index [filters.md](filters.md); `@mt/filters` seals them on its **definition records**
+  (a registered filter is frozen by the registry, so metadata cannot be attached to the entry).
 - **Sealed records** — annotations, `categories`, `refs`, `meta` and the factory functions are
   frozen. One annotation per kind per target; re-attaching the same kind/label is idempotent,
   replacing it with a different id (or category list) throws. `annotationOf(target, 'category')`
@@ -404,9 +416,11 @@ export const chapterValidator = defineTool({
   lib or `experimentalDecorators`.
 - **Optional on user code** — `annotations` and `args` are optional on `defineTool`: user-defined tools need no
   annotation or argument declarations at all. `args?: readonly ToolArg[]` allows tools to declare their input/output shapes (`item`, `meta`, `variable`) so tools like `mt tools call --info` can display help text; prefer the `itemArg` / `metaArg` / `variableArg` wrappers (see [`tool-args.ts`](#tool-argsts--ergonomic-toolarg-constructors)).
-- **Coverage** — `@mt/tools` annotates every exported tool, `@mt/waypoint` every scheme factory, and
-  CLI/engine entry points carry their `UC###`. `pnpm annotations` (repo-dev only, not part of the
-  `mt` binary) lists the registry; package tests enforce coverage and ID uniqueness.
+- **Coverage** — `@mt/tools` annotates every exported tool, `@mt/waypoint` every scheme factory,
+  `@mt/filters` every builtin filter and alias (`FT###`), and CLI/engine entry points carry their
+  `UC###`. `pnpm annotations` (repo-dev only, not part of the `mt` binary) lists the registry —
+  `--kind filter` for the filter set, `pnpm filters` for the catalogue; package tests enforce
+  coverage and ID uniqueness.
 
 ### `tool-args.ts` — ergonomic `ToolArg` constructors
 
@@ -442,6 +456,21 @@ args: [
 - `direction` is metadata only (`'in'` = read from the Exchange, `'out'` = produced into
   variables). `mt tools call --info` renders it (falling back to `'in'`), and `mt tools list
   --json` passes it through when present.
+
+### `filters.ts` / `filter-uri.ts` — named `filter://` filters
+
+`filters` is the process-wide `FilterRegistry`: filters and aliases share one namespace, entries are
+frozen by `register()`, a duplicate name is a `TypeError`, re-registering the same definition (same
+builder origin) is a no-op. `defineFilter()` / `defineFilterAlias()` are the fluent builders.
+`resolveFilter()` expands alias chains (capped at `MAX_URI_ALIAS_DEPTH` = 10, cycles rejected) and
+coerces the declared params; `tryResolveFilter()` is the non-throwing form the DSL uses so an unknown
+name stays pending and resolves at step initialization (where `mt.json` `filters` may have registered
+it). `filter-uri.ts` holds the grammar — `FILTER_NAME_PATTERN`, `parseFilterUri()`, the `filterOp()`
+error label — parsing through `registry.parse()` while registering **no** URI scheme: `filter://` is a
+DSL sub-source, never a `.from()`/`.to()` target. `.subflow('filter://…')` compiles through
+`filterStep()` to the engine-internal `filter` step that `Runner.filterStream()` executes. Distinct
+from the `defineWaypoint` `filter(env)` hook, which gates a source read / target write.
+Implementations, semantics and the `FT###` catalogue: [filters.md](filters.md).
 
 ### `uri.ts` — `UriRegistry`
 
@@ -508,7 +537,9 @@ buildStream(pipeline, input, runContext) → AsyncIterable<Exchange>
 
 `input` is the stream entering the step chain (`null` at the top level). Each step either
 replaces or extends that stream: `source` starts a new one, `tool`/`batch`/`flatmap`/
-`split`/`tap`/`fork`/`subflow` map it, `target` consumes it into a sink. `fork` and `subflow` call
+`split`/`tap`/`filter`/`fork`/`subflow` map it, `target` consumes it into a sink. `filter` is the
+engine-internal keep/drop pass (`filterStream()`) — it shrinks the stream, never fans out, and carries
+`{ filter, kept, dropped }` stats on its `step-done` event ([filters.md](filters.md)). `fork` and `subflow` call
 `buildStream` again with the child pipeline, so nested pipelines support **every** DSL op — not
 just tools. Nested runs extend the checkpoint path (`<stepId>/fork-<n>`, `<stepId>/subflow`) and
 inherit the run context (same `runId`, logger scoped to the node).
@@ -775,17 +806,19 @@ The checkpoint tree is walked depth-first. Nodes marked `done` are skipped. The 
 
 The batch subflow `.subflow('batch://[tumbling|slide][?size=N][&slide=true|false]', pipe)` is the
 fan-in twin of the split form: it groups envelopes into `items[]` packages and runs `pipe` once per
-package. Packages flush at `size`: an explicit `?size=`/`?batchSize=` (validated at definition time),
-else run env `MT_BATCH_SIZE` (`process.env` > mt.json env > `defineProcess().config({ env })`), else
-`DEFAULT_BATCH_SIZE` = 5. An invalid `MT_BATCH_SIZE` fails the batch step naming the env var. The
-remainder flushes at end of stream; `batch://slide` (or `?slide=true`) moves one item per arrival instead, so
-consecutive packages overlap. `?slide=` wins over the mode segment, and `batchSize` is accepted as
-an alias of `size`. Everything is validated at definition time: an unknown mode segment, an unknown
-query key or a non-boolean `slide` throws `TypeError`, a non-positive/non-integer size throws
-`RangeError`. `batch://group`, `batch://members` and `batch://return` in the subflow source position
-are a `TypeError` — they are child-side views only. Grouping and the scope state live in memory
-(`groupStream` on the Runner side, `createBatchScope` in `packages/core/src/batch-scope.ts`); the
-Runner-side grouping keeps a defensive fallback to size 1 for unchecked step configs.
+package. A bare `batch://` resolves its size at run time from `MT_BATCH_SIZE` (process.env >
+mt.json env > `defineProcess().config({ env })`), falling back to `DEFAULT_BATCH_SIZE` = 5; an
+explicit `?size=` / `?batchSize=` always wins and stays validated at definition time. Packages
+flush at that size and the remainder flushes at end of stream; `batch://slide` (or `?slide=true`)
+moves one item per arrival instead, so consecutive packages overlap. `?slide=` wins over the mode
+segment, and `batchSize` is accepted as an alias of `size`. Definition time rejects an unknown
+mode segment, an unknown query key or a non-boolean `slide` with `TypeError`, and a
+non-positive/non-integer size with `RangeError`; an invalid `MT_BATCH_SIZE` fails the batch step
+with an error naming the env var. `batch://group`, `batch://members` and `batch://return` in the
+subflow source position are a `TypeError` — they are child-side views only. Grouping and the scope
+state live in memory (`groupStream` on the Runner side, `createBatchScope` in
+`packages/core/src/batch-scope.ts`); the Runner-side grouping keeps a defensive fallback to size 1
+for unchecked step configs.
 
 ### Batch subflow: `.subflow('batch://...', pipe)`
 

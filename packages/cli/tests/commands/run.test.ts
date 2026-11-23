@@ -24,6 +24,7 @@ vi.mock('@mt/core', async (importOriginal) => {
       registerSource: vi.fn(),
       registerTarget: vi.fn(),
       registerBufferWriter: vi.fn(),
+      aliasesOf: vi.fn(() => []),
       parse: vi.fn(),
       getSourceFactory: vi.fn(),
       getTargetFactory: vi.fn(),

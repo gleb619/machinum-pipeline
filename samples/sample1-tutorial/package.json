@@ -17,6 +17,7 @@
     "runner:08": "NODE_OPTIONS='--import tsx' mt run ./pipelines/pipe08-translate-mock.ts",
     "runner:09": "NODE_OPTIONS='--import tsx' mt run ./pipelines/pipe09-llm-tools.ts",
     "runner:10": "bash demo/embed.sh",
+    "runner:12": "NODE_OPTIONS='--import tsx' mt run ./pipelines/pipe12-filters.ts",
     "runner": "tsx run-all.ts",
     "simulate": "tsx simulate-book1.ts",
     "info": "mt info",
@@ -29,6 +30,7 @@
   "dependencies": {
     "@mt/cli": "workspace:*",
     "@mt/core": "workspace:*",
+    "@mt/filters": "workspace:*",
     "@mt/tools": "workspace:*",
     "@mt/waypoint": "workspace:*"
   },

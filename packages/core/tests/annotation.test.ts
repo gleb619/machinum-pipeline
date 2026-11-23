@@ -7,6 +7,7 @@ import {
   annotationsOf,
   category,
   decorate,
+  filter,
   findAnnotation,
   isAnnotated,
   listAnnotations,
@@ -22,17 +23,25 @@ describe('annotations', () => {
     resetAnnotationRegistry()
   })
 
-  it('exposes exactly three sealed kinds', () => {
-    expect(ANNOTATION_KINDS).toEqual(['tool', 'waypoint', 'useCase', 'category'])
+  it('exposes the sealed kinds', () => {
+    expect(ANNOTATION_KINDS).toEqual(['tool', 'waypoint', 'useCase', 'category', 'filter'])
     expect(Object.isFrozen(ANNOTATION_KINDS)).toBe(true)
     expect(Object.isFrozen(ANNOTATION_FACTORIES)).toBe(true)
-    expect(Object.keys(ANNOTATION_FACTORIES)).toEqual(['tool', 'waypoint', 'useCase', 'category'])
+    expect(Object.keys(ANNOTATION_FACTORIES)).toEqual([
+      'tool',
+      'waypoint',
+      'useCase',
+      'category',
+      'filter',
+    ])
   })
 
   it('validates the ID namespace per kind', () => {
     expect(tool('TL001').kind).toBe('tool')
     expect(waypoint('WT014').kind).toBe('waypoint')
     expect(useCase('UC055').kind).toBe('useCase')
+    expect(filter('FT001').kind).toBe('filter')
+    expect(() => filter('TL001')).toThrow(/Invalid filter annotation id 'TL001'/)
     expect(() => tool('WT001')).toThrow(/Invalid tool annotation id 'WT001'/)
     expect(() => waypoint('TL001')).toThrow(/Invalid waypoint annotation id 'TL001'/)
     expect(() => useCase('UC55')).toThrow(/Invalid useCase annotation id 'UC55'/)
@@ -146,6 +155,14 @@ describe('annotations', () => {
     expect(annotationOf(target, 'tool')?.id).toBe('TL063')
     expect(annotationOf(target, 'category')?.categories).toEqual(['validator'])
     expect(listAnnotations('category')).toHaveLength(1)
+  })
+
+  it('attaches and filters FT### filter annotations', () => {
+    const target = annotate({ name: 'odd' }, filter('FT001', { description: 'Keeps odd numbers' }))
+
+    expect(annotationOf(target, 'filter')?.id).toBe('FT001')
+    expect(listAnnotations('filter')).toHaveLength(1)
+    expect(findAnnotation('FT001')[0]?.target).toBe(target)
   })
 
   it('defineTool attaches annotations from its config', () => {

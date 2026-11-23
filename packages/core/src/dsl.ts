@@ -4,6 +4,8 @@ import { loadGlobalContext } from './config.js'
 import { DEFAULT_BATCH_SIZE } from './constants.js'
 import { Runner } from './engine/runner.js'
 import { toExchange } from './exchange.js'
+import { parseFilterUri } from './filter-uri.js'
+import { tryResolveFilter } from './filters.js'
 import { type LogSeverity, createConsoleLogger, log } from './logging.js'
 import type { ProcessMode } from './process.js'
 import type {
@@ -14,7 +16,10 @@ import type {
   ComposableTool,
   Exchange,
   ExchangeInput,
+  FilterContext,
+  FilterStepConfig,
   GlobalContext,
+  InlineFilterPredicate,
   LogOptions,
   Pipeline,
   PipelineInterceptor,
@@ -291,6 +296,12 @@ function getCallerFileId(): string {
   return 'default-pipeline'
 }
 
+interface PipelineConfig {
+  id?: string
+  retry?: RetryPolicy
+  onError?: 'fail-run' | 'skip-item' | 'dead-letter'
+}
+
 /**
  * DSL builder for defining a pipeline.
  * Chain: .from(source).use(tool).to(target)
@@ -318,15 +329,28 @@ function getCallerFileId(): string {
  *   .subflow(verifyFlow)
  *   .subflow(translateFlow)
  */
-export function definePipeline<I = unknown, O = unknown>(config?: {
-  id?: string
-  retry?: RetryPolicy
-  onError?: 'fail-run' | 'skip-item' | 'dead-letter'
-}): PipelineBuilder<I, O> {
-  const id = config?.id ?? getCallerFileId()
-  const retry = config?.retry ?? DEFAULT_RETRY
-  const onError = config?.onError ?? DEFAULT_ON_ERROR
-  return new PipelineBuilder<I, O>({ id, retry, onError })
+export function definePipeline<I = unknown, O = unknown>(
+  config?: PipelineConfig,
+): PipelineBuilder<I, O> {
+  return new PipelineBuilder<I, O>({
+    id: config?.id ?? getCallerFileId(),
+    retry: config?.retry ?? DEFAULT_RETRY,
+    onError: config?.onError ?? DEFAULT_ON_ERROR,
+  })
+}
+
+/**
+ * `definePipeline()` with a child-oriented name — the documented builder for split-form and
+ * batch children (`.subflow('<source>', pipe())`). It is the same builder class, so children
+ * built with `pipe()` pass the nested-pipeline guards exactly like `definePipeline()` ones.
+ * Without an explicit `id`, the id is derived from the calling file, like `definePipeline()`.
+ */
+export function pipe<I = unknown, O = unknown>(config?: PipelineConfig): PipelineBuilder<I, O> {
+  return new PipelineBuilder<I, O>({
+    id: config?.id ?? getCallerFileId(),
+    retry: config?.retry ?? DEFAULT_RETRY,
+    onError: config?.onError ?? DEFAULT_ON_ERROR,
+  })
 }
 
 /**
@@ -468,6 +492,40 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
   }
 
   /**
+   * Keep only the envelopes matching an inline predicate — pure sugar for one filter step,
+   * exactly the step `.subflow('filter://…')` builds. No nested pipeline, no checkpoint child:
+   * the stream shrinks, kept envelopes keep their id/meta/variables, drops are not errors.
+   *
+   * The predicate receives the full read-only `Exchange` and returns `true` (keep) / `false`
+   * (drop), or `{ keep, reason }`. Throwing follows the pipeline `onError` policy. Type-guard
+   * form narrows the builder's item type:
+   *
+   * @example
+   * .filter((ex) => typeof ex.item === 'number' && ex.item % 2 === 1)
+   *
+   * @example
+   * // Narrows the builder from Exchange<unknown> to Exchange<number>
+   * .filter((ex): ex is Exchange<number> => typeof ex.item === 'number')
+   */
+  filter<T extends I>(
+    predicate: (ex: Readonly<Exchange<I>>, ctx: FilterContext) => ex is Exchange<T>,
+  ): PipelineBuilder<T, O>
+  filter(predicate: InlineFilterPredicate<I>): PipelineBuilder<I, O>
+  filter(predicate: InlineFilterPredicate<I>): PipelineBuilder<I, O> {
+    if (typeof predicate !== 'function') {
+      throw new TypeError(
+        `.filter(cb): expected a predicate function — named filters use .subflow('filter://…')`,
+      )
+    }
+    const name = `inline:${this._id}#${this._steps.length}`
+    this._steps.push({
+      type: 'filter',
+      config: { name, uri: name, predicate: predicate as InlineFilterPredicate },
+    })
+    return this
+  }
+
+  /**
    * Fork the stream into several branches that run CONCURRENTLY per envelope.
    *
    * Every branch runs in parallel for each parent envelope (an isolated deep-cloned
@@ -557,6 +615,14 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
    *   state are in memory only: after a crash the package is re-formed from the source cursor
    *   and the child replays for it.
    *
+   * Filter form (`.subflow('filter://<name>[/<params>][?query]')`): push one engine-internal
+   * `filter` step — no child pipeline, no nested run, no checkpoint node. A named predicate
+   * decides pass/drop per envelope: the stream shrinks, emitted envelopes keep their id/meta/
+   * variables, and a dropped item is not an error. A code-registered filter resolves (and its
+   * params validate) at definition time; an unknown name is deferred to step initialization,
+   * where it may resolve from project config. Throwing inside the predicate is an item error
+   * under the pipeline `onError` policy.
+   *
    * `.fork()` is per-envelope branch nesting (parallel or via {@link forkSync}
    * sequential), not a split: it is too heavy for a plain 1 → N transformation.
    *
@@ -568,6 +634,7 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
    */
   subflow(pipeline: Pipeline<I, unknown>): PipelineBuilder<I, O>
   subflow(source: `batch://${string}`, pipeline: Pipeline<unknown, unknown>): PipelineBuilder<I, O>
+  subflow(source: `filter://${string}`): PipelineBuilder<I, O>
   subflow(source: string, pipeline: Pipeline<unknown, unknown>): PipelineBuilder<unknown, O>
   subflow(
     arg: Pipeline<I, unknown> | string,
@@ -576,6 +643,9 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
     if (typeof arg === 'string') {
       if (registry.splitterScheme(arg) === 'batch') {
         return this.batchSubflow(arg, maybePipeline) as unknown as PipelineBuilder<unknown, O>
+      }
+      if (arg.startsWith('filter://')) {
+        return this.filterStep(arg, maybePipeline) as unknown as PipelineBuilder<I, O>
       }
       const op = `.subflow('${arg}', pipeline)`
       assertNestedPipeline(op, 'pipeline', maybePipeline)
@@ -616,6 +686,33 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
         pipeline: withBatchReturn(withBatchMemberSource(op, pipeline, view)),
       },
     })
+    return this
+  }
+
+  /**
+   * Push one engine-internal `filter` step: `.subflow('filter://<name>[/<params>][?query]')`.
+   *
+   * The URI is parsed here, at definition time, so grammar errors fail fast. A code-registered
+   * filter (or alias resolving to one) is resolved and its params validated immediately; any
+   * other name is stored as a pending ref and resolved at step initialization (it may be a
+   * project `mt.json` declaration, which loads after the pipeline module). Takes no child
+   * pipeline — the filter is a per-envelope pass/drop, not a nested run.
+   */
+  private filterStep(uri: string, child: unknown): PipelineBuilder<I, O> {
+    const op = `.subflow('${uri}')`
+    if (child !== undefined) {
+      throw new TypeError(
+        `${op}: the filter form takes no child pipeline — a filter is a per-envelope pass/drop`,
+      )
+    }
+    const parsed = parseFilterUri(uri, op)
+    const stepConfig: FilterStepConfig = {
+      name: parsed.name,
+      uri,
+      ref: tryResolveFilter(parsed, op),
+      params: parsed.params,
+    }
+    this._steps.push({ type: 'filter', config: { ...stepConfig } })
     return this
   }
 
