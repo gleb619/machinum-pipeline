@@ -1411,6 +1411,20 @@ path/branch/LLM policy lives in `samples/sample2-practical/lib/`. No separate pa
 | TL278 | `createWritePreprocessReport` | `write-preprocess-report` | UC058 | `modification/preprocess.ts` |
 | TL279 | `createBatchTitleTranslator` | `batch-title-translator` | UC059 | `modification/batch-title-translator.ts` |
 
+### `createBatchTitleTranslator` titles reuse
+
+`createBatchTitleTranslator({ chaptersDir, ... })` reuses the RU titles an earlier stage already
+produced. At invoke it reads `<chaptersDir>/titles.json` (`{ "<n>": { en, ru } }`) and matches on the
+trimmed EN heading (the bare title, without the `#` marker); a match is used as-is, the rest go into the single
+`xml` request, so a batch whose titles are all present makes no LLM call. Matching preserves the input
+order. When at least one title was reused, the tool logs one INFO line:
+`[titles] reused <n>/<m> from titles.json`.
+
+A missing file keeps the translate-everything behaviour; an unreadable or malformed one logs one
+`[titles]` warn and translates everything (never fatal). `reuseTitles: false` opts out;
+`titlesFile` overrides the file name. Titles written by the `translate-titles` stage (`writeTitles`)
+are therefore the source of truth for RU titles.
+
 ### `createSplitChapterTool` stats resolution
 
 `createSplitChapterTool(options?)` resolves the stats artefact lazily at the first invoke, in this

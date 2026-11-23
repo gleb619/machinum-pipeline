@@ -59,6 +59,9 @@ context).
 | `translation.ts#translateChapters` | `chapters/ru/chapter<N>.md` | LLM (block mode) |
 | `translation.ts#assemble` | `chapters/book/book.md` + `book.json` | CPU |
 
+`translateTitles` is the source of truth for RU titles: `translateChapters` reuses
+`chapters/titles.json` when it exists and translates only the titles the file does not contain.
+
 The preparation process builds the `@mt/tools` preprocess stage at start-up, but the stage reads
 the quality verdict lazily at run time: `quality` runs earlier in the same process, so the branch
 decision is current and the no-op path stays free of LLM calls and output files.

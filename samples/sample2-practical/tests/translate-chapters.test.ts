@@ -12,6 +12,7 @@ const TITLES = join(CHAPTERS, 'titles.json')
 const PROMPT_LOG = join(SAMPLE_DIR, '.mt-translate-prompts.jsonl')
 
 let hasFailure = false
+let chaptersRun = ''
 
 async function cleanup(): Promise<void> {
   await clean(RU_DIR, SCHEMA_DIR, GLOSSARY, TITLES, EN_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
@@ -23,11 +24,12 @@ beforeAll(async () => {
   run('normalization.ts', { pipeline: 'extractEn', env: scoped })
   run('preparation.ts', { pipeline: 'summary', env: scoped })
   run('preparation.ts', { pipeline: 'glossary', env: scoped })
-  run('translation.ts', {
+  run('translation.ts', { pipeline: 'translateTitles', env: scoped })
+  chaptersRun = run('translation.ts', {
     pipeline: 'translateChapters',
     env: { ...scoped, MT_TRANSLATE_PROMPT_LOG: PROMPT_LOG },
   })
-}, 120_000)
+}, 180_000)
 
 afterEach(({ task }) => {
   if (task.result?.state === 'fail') hasFailure = true
@@ -64,6 +66,17 @@ describe('translate-chapters', () => {
     expect(titles['1']?.ru).toBe('слово 1: слово слово')
     expect((await readFile(join(RU_DIR, 'chapter1.md'), 'utf-8')).split('\n')[0]).toBe(
       '# слово 1: слово слово',
+    )
+  })
+
+  it('reuses the titles written by translateTitles', async () => {
+    expect(chaptersRun).toContain('[titles] reused 2/2 from titles.json')
+    const prompts = (await readFile(PROMPT_LOG, 'utf-8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { system: string; user: string })
+    expect(prompts.some((prompt) => prompt.system.includes('The text is a chapter title'))).toBe(
+      false,
     )
   })
 

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type ToolContext, createExchange } from '@mt/core'
@@ -12,15 +12,47 @@ interface TitleInput {
   sourceLang?: string
 }
 
+interface LogCapture {
+  infos: string[]
+  warns: string[]
+}
+
+function captureCtx(capture: LogCapture): ToolContext {
+  return {
+    run: {
+      logger: {
+        debug: () => {},
+        info: (message: string) => capture.infos.push(message),
+        warn: (message: string) => capture.warns.push(message),
+        error: () => {},
+      },
+    },
+  } as unknown as ToolContext
+}
+
 const ctx = {} as ToolContext
 
 let chaptersDir: string
+const extraDirs: string[] = []
 beforeAll(() => {
   chaptersDir = mkdtempSync(join(tmpdir(), 'mt-tools-titles-'))
 })
 afterAll(() => {
   rmSync(chaptersDir, { recursive: true, force: true })
+  for (const dir of extraDirs) rmSync(dir, { recursive: true, force: true })
 })
+
+function titlesDir(titles?: unknown): string {
+  const dir = mkdtempSync(join(tmpdir(), 'mt-tools-titles-'))
+  extraDirs.push(dir)
+  if (titles !== undefined) {
+    writeFileSync(
+      join(dir, 'titles.json'),
+      typeof titles === 'string' ? titles : `${JSON.stringify(titles, null, 2)}\n`,
+    )
+  }
+  return dir
+}
 
 function xmlReply(ids: number[], lines: string[]): string {
   return ids
@@ -83,5 +115,148 @@ describe('createBatchTitleTranslator', () => {
       message: expect.stringContaining('returned 1 line(s) for 2'),
       retryable: true,
     })
+  })
+
+  it('reuses every title from titles.json without calling the LLM', async () => {
+    const dir = titlesDir({
+      '1': { en: 'Chapter 1: The Road', ru: 'Глава 1: Дорога' },
+      '2': { en: 'Chapter 2: Dark', ru: 'Глава 2: Тьма' },
+    })
+    let calls = 0
+    const tool = createBatchTitleTranslator({
+      chaptersDir: dir,
+      call: async () => {
+        calls += 1
+        throw new Error('LLM must not be called when every title is reused')
+      },
+    })
+    const captures: LogCapture = { infos: [], warns: [] }
+    const input = [
+      { text: '# Chapter 1: The Road', targetLang: 'ru' },
+      { text: '# Chapter 2: Dark', targetLang: 'ru' },
+    ]
+    const out = await tool.invoke(
+      createExchange<TitleInput>(input[0] as TitleInput, { items: input }),
+      captureCtx(captures),
+    )
+    expect(calls).toBe(0)
+    expect(out.item).toEqual([{ text: '# Глава 1: Дорога' }, { text: '# Глава 2: Тьма' }])
+    expect(captures.infos).toContain('[titles] reused 2/2 from titles.json')
+  })
+
+  it('sends only the missing titles and merges them back in order', async () => {
+    const dir = titlesDir({
+      '1': { en: 'Chapter 1: The Road', ru: 'Глава 1: Дорога' },
+    })
+    const requests: string[] = []
+    const tool = createBatchTitleTranslator({
+      chaptersDir: dir,
+      call: async (req) => {
+        requests.push(req.messages[0]?.content ?? '')
+        return {
+          content: xmlReply([1], ['Глава 2: Тьма']),
+          model: 'stub',
+          tokens: 10,
+          promptTokens: 8,
+          completionTokens: 2,
+          finishReason: 'stop',
+        }
+      },
+    })
+    const input = [
+      { text: '# Chapter 1: The Road', targetLang: 'ru' },
+      { text: '# Chapter 2: Dark', targetLang: 'ru' },
+    ]
+    const out = await tool.invoke(
+      createExchange<TitleInput>(input[0] as TitleInput, { items: input }),
+      captureCtx({ infos: [], warns: [] }),
+    )
+    expect(requests).toHaveLength(1)
+    expect(requests[0]).toContain('Chapter 2: Dark')
+    expect(requests[0]).not.toContain('Chapter 1')
+    expect(out.item).toEqual([{ text: '# Глава 1: Дорога' }, { text: '# Глава 2: Тьма' }])
+  })
+
+  it('retranslates a title whose EN heading changed', async () => {
+    const dir = titlesDir({
+      '1': { en: 'Chapter 1: The Old Road', ru: 'Глава 1: Старая дорога' },
+    })
+    let calls = 0
+    const tool = createBatchTitleTranslator({
+      chaptersDir: dir,
+      call: async () => {
+        calls += 1
+        return {
+          content: xmlReply([1], ['Глава 1: Дорога']),
+          model: 'stub',
+          tokens: 10,
+          promptTokens: 8,
+          completionTokens: 2,
+          finishReason: 'stop',
+        }
+      },
+    })
+    const out = await tool.invoke(
+      createExchange({ text: '# Chapter 1: The Road', targetLang: 'ru' }),
+      ctx,
+    )
+    expect(calls).toBe(1)
+    expect(out.item).toEqual({ text: '# Глава 1: Дорога' })
+  })
+
+  it('warns once and translates everything when titles.json is malformed', async () => {
+    const dir = titlesDir('{not json')
+    let calls = 0
+    const tool = createBatchTitleTranslator({
+      chaptersDir: dir,
+      call: async () => {
+        calls += 1
+        return {
+          content: xmlReply([1], ['Глава 1: Дорога']),
+          model: 'stub',
+          tokens: 10,
+          promptTokens: 8,
+          completionTokens: 2,
+          finishReason: 'stop',
+        }
+      },
+    })
+    const captures: LogCapture = { infos: [], warns: [] }
+    const out = await tool.invoke(
+      createExchange({ text: '# Chapter 1: The Road', targetLang: 'ru' }),
+      captureCtx(captures),
+    )
+    expect(calls).toBe(1)
+    expect(captures.warns).toHaveLength(1)
+    expect(captures.warns[0]).toContain('[titles]')
+    expect(out.item).toEqual({ text: '# Глава 1: Дорога' })
+  })
+
+  it('translates everything when reuseTitles is false', async () => {
+    const dir = titlesDir({
+      '1': { en: 'Chapter 1: The Road', ru: 'Глава 1: Дорога' },
+    })
+    let calls = 0
+    const tool = createBatchTitleTranslator({
+      chaptersDir: dir,
+      reuseTitles: false,
+      call: async () => {
+        calls += 1
+        return {
+          content: xmlReply([1], ['Глава 1: Новый путь']),
+          model: 'stub',
+          tokens: 10,
+          promptTokens: 8,
+          completionTokens: 2,
+          finishReason: 'stop',
+        }
+      },
+    })
+    const out = await tool.invoke(
+      createExchange({ text: '# Chapter 1: The Road', targetLang: 'ru' }),
+      ctx,
+    )
+    expect(calls).toBe(1)
+    expect(out.item).toEqual({ text: '# Глава 1: Новый путь' })
   })
 })

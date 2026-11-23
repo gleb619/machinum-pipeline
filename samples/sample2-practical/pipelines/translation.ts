@@ -46,6 +46,8 @@ const chaptersChild = annotate(
   definePipeline({ id: 'practical-translate-chapters-child' })
     .use(tagWithGlossary(chaptersDirOf()))
     .use(chaptersToTitleInputs)
+    // RU titles come from the translateTitles stage (`chapters/titles.json`) when present; only
+    // titles it does not cover are translated here.
     .use(createBatchTitleTranslator({ chaptersDir: chaptersDirOf() }))
     .use(bodyTranslator)
     .use(chapterPairsLinter)
