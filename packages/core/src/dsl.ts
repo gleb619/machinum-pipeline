@@ -1,6 +1,7 @@
 import { basename, dirname } from 'node:path'
 import { type Annotation, annotate } from './annotation.js'
 import { loadGlobalContext } from './config.js'
+import { DEFAULT_BATCH_SIZE } from './constants.js'
 import { Runner } from './engine/runner.js'
 import { toExchange } from './exchange.js'
 import { type LogSeverity, createConsoleLogger, log } from './logging.js'
@@ -42,8 +43,7 @@ import { registry } from './uri.js'
 const DEFAULT_RETRY = { max: 3, backoffMs: 1000, strategy: 'exp' as const }
 const DEFAULT_ON_ERROR: 'fail-run' | 'skip-item' | 'dead-letter' = 'fail-run'
 
-/** Default `batch://` package size (`.subflow('batch://', pipe)`). */
-export const DEFAULT_BATCH_SIZE = 5
+export { DEFAULT_BATCH_SIZE }
 
 /** Batch modes accepted as the `batch://` authority segment. */
 const BATCH_MODES = new Set(['', 'tumbling', 'slide'])
@@ -571,10 +571,17 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
       )
     }
     const { size, slide } = parseBatchUri(uri)
+    // A bare `batch://` defers the size to the run env (`MT_BATCH_SIZE`) and ultimately
+    // DEFAULT_BATCH_SIZE; an explicit ?size= / ?batchSize= is resolved here and always wins.
+    const explicitSize = parsed.query.size !== undefined || parsed.query.batchSize !== undefined
     assertBatchPipeline(op, pipeline)
     this._steps.push({
       type: 'batch',
-      config: { size, slide, pipeline: withBatchReturn(pipeline) },
+      config: {
+        size: explicitSize ? size : undefined,
+        slide,
+        pipeline: withBatchReturn(pipeline),
+      },
     })
     return this
   }

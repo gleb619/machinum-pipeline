@@ -165,11 +165,12 @@ describe('DSL Operators: batch subflow (batch://)', () => {
     }))
   })
 
-  it('defaults to size 5, tumbling', () => {
+  it('defers a bare batch size to the run env, tumbling', () => {
     const pipeline = builder().subflow('batch://', child())
-    const config = pipeline.steps[1]?.config as { size: number; slide: boolean }
+    const config = pipeline.steps[1]?.config as { size?: number; slide: boolean }
 
-    expect(config.size).toBe(DEFAULT_BATCH_SIZE)
+    // No explicit size: the Runner resolves MT_BATCH_SIZE, then DEFAULT_BATCH_SIZE.
+    expect(config.size).toBeUndefined()
     expect(config.slide).toBe(false)
     expect('batch' in pipeline).toBe(false)
   })
@@ -180,6 +181,7 @@ describe('DSL Operators: batch subflow (batch://)', () => {
       return step?.config as { size?: number; slide?: boolean }
     }
 
+    expect(parseBatchUri('batch://')).toEqual({ size: DEFAULT_BATCH_SIZE, slide: false })
     expect(parseBatchUri('batch://?size=3')).toEqual({ size: 3, slide: false })
     expect(parseBatchUri('batch://tumbling?size=3')).toEqual({ size: 3, slide: false })
     expect(parseBatchUri('batch://?batchSize=3')).toEqual({ size: 3, slide: false })

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { annotate, useCase } from '../annotation.js'
 import { createBatchScope } from '../batch-scope.js'
+import { DEFAULT_BATCH_SIZE } from '../constants.js'
 import type { ErrorPolicy } from '../contexts.js'
 import { closeBusRun, openBusRun, publishBusEvent, withRunContext } from '../event-bus.js'
 import {
@@ -179,6 +180,28 @@ function cacheInput(ex: Envelope<unknown>): unknown {
     variables: hashableVariables(ex),
     ...(members ? { members } : {}),
   }
+}
+
+/**
+ * Resolve a batch step's package size. An explicit `?size=` from the DSL wins; a bare
+ * `batch://` defers to the run env `MT_BATCH_SIZE` (process.env > mt.json env >
+ * `defineProcess().config({ env })`), then DEFAULT_BATCH_SIZE. A present but invalid env
+ * value fails the step loudly instead of silently grouping by 1.
+ */
+function resolveBatchSize(raw: unknown, env: Record<string, string> | undefined): number {
+  if (raw !== undefined && raw !== null) {
+    const size = Number(raw)
+    return Number.isFinite(size) && size > 0 ? Math.floor(size) : 1
+  }
+  const fromEnv = env?.MT_BATCH_SIZE
+  if (fromEnv === undefined || fromEnv === '') return DEFAULT_BATCH_SIZE
+  const size = Number(fromEnv)
+  if (!Number.isInteger(size) || size < 1) {
+    throw new RangeError(
+      `batch step: env MT_BATCH_SIZE must be a positive integer, got ${JSON.stringify(fromEnv)}`,
+    )
+  }
+  return size
 }
 
 /**
@@ -560,7 +583,7 @@ export class Runner {
           break
         }
         case 'batch': {
-          const size = Number(step.config.size)
+          const size = resolveBatchSize(step.config.size, runContext.global.env)
           if (!stream && !hasSourceStep) {
             stream = emptyEnvelope()
           }

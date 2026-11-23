@@ -145,6 +145,7 @@ bun packages/mt/scripts/build-bin.ts --target bun-linux-arm64   # cross build ->
 | `MT_CONTEXT_LAST_MESSAGE` | `off` | Oversize final user message: `off` \| `truncate` (head+tail with elision) \| `summarize` (LLM) \| `error` |
 | `MT_CONTEXT_AUTO_LIMIT` | `true` | Derive the budget from the known model context window |
 | `MT_CONTEXT_LIMITS` | — | JSON map `{"glob-or-prefix": tokens}` extending the built-in model context-limit table |
+| `MT_BATCH_SIZE` | `5` (`DEFAULT_BATCH_SIZE`) | Default package size for a bare `.subflow('batch://', pipe)`; process.env > mt.json env > `defineProcess().config({ env })`; explicit `?size=` wins; invalid values throw |
 | `MT_CHUNK_SIZE` | `6000` | Default chunk size in tokens for the `chunkSplit` tool (below mt.json `settings.chunkSize` and per-envelope `meta.chunkSize` / tool option) |
 | `MT_CHROME_PATH` | auto-detected system Chrome | Chrome executable used by the `browser-translate` tool |
 | `MT_BROWSER_TRANSLATE_URL` | — | Remote `browser-translate` worker base URL; when set, `browserTranslate` uses the remote engine (`http://127.0.0.1:8787` through an SSH tunnel is typical) |

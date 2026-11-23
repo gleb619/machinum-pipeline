@@ -617,6 +617,43 @@ describe('explain command', () => {
     expect(batch?.nested?.[0]?.steps[0]?.stepIdPattern).toBe('tool-scope-tool-<seq>')
   })
 
+  it('explains a bare batch as deferring its size to MT_BATCH_SIZE', async () => {
+    const pipelinePath = join(testDir, 'pipeline.ts')
+    await writeFile(pipelinePath, 'export default {}')
+    vi.doMock(pipelinePath, () => ({
+      default: {
+        id: 'bare-batch',
+        retry,
+        onError: 'fail-run',
+        steps: [
+          { type: 'source', config: { uri: 'jsonl://./in.jsonl' } },
+          {
+            type: 'batch',
+            config: {
+              size: undefined,
+              slide: false,
+              pipeline: {
+                id: 'bare-batch-child',
+                retry,
+                onError: 'fail-run',
+                steps: [toolStep('scope-tool')],
+              },
+            },
+          },
+          { type: 'target', config: { uri: 'md://./out' } },
+        ],
+      },
+    }))
+
+    await explainCommand(['pipeline.ts', '--json'])
+
+    const parsed = JSON.parse(String(vi.mocked(console.log).mock.calls[0]?.[0])) as JsonExplanation
+    const batch = parsed.runnable.pipelines[0]?.steps[1]
+    expect(batch?.description).toContain(".subflow('batch://', pipe)")
+    expect(batch?.description).toContain('MT_BATCH_SIZE')
+    expect(batch?.description).not.toContain('size=1')
+  })
+
   it('keeps split step ids based on the step name, not the splitter name', async () => {
     const pipelinePath = join(testDir, 'pipeline.ts')
     await writeFile(pipelinePath, 'export default {}')

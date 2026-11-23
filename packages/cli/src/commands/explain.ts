@@ -1,6 +1,13 @@
 import { relative, resolve } from 'node:path'
 import { format } from 'node:util'
-import { DEFAULT_MT_CONFIG, isProcess, readMtConfig, registry, resolveRetryPolicy } from '@mt/core'
+import {
+  DEFAULT_BATCH_SIZE,
+  DEFAULT_MT_CONFIG,
+  isProcess,
+  readMtConfig,
+  registry,
+  resolveRetryPolicy,
+} from '@mt/core'
 import type {
   ErrorPolicy,
   MtConfig,
@@ -555,7 +562,10 @@ function explainStep(
       }
     }
     case 'batch': {
-      const size = effectiveBatchSize(step)
+      const declaredSize = effectiveBatchSize(step)
+      const size = declaredSize ?? DEFAULT_BATCH_SIZE
+      const sizeSource =
+        declaredSize === undefined ? ' (size from env MT_BATCH_SIZE, default 5)' : ''
       const slide = step.config.slide === true
       const nested = step.config.pipeline as Pipeline | undefined
       return {
@@ -569,8 +579,8 @@ function explainStep(
             ? 'N → N - size + 1 sliding windows (N >= size; remainder dropped)'
             : 'N → ceil(N / size) groups (remainder flushed)',
         description: nested
-          ? `batch subflow ${batchSubflowUri(size, slide)} - run nested pipeline '${nested.id}' once per package and continue with the patched member stream`
-          : `group every ${size}${slide ? ' (sliding windows)' : ' (tumbling; flushes the remainder)'}; emit one batched Exchange per group`,
+          ? `batch subflow ${batchSubflowUri(declaredSize, slide)} - run nested pipeline '${nested.id}' once per package and continue with the patched member stream${sizeSource}`
+          : `group every ${size}${slide ? ' (sliding windows)' : ' (tumbling; flushes the remainder)'}; emit one batched Exchange per group${sizeSource}`,
         nested: nested ? [explainPipeline(nested, settings, defaults, warnings)] : undefined,
       }
     }
@@ -691,15 +701,24 @@ function stepConfigName(step: PipelineStep): string | undefined {
   return name === undefined || name === null ? undefined : String(name)
 }
 
-/** Runner.groupStream falls back to size 1 for a non-positive/non-finite batch size. */
-function effectiveBatchSize(step: PipelineStep): number {
+/**
+ * Declared batch size: `undefined` when the step has none (bare `batch://` defers to
+ * MT_BATCH_SIZE at run time). Invalid hand-built values still fall back to 1, matching
+ * Runner.groupStream.
+ */
+function effectiveBatchSize(step: PipelineStep): number | undefined {
+  if (step.config.size === undefined || step.config.size === null) return undefined
   const size = Number(step.config.size)
   return Number.isFinite(size) && size > 0 ? Math.floor(size) : 1
 }
 
-/** The batch subflow form as a reader writes it: `.subflow('batch://slide?size=5', pipe)`. */
-function batchSubflowUri(size: number, slide: boolean): string {
-  return `.subflow('batch://${slide ? 'slide' : ''}?size=${size}', pipe)`
+/**
+ * The batch subflow form as a reader writes it: `.subflow('batch://slide?size=5', pipe)`, or
+ * `.subflow('batch://slide', pipe)` when the size is deferred to MT_BATCH_SIZE.
+ */
+function batchSubflowUri(size: number | undefined, slide: boolean): string {
+  const query = size === undefined ? '' : `?size=${size}`
+  return `.subflow('batch://${slide ? 'slide' : ''}${query}', pipe)`
 }
 
 /**

@@ -65,7 +65,7 @@ const ret: Target<unknown> = {
   async close() {},
 }
 
-function global(root: string): GlobalContext {
+function global(root: string, env: Record<string, string> = {}): GlobalContext {
   return {
     project: { name: 't', root },
     defaults: {
@@ -74,7 +74,7 @@ function global(root: string): GlobalContext {
       concurrency: 1,
     },
     settings: {},
-    env: {},
+    env,
   }
 }
 
@@ -202,6 +202,62 @@ describe('batch scope', () => {
     await new Runner(p, global(root)).start()
     expect(sizes).toEqual([5, 2])
     expect(outputs).toHaveLength(7)
+  })
+
+  it('a bare batch:// uses MT_BATCH_SIZE from the run env', async () => {
+    inputs.push(...chapters(7))
+    const sizes: number[] = []
+    const nested = definePipeline({ id: 'nested-env' })
+      .use(
+        tool('count', (ex) => {
+          sizes.push(itemsOf(ex).length)
+          return ex
+        }),
+      )
+      .to(ret) as Pipeline
+
+    const p = definePipeline({ id: 'outer-env' })
+      .from(inSource)
+      .subflow('batch://', nested)
+      .to(outTarget) as Pipeline
+    await new Runner(p, global(root, { MT_BATCH_SIZE: '3' })).start()
+    expect(sizes).toEqual([3, 3, 1])
+    expect(outputs).toHaveLength(7)
+  })
+
+  it('an explicit size wins over MT_BATCH_SIZE', async () => {
+    inputs.push(...chapters(6))
+    const sizes: number[] = []
+    const nested = definePipeline({ id: 'nested-explicit' })
+      .use(
+        tool('count', (ex) => {
+          sizes.push(itemsOf(ex).length)
+          return ex
+        }),
+      )
+      .to(ret) as Pipeline
+
+    const p = definePipeline({ id: 'outer-explicit' })
+      .from(inSource)
+      .subflow('batch://?size=2', nested)
+      .to(outTarget) as Pipeline
+    await new Runner(p, global(root, { MT_BATCH_SIZE: '3' })).start()
+    expect(sizes).toEqual([2, 2, 2])
+  })
+
+  it('rejects an invalid MT_BATCH_SIZE instead of grouping by 1', async () => {
+    inputs.push(...chapters(2))
+    const nested = definePipeline({ id: 'nested-bad-env' })
+      .use(tool('pass', (ex) => ex))
+      .to(ret) as Pipeline
+
+    const p = definePipeline({ id: 'outer-bad-env' })
+      .from(inSource)
+      .subflow('batch://', nested)
+      .to(outTarget) as Pipeline
+    await expect(new Runner(p, global(root, { MT_BATCH_SIZE: 'nope' })).start()).rejects.toThrow(
+      /MT_BATCH_SIZE must be a positive integer/,
+    )
   })
 
   it('a child without .from() receives the package as its input stream', async () => {
