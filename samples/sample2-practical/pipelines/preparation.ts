@@ -102,9 +102,20 @@ const glossaryIndexChild = definePipeline({ id: 'practical-glossary-index-child'
 
 export const glossaryIndex = definePipeline({ id: 'practical-glossary-index' })
   .from('@en-chapters')
-  .subflow('batch://?size=1000', glossaryIndexChild)
+  .subflow('batch://', glossaryIndexChild)
 
-/** Quality gate (CPU only): per-chapter signals aggregated into `schema/quality.json`. */
+/**
+ * Quality gate (CPU only): per-chapter signals aggregated into `schema/quality.json`.
+ *
+ * Both URIs are resolved once, when the pipeline is declared:
+ *   QUALITY_SOURCE — `MT_QUALITY_BOOK`, else `chapter://./chapters/split` when the split stage
+ *                    produced parts, else `chapter://../../books/book2`;
+ *   QUALITY_ROOT   — `MT_QUALITY_ROOT`, else `@chapters` (`md://./chapters`).
+ * Fixtures point both env vars at temp dirs; on a stock checkout the defaults apply.
+ */
+const QUALITY_SOURCE = qualityChapterSource()
+const QUALITY_ROOT = qualityRootUri()
+
 const collectChapterQuality = createCollectChapterQuality({
   names: () => collectProperNouns(properNounSources()),
 })
@@ -121,10 +132,10 @@ const qualityAggregateChild = definePipeline({ id: 'practical-quality-aggregate'
 
 export const quality = annotate(
   definePipeline({ id: 'practical-quality' })
-    .from(qualityChapterSource())
+    .from(QUALITY_SOURCE)
     .subflow('batch://members', qualityChild)
     .subflow('batch://', qualityAggregateChild)
-    .to(qualityRootUri()),
+    .to(QUALITY_ROOT),
   useCase('UC057', { name: 'Collect chapter quality warnings' }),
 )
 
@@ -145,12 +156,12 @@ const preprocessReportChild = definePipeline({ id: 'practical-preprocess-report'
 
 export const preprocess = annotate(
   definePipeline({ id: 'practical-preprocess' })
-    .from(qualityChapterSource())
+    .from(QUALITY_SOURCE)
     .subflow('filter://gate/preprocess')
     .subflow('batch://members', preprocessChapterChild)
     .subflow('batch://', preprocessReportChild)
     .use(createEmitCleanChapter())
-    .to(qualityRootUri()),
+    .to(QUALITY_ROOT),
   useCase('UC058', { name: 'Auto-fix chapter text issues' }),
 )
 

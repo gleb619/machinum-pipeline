@@ -124,14 +124,18 @@ export function qualityVerdict(logger: Logger): Branch | undefined {
   }
 }
 
-export function bookUriOf(env: NodeJS.ProcessEnv = process.env): string {
-  return env[QUALITY_BOOK_ENV]?.trim() || BOOK2
+/** `MT_QUALITY_BOOK` override, or `undefined` when unset/blank. */
+function bookOverride(env: NodeJS.ProcessEnv): string | undefined {
+  return env[QUALITY_BOOK_ENV]?.trim() || undefined
 }
+
+export function bookUriOf(env: NodeJS.ProcessEnv = process.env): string {
+  return bookOverride(env) ?? BOOK2
+}
+
 /** Source of the quality/preprocess stages: explicit book override, else split/book. */
 export function qualitySourceUri(env: NodeJS.ProcessEnv = process.env): string {
-  const override = env[QUALITY_BOOK_ENV]?.trim()
-  if (override) return override
-  return hasSplit() ? splitUriFor() : BOOK2
+  return bookOverride(env) ?? (hasSplit() ? splitUriFor() : BOOK2)
 }
 
 /**
