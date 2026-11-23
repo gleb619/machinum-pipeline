@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
-import { type Logger, createConsoleLogger, definePipeline } from '@mt/core'
+import { type Logger, createConsoleLogger } from '@mt/core'
 import {
   type ChapterMap,
   type StatsArtifact,
@@ -185,13 +185,6 @@ export function chapterOnly(markdown: unknown): boolean {
 /** `flatMap` adapter for book sources: chapter documents pass, `index.md`/`plot.md` drop. */
 export function chapterDocs(markdown: unknown): string[] {
   return chapterOnly(markdown) ? [String(markdown)] : []
-}
-
-/** Standard entry point of a book stage: read chapter documents and hand them to a batch child. */
-export function defineChapterPipeline(id: string, from = '@book2') {
-  return definePipeline({ id })
-    .from(from)
-    .flatMap(async (markdown) => chapterDocs(markdown))
 }
 
 export { chapterNumberOf } from '@mt/tools'

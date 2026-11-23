@@ -26,7 +26,6 @@ import {
 import {
   chapterDocs,
   chaptersDirOf,
-  defineChapterPipeline,
   properNounSources,
   qualityRootUri,
   qualitySourceUri,
@@ -49,7 +48,10 @@ const summaryChild = definePipeline({ id: 'practical-summary-child' })
   .use(writeSummaries)
   .to('@chapters')
 
-export const summary = defineChapterPipeline('practical-summary').subflow(BATCH, summaryChild)
+export const summary = definePipeline({ id: 'practical-summary' })
+  .from('@book2')
+  .flatMap(async (markdown) => chapterDocs(markdown))
+  .subflow(BATCH, summaryChild)
 
 /** Book-wide entities in one auto-chunked pass: `schema/entities.json` + per-chapter files. */
 const nerChild = definePipeline({ id: 'practical-ner-child' })
@@ -64,7 +66,10 @@ const nerChild = definePipeline({ id: 'practical-ner-child' })
   .use(writeEntities)
   .to('@schema')
 
-export const ner = defineChapterPipeline('practical-ner').subflow(BATCH, nerChild)
+export const ner = definePipeline({ id: 'practical-ner' })
+  .from('@book2')
+  .flatMap(async (markdown) => chapterDocs(markdown))
+  .subflow(BATCH, nerChild)
 
 /** CPU-only 4/3/2/1-gram vocabulary: `schema/vocabulary.json`. */
 const vocabularyChild = definePipeline({ id: 'practical-vocabulary-child' })
@@ -78,10 +83,10 @@ const vocabularyChild = definePipeline({ id: 'practical-vocabulary-child' })
   .use(writeVocabulary)
   .to('@schema')
 
-export const vocabulary = defineChapterPipeline('practical-vocabulary').subflow(
-  BATCH,
-  vocabularyChild,
-)
+export const vocabulary = definePipeline({ id: 'practical-vocabulary' })
+  .from('@book2')
+  .flatMap(async (markdown) => chapterDocs(markdown))
+  .subflow(BATCH, vocabularyChild)
 
 /** Book-wide glossary with cross-chapter counts; hand edits in `glossary.json` survive a rerun. */
 const glossaryChild = definePipeline({ id: 'practical-glossary-child' })
@@ -95,17 +100,20 @@ const glossaryChild = definePipeline({ id: 'practical-glossary-child' })
   .use(writeGlossary)
   .to('@chapters')
 
-export const glossary = defineChapterPipeline('practical-glossary').subflow(BATCH, glossaryChild)
+export const glossary = definePipeline({ id: 'practical-glossary' })
+  .from('@book2')
+  .flatMap(async (markdown) => chapterDocs(markdown))
+  .subflow(BATCH, glossaryChild)
 
 /** CPU-only: project `glossary.json` onto the chapters where each term occurs. */
 const glossaryIndexChild = definePipeline({ id: 'practical-glossary-index-child' })
   .use(createGlossaryIndexTool({ chaptersDir: chaptersDirOf() }))
   .to('@chapters')
 
-export const glossaryIndex = defineChapterPipeline(
-  'practical-glossary-index',
-  'md://./chapters/en',
-).subflow('batch://?size=1000', glossaryIndexChild)
+export const glossaryIndex = definePipeline({ id: 'practical-glossary-index' })
+  .from('md://./chapters/en')
+  .flatMap(async (markdown) => chapterDocs(markdown))
+  .subflow('batch://?size=1000', glossaryIndexChild)
 
 /** Quality gate (CPU only): per-chapter signals aggregated into `schema/quality.json`. */
 let qualityNamesCache: ReadonlySet<string> | undefined
@@ -131,7 +139,9 @@ const qualityAggregateChild = definePipeline({ id: 'practical-quality-aggregate'
   .to('batch://return')
 
 export const quality = annotate(
-  defineChapterPipeline('practical-quality', qualitySourceUri())
+  definePipeline({ id: 'practical-quality' })
+    .from(qualitySourceUri())
+    .flatMap(async (markdown) => chapterDocs(markdown))
     .subflow(BATCH, qualityChild)
     .subflow(BATCH, qualityAggregateChild)
     .to(qualityRootUri()),

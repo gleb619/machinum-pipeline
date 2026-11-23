@@ -10,7 +10,7 @@ import {
   writeStats,
 } from '@mt/tools'
 import '@mt/waypoint'
-import { defineChapterPipeline, splitRootUri, splitSourceUri, statsPath } from '../lib/config.js'
+import { chapterDocs, splitRootUri, splitSourceUri, statsPath } from '../lib/config.js'
 
 /**
  * Phase 1 — normalization: raw book → stable numbered chapters. CPU only, no LLM.
@@ -19,7 +19,9 @@ import { defineChapterPipeline, splitRootUri, splitSourceUri, statsPath } from '
  */
 
 /** Extract `# Chapter N` documents into `chapters/en/chapter<N>.md`. */
-export const extractEn = defineChapterPipeline('practical-extract-en')
+export const extractEn = definePipeline({ id: 'practical-extract-en' })
+  .from('@book2')
+  .flatMap(async (markdown) => chapterDocs(markdown))
   .use(chapterIndexer)
   .use(
     mdOutputEmitter({
@@ -44,7 +46,9 @@ const statsAggregateChild = definePipeline({ id: 'practical-stats-aggregate' })
   .use(writeStats)
   .to('batch://return')
 
-export const stats = defineChapterPipeline('practical-stats')
+export const stats = definePipeline({ id: 'practical-stats' })
+  .from('@book2')
+  .flatMap(async (markdown) => chapterDocs(markdown))
   .subflow(BATCH, statsChild)
   .subflow(BATCH, statsAggregateChild)
   .to('@schema')
@@ -63,7 +67,9 @@ const splitAggregateChild = definePipeline({ id: 'practical-split-aggregate' })
   .to('batch://return')
 
 export const split = annotate(
-  defineChapterPipeline('practical-split', splitSourceUri())
+  definePipeline({ id: 'practical-split' })
+    .from(splitSourceUri())
+    .flatMap(async (markdown) => chapterDocs(markdown))
     .subflow(BATCH, splitChild)
     .subflow(BATCH, splitAggregateChild)
     .to(splitRootUri()),
