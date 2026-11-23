@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -26,6 +26,19 @@ import {
 } from './chapter-split.js'
 
 const CTX = { run: { global: { env: {}, settings: {} } } } as unknown as ToolContext
+
+function ctxWith(root: string, uris: Record<string, string> = {}): ToolContext {
+  return {
+    run: { global: { env: {}, project: { name: 'test', root }, settings: { uris } } },
+  } as unknown as ToolContext
+}
+
+function writeStatsAt(dir: string, threshold: number): string {
+  mkdirSync(dir, { recursive: true })
+  const file = join(dir, 'stats.json')
+  writeFileSync(file, JSON.stringify({ book: { threshold } }))
+  return file
+}
 
 const LARGE = [
   '# Chapter One',
@@ -172,6 +185,74 @@ describe('createSplitChapterTool', () => {
     const out = await tool.invoke(createExchange(LARGE, { meta: { chapterNum: 1 } }), CTX)
     expect(calls).toBe(1)
     expect(out.item).toEqual([LARGE])
+  })
+
+  it('resolves the default @schema artefact from mt.json uris and project.root', async () => {
+    const root = tempDir()
+    writeStatsAt(join(root, 'chapters', 'schema'), 120)
+    const tool = createSplitChapterTool()
+    const out = await tool.invoke(
+      createExchange(LARGE, { meta: { chapterNum: 3 } }),
+      ctxWith(root, { schema: 'md://./chapters/schema' }),
+    )
+    const recorded = getVariable<SplitUnit>(out, VAR_SPLIT_UNIT)
+    expect(recorded?.parts.length ?? 0).toBeGreaterThan(1)
+    expect(out.item).toEqual(recorded?.parts)
+  })
+
+  it('honours the statsUri override over the @schema alias', async () => {
+    const root = tempDir()
+    writeStatsAt(join(root, 'custom'), 120)
+    const tool = createSplitChapterTool({ statsUri: 'md://./custom' })
+    const out = await tool.invoke(
+      createExchange(LARGE, { meta: { chapterNum: 3 } }),
+      ctxWith(root, { schema: 'md://./missing' }),
+    )
+    expect(getVariable<SplitUnit>(out, VAR_SPLIT_UNIT)?.parts.length ?? 0).toBeGreaterThan(1)
+  })
+
+  it('lets statsPath win over statsUri', async () => {
+    const dir = tempDir()
+    const stats = join(dir, 'stats.json')
+    writeFileSync(stats, JSON.stringify({ book: { threshold: 10_000 } }))
+    let calls = 0
+    const tool = createSplitChapterTool({
+      statsPath: () => {
+        calls += 1
+        return stats
+      },
+      statsUri: 'md://./missing',
+    })
+    const out = await tool.invoke(createExchange(LARGE, { meta: { chapterNum: 1 } }), ctxWith(dir))
+    expect(calls).toBe(1)
+    expect(out.item).toEqual([LARGE])
+  })
+
+  it('throws an actionable error when the stats alias is missing', async () => {
+    const root = tempDir()
+    const tool = createSplitChapterTool()
+    await expect(
+      tool.invoke(createExchange(LARGE, { meta: { chapterNum: 1 } }), ctxWith(root)),
+    ).rejects.toThrow(/cannot resolve stats URI '@schema'.*statsUri \/ statsPath/)
+  })
+
+  it('anchors a md:// relative stats path at project.root, not process.cwd()', async () => {
+    const root = tempDir()
+    writeStatsAt(join(root, 'deep', 'schema'), 120)
+    const tool = createSplitChapterTool({ statsUri: 'md://./deep/schema' })
+    const out = await tool.invoke(createExchange(LARGE, { meta: { chapterNum: 3 } }), ctxWith(root))
+    expect(getVariable<SplitUnit>(out, VAR_SPLIT_UNIT)?.parts.length ?? 0).toBeGreaterThan(1)
+  })
+
+  it('uses the path as the file when it already names a json artefact', async () => {
+    const root = tempDir()
+    const dir = join(root, 'schema')
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, 'book-stats.json')
+    writeFileSync(file, JSON.stringify({ book: { threshold: 120 } }))
+    const tool = createSplitChapterTool({ statsUri: file })
+    const out = await tool.invoke(createExchange(LARGE, { meta: { chapterNum: 3 } }), ctxWith(root))
+    expect(getVariable<SplitUnit>(out, VAR_SPLIT_UNIT)?.parts.length ?? 0).toBeGreaterThan(1)
   })
 })
 

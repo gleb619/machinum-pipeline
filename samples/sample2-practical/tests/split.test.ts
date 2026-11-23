@@ -118,6 +118,7 @@ async function buildFixture(): Promise<number> {
           book2: `md://${fixtureBook}`,
           'book2-chapters': `chapter://${fixtureBook}`,
           chapters: `md://${fixtureOut}`,
+          schema: `md://${join(fixtureOut, 'schema')}`,
         },
       },
       null,

@@ -8,7 +8,6 @@ import {
   writeStats,
 } from '@mt/tools'
 import '@mt/waypoint'
-import { statsPath } from '../lib/config.js'
 
 /**
  * Phase 1 — normalization: raw book → stable numbered chapters. CPU only, no LLM.
@@ -36,7 +35,7 @@ export const stats = definePipeline({ id: 'practical-stats' })
   .to('@schema')
 
 /** Split oversized chapters and assign stable book-wide ids → `schema/chapter-map.json`. */
-const splitChapter = createSplitChapterTool({ statsPath })
+const splitChapter = createSplitChapterTool()
 
 const splitChild = definePipeline({ id: 'practical-split-child' }).use(splitChapter)
 

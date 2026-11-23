@@ -4,7 +4,7 @@ import { definePipeline, defineProcess } from '@mt/core'
 import '@mt/filters'
 import { createSplitChapterTool, writeSplitOutputs } from '@mt/tools'
 import '@mt/waypoint'
-import { filterOutputUri, statsPath } from '../lib/config.js'
+import { filterOutputUri } from '../lib/config.js'
 
 /**
  * Phase 1b — filtering: chapter cleanup before any translator or splitter sees the text.
@@ -30,7 +30,7 @@ export const cleanup = definePipeline({ id: 'practical-filter-cleanup' })
   .filter((ex) => Number(ex.meta.chapterNum) > 0)
   .to(filterOutputUri('cleanup'))
 
-const splitChapter = createSplitChapterTool({ statsPath })
+const splitChapter = createSplitChapterTool()
 
 const splitChild = definePipeline({ id: 'practical-filter-split-child' }).use(splitChapter)
 

@@ -1396,6 +1396,22 @@ path/branch/LLM policy lives in `samples/sample2-practical/lib/`. No separate pa
 | TL278 | `createWritePreprocessReport` | `write-preprocess-report` | UC058 | `modification/preprocess.ts` |
 | TL279 | `createBatchTitleTranslator` | `batch-title-translator` | UC059 | `modification/batch-title-translator.ts` |
 
+### `createSplitChapterTool` stats resolution
+
+`createSplitChapterTool(options?)` resolves the stats artefact lazily at the first invoke, in this
+precedence order:
+
+1. `statsPath?: string | (() => string)` — explicit escape hatch, used verbatim.
+2. `statsUri?: string` (default `@schema`) + `statsFile?: string` (default `stats.json`) — the URI is
+   expanded through mt.json `uris` (and code-registered aliases), the path is anchored at
+   `ctx.run.global.project.root`, and `statsFile` is appended unless the path already ends with it
+   or with `.json`.
+3. Default `@schema` + `stats.json`.
+
+Pipelines therefore call `createSplitChapterTool()` with no arguments when the project declares
+`"uris": { "schema": "md://./chapters/schema" }`; a missing alias throws an actionable error naming
+the URI and the `statsUri` / `statsPath` overrides.
+
 Pure helpers (`buildStats`, `planSplit`, `buildQuality`, `buildGlossaryIndex`,
 `renderPriorTerms`, `buildVocabularyReport`, `projectEntities`, `readPreprocessPlan`) are
 exported for tests and custom pipelines. `withBookTitle`/TL273 was removed: `bookCompiler`
