@@ -94,6 +94,10 @@ const tool = (
 // return target below and `bs-*` views for the explicit multi-stage form.
 beforeAll(() => {
   registry.registerTarget('batch', () => ret)
+  // The `batch://members` subflow shorthand injects a URI source (not an instance).
+  registry.registerSource('batch', (uri) =>
+    view((uri.host || uri.path) === 'members' ? 'members' : 'group'),
+  )
 })
 
 function outer(nested: Pipeline, opts?: { size?: number; slide?: boolean }): Pipeline {
@@ -258,6 +262,27 @@ describe('batch scope', () => {
     await expect(new Runner(p, global(root, { MT_BATCH_SIZE: 'nope' })).start()).rejects.toThrow(
       /MT_BATCH_SIZE must be a positive integer/,
     )
+  })
+
+  it('batch://members runs a source-less child once per member', async () => {
+    inputs.push(...chapters(5))
+    const seen: unknown[] = []
+
+    const nested = definePipeline({ id: 'nested-members' }).use(
+      tool('peek', (ex) => {
+        seen.push(ex.item)
+        return ex
+      }),
+    ) as Pipeline
+
+    const p = definePipeline({ id: 'outer-members' })
+      .from(inSource)
+      .subflow('batch://members?size=2', nested)
+      .to(outTarget) as Pipeline
+    await new Runner(p, global(root)).start()
+
+    expect(seen).toEqual(['text-1', 'text-2', 'text-3', 'text-4', 'text-5'])
+    expect(outputs).toHaveLength(5)
   })
 
   it('a child without .from() receives the package as its input stream', async () => {

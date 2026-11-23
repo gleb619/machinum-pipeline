@@ -46,13 +46,13 @@ const DEFAULT_ON_ERROR: 'fail-run' | 'skip-item' | 'dead-letter' = 'fail-run'
 export { DEFAULT_BATCH_SIZE }
 
 /** Batch modes accepted as the `batch://` authority segment. */
-const BATCH_MODES = new Set(['', 'tumbling', 'slide'])
+const BATCH_MODES = new Set(['', 'tumbling', 'slide', 'members'])
 
 /** Query keys accepted by `batch://...` (`batchSize` is the documented alias of `size`). */
 const BATCH_QUERY_KEYS = new Set(['size', 'batchSize', 'slide'])
 
-/** Child-side `batch://` views — never a subflow source, only a child-internal one. */
-const BATCH_CHILD_VIEWS = new Set(['group', 'members', 'return'])
+/** `batch://` views that stay child-internal; `members` is also a subflow-source shorthand. */
+const BATCH_CHILD_ONLY_VIEWS = new Set(['group', 'return'])
 
 /** Definition-time label of the batch form, used in every error message. */
 function batchOp(uri: string): string {
@@ -60,9 +60,9 @@ function batchOp(uri: string): string {
 }
 
 /**
- * Parse the batch subflow URI `batch://[tumbling|slide][?size=N][&slide=true|false]`
+ * Parse the batch subflow URI `batch://[tumbling|slide|members][?size=N][&slide=true|false]`
  * into its package options. `batchSize` is accepted as an alias of `size`; an explicit
- * `?slide=` wins over the mode segment.
+ * `?slide=` wins over the mode segment. `members` is the per-member child shorthand.
  *
  * Everything is validated here, at pipeline-definition time: an unknown mode segment, an
  * unknown query key, a non-positive/non-integer size or a non-boolean slide throws
@@ -74,7 +74,7 @@ export function parseBatchUri(uri: string): Required<BatchOptions> {
   const mode = `${parsed.host}${parsed.path}`
   if (!BATCH_MODES.has(mode)) {
     throw new TypeError(
-      `${op}: unknown batch mode '${mode}' — use 'batch://', 'batch://tumbling' or 'batch://slide'`,
+      `${op}: unknown batch mode '${mode}' — use 'batch://', 'batch://tumbling', 'batch://slide' or 'batch://members'`,
     )
   }
   for (const key of Object.keys(parsed.query)) {
@@ -140,6 +140,36 @@ function withBatchReturn(pipeline: Pipeline): Pipeline {
     ...pipeline.steps,
     { type: 'target', config: { uri: 'batch://return' } },
   ])
+}
+
+/**
+ * `.subflow('batch://members', pipe)` is shorthand for a member child: a source-less child
+ * gets the scope's member view prepended. A child that already declares a `batch://` source
+ * must declare the same view; `group`/`return` stay child-only in the subflow source position.
+ */
+function withBatchMemberSource(op: string, pipeline: Pipeline, view: string): Pipeline {
+  if (view !== 'members') return pipeline
+  const declared = pipeline.steps.find((step) => step.type === 'source')
+  if (!declared) {
+    return withSteps(pipeline, [
+      { type: 'source', config: { uri: 'batch://members' } },
+      ...pipeline.steps,
+    ])
+  }
+  const uri = String((declared.config as { uri?: unknown }).uri ?? '')
+  let declaredView = ''
+  try {
+    const parsed = registry.parse(uri)
+    declaredView = `${parsed.host}${parsed.path}`
+  } catch {
+    declaredView = ''
+  }
+  if (declaredView !== 'members') {
+    throw new TypeError(
+      `${op}: child '${pipeline.id}' starts from '${uri}', but the subflow source is 'batch://members' — use a source-less child or .from('batch://members')`,
+    )
+  }
+  return pipeline
 }
 
 /**
@@ -504,7 +534,8 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
    *
    * - the package is ONE exchange (`id = batch-<...>`, `item` = the member payloads, `items`
    *   set, members carried in the ephemeral `batchMembers` variable) and it is handed to the
-   *   child as its input stream, so a child that starts with `.use(...)` needs no `.from()`;
+   *   child as its input stream, so a child that starts with `.use(...)` needs no `.from()`
+   *   (or use `.subflow('batch://members', pipe)` to run the child once per member);
    * - a child without a target gets `batch://return` injected — it hands the patched package
    *   back to the scope;
    * - the parent stream continues with the ORIGINAL member envelopes (own id, meta, variables,
@@ -517,10 +548,11 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
    *   target);
    * - `slide` (`.subflow('batch://slide?size=3', pipe)`) moves one item per arrival, so
    *   consecutive packages overlap;
-   * - the child may use the advanced views explicitly — `batch://group` (the package as one
-   *   exchange), `batch://members` (every member as its own exchange, multi-stage chains
-   *   included) and `batch://return`; those are child-side only, so they are rejected in the
-   *   subflow source position;
+   * - `batch://members` in the subflow source position is shorthand for a member child: a
+   *   source-less child gets `.from('batch://members')` injected, so its tool chain runs once
+   *   per member. An explicit `batch://members` child source is accepted unchanged; a child
+   *   starting from `batch://group` is a `TypeError`. `batch://group`/`batch://return` remain
+   *   child-side only in the source position;
    * - the checkpoint node of one package is `<stepId>/batch-<n>`. Package grouping and scope
    *   state are in memory only: after a crash the package is re-formed from the source cursor
    *   and the child replays for it.
@@ -565,9 +597,10 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
   private batchSubflow(uri: string, pipeline: unknown): PipelineBuilder<I, O> {
     const op = batchOp(uri)
     const parsed = registry.parse(uri)
-    if (BATCH_CHILD_VIEWS.has(`${parsed.host}${parsed.path}`)) {
+    const view = `${parsed.host}${parsed.path}`
+    if (BATCH_CHILD_ONLY_VIEWS.has(view)) {
       throw new TypeError(
-        `${op}: '${uri}' is a child-side batch view and only works INSIDE a batch child — the batch itself is .subflow('batch://?size=5', pipe)`,
+        `${op}: '${uri}' is a child-side batch view and only works INSIDE a batch child — use .subflow('batch://members', pipe) for a per-member child or .subflow('batch://', pipe) for the package`,
       )
     }
     const { size, slide } = parseBatchUri(uri)
@@ -580,7 +613,7 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
       config: {
         size: explicitSize ? size : undefined,
         slide,
-        pipeline: withBatchReturn(pipeline),
+        pipeline: withBatchReturn(withBatchMemberSource(op, pipeline, view)),
       },
     })
     return this

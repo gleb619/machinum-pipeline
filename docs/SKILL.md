@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.35.0 | 2026-11-23 -->
+<!-- skill-version: 1.36.0 | 2026-11-23 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,webui,waypoint,tools}.md -->
 
 # mt (machinum-pipeline) for coding agents
@@ -65,6 +65,7 @@ export default definePipeline({ id: 'translate', retry: { max: 3, backoffMs: 100
   .subflow('batch://?size=5', batchPipe)     // fan-in: packages of 5 run through batchPipe
   .subflow('batch://slide?size=3', slidePipe) // sliding windows (overlapping)
   .subflow('batch://', bareBatchPipe)        // bare form: size from MT_BATCH_SIZE (default 5)
+  .subflow('batch://members', memberPipe)    // per-member child: source + return injected
   .subflow(otherPipeline)                    // inline nested pipeline, same Runner
   .fork(branchA, branchB, branchC)           // parallel: branches per envelope, deterministic merge
   .forkSync(childPipeline)                   // sequential: child Runner per envelope

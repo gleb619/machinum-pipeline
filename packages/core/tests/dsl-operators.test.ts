@@ -236,11 +236,45 @@ describe('DSL Operators: batch subflow (batch://)', () => {
     )
   })
 
-  it('rejects a non-pipeline child and the child-side views in the subflow source', () => {
+  it('batch://members injects the member source and the return target', () => {
+    const pipeline = builder().subflow('batch://members?size=2', child('members-child'))
+    const config = pipeline.steps[1]?.config as {
+      size?: number
+      slide: boolean
+      pipeline: Pipeline
+    }
+
+    expect(config.size).toBe(2)
+    expect(config.slide).toBe(false)
+    expect(config.pipeline.steps[0]).toEqual({
+      type: 'source',
+      config: { uri: 'batch://members' },
+    })
+    expect(config.pipeline.steps.at(-1)).toEqual({
+      type: 'target',
+      config: { uri: 'batch://return' },
+    })
+  })
+
+  it('keeps an explicit batch://members child source and rejects a group mismatch', () => {
+    const explicit = definePipeline({ id: 'explicit-members' })
+      .from(source('batch://members'))
+      .tap(async () => {})
+    expect(() => builder().subflow('batch://members', explicit)).not.toThrow()
+
+    const grouped = definePipeline({ id: 'grouped-child' })
+      .from(source('batch://group'))
+      .tap(async () => {})
+    expect(() => builder().subflow('batch://members', grouped)).toThrow(
+      /starts from 'batch:\/\/group'/,
+    )
+  })
+
+  it('rejects a non-pipeline child and the child-only views in the subflow source', () => {
     expect(() =>
       builder().subflow('batch://?size=2', undefined as unknown as Pipeline<unknown, unknown>),
     ).toThrow(TypeError)
-    for (const uri of ['batch://group', 'batch://members', 'batch://return'] as const) {
+    for (const uri of ['batch://group', 'batch://return'] as const) {
       expect(() => builder().subflow(uri, child())).toThrow(/child-side batch view/)
     }
   })

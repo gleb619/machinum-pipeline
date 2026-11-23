@@ -26,21 +26,17 @@ export const extractEn = definePipeline({ id: 'practical-extract-en' })
 
 /** Measure every chapter (words, tokens, body length) → `schema/stats.json`. */
 const statsChild = definePipeline({ id: 'practical-stats-child' })
-  .from('batch://members')
   .use(chapterIndexer)
   .use(wordCounter)
   .use(tokenCounterBatchCached)
   .use(collectChapterStats)
-  .to('batch://return')
 
-const statsAggregateChild = definePipeline({ id: 'practical-stats-aggregate' })
-  .use(writeStats)
-  .to('batch://return')
+const statsAggregateChild = definePipeline({ id: 'practical-stats-aggregate' }).use(writeStats)
 
 export const stats = definePipeline({ id: 'practical-stats' })
   .from('@book2')
   .flatMap(async (markdown) => chapterDocs(markdown))
-  .subflow('batch://', statsChild)
+  .subflow('batch://members', statsChild)
   .subflow('batch://', statsAggregateChild)
   .to('@schema')
 
@@ -48,20 +44,18 @@ export const stats = definePipeline({ id: 'practical-stats' })
 const splitChapter = createSplitChapterTool({ statsPath })
 
 const splitChild = definePipeline({ id: 'practical-split-child' })
-  .from('batch://members')
   .use(chapterIndexer)
   .use(splitChapter)
-  .to('batch://return')
 
-const splitAggregateChild = definePipeline({ id: 'practical-split-aggregate' })
-  .use(writeSplitOutputs)
-  .to('batch://return')
+const splitAggregateChild = definePipeline({ id: 'practical-split-aggregate' }).use(
+  writeSplitOutputs,
+)
 
 export const split = annotate(
   definePipeline({ id: 'practical-split' })
     .from('@book2')
     .flatMap(async (markdown) => chapterDocs(markdown))
-    .subflow('batch://', splitChild)
+    .subflow('batch://members', splitChild)
     .subflow('batch://', splitAggregateChild)
     .to('@chapters'),
   useCase('UC056', { name: 'Split large chapters by token count' }),

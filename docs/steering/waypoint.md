@@ -625,12 +625,12 @@ between pipelines as one envelope (it is not a ladder rung).
 
 ### Batch subflow views: `batch://group|members|return`
 
-Child-side views of a batch subflow (`.subflow('batch://?size=N', pipe)`, see [core.md](core.md#batch-subflow-subflowbatch-pipe)); no namespace, no global buffer — they read/write `RunContext.batchScope`. They are rejected in the subflow source position.
+Child-side views of a batch subflow (`.subflow('batch://?size=N', pipe)`, see [core.md](core.md#batch-subflow-subflowbatch-pipe)); no namespace, no global buffer — they read/write `RunContext.batchScope`. `batch://group` and `batch://return` are rejected in the subflow source position; `batch://members` is also accepted there as shorthand for a member child (a source-less child gets `.from('batch://members')` injected).
 
 | URI | Kind | Meaning |
 |---|---|---|
 | `batch://group` | source | The package as ONE exchange (`item` = `items[]`, members carried for batch-aware tools) |
-| `batch://members` | source | Each member as its own exchange (own id/meta/variables, `meta.batchIndex`, group edits stamped on) |
+| `batch://members` | source | Each member as its own exchange (own id/meta/variables, `meta.batchIndex`, group edits stamped on); also a `.subflow('batch://members', pipe)` shorthand for a source-less child |
 | `batch://return` | target | Hand a result back: group exchange -> its changed variables reach all members; member exchange -> replaces that member by id |
 
 Outside a batch scope they throw. No `resume()`: scope state is in-memory, a resumed run replays the scope.
