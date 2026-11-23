@@ -122,6 +122,20 @@ describe('translate-chapters', () => {
     expect(translateBlockLines({ MT_TRANSLATE_BLOCK_LINES: '3' })).toBe(3)
   })
 
+  it('uses the mt.json body settings when the env is unset', async () => {
+    await clean(RU_DIR, TITLES, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
+    run('translation.ts', {
+      pipeline: 'translateChapters',
+      env: { MT_ONLY_CHAPTERS: '1' },
+    })
+    const runsDir = join(SAMPLE_DIR, '.mt', 'runs')
+    const files = (await readdir(runsDir, { recursive: true })).filter((file) =>
+      file.endsWith('.log'),
+    )
+    const logs = await Promise.all(files.map((file) => readFile(join(runsDir, file), 'utf-8')))
+    expect(logs.join('\n').match(/\[translate\] block=6 conc=3 terms=off/g) ?? []).toHaveLength(1)
+  }, 60_000)
+
   it('warns once when the block size exceeds the measured safe size', async () => {
     await clean(RU_DIR, TITLES, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
     run('translation.ts', {

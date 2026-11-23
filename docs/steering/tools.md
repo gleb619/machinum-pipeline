@@ -443,10 +443,22 @@ Building blocks of the `sample2-practical` / `pipe08` translate stage (EN->RU, l
   consecutive body lines per `xml` request (reply `<result><id>N</id><translated>…</translated></result>`);
   default `blockLines: 1` keeps the historical per-line path. A block is tried twice; lines still missing or
   failing the single-line parity check then get one per-line request each (`fallbackLines` in the stats line).
-  Passed replies are memoised under the per-line prompt key, so resumed runs re-send nothing. `maxTokens`
-  defaults to 2048 and caps the output: a reply with `finishReason: 'length'` throws a retryable `LlmError`.
-  The sample sets both with `MT_TRANSLATE_BLOCK_LINES` (default 6, via `translateBlockLines()`) and
-  `MT_TRANSLATE_MAX_TOKENS` (default 2048, max 8192).
+  Passed replies are memoised under the per-line prompt key, so resumed runs re-send nothing. A reply with
+  `finishReason: 'length'` throws a retryable `LlmError`.
+  The factory resolves its knobs itself (`resolveTranslateBodyConfig`, exported): per field, first defined
+  wins — **tool option > env > mt.json > default**. Env layer: `MT_TRANSLATE_BLOCK_LINES`,
+  `MT_TRANSLATE_CONCURRENCY`, `MT_TRANSLATE_MAX_TOKENS`, `MT_TRANSLATE_TERMS` (an absent variable falls
+  through; an invalid one keeps the historical silent fallback of `translateBlockLines()` /
+  `translateConcurrency()`). mt.json layer: flat keys `translate.body.blockLines`, `.concurrency`,
+  `.maxTokens`, `.terms` (numbers may be numeric strings; an invalid value throws naming
+  `settings.translate.body.<key>`). Defaults: `blockLines` 1, `concurrency` 1, `maxTokens` 2048 per line
+  and 8192 in block mode, capped at `TRANSLATE_MAX_TOKENS_CAP` (8192). `terms` is mode-aware when no layer
+  sets it: **off** in block mode, **on** per line (T263). One INFO line per tool instance:
+  `[translate] block=6 conc=3 terms=off`.
+  `priorTerms: true` reads `chaptersDir/glossary-index.json` lazily once per tool instance (gated by
+  `MT_PRIOR_TERMS=0`); a function renders the block itself. The sample only declares
+  `createChapterBodyTranslator({ chaptersDir, priorTerms: true })` and sets `translate.body.blockLines: 6`,
+  `translate.body.concurrency: 3` in `mt.json`.
 - `lintLineParity(en, ru, opts)` (pure) / `lineParityLinter` / `createLineParityLinter({ throwOnError, minCyrillicRatio,
   cyrillicSeverity })` — `{ en, ru }` item in/out, `parity` variable = `{ ok, enLines, ruLines, errors, warnings,
   cyrillicRatio, issues[] }`. Hard errors: `line-count`, `empty-line-position`, `bracket-line-position`,
@@ -522,11 +534,14 @@ Reusable glue so sample pipelines only compose package tools (no bespoke `define
   `mdOutputs` variable for `schema/chapter<N>.summary.md`, `en-tagged/chapter<N>.md`, `glossary.json`.
 - `normalization/translation-stage.ts` — `onlyChapters()` (`MT_ONLY_CHAPTERS`), `translateConcurrency()`
   (`MT_TRANSLATE_CONCURRENCY`), `translateBlockLines()` / `translateBlockLinesWarning()`
-  (`MT_TRANSLATE_BLOCK_LINES`, default 6; above `TRANSLATE_BLOCK_LINES_SAFE_MAX` = 8 the body tool logs one
-  `warn`), `chaptersToTitleInputs`, `createGlossaryTitleTranslator({ call, chaptersDir, mode })` (slot for
-  `createTitleTranslator`), `createChapterBodyTranslator({ call, chaptersDir, mode, blockLines })` (per-line or
-  block translate with glossary + summary injection and retry memo; `mode` selects the `TranslateWorkMode`,
-  default `'plain'` = unchanged behaviour; `blockLines` default 1 = one call per line),
+  (`MT_TRANSLATE_BLOCK_LINES`, helper default 6; above `TRANSLATE_BLOCK_LINES_SAFE_MAX` = 8 the body tool logs
+  one `warn`), `resolveTranslateBodyConfig(ctx, options)` + `TranslateBodyOptions` / `TranslateBodyConfig` and
+  `TRANSLATE_MAX_TOKENS_{LINE,BLOCK,CAP}`, `chaptersToTitleInputs`,
+  `createGlossaryTitleTranslator({ call, chaptersDir, mode })` (slot for `createTitleTranslator`),
+  `createChapterBodyTranslator({ call, chaptersDir, mode, blockLines, concurrency, maxTokens, terms, priorTerms })`
+  (per-line or block translate with glossary + summary injection and retry memo; every knob resolves through
+  `resolveTranslateBodyConfig`, `blockLines` default 1 = one call per line; `priorTerms: true` = lazy glossary
+  index; `mode` selects the `TranslateWorkMode`, default `'plain'` = unchanged behaviour),
   `translateTaggedChapter`, `titleOf`. A block whose reply does not mirror the source line count or fails the
   per-line parity check falls back to per-line requests (logged as a `warn`); every passed line is memoised.
   Non-plain replies are parsed with `parseTranslationReply` (retryable parse

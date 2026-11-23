@@ -37,7 +37,9 @@ pipelines/*.ts       pipeline modules (default export = the pipeline)
 
 `mt.json` keys you will touch: `project.name`, `pipelines[]`, `uris{}` (named aliases),
 `filters{}` (project `filter://` names, see Pipeline DSL),
-`settings.llm.{tool,model,use}`, `settings.constants.<NAME>` (tunable overrides, below), `secrets.envFile`,
+`settings.llm.{tool,model,use}`, `settings.constants.<NAME>` (tunable overrides, below),
+`settings.translate.body.{blockLines,concurrency,maxTokens,terms}` (chapter body translation; env
+`MT_TRANSLATE_BLOCK_LINES` / `_CONCURRENCY` / `_MAX_TOKENS` / `_TERMS` overrides), `secrets.envFile`,
 `imports[]`, `defaults.{retry,onError,concurrency}`,
 `scripts.{install,start,end,stop,exit,resume,error}` (paths to hook pipelines), `router.port`,
 `serve.tokenRef` (secret ref for the admin-API bearer token; never plaintext),

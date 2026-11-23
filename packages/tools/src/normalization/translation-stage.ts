@@ -13,6 +13,7 @@ import {
   withItem,
 } from '@mt/core'
 import type { Tool, ToolContext } from '@mt/core'
+import { readCtx } from '../core/llm-config.js'
 import { LlmError } from '../core/llm-errors.js'
 import { resolveProcessLlm } from '../core/llm-install.js'
 import { extractXmlResultEntries } from '../core/prompt-blocks.js'
@@ -21,6 +22,13 @@ import { LineParityError, lintLineParity } from '../verification/line-parity-lin
 import type { LineParityInput } from '../verification/line-parity-linter.js'
 import { exField } from './fields.js'
 import { chapterNumberOf, parseGlossary } from './glossary-extractor.js'
+import {
+  GLOSSARY_INDEX_FILE,
+  priorTermsEnabled,
+  readGlossaryIndex,
+  renderPriorTerms,
+} from './glossary-index.js'
+import type { GlossaryIndex } from './glossary-index.js'
 import type { SchemaDocLlmCall } from './schema/llm.js'
 import { countTerms, stripTerms, tagTerms } from './term-tagger.js'
 import type { Glossary, GlossaryTerm } from './term-tagger.js'
@@ -335,8 +343,139 @@ export async function loadChapterVocabulary(
   return renderVocabBlock(terms, n)
 }
 
+/** Output budget of a per-line translation request. */
+export const TRANSLATE_MAX_TOKENS_LINE = 2048
+/** Output budget of a block (xml) translation request. */
+export const TRANSLATE_MAX_TOKENS_BLOCK = 8192
+/** Hard ceiling of the resolved output budget. */
+export const TRANSLATE_MAX_TOKENS_CAP = 8192
+
 /** Output budget of a translation request when the caller sets none. */
-const DEFAULT_TRANSLATE_MAX_TOKENS = 2048
+const DEFAULT_TRANSLATE_MAX_TOKENS = TRANSLATE_MAX_TOKENS_LINE
+
+/** Body-translation knobs a caller may pass; every absent field resolves from config. */
+export interface TranslateBodyOptions {
+  blockLines?: number
+  concurrency?: number
+  maxTokens?: number
+  terms?: boolean
+}
+
+export interface TranslateBodyConfig {
+  blockLines: number
+  concurrency: number
+  maxTokens: number
+  /** `undefined` = caller left it to the mode-aware default. */
+  terms?: boolean
+}
+
+const TRANSLATE_BODY_SETTINGS = 'translate.body'
+
+function settingPositiveInt(settings: Record<string, unknown>, name: string): number | undefined {
+  const key = `${TRANSLATE_BODY_SETTINGS}.${name}`
+  const raw = settings[key]
+  if (raw === undefined || raw === null || raw === '') return undefined
+  const n =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim() !== ''
+        ? Number(raw)
+        : Number.NaN
+  if (!Number.isInteger(n) || n < 1) {
+    throw new Error(
+      `Invalid settings.${key}: expected a positive integer, got ${JSON.stringify(raw)}`,
+    )
+  }
+  return n
+}
+
+function parseConfigBool(raw: unknown): boolean | undefined {
+  if (typeof raw === 'boolean') return raw
+  if (typeof raw === 'number') {
+    if (raw === 1) return true
+    if (raw === 0) return false
+    return undefined
+  }
+  if (typeof raw === 'string') {
+    const s = raw.trim().toLowerCase()
+    if (s === 'on' || s === '1' || s === 'true') return true
+    if (s === 'off' || s === '0' || s === 'false') return false
+  }
+  return undefined
+}
+
+function settingBool(settings: Record<string, unknown>, name: string): boolean | undefined {
+  const key = `${TRANSLATE_BODY_SETTINGS}.${name}`
+  const raw = settings[key]
+  if (raw === undefined || raw === null || raw === '') return undefined
+  const parsed = parseConfigBool(raw)
+  if (parsed === undefined) {
+    throw new Error(
+      `Invalid settings.${key}: expected a boolean or on/off, got ${JSON.stringify(raw)}`,
+    )
+  }
+  return parsed
+}
+
+/** Env layer for a positive integer: only an explicitly set variable applies. */
+function envPositiveInt(
+  env: Record<string, string | undefined>,
+  name: string,
+  read: () => number,
+): number | undefined {
+  const raw = env[name]
+  if (raw === undefined || raw.trim() === '') return undefined
+  return read()
+}
+
+function envMaxTokens(env: Record<string, string | undefined>): number | undefined {
+  const raw = env.MT_TRANSLATE_MAX_TOKENS
+  if (raw === undefined || raw.trim() === '') return undefined
+  const n = Number(raw)
+  return Number.isInteger(n) && n > 0 ? Math.min(n, TRANSLATE_MAX_TOKENS_CAP) : undefined
+}
+
+function envTerms(env: Record<string, string | undefined>): boolean | undefined {
+  const raw = env.MT_TRANSLATE_TERMS
+  if (raw === undefined || raw.trim() === '') return undefined
+  // Historical behaviour: an unrecognised value means on, so a typo cannot change the prompt.
+  return parseConfigBool(raw) ?? true
+}
+
+/**
+ * Resolves the body-translation knobs from the tool options, the environment and mt.json.
+ *
+ * Precedence per field, first defined wins: tool option > env (`MT_TRANSLATE_*`) >
+ * mt.json `settings.translate.body.*` > default. Settings numbers may be numbers or numeric
+ * strings; an invalid setting throws naming its key. An invalid env value keeps the historical
+ * silent fallback of `translateBlockLines()` / `translateConcurrency()`. `maxTokens` is capped at
+ * {@link TRANSLATE_MAX_TOKENS_CAP}; its default depends on the resolved `blockLines`.
+ */
+export function resolveTranslateBodyConfig(
+  ctx: ToolContext | undefined,
+  options: TranslateBodyOptions = {},
+): TranslateBodyConfig {
+  const { settings, env } = readCtx(ctx)
+  const settingBlockLines = settingPositiveInt(settings, 'blockLines')
+  const settingConcurrency = settingPositiveInt(settings, 'concurrency')
+  const settingMaxTokens = settingPositiveInt(settings, 'maxTokens')
+  const settingTerms = settingBool(settings, 'terms')
+  const envBlockLines = envPositiveInt(env, 'MT_TRANSLATE_BLOCK_LINES', () =>
+    translateBlockLines(env),
+  )
+  const envConcurrency = envPositiveInt(env, 'MT_TRANSLATE_CONCURRENCY', () =>
+    translateConcurrency(env),
+  )
+  const blockLines = options.blockLines ?? envBlockLines ?? settingBlockLines ?? 1
+  const concurrency = options.concurrency ?? envConcurrency ?? settingConcurrency ?? 1
+  const maxTokensRaw = options.maxTokens ?? envMaxTokens(env) ?? settingMaxTokens
+  const maxTokens = Math.min(
+    maxTokensRaw ?? (blockLines > 1 ? TRANSLATE_MAX_TOKENS_BLOCK : TRANSLATE_MAX_TOKENS_LINE),
+    TRANSLATE_MAX_TOKENS_CAP,
+  )
+  const terms = options.terms ?? envTerms(env) ?? settingTerms
+  return { blockLines, concurrency, maxTokens, terms }
+}
 
 /**
  * One LLM call for a (system, user) prompt pair, returning the raw model content. A reply cut
@@ -863,8 +1002,6 @@ export interface ChapterBodyTranslatorOptions {
   call?: SchemaDocLlmCall
   /** Directory with `glossary.json` and `schema/{chapter<N>.summary.md, chapter<N>.entities.json, vocabulary.json}`. */
   chaptersDir: string
-  /** Paragraph concurrency. Default: `MT_TRANSLATE_CONCURRENCY` (1). */
-  concurrency?: number
   /** Log one request-accounting line per chapter. Default: true. */
   log?: boolean
   /** Work mode of the translation prompt. Default: `'plain'` (backward compatible). */
@@ -875,19 +1012,36 @@ export interface ChapterBodyTranslatorOptions {
    */
   slots?: TranslateSlot[]
   /**
-   * Consecutive body lines per LLM request (`xml` mode). Default `1` = one request per line.
-   * Block mode cuts the free-tier request count by ~10× while keeping per-line verification.
-   * Above {@link TRANSLATE_BLOCK_LINES_SAFE_MAX} the step logs one `warn`: free-tier models
-   * drift on structure, so the size is a measured trade-off, not a free win.
+   * Consecutive body lines per LLM request (`xml` mode). Resolved by
+   * {@link resolveTranslateBodyConfig}: option > env `MT_TRANSLATE_BLOCK_LINES` >
+   * `settings.translate.body.blockLines` > `1`. Block mode cuts the free-tier request count by
+   * ~10× while keeping per-line verification. Above {@link TRANSLATE_BLOCK_LINES_SAFE_MAX} the
+   * step logs one `warn`: free-tier models drift on structure, so the size is a measured
+   * trade-off, not a free win.
    */
   blockLines?: number
-  /** Output budget of every request. Default 2048; raise it for thinking models. */
+  /**
+   * Output budget of every request, capped at {@link TRANSLATE_MAX_TOKENS_CAP}. Default depends
+   * on the resolved block size: 2048 per line, 8192 for blocks. Resolved like {@link blockLines}
+   * (env `MT_TRANSLATE_MAX_TOKENS`, `settings.translate.body.maxTokens`).
+   */
   maxTokens?: number
   /**
-   * Renders the "terms established in earlier chapters" block for the chapter being translated.
-   * Absent = no block (default behaviour).
+   * Paragraph concurrency. Resolved like {@link blockLines} (env `MT_TRANSLATE_CONCURRENCY`,
+   * `settings.translate.body.concurrency`); default 1.
    */
-  priorTerms?: (chapter: number) => string
+  concurrency?: number
+  /**
+   * Ask the model for the `<terms>[]</terms>` report. Overrides `MT_TRANSLATE_TERMS` and the
+   * mode-aware default (block mode off, per-line mode on).
+   */
+  terms?: boolean
+  /**
+   * "Terms established in earlier chapters" prompt block. `true` reads
+   * `chaptersDir/glossary-index.json` lazily (once per tool instance, disabled by
+   * `MT_PRIOR_TERMS=0`); a function renders the block itself. Absent = no block.
+   */
+  priorTerms?: boolean | ((chapter: number) => string)
 }
 
 /**
@@ -899,9 +1053,21 @@ export interface ChapterBodyTranslatorOptions {
 export function createChapterBodyTranslator(options: ChapterBodyTranslatorOptions) {
   const memo = new Map<string, string>() // survives engine retries of this step
   let warnedBlockLines = false
+  let loggedConfig = false
+  let derivedGlossaryIndex: GlossaryIndex | undefined
+  let derivedGlossaryIndexLoaded = false
+
+  const priorTermsFromIndex = (chapter: number): string => {
+    if (!derivedGlossaryIndexLoaded) {
+      derivedGlossaryIndexLoaded = true
+      derivedGlossaryIndex = readGlossaryIndex(join(options.chaptersDir, GLOSSARY_INDEX_FILE))
+    }
+    return derivedGlossaryIndex === undefined ? '' : renderPriorTerms(derivedGlossaryIndex, chapter)
+  }
+
   return defineTool<{ text: string }, LineParityInput>({
     name: 'chapter-body-translator',
-    version: '1.3.0',
+    version: '1.4.0',
     description:
       'Translates each tagged chapter line by line, or in measured blocks (glossary + summary injection, optional work mode).',
     async invoke(env, ctx) {
@@ -919,8 +1085,16 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
       const glossary = slots.has('glossary')
         ? await loadGlossaryOrEmpty(options.chaptersDir)
         : { terms: [] }
-      const concurrency = options.concurrency ?? translateConcurrency()
-      const blockLines = Math.max(1, Math.floor(options.blockLines ?? 1))
+      const cfg = resolveTranslateBodyConfig(ctx, options)
+      const blockLines = Math.max(1, Math.floor(cfg.blockLines))
+      const concurrency = cfg.concurrency
+      const terms = cfg.terms ?? !(blockLines > 1)
+      if (!loggedConfig) {
+        loggedConfig = true
+        ctx.run.logger.info(
+          `[translate] block=${blockLines} conc=${concurrency} terms=${terms ? 'on' : 'off'}`,
+        )
+      }
       if (!warnedBlockLines) {
         const warning = translateBlockLinesWarning(blockLines)
         if (warning) {
@@ -928,6 +1102,13 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
           ctx.run.logger.warn(`[translate] ${warning}`)
         }
       }
+      const { env: runEnv } = readCtx(ctx)
+      const priorTerms: ((chapter: number) => string) | undefined =
+        typeof options.priorTerms === 'function'
+          ? options.priorTerms
+          : options.priorTerms === true && priorTermsEnabled(runEnv)
+            ? priorTermsFromIndex
+            : undefined
       const pinned = pinnedTerms(glossary).length
       const pairs: LineParityInput[] = []
       const nums: number[] = []
@@ -945,17 +1126,17 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
           vocabulary: slots.has('vocab')
             ? await loadChapterVocabulary(options.chaptersDir, n, ctx)
             : undefined,
-          priorTerms: slots.has('priorTerms') ? (options.priorTerms?.(n) ?? '') : undefined,
+          priorTerms: slots.has('priorTerms') ? (priorTerms?.(n) ?? '') : undefined,
           chapter: n,
           titleRu: titles[i] ?? '',
           concurrency,
-          terms: translateTermsEnabled(),
+          terms,
           memo,
           mode: options.mode,
           blockLines,
-          maxTokens: options.maxTokens,
-          ask: (system, user) => ask(call, system, user, ctx, options.mode, options.maxTokens),
-          askRaw: (system, user) => askRawContent(call, system, user, ctx, options.maxTokens),
+          maxTokens: cfg.maxTokens,
+          ask: (system, user) => ask(call, system, user, ctx, options.mode, cfg.maxTokens),
+          askRaw: (system, user) => askRawContent(call, system, user, ctx, cfg.maxTokens),
           onStats: (stats) => {
             if (options.log === false) return
             ctx.run.logger.info(

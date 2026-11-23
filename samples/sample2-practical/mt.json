@@ -28,6 +28,8 @@
     "llm.cache": true,
     "gates.preprocess.artifact": "md://./chapters/schema/quality.json",
     "gates.preprocess.forceEnv": "MT_FORCE_BRANCH",
-    "gates.preprocess.forceValue": "preprocess"
+    "gates.preprocess.forceValue": "preprocess",
+    "translate.body.blockLines": 6,
+    "translate.body.concurrency": 3
   }
 }

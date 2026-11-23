@@ -82,10 +82,21 @@ Environment knobs:
 - `MT_LLM_MODEL_<STAGE>` — per-stage model override (`SUMMARY`, `NER`, `PREPROCESS`, `TRANSLATE`, …).
 - `MT_TRANSLATE_SLOTS` — comma list of `summary,glossary,ner,vocab`; absent = all four.
 - `MT_TRANSLATE_SLOTS_STRICT=1` — a missing slot artefact throws instead of warning.
-- `MT_TRANSLATE_BLOCK_LINES` — body lines per request; default 6.
-- `MT_TRANSLATE_MAX_TOKENS` — per-request output budget; default 2048, capped at 8192.
+- Body translation knobs — **settings first, env override**: `mt.json` sets
+  `settings.translate.body.blockLines` (6) and `translate.body.concurrency` (3); `MT_TRANSLATE_BLOCK_LINES`,
+  `MT_TRANSLATE_CONCURRENCY`, `MT_TRANSLATE_MAX_TOKENS` and `MT_TRANSLATE_TERMS` win when explicitly set.
+  The `@mt/tools` defaults are per-line (`blockLines: 1`), `maxTokens` 2048 per line / 8192 in block mode,
+  capped at 8192. `terms` follows the mode when no layer sets it (off in block mode).
 - `MT_ONLY_CHAPTERS=1,2` — narrow every stage to the listed chapters.
 - `MT_FORCE_BRANCH=translate|preprocess` — override the quality verdict.
+
+Measured on `books/book2` with `particle-ai/particle-1:free` (T263):
+
+| config | chapters stage | names |
+|---|---|---|
+| block 6, concurrency 1 | 1581 s | drift |
+| block 6, concurrency 3, glossary pinned | 986 s | clean |
+| block 6, concurrency 3, glossary + index, terms off | **649 s** | **0 variants** |
 
 ### Free-models-only budget
 
