@@ -29,7 +29,6 @@ export const CHAPTERS_DIR = resolve(ROOT, 'chapters')
 export type Branch = 'translate' | 'preprocess'
 
 export const FORCE_BRANCH_ENV = 'MT_FORCE_BRANCH'
-export const SOURCE_ENV = 'MT_SPLIT_BOOK'
 export const ROOT_ENV = 'MT_SPLIT_ROOT'
 const QUALITY_ROOT_ENV = 'MT_QUALITY_ROOT'
 const QUALITY_BOOK_ENV = 'MT_QUALITY_BOOK'
@@ -50,10 +49,6 @@ export function qualityRootUri(env: NodeJS.ProcessEnv = process.env): string {
 /** Output root URI of the split stage. */
 export function splitRootUri(env: NodeJS.ProcessEnv = process.env): string {
   return env[ROOT_ENV]?.trim() || '@chapters'
-}
-
-export function splitSourceUri(env: NodeJS.ProcessEnv = process.env): string {
-  return env[SOURCE_ENV]?.trim() || BOOK2
 }
 
 /** Filesystem path of a project URI (`@alias`, `md://` relative or an absolute path). */

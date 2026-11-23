@@ -9,7 +9,7 @@ import {
   writeStats,
 } from '@mt/tools'
 import '@mt/waypoint'
-import { chapterDocs, splitRootUri, splitSourceUri, statsPath } from '../lib/config.js'
+import { chapterDocs, statsPath } from '../lib/config.js'
 
 /**
  * Phase 1 — normalization: raw book → stable numbered chapters. CPU only, no LLM.
@@ -59,11 +59,11 @@ const splitAggregateChild = definePipeline({ id: 'practical-split-aggregate' })
 
 export const split = annotate(
   definePipeline({ id: 'practical-split' })
-    .from(splitSourceUri())
+    .from('@book2')
     .flatMap(async (markdown) => chapterDocs(markdown))
     .subflow('batch://', splitChild)
     .subflow('batch://', splitAggregateChild)
-    .to(splitRootUri()),
+    .to('@chapters'),
   useCase('UC056', { name: 'Split large chapters by token count' }),
 )
 

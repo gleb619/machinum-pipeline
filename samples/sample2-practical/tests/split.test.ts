@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ChapterMapEntry } from '@mt/tools'
@@ -89,6 +89,8 @@ async function buildFixture(): Promise<number> {
   fixtureRoot = await mkdtemp(join(tmpdir(), 'mt-split-'))
   fixtureBook = join(fixtureRoot, 'book')
   fixtureOut = join(fixtureRoot, 'out')
+  // `NODE_OPTIONS=--import tsx` resolves from the run cwd, so the fixture needs `tsx`.
+  await symlink(join(SAMPLE_DIR, 'node_modules'), join(fixtureRoot, 'node_modules'), 'dir')
 
   const measures: ChapterMeasure[] = []
   for (let n = 1; n < CHAPTER_COUNT; n++) {
@@ -107,16 +109,28 @@ async function buildFixture(): Promise<number> {
     join(fixtureOut, 'schema', 'stats.json'),
     `${JSON.stringify(buildStats(measures), null, 2)}\n`,
   )
+  await writeFileAt(
+    join(fixtureRoot, 'mt.json'),
+    `${JSON.stringify(
+      {
+        project: { name: 'mt-split-fixture' },
+        uris: {
+          book2: `md://${fixtureBook}`,
+          chapters: `md://${fixtureOut}`,
+        },
+      },
+      null,
+      2,
+    )}\n`,
+  )
   return measures.length
 }
 
 function runFixture(): void {
-  run('normalization.ts', {
+  run(join(SAMPLE_DIR, 'pipelines', 'normalization.ts'), {
     pipeline: 'split',
-    env: {
-      MT_SPLIT_BOOK: `md://${fixtureBook}`,
-      MT_SPLIT_ROOT: `md://${fixtureOut}`,
-    },
+    cwd: fixtureRoot,
+    env: { MT_SPLIT_ROOT: `md://${fixtureOut}` },
     timeout: 120_000,
   })
 }
