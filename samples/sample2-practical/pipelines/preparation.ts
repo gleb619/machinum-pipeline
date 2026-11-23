@@ -24,7 +24,6 @@ import {
   chaptersDirOf,
   properNounSources,
   qualityChapterSource,
-  qualityRootUri,
   qualitySourceUri,
   readRatioToMean,
 } from '../lib/config.js'
@@ -104,18 +103,6 @@ export const glossaryIndex = definePipeline({ id: 'practical-glossary-index' })
   .from('@en-chapters')
   .subflow('batch://', glossaryIndexChild)
 
-/**
- * Quality gate (CPU only): per-chapter signals aggregated into `schema/quality.json`.
- *
- * Both URIs are resolved once, when the pipeline is declared:
- *   QUALITY_SOURCE — `MT_QUALITY_BOOK`, else `chapter://./chapters/split` when the split stage
- *                    produced parts, else `chapter://../../books/book2`;
- *   QUALITY_ROOT   — `MT_QUALITY_ROOT`, else `@chapters` (`md://./chapters`).
- * Fixtures point both env vars at temp dirs; on a stock checkout the defaults apply.
- */
-const QUALITY_SOURCE = qualityChapterSource()
-const QUALITY_ROOT = qualityRootUri()
-
 const collectChapterQuality = createCollectChapterQuality({
   names: () => collectProperNouns(properNounSources()),
 })
@@ -130,12 +117,13 @@ const qualityAggregateChild = definePipeline({ id: 'practical-quality-aggregate'
   writeQuality,
 )
 
+/** Quality gate (CPU only): per-chapter signals aggregated into `schema/quality.json`. */
 export const quality = annotate(
   definePipeline({ id: 'practical-quality' })
-    .from(QUALITY_SOURCE)
+    .from(qualityChapterSource())
     .subflow('batch://members', qualityChild)
     .subflow('batch://', qualityAggregateChild)
-    .to(QUALITY_ROOT),
+    .to('@chapters'),
   useCase('UC057', { name: 'Collect chapter quality warnings' }),
 )
 
@@ -156,12 +144,12 @@ const preprocessReportChild = definePipeline({ id: 'practical-preprocess-report'
 
 export const preprocess = annotate(
   definePipeline({ id: 'practical-preprocess' })
-    .from(QUALITY_SOURCE)
+    .from(qualityChapterSource())
     .subflow('filter://gate/preprocess')
     .subflow('batch://members', preprocessChapterChild)
     .subflow('batch://', preprocessReportChild)
     .use(createEmitCleanChapter())
-    .to(QUALITY_ROOT),
+    .to('@chapters'),
   useCase('UC058', { name: 'Auto-fix chapter text issues' }),
 )
 

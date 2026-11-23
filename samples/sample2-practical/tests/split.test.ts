@@ -132,7 +132,6 @@ function runFixture(): void {
   run(join(SAMPLE_DIR, 'pipelines', 'normalization.ts'), {
     pipeline: 'split',
     cwd: fixtureRoot,
-    env: { MT_SPLIT_ROOT: `md://${fixtureOut}` },
     timeout: 120_000,
   })
 }

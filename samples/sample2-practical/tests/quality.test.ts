@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Logger } from '@mt/core'
@@ -77,6 +77,24 @@ async function buildDirtyFixture(): Promise<{ book: string; out: string }> {
   dirtyRoot = await mkdtemp(join(tmpdir(), 'mt-quality-'))
   const book = join(dirtyRoot, 'book')
   const out = join(dirtyRoot, 'out')
+  // `NODE_OPTIONS=--import tsx` resolves from the run cwd, so the fixture needs `tsx`.
+  await symlink(join(SAMPLE_DIR, 'node_modules'), join(dirtyRoot, 'node_modules'), 'dir')
+  await writeFileAt(
+    join(dirtyRoot, 'mt.json'),
+    `${JSON.stringify(
+      {
+        project: { name: 'mt-quality-fixture' },
+        uris: {
+          book2: `md://${book}`,
+          'book2-chapters': `chapter://${book}`,
+          chapters: `md://${out}`,
+          schema: `md://${join(out, 'schema')}`,
+        },
+      },
+      null,
+      2,
+    )}\n`,
+  )
 
   const first = await readFile(join(BOOK_DIR, 'chapter-1.en.md'), 'utf-8')
   const second = await readFile(join(BOOK_DIR, 'chapter-2.en.md'), 'utf-8')
@@ -94,6 +112,9 @@ async function buildDirtyFixture(): Promise<{ book: string; out: string }> {
     `${JSON.stringify(buildStats(texts.map((text, index) => measure(index + 1, text))), null, 2)}\n`,
   )
   await writeFileAt(join(out, 'schema', 'chapter-map.json'), identityMap(texts.length))
+  // The gate reads its proper-noun corpus from `@chapters`; the real book's names are editorial
+  // input, so the fixture carries them along or every name would count as a typo.
+  await writeFileAt(join(out, 'names.json'), await readFile(join(CHAPTERS, 'names.json'), 'utf-8'))
   return { book, out }
 }
 
@@ -159,7 +180,7 @@ describe('quality gate', () => {
     const { book, out } = await buildDirtyFixture()
     run('preparation.ts', {
       pipeline: 'quality',
-      env: { MT_QUALITY_BOOK: `md://${book}`, MT_QUALITY_ROOT: `md://${out}` },
+      cwd: dirtyRoot,
       timeout: 120_000,
     })
     const dirty = parse(await readFile(join(out, 'schema', 'quality.json'), 'utf-8'))
@@ -193,25 +214,60 @@ describe('quality gate', () => {
 })
 
 describe('bookSource', () => {
+  const originalCwd = process.cwd()
+
   const restore = (): void => {
-    Reflect.deleteProperty(process.env, 'MT_QUALITY_ROOT')
+    process.chdir(originalCwd)
     Reflect.deleteProperty(process.env, 'MT_FORCE_BRANCH')
   }
 
-  it('returns BOOK2 for the identity/translate case', () => {
-    restore()
-    expect(bookSource()).toBe('md://../../books/book2')
+  /** Temp project whose mt.json keeps the sample's book alias and owns `chapters`. */
+  async function branchFixture(): Promise<string> {
+    const root = await mkdtemp(join(tmpdir(), 'mt-branch-'))
+    await writeFileAt(
+      join(root, 'mt.json'),
+      `${JSON.stringify(
+        {
+          project: { name: 'mt-branch-fixture' },
+          uris: {
+            book2: 'md://../../books/book2',
+            'book2-chapters': 'chapter://../../books/book2',
+            chapters: `md://${root}`,
+            schema: `md://${join(root, 'schema')}`,
+          },
+        },
+        null,
+        2,
+      )}\n`,
+    )
+    return root
+  }
+
+  it('returns BOOK2 for the identity/translate case', async () => {
+    const root = await branchFixture()
+    try {
+      await writeFileAt(
+        join(root, 'schema', 'quality.json'),
+        `${JSON.stringify({ version: 1, verdict: 'translate' })}\n`,
+      )
+      await writeFileAt(join(root, 'schema', 'chapter-map.json'), identityMap(2))
+      process.chdir(root)
+      expect(bookSource()).toBe('md://../../books/book2')
+    } finally {
+      restore()
+      await rm(root, { recursive: true, force: true })
+    }
   })
 
   it('returns chapters/clean for a preprocess verdict', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'mt-branch-'))
+    const root = await branchFixture()
     try {
       await writeFileAt(
         join(root, 'schema', 'quality.json'),
         `${JSON.stringify({ version: 1, verdict: 'preprocess' })}\n`,
       )
       await writeFileAt(join(root, 'schema', 'chapter-map.json'), identityMap(2))
-      process.env.MT_QUALITY_ROOT = `md://${root}`
+      process.chdir(root)
       expect(bookSource()).toBe('md://./chapters/clean')
     } finally {
       restore()
@@ -220,14 +276,14 @@ describe('bookSource', () => {
   })
 
   it('honours MT_FORCE_BRANCH in both directions', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'mt-branch-'))
+    const root = await branchFixture()
     try {
       await writeFileAt(
         join(root, 'schema', 'quality.json'),
         `${JSON.stringify({ version: 1, verdict: 'translate' })}\n`,
       )
       await writeFileAt(join(root, 'schema', 'chapter-map.json'), identityMap(2))
-      process.env.MT_QUALITY_ROOT = `md://${root}`
+      process.chdir(root)
 
       process.env.MT_FORCE_BRANCH = 'preprocess'
       expect(bookSource()).toBe('md://./chapters/clean')
@@ -240,10 +296,10 @@ describe('bookSource', () => {
   })
 
   it('falls back to BOOK2 with exactly one WARN when quality.json is missing', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'mt-branch-'))
+    const root = await branchFixture()
     const logger = captureLogger()
     try {
-      process.env.MT_QUALITY_ROOT = `md://${root}`
+      process.chdir(root)
       expect(bookSource(logger)).toBe('md://../../books/book2')
       expect(logger.warnings).toHaveLength(1)
       expect(logger.warnings[0]).toContain('quality.json missing')
@@ -254,7 +310,7 @@ describe('bookSource', () => {
   })
 
   it('returns the split directory when the split stage produced parts', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'mt-branch-'))
+    const root = await branchFixture()
     try {
       await writeFileAt(
         join(root, 'schema', 'quality.json'),
@@ -264,7 +320,7 @@ describe('bookSource', () => {
         join(root, 'schema', 'chapter-map.json'),
         `${JSON.stringify({ '1': { orig: 1, part: 1, of: 2 }, '2': { orig: 1, part: 2, of: 2 } })}\n`,
       )
-      process.env.MT_QUALITY_ROOT = `md://${root}`
+      process.chdir(root)
       expect(bookSource()).toBe(`md://${root}/split`)
     } finally {
       restore()

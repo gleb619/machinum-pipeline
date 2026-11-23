@@ -20,7 +20,7 @@ import {
   writeTitles,
 } from '@mt/tools'
 import '@mt/waypoint'
-import { CHAPTERS_DIR, bookChapterSource } from '../lib/config.js'
+import { bookChapterSource, chaptersDirOf } from '../lib/config.js'
 import { installSampleMock } from '../lib/mock-llm.js'
 
 /**
@@ -43,7 +43,7 @@ const maxTokens = positiveInt(
 
 /** "Terms so far" context: empty without a glossary index or when `MT_PRIOR_TERMS=0`. */
 const priorIndex = priorTermsEnabled()
-  ? readGlossaryIndex(join(CHAPTERS_DIR, GLOSSARY_INDEX_FILE))
+  ? readGlossaryIndex(join(chaptersDirOf(), GLOSSARY_INDEX_FILE))
   : undefined
 const priorTerms = (chapter: number): string =>
   priorIndex === undefined ? '' : renderPriorTerms(priorIndex, chapter)
@@ -53,7 +53,7 @@ const titlesChild = definePipeline({ id: 'practical-translate-titles-child' })
   .use(chaptersToTitleInputs)
   .use(
     createTitleTranslator({
-      translate: createGlossaryTitleTranslator({ chaptersDir: CHAPTERS_DIR }),
+      translate: createGlossaryTitleTranslator({ chaptersDir: chaptersDirOf() }),
     }),
   )
   .use(writeTitles)
@@ -66,7 +66,7 @@ export const translateTitles = definePipeline({ id: 'practical-translate-titles'
 /** Bodies: tag terms, translate titles, translate blocks, lint parity, write `chapters/ru/`. */
 const bodyTranslator = annotate(
   createChapterBodyTranslator({
-    chaptersDir: CHAPTERS_DIR,
+    chaptersDir: chaptersDirOf(),
     concurrency: translateConcurrency(),
     blockLines,
     maxTokens,
@@ -77,12 +77,12 @@ const bodyTranslator = annotate(
 
 const chaptersChild = annotate(
   definePipeline({ id: 'practical-translate-chapters-child' })
-    .use(tagWithGlossary(CHAPTERS_DIR))
+    .use(tagWithGlossary(chaptersDirOf()))
     .use(chaptersToTitleInputs)
-    .use(createBatchTitleTranslator({ chaptersDir: CHAPTERS_DIR }))
+    .use(createBatchTitleTranslator({ chaptersDir: chaptersDirOf() }))
     .use(bodyTranslator)
     .use(chapterPairsLinter)
-    .use(createTranslateOutputs({ chaptersDir: CHAPTERS_DIR }))
+    .use(createTranslateOutputs({ chaptersDir: chaptersDirOf() }))
     .to('@chapters'),
   useCase('UC060', { name: 'Translate chapter paragraph-by-paragraph' }),
 )

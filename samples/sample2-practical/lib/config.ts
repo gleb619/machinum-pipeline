@@ -1,6 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
-import { type Logger, createConsoleLogger } from '@mt/core'
+import {
+  type Logger,
+  type Settings,
+  createConsoleLogger,
+  readMtConfigSync,
+  registry,
+} from '@mt/core'
 import {
   type ChapterMap,
   type StatsArtifact,
@@ -12,76 +18,64 @@ import {
 /**
  * Sample-only path, branch and quality policy.
  *
- * The reusable tools live in `@mt/tools`; this file owns the `books/book2` layout, the
- * `@chapters` / `@schema` aliases and the quality-gated source decision.
+ * Paths come from the project's mt.json `uris` table, anchored at the project root (the CLI
+ * treats `process.cwd()` as the project root). Fixtures repoint those aliases in their own
+ * mt.json instead of overriding env vars.
  */
 
-export const ROOT = resolve(import.meta.dirname, '..')
-
-/** The real book of this sample (project-relative URI; `mt.json` also aliases it as `@book2`). */
-export const BOOK2 = 'md://../../books/book2'
-
-/** Chapters directory of this sample. */
-export const CHAPTERS_DIR = resolve(ROOT, 'chapters')
+/** The real book of this sample (mt.json maps the `book2` alias). */
+export const BOOK2 = '@book2'
 
 export type Branch = 'translate' | 'preprocess'
 
 export const FORCE_BRANCH_ENV = 'MT_FORCE_BRANCH'
-export const ROOT_ENV = 'MT_SPLIT_ROOT'
-const FILTER_ROOT_ENV = 'MT_FILTER_ROOT'
-const QUALITY_ROOT_ENV = 'MT_QUALITY_ROOT'
-const QUALITY_BOOK_ENV = 'MT_QUALITY_BOOK'
+
+/** Project root — the CLI treats `process.cwd()` as the project root. */
+export function projectRoot(): string {
+  return process.cwd()
+}
+
+/** mt.json `uris`/`settings` (imports merged); re-read per call, no module cache. */
+function projectSettings(): Settings {
+  const config = readMtConfigSync(projectRoot())
+  return { ...config.settings, uris: config.uris }
+}
+
+/** Expand an `@alias` chain through the project's mt.json `uris` table. */
+export function expandUri(uri: string): string {
+  return registry.expandAliases(uri, projectSettings())
+}
+
+/**
+ * Filesystem path of a project URI: `@alias` expanded through mt.json, then `md://`-style
+ * paths anchored at the project root; absolute paths pass through.
+ */
+export function uriPath(uri: string): string {
+  const expanded = expandUri(uri)
+  if (!expanded.includes('://')) {
+    return isAbsolute(expanded) ? expanded : resolve(projectRoot(), expanded)
+  }
+  const parsed = registry.parse(expanded)
+  const raw = parsed.path || parsed.host
+  return isAbsolute(raw) ? raw : resolve(projectRoot(), raw)
+}
 
 export function chaptersDirOf(): string {
-  return CHAPTERS_DIR
+  return uriPath('@chapters')
 }
 
-function bookPath(): string {
-  return resolve(ROOT, '../../books/book2')
-}
-
-/** Output root URI of the quality/preprocess branch. */
-export function qualityRootUri(env: NodeJS.ProcessEnv = process.env): string {
-  return env[QUALITY_ROOT_ENV]?.trim() || '@chapters'
-}
-
-/** Output root URI of the split stage. */
-export function splitRootUri(env: NodeJS.ProcessEnv = process.env): string {
-  return env[ROOT_ENV]?.trim() || '@chapters'
-}
-
-/** Output root of a filter demo stage (`chapters/filtered/<stage>`); `MT_FILTER_ROOT` overrides. */
-export function filterOutputUri(
-  stage: 'cleanup' | 'series-split',
-  env: NodeJS.ProcessEnv = process.env,
-): string {
-  const root = env[FILTER_ROOT_ENV]?.trim() || 'md://./chapters/filtered'
-  return `${root.replace(/\/$/, '')}/${stage}`
-}
-
-/** Filesystem path of a project URI (`@alias`, `md://` relative or an absolute path). */
-export function uriPath(uri: string): string {
-  const raw = uri.replace(/^md:\/\//, '').trim()
-  if (isAbsolute(raw)) return raw
-  if (raw === '@chapters') return CHAPTERS_DIR
-  if (raw === '@schema') return join(CHAPTERS_DIR, 'schema')
-  if (raw === '@book2') return bookPath()
-  return resolve(ROOT, raw)
-}
-
+/** Read root of the quality gate (`@chapters`). */
 export function qualityRootPath(): string {
-  return uriPath(qualityRootUri())
+  return uriPath('@chapters')
 }
 
-/** Default stats artefact: `<split root>/schema/stats.json`. */
+/** Default stats artefact: `<chapters>/schema/stats.json`. */
 export function statsPath(): string {
-  return join(uriPath(splitRootUri()), 'schema', 'stats.json')
+  return join(uriPath('@chapters'), 'schema', 'stats.json')
 }
 
-/** Split directory URI for the quality/branch output root. */
-export function splitUriFor(rootUri: string = qualityRootUri()): string {
-  if (rootUri === '@chapters') return 'md://./chapters/split'
-  if (rootUri.startsWith('md://')) return `${rootUri.replace(/\/$/, '')}/split`
+/** Split directory URI for the given root. */
+export function splitUriFor(rootUri = '@chapters'): string {
   return `md://${join(uriPath(rootUri), 'split')}`
 }
 
@@ -124,18 +118,13 @@ export function qualityVerdict(logger: Logger): Branch | undefined {
   }
 }
 
-/** `MT_QUALITY_BOOK` override, or `undefined` when unset/blank. */
-function bookOverride(env: NodeJS.ProcessEnv): string | undefined {
-  return env[QUALITY_BOOK_ENV]?.trim() || undefined
+export function bookUri(): string {
+  return expandUri(BOOK2)
 }
 
-export function bookUriOf(env: NodeJS.ProcessEnv = process.env): string {
-  return bookOverride(env) ?? BOOK2
-}
-
-/** Source of the quality/preprocess stages: explicit book override, else split/book. */
-export function qualitySourceUri(env: NodeJS.ProcessEnv = process.env): string {
-  return bookOverride(env) ?? (hasSplit() ? splitUriFor() : BOOK2)
+/** Source of the quality/preprocess stages: split parts when produced, else the book. */
+export function qualitySourceUri(): string {
+  return hasSplit() ? splitUriFor() : bookUri()
 }
 
 /**
@@ -145,12 +134,12 @@ export function qualitySourceUri(env: NodeJS.ProcessEnv = process.env): string {
 export function bookSource(logger: Logger = createConsoleLogger()): string {
   const forced = forcedBranch()
   if (forced === 'preprocess') return 'md://./chapters/clean'
-  if (forced === 'translate') return hasSplit() ? splitUriFor() : bookUriOf()
+  if (forced === 'translate') return hasSplit() ? splitUriFor() : bookUri()
 
   const verdict = qualityVerdict(logger)
-  if (verdict === undefined) return bookUriOf()
+  if (verdict === undefined) return bookUri()
   if (verdict === 'preprocess') return 'md://./chapters/clean'
-  return hasSplit() ? splitUriFor() : bookUriOf()
+  return hasSplit() ? splitUriFor() : bookUri()
 }
 
 /** `stats.json` ratios for the quality artefact. */
@@ -172,9 +161,9 @@ export function properNounSources(): {
   names: string
 } {
   return {
-    entities: join(qualityRootPath(), 'schema', 'entities.json'),
-    glossary: join(CHAPTERS_DIR, 'glossary.json'),
-    names: join(CHAPTERS_DIR, 'names.json'),
+    entities: join(uriPath('@chapters'), 'schema', 'entities.json'),
+    glossary: join(uriPath('@chapters'), 'glossary.json'),
+    names: join(uriPath('@chapters'), 'names.json'),
   }
 }
 
@@ -197,8 +186,8 @@ export function bookChapterSource(logger: Logger = createConsoleLogger()): strin
 }
 
 /** Chapter-typed source of the quality/preprocess stage. */
-export function qualityChapterSource(env: NodeJS.ProcessEnv = process.env): string {
-  return chapterSourceOf(qualitySourceUri(env))
+export function qualityChapterSource(): string {
+  return chapterSourceOf(qualitySourceUri())
 }
 
 export { chapterNumberOf } from '@mt/tools'

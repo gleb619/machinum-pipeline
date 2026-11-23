@@ -84,7 +84,8 @@ registers every `filter://` name process-wide. Nothing in the `mt` runtime impor
 so a pipeline that uses builtins must import it itself. Full reference:
 [`docs/steering/filters.md`](../../docs/steering/filters.md).
 
-Output lands under `chapters/filtered/`; `MT_FILTER_ROOT` overrides that root. On the stock
+Output lands under `chapters/filtered/` in the project root; fixtures and setups repoint it by
+editing the `chapters` entry of `uris` in mt.json. On the stock
 `book2` every chapter is healthy, so `cleanup` keeps all 21 and `seriesSplit` has nothing above the
 threshold; `tests/filtering.test.ts` injects empty, stub and 3x-sized chapters to exercise the drops
 and the split hand-off.

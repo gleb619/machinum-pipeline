@@ -1,7 +1,7 @@
 export {
-  BOOK2,
   bookChapterSource,
   bookSource,
+  bookUri,
   chapterNumberOf,
   qualityChapterSource,
 } from './config.js'

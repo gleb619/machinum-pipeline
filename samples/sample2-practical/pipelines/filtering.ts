@@ -11,7 +11,6 @@ import {
   writeStats,
 } from '@mt/tools'
 import '@mt/waypoint'
-import { filterOutputUri } from '../lib/config.js'
 
 /**
  * Phase 1b — filtering: chapter cleanup before any translator or splitter sees the text.
@@ -35,7 +34,7 @@ export const cleanup = definePipeline({ id: 'practical-filter-cleanup' })
   .subflow('filter://non-empty')
   .subflow(`filter://min-length/${MIN_CHAPTER_CHARS}`)
   .filter((ex) => Number(ex.meta.chapterNum) > 0)
-  .to(filterOutputUri('cleanup'))
+  .to('md://./chapters/filtered/cleanup')
 
 /** Measure every chapter of the book → `schema/stats.json`, the splitter's threshold source. */
 const statsMeasureChild = definePipeline({ id: 'practical-filter-stats-measure' })
@@ -73,7 +72,7 @@ const seriesSplitRun = definePipeline({ id: 'practical-filter-series-split-run' 
   .subflow('filter://series-filter')
   .subflow('batch://members', splitChild)
   .subflow('batch://?size=1000', splitAggregateChild)
-  .to(filterOutputUri('series-split'))
+  .to('md://./chapters/filtered/series-split')
 
 /**
  * `seriesSplit` is self-sufficient: the stats stage runs first so the splitter always finds the

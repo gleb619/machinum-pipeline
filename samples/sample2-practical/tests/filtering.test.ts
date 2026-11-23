@@ -37,7 +37,7 @@ function chapterFiles(files: readonly string[]): number[] {
 async function buildFixture(): Promise<void> {
   fixtureRoot = await mkdtemp(join(tmpdir(), 'mt-filter-'))
   const book = join(fixtureRoot, 'book')
-  outRoot = join(fixtureRoot, 'out')
+  outRoot = join(fixtureRoot, 'chapters')
   // `NODE_OPTIONS=--import tsx` resolves from the run cwd, so the fixture needs `tsx`.
   await symlink(join(SAMPLE_DIR, 'node_modules'), join(fixtureRoot, 'node_modules'), 'dir')
 
@@ -78,13 +78,10 @@ async function buildFixture(): Promise<void> {
   )
 }
 
-const FILTER_ROOT = (): string => `md://${join(outRoot, 'filtered')}`
-
 function runFilter(stage: 'cleanup' | 'seriesSplit'): void {
   run(join(SAMPLE_DIR, 'pipelines', 'filtering.ts'), {
     pipeline: stage,
     cwd: fixtureRoot,
-    env: { MT_FILTER_ROOT: FILTER_ROOT() },
     timeout: 120_000,
   })
 }
