@@ -1425,6 +1425,18 @@ A missing file keeps the translate-everything behaviour; an unreadable or malfor
 `titlesFile` overrides the file name. Titles written by the `translate-titles` stage (`writeTitles`)
 are therefore the source of truth for RU titles.
 
+The single batch request's output budget resolves `maxTokens` option >
+env `MT_TRANSLATE_TITLE_MAX_TOKENS` > `settings.translate.title.maxTokens` > default `4096`
+(`DEFAULT_TITLE_MAX_TOKENS`). A settings value must be a positive integer (or numeric string), otherwise
+the invoke throws naming the key; an invalid env value falls back to the default silently. The resolver
+runs only when there is something to translate, so a fully reused batch never fails on a bad setting.
+
+A thinking model can spend the whole budget on reasoning and answer with empty content and
+`finishReason: stop`; the tool then throws a retryable `LlmError` before parsing, naming the resolved
+budget and both knobs, so the engine retry applies instead of a misleading `returned 0 line(s)`. Raising
+`translate.title.maxTokens` / `MT_TRANSLATE_TITLE_MAX_TOKENS` or lowering `llm.reasoningEffort` fixes it.
+A reply cut off at the budget keeps its own retryable `finishReason: length` error.
+
 ### `createSplitChapterTool` stats resolution
 
 `createSplitChapterTool(options?)` resolves the stats artefact lazily at the first invoke, in this

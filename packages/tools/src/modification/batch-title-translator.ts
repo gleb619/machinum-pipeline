@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { annotate, category, defineTool, tool, withItem } from '@mt/core'
 import type { ToolContext } from '@mt/core'
+import { readCtx } from '../core/llm-config.js'
 import { LlmError } from '../core/llm-errors.js'
 import { resolveProcessLlm } from '../core/llm-install.js'
 import type { SchemaDocLlmCall } from '../normalization/schema/llm.js'
@@ -18,12 +19,55 @@ export interface BatchTitleTranslatorOptions {
   call?: SchemaDocLlmCall
   /** Directory with `glossary.json`. */
   chaptersDir: string
-  /** Output budget of the single batch request. Default 2048. */
+  /**
+   * Output budget of the single batch request. Default resolves through
+   * `MT_TRANSLATE_TITLE_MAX_TOKENS` / `settings.translate.title.maxTokens`, else
+   * {@link DEFAULT_TITLE_MAX_TOKENS}.
+   */
   maxTokens?: number
   /** Reuse RU titles of an earlier stage from `chaptersDir/titlesFile`. Default `true`. */
   reuseTitles?: boolean
   /** Titles file name. Default `titles.json`. */
   titlesFile?: string
+}
+
+/** Output budget of the single title-batch request when no layer sets one. */
+export const DEFAULT_TITLE_MAX_TOKENS = 4096
+
+const TITLE_SETTINGS_KEY = 'translate.title.maxTokens'
+const TITLE_ENV_KEY = 'MT_TRANSLATE_TITLE_MAX_TOKENS'
+
+/**
+ * Resolves the title batch budget: option > env `MT_TRANSLATE_TITLE_MAX_TOKENS` >
+ * `settings.translate.title.maxTokens` > {@link DEFAULT_TITLE_MAX_TOKENS}. Env is the operator
+ * override, so it wins over the project default (same chain as `resolveTranslateBodyConfig`).
+ * A settings value must be a positive integer or numeric string (anything else throws naming the
+ * key); an invalid env value falls back to the next layer silently, like the other env knobs.
+ */
+function resolveTitleMaxTokens(ctx: ToolContext, option: number | undefined): number {
+  if (option !== undefined) return option
+  const { settings, env } = readCtx(ctx)
+  const rawEnv = env[TITLE_ENV_KEY]
+  if (rawEnv !== undefined && rawEnv.trim() !== '') {
+    const n = Number(rawEnv)
+    if (Number.isInteger(n) && n > 0) return n
+  }
+  const rawSetting = settings[TITLE_SETTINGS_KEY]
+  if (rawSetting !== undefined && rawSetting !== null && rawSetting !== '') {
+    const n =
+      typeof rawSetting === 'number'
+        ? rawSetting
+        : typeof rawSetting === 'string' && rawSetting.trim() !== ''
+          ? Number(rawSetting)
+          : Number.NaN
+    if (!Number.isInteger(n) || n < 1) {
+      throw new Error(
+        `Invalid settings.${TITLE_SETTINGS_KEY}: expected a positive integer, got ${JSON.stringify(rawSetting)}`,
+      )
+    }
+    return n
+  }
+  return DEFAULT_TITLE_MAX_TOKENS
 }
 
 /**
@@ -115,12 +159,13 @@ export function createBatchTitleTranslator(options: BatchTitleTranslatorOptions)
             extraRules: TITLE_RULES,
             mode: 'xml',
           })
+          const maxTokens = resolveTitleMaxTokens(ctx, options.maxTokens)
           const res = await call(
             {
               systemPrompt: prompt.systemPrompt,
               messages: [{ role: 'user', content: prompt.userPrompt }],
               temperature: 0.2,
-              maxTokens: options.maxTokens ?? 2048,
+              maxTokens,
             },
             ctx,
           )
@@ -128,6 +173,12 @@ export function createBatchTitleTranslator(options: BatchTitleTranslatorOptions)
             throw new LlmError('title batch truncated at maxTokens (finishReason: length)', {
               retryable: true,
             })
+          }
+          if (res.content.trim() === '') {
+            throw new LlmError(
+              `title batch returned empty content (finishReason: ${res.finishReason ?? 'unknown'}, completionTokens: ${res.completionTokens}) — the model spent the ${maxTokens}-token budget on reasoning; raise settings translate.title.maxTokens / MT_TRANSLATE_TITLE_MAX_TOKENS or lower llm.reasoningEffort`,
+              { retryable: true },
+            )
           }
           const lines = parseTranslationReply(res.content, 'xml').lines
           if (lines.length !== missing.length) {

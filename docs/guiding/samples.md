@@ -90,6 +90,9 @@ Environment knobs:
   `MT_TRANSLATE_CONCURRENCY`, `MT_TRANSLATE_MAX_TOKENS` and `MT_TRANSLATE_TERMS` win when explicitly set.
   The `@mt/tools` defaults are per-line (`blockLines: 1`), `maxTokens` 2048 per line / 8192 in block mode,
   capped at 8192. `terms` follows the mode when no layer sets it (off in block mode).
+- Title batch knobs — `MT_TRANSLATE_TITLE_MAX_TOKENS` > `mt.json` `settings.translate.title.maxTokens` >
+  default 4096 (tool option wins over both). A thinking model can burn the budget on reasoning and come back
+  empty; raise this or lower `llm.reasoningEffort` — the tool then fails loudly naming the budget.
 - `MT_ONLY_CHAPTERS=1,2` — narrow every stage to the listed chapters.
 - `MT_FORCE_BRANCH=translate|preprocess` — override the quality verdict.
 

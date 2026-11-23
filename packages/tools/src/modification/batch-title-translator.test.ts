@@ -32,6 +32,22 @@ function captureCtx(capture: LogCapture): ToolContext {
 
 const ctx = {} as ToolContext
 
+function configCtx(
+  settings: Record<string, unknown> = {},
+  env: Record<string, string> = {},
+): ToolContext {
+  const noop = () => {}
+  return {
+    run: {
+      global: {
+        settings,
+        env: { MT_TRANSLATE_TITLE_MAX_TOKENS: '', ...env },
+      },
+      logger: { debug: noop, info: noop, warn: noop, error: noop },
+    },
+  } as unknown as ToolContext
+}
+
 let chaptersDir: string
 const extraDirs: string[] = []
 beforeAll(() => {
@@ -69,6 +85,27 @@ function stubCall(content: string): SchemaDocLlmCall {
     completionTokens: 2,
     finishReason: 'stop',
   })
+}
+
+function capturingCall(content: string): {
+  call: SchemaDocLlmCall
+  budgets: (number | undefined)[]
+} {
+  const budgets: (number | undefined)[] = []
+  return {
+    budgets,
+    call: async (req) => {
+      budgets.push(req.maxTokens)
+      return {
+        content,
+        model: 'stub',
+        tokens: 10,
+        promptTokens: 8,
+        completionTokens: 2,
+        finishReason: 'stop',
+      }
+    },
+  }
 }
 
 describe('createBatchTitleTranslator', () => {
@@ -230,6 +267,77 @@ describe('createBatchTitleTranslator', () => {
     expect(captures.warns).toHaveLength(1)
     expect(captures.warns[0]).toContain('[titles]')
     expect(out.item).toEqual({ text: '# Глава 1: Дорога' })
+  })
+
+  it('defaults the batch budget to 4096', async () => {
+    const { call, budgets } = capturingCall(xmlReply([1], ['Глава 1: Дорога']))
+    const tool = createBatchTitleTranslator({ chaptersDir, call })
+    await tool.invoke(
+      createExchange({ text: '# Chapter 1: The Road', targetLang: 'ru' }),
+      configCtx(),
+    )
+    expect(budgets).toEqual([4096])
+  })
+
+  it('throws a retryable error naming the budget when the model returns empty content', async () => {
+    const tool = createBatchTitleTranslator({
+      chaptersDir,
+      call: async () => ({
+        content: '   ',
+        model: 'stub',
+        tokens: 10,
+        promptTokens: 8,
+        completionTokens: 4090,
+        finishReason: 'stop',
+      }),
+    })
+    await expect(
+      tool.invoke(createExchange({ text: '# Chapter 1: The Road', targetLang: 'ru' }), configCtx()),
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(
+        /empty content.*4096-token budget.*translate\.title\.maxTokens/,
+      ),
+      retryable: true,
+    })
+  })
+
+  it('reads the budget from settings and uses it for the call', async () => {
+    const { call, budgets } = capturingCall(xmlReply([1], ['Глава 1: Дорога']))
+    const tool = createBatchTitleTranslator({ chaptersDir, call })
+    await tool.invoke(
+      createExchange({ text: '# Chapter 1: The Road', targetLang: 'ru' }),
+      configCtx({ 'translate.title.maxTokens': 6000 }),
+    )
+    expect(budgets).toEqual([6000])
+  })
+
+  it('reads the budget from the env, which wins over settings', async () => {
+    const fromEnv = capturingCall(xmlReply([1], ['Глава 1: Дорога']))
+    await createBatchTitleTranslator({ chaptersDir, call: fromEnv.call }).invoke(
+      createExchange({ text: '# Chapter 1: The Road', targetLang: 'ru' }),
+      configCtx({}, { MT_TRANSLATE_TITLE_MAX_TOKENS: '5000' }),
+    )
+    expect(fromEnv.budgets).toEqual([5000])
+
+    const both = capturingCall(xmlReply([1], ['Глава 1: Дорога']))
+    await createBatchTitleTranslator({ chaptersDir, call: both.call }).invoke(
+      createExchange({ text: '# Chapter 1: The Road', targetLang: 'ru' }),
+      configCtx({ 'translate.title.maxTokens': '6000' }, { MT_TRANSLATE_TITLE_MAX_TOKENS: '5000' }),
+    )
+    expect(both.budgets).toEqual([5000])
+  })
+
+  it('rejects an invalid settings budget naming the key', async () => {
+    const tool = createBatchTitleTranslator({
+      chaptersDir,
+      call: stubCall(xmlReply([1], ['Глава 1: Дорога'])),
+    })
+    await expect(
+      tool.invoke(
+        createExchange({ text: '# Chapter 1: The Road', targetLang: 'ru' }),
+        configCtx({ 'translate.title.maxTokens': 'zero' }),
+      ),
+    ).rejects.toThrow(/Invalid settings\.translate\.title\.maxTokens/)
   })
 
   it('translates everything when reuseTitles is false', async () => {
