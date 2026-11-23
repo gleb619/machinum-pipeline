@@ -3,7 +3,6 @@ import {
   chapterIndexer,
   collectChapterStats,
   createSplitChapterTool,
-  mdOutputEmitter,
   tokenCounterBatchCached,
   wordCounter,
   writeSplitOutputs,
@@ -23,13 +22,7 @@ export const extractEn = definePipeline({ id: 'practical-extract-en' })
   .from('@book2')
   .flatMap(async (markdown) => chapterDocs(markdown))
   .use(chapterIndexer)
-  .use(
-    mdOutputEmitter({
-      name: 'en',
-      filename: (meta) => `chapter${meta.chapterNum ?? 0}.md`,
-    }),
-  )
-  .to('md://./chapters/en')
+  .to('@en')
 
 const BATCH = 'batch://?size=100'
 

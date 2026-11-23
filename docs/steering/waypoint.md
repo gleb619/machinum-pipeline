@@ -393,6 +393,11 @@ use the `emit://<channel>` target (WT017): it is the write-side counterpart of t
   `@mt/tools` to register the `series` splitter; a missing splitter throws a clear error.
 - Dir mode chapter numbering is validated before any write, because `meta` arrives uncast from
   sources/LLMs/flatMaps (`chapter-files.ts` owns the rules, `assertChapterNum` / `assertChapterKey`):
+  - **Numbered chapters need no emitter.** `chapterIndexer` stamps `meta.chapterNum`; the dir
+    target writes `chapter<N>.md` itself. The canonical form is
+    `.use(chapterIndexer).to('@en')` with `"en": "md://./chapters/en"` in `mt.json` `uris`
+    (or `.to('md://./chapters/en')` directly). `mdOutputEmitter` is only for *additional*
+    files (summaries, indexes, sidecars) that share the same target root;
   - `meta.chapterNum` is the chapter number and must be a non-negative integer: `-1`, `1.5`,
     `'abc'` and `'a/../../x'` throw an error naming `meta.chapterNum` instead of becoming
     `chapter-1.md` / `chapter1.5.md` / `chapterabc.md` / an escaped path. `0` is honoured (the

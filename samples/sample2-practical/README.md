@@ -52,6 +52,10 @@ Order matters: `normalization` writes the size and split artefacts; `preparation
 prompt context and the translate/preprocess verdict; `translation` consumes both and assembles
 the RU output. Run the phases in that order.
 
+`extractEn` relies on the `md://` directory target for numbering: `chapterIndexer` stamps
+`meta.chapterNum` and `.to('@en')` (alias `en` → `md://./chapters/en` in `mt.json`) writes
+`chapter<N>.md`. No emitter step is needed for a plain numbered chapter.
+
 ## How to run
 
 ```bash

@@ -15,6 +15,7 @@
   "uris": {
     "book2": "md://../../books/book2",
     "chapters": "md://./chapters",
+    "en": "md://./chapters/en",
     "ru": "md://./chapters/ru",
     "schema": "md://./chapters/schema"
   },

@@ -30,6 +30,10 @@ export interface MdOutputEmitterConfig {
  * Reusable emit slot: takes the markdown in `env.item` and appends a write intent
  * to the `mdOutputs` variable so an `md://` target writes it under its own root.
  * Swap it (e.g. via `tool.with({ emit })`) to redirect or mock output.
+ *
+ * Use this for *additional* files (summaries, indexes, sidecars). A single numbered
+ * chapter per envelope needs no emitter: `chapterIndexer` stamps `meta.chapterNum`
+ * and the `md://` directory target writes `chapter<N>.md` itself.
  */
 export function mdOutputEmitter(config: MdOutputEmitterConfig): Tool<string, string> {
   const subdir = config.subdir ?? ''
