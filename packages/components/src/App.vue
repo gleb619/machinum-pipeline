@@ -1,55 +1,384 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import type { Component } from 'vue'
+import { Pane, Splitpanes } from 'splitpanes'
+import type { SplitpanesResizedPayload } from 'splitpanes'
 import ToastRow from './components/ToastRow.vue'
 import PipelinesView from './views/PipelinesView.vue'
 import RouterView from './views/RouterView.vue'
 import RunsView from './views/RunsView.vue'
 import WorkersView from './views/WorkersView.vue'
-import { VIEW_TITLES, type ViewName } from './workspace/routes'
+import PlaceholderPane from './shell/PlaceholderPane.vue'
+import Sidebar from './shell/Sidebar.vue'
+import StatusBar from './shell/StatusBar.vue'
+import TabStrip from './shell/TabStrip.vue'
+import Toolbar from './shell/Toolbar.vue'
+import type { ToolbarTarget } from './shell/types'
+import {
+  fetchRouterCost,
+  type PipelineInfo,
+  type RunInfo,
+  listPipelines,
+  listRuns,
+  pauseRun,
+  resumeRun,
+  startRun,
+} from './lib/api'
+import { ROUTER_TOKEN_KEY } from './lib/contract'
+import { DEFAULT_SPLIT, loadSidebar, loadSplit, saveSidebar, saveSplit } from './shell/persist'
+import {
+  type TabRef,
+  type ViewName,
+  type WorkspaceState,
+  defaultWorkspaceState,
+  isKnownTab,
+  parseHash,
+  pipelineTab,
+  resolveRoute,
+  runTab,
+  tabToHash,
+  viewNameFromId,
+  viewTab,
+} from './workspace/routes'
+import { loadWorkspace, saveWorkspace } from './workspace/persist'
+import { type WorkspaceHistory, type WorkspaceHolder, useWorkspace } from './workspace/store'
 
-/** Screens in the shipped header-tab bar (layout.md §2 order); Settings lives in the Studio shell. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-const tabs: ViewName[] = ['pipelines', 'runs', 'router', 'workers']
+/**
+ * Studio shell (layout.md §10.1, §10.9).
+ *
+ * The shell owns the workspace store: the tab strip, the sidebar, the splitter and the status bar
+ * are three renderers over one `tabs[] + activeId`. Screens stay components; the shell only wires
+ * them to the store, the hash route and the persisted chrome state.
+ */
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-const activeTab = ref<ViewName>('pipelines')
-// biome-ignore lint/correctness/noUnusedVariables: used in template
+/** §10.9 rule 6: at most 10 cached document tabs; the oldest clean background one goes first. */
+const KEEP_ALIVE_MAX = 10
+
+const VIEW_COMPONENTS: Record<string, Component> = {
+  'view:pipelines': PipelinesView,
+  'view:runs': RunsView,
+  'view:router': RouterView,
+  'view:workers': WorkersView,
+}
+
+const state = shallowRef<WorkspaceState>(defaultWorkspaceState())
+
+const holder: WorkspaceHolder = {
+  get: () => state.value,
+  set: (next) => {
+    state.value = next
+  },
+}
+
+const browserHistory: WorkspaceHistory = {
+  push: (hash) => {
+    window.history.pushState(null, '', hash)
+  },
+  replace: (hash) => {
+    window.history.replaceState(null, '', hash)
+  },
+}
+
+const workspace = useWorkspace({
+  holder,
+  history: browserHistory,
+  onChange: (next) => {
+    saveWorkspace(next)
+  },
+})
+
+const tabs = computed(() => workspace.tabs)
+const activeId = computed(() => workspace.activeId)
+const activeTab = computed<TabRef | null>(
+  () => tabs.value.find((tab) => tab.id === activeId.value) ?? tabs.value[0] ?? null,
+)
+
 const toast = ref<string | null>(null)
+
+const sidebar = ref(loadSidebar())
+const splitSize = ref(loadSplit() ?? DEFAULT_SPLIT)
+
+const pipelines = ref<PipelineInfo[]>([])
+const runs = ref<RunInfo[]>([])
+/** `undefined` while the collection is unknown: every id of that kind is accepted (§10.9). */
+const pipelineIds = ref<string[] | undefined>(undefined)
+const runIds = ref<string[] | undefined>(undefined)
+const routerCost = ref<number | undefined>(undefined)
+
+const activeComponent = computed<Component>(() => {
+  const tab = activeTab.value
+  if (!tab) return PipelinesView
+  if (tab.kind === 'view') return VIEW_COMPONENTS[tab.id] ?? PlaceholderPane
+  return PlaceholderPane
+})
+
+const activeProps = computed<Record<string, unknown>>(() => {
+  const tab = activeTab.value
+  if (!tab) return {}
+  if (tab.id.startsWith('pipeline:')) return { label: 'Editor pane loads in T267.' }
+  if (tab.id.startsWith('run:')) return { label: 'Run detail loads in T309.' }
+  return {}
+})
+
+const activeTitle = computed(() => activeTab.value?.title ?? '')
+const activeView = computed<ViewName | null>(() =>
+  activeTab.value ? viewNameFromId(activeTab.value.id) : null,
+)
+
+const runStates = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {}
+  for (const run of runs.value) map[run.id] = run.state
+  return map
+})
+
+const statusRun = computed<{ id: string; state?: string } | null>(() => {
+  const tab = activeTab.value
+  if (!tab || !tab.id.startsWith('run:')) return null
+  const runId = tab.id.slice('run:'.length)
+  return { id: runId, state: runStates.value[runId] }
+})
+
+/**
+ * §10.3 target rule: the toolbar acts on the **active tab's** pipeline or run — never on a row
+ * in another panel. A `view:` tab has no pipeline until it carries a breadcrumb.
+ */
+const toolbarTarget = computed<ToolbarTarget | null>(() => {
+  const tab = activeTab.value
+  if (!tab) return null
+  if (tab.id.startsWith('pipeline:')) {
+    return { kind: 'pipeline', ref: tab.id.slice('pipeline:'.length) }
+  }
+  if (tab.id.startsWith('run:')) {
+    const runId = tab.id.slice('run:'.length)
+    return { kind: 'run', ref: runId, state: runStates.value[runId] }
+  }
+  return null
+})
+
+function onToast(message: string): void {
+  toast.value = message
+}
+
+function onOpenPipeline(declared: string): void {
+  // §10.9 rule 4: a row click opens a preview tab; the next click replaces it.
+  workspace.openTab({ ...pipelineTab(declared), preview: true })
+}
+
+function onOpenRun(runId: string): void {
+  workspace.openTab({ ...runTab(runId), preview: true })
+}
+
+function onOpenPipelines(): void {
+  workspace.openTab(viewTab('pipelines'))
+}
+
+function onOpenScreen(name: ViewName): void {
+  workspace.openTab(viewTab(name))
+}
+
+function onTabActivate(id: string): void {
+  workspace.activate(id)
+}
+
+function onTabClose(id: string): void {
+  workspace.closeTab(id)
+}
+
+function onSelectPanel(name: ViewName): void {
+  sidebar.value = { ...sidebar.value, panel: name }
+  saveSidebar(sidebar.value)
+}
+
+function onToggleSidebar(collapsed: boolean): void {
+  sidebar.value = { ...sidebar.value, collapsed }
+  saveSidebar(sidebar.value)
+}
+
+function onResized(payload: SplitpanesResizedPayload): void {
+  const size = payload.panes[0]?.size
+  if (size === undefined) return
+  splitSize.value = size
+  saveSplit(size)
+}
+
+async function act(
+  runId: string,
+  request: (id: string) => Promise<void>,
+  label: string,
+): Promise<void> {
+  try {
+    await request(runId)
+    toast.value = `Run ${runId} ${label}`
+  } catch (err) {
+    toast.value = `Error: ${err instanceof Error ? err.message : 'Unknown'}`
+  }
+}
+
+async function onRunIntent(): Promise<void> {
+  const target = toolbarTarget.value
+  if (!target || target.kind !== 'pipeline') return
+  try {
+    const data = await startRun(target.ref)
+    toast.value = `Run started: ${data.runId}`
+  } catch (err) {
+    toast.value = `Error: ${err instanceof Error ? err.message : 'Unknown'}`
+  }
+}
+
+async function onPauseIntent(): Promise<void> {
+  const target = toolbarTarget.value
+  if (!target || target.kind !== 'run') return
+  await act(target.ref, pauseRun, 'paused')
+}
+
+async function onResumeIntent(): Promise<void> {
+  const target = toolbarTarget.value
+  if (!target || target.kind !== 'run') return
+  await act(target.ref, resumeRun, 'resumed')
+}
+
+/** Load precedence: URL > `mt-workspace` restore > default (§10.9 "Deep links and restore"). */
+function boot(): void {
+  const restored = loadWorkspace()
+  const resolved = resolveRoute({ hash: window.location.hash, restored })
+  workspace.setState(resolved.state)
+  if (resolved.rewrite) browserHistory.replace(resolved.hash)
+}
+
+/** Back/forward walks the workspace history: open-or-focus, never a second copy. */
+function onHashChange(): void {
+  const route = parseHash(window.location.hash)
+  if (!route) return
+  const current = state.value
+  const existing = current.tabs.find((tab) => tab.id === route.id)
+  if (existing) {
+    if (current.activeId === route.id) return
+    workspace.setState({ tabs: current.tabs, activeId: route.id })
+    return
+  }
+  const tab: TabRef = { id: route.id, kind: route.kind, title: route.title }
+  workspace.setState({ tabs: [...current.tabs, tab], activeId: route.id })
+}
+
+/** §10.9 rule 8: unknown ids (renamed pipeline, pruned run) are dropped. */
+function pruneUnknown(): void {
+  const known = { pipelines: pipelineIds.value, runs: runIds.value }
+  const current = state.value
+  const kept = current.tabs.filter((tab) => tab.kind === 'view' || isKnownTab(tab, known))
+  if (kept.length === current.tabs.length) return
+  const fallback = kept[0] ?? defaultWorkspaceState().tabs[0]
+  if (!fallback) return
+  const activeKept = kept.some((tab) => tab.id === current.activeId)
+  const nextTabs = kept.length > 0 ? kept : [fallback]
+  const nextActive = activeKept ? current.activeId : fallback.id
+  workspace.setState({ tabs: nextTabs, activeId: nextActive })
+  if (!activeKept) browserHistory.replace(tabToHash(fallback))
+}
+
+async function loadDocuments(): Promise<void> {
+  const [pipeResult, runResult] = await Promise.allSettled([listPipelines(), listRuns()])
+  if (pipeResult.status === 'fulfilled') {
+    pipelines.value = pipeResult.value
+    pipelineIds.value = pipeResult.value.map((pipe) => pipe.declared)
+  }
+  if (runResult.status === 'fulfilled' && runResult.value) {
+    runs.value = runResult.value
+    runIds.value = runResult.value.map((run) => run.id)
+  }
+  pruneUnknown()
+}
+
+async function loadRouterCost(): Promise<void> {
+  let token = ''
+  try {
+    token = sessionStorage.getItem(ROUTER_TOKEN_KEY) ?? ''
+  } catch {
+    token = ''
+  }
+  const cost = await fetchRouterCost(token)
+  if (cost !== null) routerCost.value = cost
+}
+
+onMounted(() => {
+  boot()
+  window.addEventListener('hashchange', onHashChange)
+  void loadDocuments()
+  void loadRouterCost()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('hashchange', onHashChange)
+})
 </script>
 
 <template>
-  <div class="min-h-screen bg-gray-50 text-gray-900">
-    <div class="max-w-4xl mx-auto px-4 py-8">
-      <header class="mb-8">
-        <div class="flex items-center justify-between">
-          <h1 class="text-2xl font-bold tracking-tight text-gray-900">Mt — Pipeline Admin</h1>
-          <nav class="flex gap-4 text-sm">
-            <button
-              v-for="tab in tabs"
-              :key="tab"
-              class="transition-colors"
-              :class="activeTab === tab ? 'text-gray-950 font-medium' : 'text-blue-400 hover:opacity-80'"
-              @click="activeTab = tab"
-            >
-              {{ VIEW_TITLES[tab] }}
-            </button>
-          </nav>
-        </div>
-      </header>
+  <div class="flex h-screen flex-col overflow-hidden bg-gray-50 text-gray-900">
+    <Toolbar
+      :title="activeTitle"
+      :target="toolbarTarget"
+      @run="onRunIntent"
+      @pause="onPauseIntent"
+      @resume="onResumeIntent"
+    />
 
+    <TabStrip
+      :tabs="tabs"
+      :active-id="activeId"
+      :run-states="runStates"
+      @activate="onTabActivate"
+      @close="onTabClose"
+    />
+
+    <div class="px-2 pt-2">
       <ToastRow :message="toast" @dismiss="toast = null" />
+    </div>
 
-      <PipelinesView
-        v-if="activeTab === 'pipelines'"
-        @toast="toast = $event"
+    <div class="flex min-h-0 flex-1">
+      <Sidebar
+        :collapsed="sidebar.collapsed"
+        :panel="sidebar.panel"
+        :active-view="activeView"
+        :pipelines="pipelines"
+        :runs="runs"
+        @open-screen="onOpenScreen"
+        @open-doc="(doc) => workspace.openTab(doc)"
+        @select-panel="onSelectPanel"
+        @toggle="onToggleSidebar"
       />
-      <RunsView
-        v-else-if="activeTab === 'runs'"
-        @toast="toast = $event"
-        @open-pipelines="activeTab = 'pipelines'"
-      />
-      <RouterView v-else-if="activeTab === 'router'" />
-      <WorkersView v-else-if="activeTab === 'workers'" />
+
+      <div class="flex min-w-0 flex-1 flex-col">
+        <div class="min-h-0 flex-1">
+          <Splitpanes class="h-full w-full" :keyboard-step="2" @resized="onResized">
+            <Pane :size="splitSize" :min-size="25">
+              <div class="h-full overflow-auto p-4">
+                <KeepAlive :max="KEEP_ALIVE_MAX">
+                  <component
+                    :is="activeComponent"
+                    :key="activeTab?.id ?? 'view:pipelines'"
+                    v-bind="activeProps"
+                    @toast="onToast"
+                    @open-pipeline="onOpenPipeline"
+                    @open-run="onOpenRun"
+                    @open-pipelines="onOpenPipelines"
+                  />
+                </KeepAlive>
+              </div>
+            </Pane>
+            <Pane :min-size="25">
+              <div class="h-full overflow-auto p-4 text-sm text-gray-500">
+                Graph pane loads in T269.
+              </div>
+            </Pane>
+          </Splitpanes>
+        </div>
+
+        <StatusBar
+          :state="statusRun?.state"
+          :run-id="statusRun?.id"
+          :router-cost="routerCost"
+          :sse="false"
+        />
+      </div>
     </div>
   </div>
 </template>

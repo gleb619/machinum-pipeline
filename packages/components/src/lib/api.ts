@@ -116,8 +116,7 @@ export async function listWorkers(): Promise<WorkerInfo[]> {
 /**
  * Router dashboard, key pool and recent logs in one call. A 401 on any endpoint means the token is
  * missing or invalid (layout.md §6).
- */
-export async function fetchRouterPanel(token: string): Promise<RouterPanel> {
+ */export async function fetchRouterPanel(token: string): Promise<RouterPanel> {
   const headers: Record<string, string> = {}
   const trimmed = token.trim()
   if (trimmed) headers.Authorization = `Bearer ${trimmed}`
@@ -139,4 +138,22 @@ export async function fetchRouterPanel(token: string): Promise<RouterPanel> {
   const pool = (await poolRes.json()) as RouterPool
   const logs = (await logsRes.json()) as { entries: RouterLog[] }
   return { dashboard, pool, logs: logs.entries }
+}
+
+/**
+ * Today's router cost for the status bar (layout.md §10.7). `null` when the router is
+ * unreachable or the token is missing — the status bar then omits the segment.
+ */
+export async function fetchRouterCost(token: string): Promise<number | null> {
+  const headers: Record<string, string> = {}
+  const trimmed = token.trim()
+  if (trimmed) headers.Authorization = `Bearer ${trimmed}`
+  try {
+    const res = await fetch('/api/dashboard', { headers })
+    if (!res.ok) return null
+    const dashboard = (await res.json()) as RouterDashboard
+    return dashboard.today.totalCost
+  } catch {
+    return null
+  }
 }

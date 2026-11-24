@@ -78,6 +78,9 @@ export const TEXT = {
   noRunSelected: 'No run selected.',
 } as const
 
+/** Router token slot (layout.md §4): session storage, header only, never in the URL. */
+export const ROUTER_TOKEN_KEY = 'mt-router-token'
+
 /** USD amount with four decimals (router panel, layout.md §4). */
 export function money(value: number): string {
   return `$${value.toFixed(4)}`

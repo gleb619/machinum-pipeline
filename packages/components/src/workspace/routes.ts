@@ -57,6 +57,13 @@ export function viewTab(name: ViewName): TabRef {
   return { id: `view:${name}`, kind: 'view', title: VIEW_TITLES[name] }
 }
 
+/** The screen behind a `view:` tab id; `null` for document tabs and unknown ids. */
+export function viewNameFromId(id: string): ViewName | null {
+  if (!id.startsWith('view:')) return null
+  const name = id.slice('view:'.length)
+  return isViewName(name) ? name : null
+}
+
 /** `<basename>.ts` as the tab title (layout.md §10.9 table). */
 export function pipelineTitle(declared: string): string {
   const normalized = declared.replace(/\\/g, '/').replace(/\/+$/, '')
@@ -186,6 +193,14 @@ function knownPredicate(known?: WorkspaceKnown): (tab: TabRef) => boolean {
     }
     return true
   }
+}
+
+/**
+ * True when a document tab's target is still present in the loaded collections
+ * (layout.md §10.9 rule 8: unknown ids are dropped). A `view:` tab is always known.
+ */
+export function isKnownTab(tab: TabRef, known?: WorkspaceKnown): boolean {
+  return knownPredicate(known)(tab)
 }
 
 function restoredState(

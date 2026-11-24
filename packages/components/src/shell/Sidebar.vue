@@ -1,0 +1,205 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { type PipelineInfo, type RunInfo } from '../lib/api'
+import { VIEW_TITLES, type TabRef, type ViewName, pipelineTab, runTab } from '../workspace/routes'
+
+/**
+ * Studio sidebar (layout.md §10.2).
+ *
+ * A 48 px activity rail plus a 240 px document panel. The rail is navigation chrome, never a tab
+ * of its own: every screen is also reachable by deep link and the TUI has no sidebar at all.
+ */
+const props = defineProps<{
+  /** Rail only (48 px) vs rail + panel (288 px). */
+  collapsed: boolean
+  /** Screen whose documents the panel lists. */
+  panel: ViewName | null
+  /** Screen of the active workspace tab, if any. */
+  activeView: ViewName | null
+  pipelines: PipelineInfo[]
+  runs: RunInfo[]
+}>()
+
+const emit = defineEmits<{
+  'open-screen': [name: ViewName]
+  'open-doc': [ref: TabRef]
+  'select-panel': [name: ViewName]
+  toggle: [collapsed: boolean]
+}>()
+
+const RAIL_SCREENS: ViewName[] = ['pipelines', 'runs', 'router', 'workers']
+
+const ICON: Record<ViewName, string> = {
+  pipelines: '≡',
+  runs: '▷',
+  router: '⇄',
+  workers: '◉',
+  settings: '⚙',
+}
+
+const NARROW_QUERY = '(max-width: 767px)'
+
+/** Below 768 px the sidebar is an overlay drawer, collapsed by default (§10.2). */
+const narrow = ref(false)
+const drawerOpen = ref(false)
+let media: MediaQueryList | undefined
+
+const collapsed = computed(() => (narrow.value ? !drawerOpen.value : props.collapsed))
+
+const panelTitle = computed(() => (props.panel ? VIEW_TITLES[props.panel] : 'Documents'))
+
+const asideClass = computed(() => {
+  if (narrow.value) {
+    return drawerOpen.value ? 'fixed inset-y-0 left-0 z-30 w-72 shadow-md' : 'hidden'
+  }
+  return collapsed.value ? 'w-12' : 'w-72'
+})
+
+function toggle(): void {
+  if (narrow.value) drawerOpen.value = !drawerOpen.value
+  else emit('toggle', !props.collapsed)
+}
+
+/** §10.2: the active icon toggles the panel, another icon expands to its own panel. */
+function onRailClick(name: ViewName): void {
+  emit('open-screen', name)
+  if (name === props.activeView) {
+    emit('toggle', !props.collapsed)
+    return
+  }
+  emit('select-panel', name)
+  if (props.collapsed) emit('toggle', false)
+}
+
+function openPipeline(declared: string): void {
+  emit('open-doc', { ...pipelineTab(declared), preview: true })
+}
+
+function openRun(runId: string): void {
+  emit('open-doc', { ...runTab(runId), preview: true })
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (!event.ctrlKey || event.altKey || event.metaKey) return
+  if (event.key.toLowerCase() !== 'b') return
+  event.preventDefault()
+  toggle()
+}
+
+function updateNarrow(): void {
+  narrow.value = media?.matches ?? false
+  if (!narrow.value) drawerOpen.value = false
+}
+
+onMounted(() => {
+  try {
+    media = window.matchMedia(NARROW_QUERY)
+    updateNarrow()
+    media.addEventListener('change', updateNarrow)
+  } catch {
+    media = undefined
+  }
+  window.addEventListener('keydown', onKeydown)
+})
+
+onBeforeUnmount(() => {
+  media?.removeEventListener('change', updateNarrow)
+  window.removeEventListener('keydown', onKeydown)
+})
+</script>
+
+<template>
+  <aside
+    class="flex h-full shrink-0 overflow-hidden border-r border-gray-300 bg-gray-50 transition-[width] duration-200 motion-reduce:transition-none"
+    :class="asideClass"
+  >
+    <div
+      role="tablist"
+      aria-orientation="vertical"
+      aria-label="Screens"
+      class="flex h-full w-12 shrink-0 flex-col items-center border-r border-gray-300 bg-gray-100"
+    >
+      <button
+        type="button"
+        aria-controls="mt-sidebar-panel"
+        :aria-expanded="!collapsed"
+        aria-label="Toggle sidebar panel"
+        title="Toggle sidebar panel (Ctrl+B)"
+        class="flex h-10 w-full items-center justify-center text-gray-600 hover:text-gray-900"
+        @click="toggle"
+      >
+        <span aria-hidden="true">&#9776;</span>
+      </button>
+
+      <button
+        v-for="screen in RAIL_SCREENS"
+        :key="screen"
+        type="button"
+        role="tab"
+        :aria-label="VIEW_TITLES[screen]"
+        :aria-selected="screen === activeView"
+        :title="VIEW_TITLES[screen]"
+        class="flex h-10 w-full items-center justify-center border-l-2 text-gray-500 hover:text-gray-900"
+        :class="screen === activeView ? 'border-blue-400 text-gray-900' : 'border-transparent'"
+        @click="onRailClick(screen)"
+      >
+        <span aria-hidden="true">{{ ICON[screen] }}</span>
+      </button>
+
+      <div class="flex-1" />
+
+      <button
+        type="button"
+        role="tab"
+        :aria-label="VIEW_TITLES.settings"
+        :aria-selected="activeView === 'settings'"
+        :title="VIEW_TITLES.settings"
+        class="flex h-10 w-full items-center justify-center border-l-2 border-transparent text-gray-500 hover:text-gray-900"
+        :class="activeView === 'settings' ? 'border-blue-400 text-gray-900' : ''"
+        @click="onRailClick('settings')"
+      >
+        <span aria-hidden="true">{{ ICON.settings }}</span>
+      </button>
+    </div>
+
+    <div
+      v-if="!collapsed"
+      id="mt-sidebar-panel"
+      class="w-60 shrink-0 overflow-y-auto border-r border-gray-300 bg-gray-50"
+    >
+      <div class="px-3 py-2 text-xs font-medium uppercase tracking-wide text-gray-500">
+        {{ panelTitle }}
+      </div>
+
+      <ul v-if="panel === 'pipelines'" class="pb-2">
+        <li v-for="pipe in pipelines" :key="pipe.declared">
+          <button
+            type="button"
+            class="block w-full truncate px-3 py-1 text-left font-mono text-xs text-gray-700 hover:bg-gray-100"
+            @click="openPipeline(pipe.declared)"
+          >
+            {{ pipe.declared }}
+          </button>
+        </li>
+        <li v-if="pipelines.length === 0" class="px-3 py-1 text-xs text-gray-500">
+          No pipelines registered.
+        </li>
+      </ul>
+
+      <ul v-else-if="panel === 'runs'" class="pb-2">
+        <li v-for="run in runs" :key="run.id">
+          <button
+            type="button"
+            class="block w-full truncate px-3 py-1 text-left font-mono text-xs text-gray-700 hover:bg-gray-100"
+            @click="openRun(run.id)"
+          >
+            {{ run.id }}
+          </button>
+        </li>
+        <li v-if="runs.length === 0" class="px-3 py-1 text-xs text-gray-500">No runs yet.</li>
+      </ul>
+
+      <p v-else class="px-3 py-1 text-xs text-gray-500">No documents.</p>
+    </div>
+  </aside>
+</template>

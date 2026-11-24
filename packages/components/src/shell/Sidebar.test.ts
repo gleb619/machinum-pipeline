@@ -1,0 +1,131 @@
+import { mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import Sidebar from './Sidebar.vue'
+
+const PIPELINES = [
+  { path: 'samples/demo.ts', declared: 'samples/demo.ts' },
+  { path: 'samples/other.ts', declared: 'samples/other.ts' },
+]
+
+const RUNS = [{ id: 'abcdef12-3456', state: 'running' }]
+
+function mountSidebar(overrides: Partial<{
+  collapsed: boolean
+  panel: 'pipelines' | 'runs' | 'router' | 'workers' | 'settings' | null
+  activeView: 'pipelines' | 'runs' | 'router' | 'workers' | 'settings' | null
+}> = {}) {
+  return mount(Sidebar, {
+    props: {
+      collapsed: overrides.collapsed ?? false,
+      panel: overrides.panel ?? 'pipelines',
+      activeView: overrides.activeView ?? 'pipelines',
+      pipelines: PIPELINES,
+      runs: RUNS,
+    },
+  })
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('Sidebar', () => {
+  it('exposes the rail as a vertical tablist with a screen label', () => {
+    const wrapper = mountSidebar()
+    const rail = wrapper.get('[role="tablist"]')
+    expect(rail.attributes('aria-orientation')).toBe('vertical')
+    expect(rail.attributes('aria-label')).toBe('Screens')
+  })
+
+  it('lists the rail screens in order with Settings pinned last', () => {
+    const wrapper = mountSidebar()
+    const labels = wrapper
+      .findAll('[role="tablist"] [role="tab"]')
+      .map((tab) => tab.attributes('aria-label'))
+    expect(labels).toEqual(['Pipelines', 'Runs', 'Router', 'Workers', 'Settings'])
+  })
+
+  it('gives the toggle button the expanded and controls attributes', () => {
+    const wrapper = mountSidebar({ collapsed: false })
+    const toggle = wrapper.get('button[aria-label="Toggle sidebar panel"]')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(toggle.attributes('aria-controls')).toBe('mt-sidebar-panel')
+
+    const collapsed = mountSidebar({ collapsed: true })
+    expect(
+      collapsed.get('button[aria-label="Toggle sidebar panel"]').attributes('aria-expanded'),
+    ).toBe('false')
+  })
+
+  it('opens a screen from the rail', async () => {
+    const wrapper = mountSidebar()
+    await wrapper.find('button[aria-label="Runs"]').trigger('click')
+    expect(wrapper.emitted('open-screen')).toEqual([['runs']])
+  })
+
+  it('collapses the panel when the active screen is clicked again', async () => {
+    const wrapper = mountSidebar({ activeView: 'pipelines' })
+    await wrapper.find('button[aria-label="Pipelines"]').trigger('click')
+    expect(wrapper.emitted('toggle')).toEqual([[true]])
+  })
+
+  it('expands to another screen panel', async () => {
+    const wrapper = mountSidebar({ collapsed: true, activeView: 'pipelines' })
+    await wrapper.find('button[aria-label="Runs"]').trigger('click')
+    expect(wrapper.emitted('select-panel')).toEqual([['runs']])
+    expect(wrapper.emitted('toggle')).toEqual([[false]])
+  })
+
+  it('lists the panel documents of the selected screen', () => {
+    const wrapper = mountSidebar({ panel: 'pipelines' })
+    expect(wrapper.get('#mt-sidebar-panel').text()).toContain('samples/demo.ts')
+    expect(wrapper.get('#mt-sidebar-panel').text()).not.toContain('abcdef12-3456')
+  })
+
+  it('opens a pipeline as a preview tab', async () => {
+    const wrapper = mountSidebar({ panel: 'pipelines' })
+    const rows = wrapper.findAll('#mt-sidebar-panel button')
+    await rows[0]?.trigger('click')
+    expect(wrapper.emitted('open-doc')).toEqual([
+      [{ id: 'pipeline:samples/demo.ts', kind: 'doc', title: 'demo.ts', preview: true }],
+    ])
+  })
+
+  it('opens a run as a preview tab', async () => {
+    const wrapper = mountSidebar({ panel: 'runs' })
+    const rows = wrapper.findAll('#mt-sidebar-panel button')
+    await rows[0]?.trigger('click')
+    expect(wrapper.emitted('open-doc')).toEqual([
+      [{ id: 'run:abcdef12-3456', kind: 'doc', title: 'run abcd', preview: true }],
+    ])
+  })
+
+  it('toggles the panel with Ctrl+B', async () => {
+    const wrapper = mountSidebar()
+    await wrapper.trigger('keydown', { key: 'b', ctrlKey: true })
+    expect(wrapper.emitted('toggle')).toEqual([[true]])
+  })
+
+  it('ignores Ctrl+B with another key', async () => {
+    const wrapper = mountSidebar()
+    await wrapper.trigger('keydown', { key: 'k', ctrlKey: true })
+    expect(wrapper.emitted('toggle')).toBeUndefined()
+  })
+
+  it('becomes an overlay drawer below 768px, collapsed by default', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockReturnValue({
+        matches: true,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }),
+    )
+    const wrapper = mountSidebar({ collapsed: false })
+    const aside = wrapper.get('aside')
+    expect(aside.classes()).toContain('hidden')
+
+    await wrapper.find('button[aria-label="Toggle sidebar panel"]').trigger('click')
+    expect(wrapper.get('aside').classes()).toContain('fixed')
+  })
+})
