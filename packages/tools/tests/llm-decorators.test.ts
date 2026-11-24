@@ -134,6 +134,20 @@ describe('withLlmRetry streaming', () => {
   })
 })
 
+describe('withCache key logging', () => {
+  it('logs the effective key inputs once per run logger', async () => {
+    const debug = vi.fn()
+    const client = withCache({ chatCompletion: async () => response('x') }, memory(), {
+      backend: { provider: 'router', baseUrl: 'http://h', transport: 'fetch' },
+      logger: { debug },
+    })
+    await client.chatCompletion(req)
+    await client.chatCompletion({ ...req, model: 'other' })
+    expect(debug).toHaveBeenCalledTimes(1)
+    expect(debug).toHaveBeenCalledWith('[cache] key=model+backend+mode+params')
+  })
+})
+
 describe('withCache streaming', () => {
   it('replays a cached hit through onDelta once and skips the inner client', async () => {
     let calls = 0

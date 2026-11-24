@@ -140,8 +140,15 @@ export interface LlmCacheOptions {
   namespace?: string
   /** Bump to invalidate old entries. */
   version?: string
+  /**
+   * Backend identity that must be part of the key: provider, base URL, transport mode.
+   * Never includes credentials - rotating an API key must keep the cache warm.
+   */
+  backend?: unknown
   /** Skip caching for some requests. Default: cache all. */
   when?: (req: LlmRequest) => boolean
+  /** Debug sink; the effective key inputs are logged once per cache client. */
+  logger?: { debug(message: string, meta?: Record<string, unknown>): void }
   /**
    * Called when the cache backend fails. The cache is best-effort: a broken cache must never
    * discard a paid response, so failures degrade to a miss / a skipped write.
@@ -162,9 +169,13 @@ function sortKeys(value: unknown): unknown {
   return value
 }
 
-/** Stable, transport-independent cache payload (no signal / timeout, sorted keys). */
-export function cacheableRequest(req: LlmRequest): unknown {
+/**
+ * Stable cache payload (no signal / timeout, sorted keys): prompt text, system prompt, model and
+ * generation parameters, plus the backend identity. Credentials are deliberately absent.
+ */
+export function cacheableRequest(req: LlmRequest, backend?: unknown): unknown {
   return sortKeys({
+    backend,
     model: req.model,
     system: req.system,
     messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
@@ -189,6 +200,9 @@ interface CacheKeyOptions {
   input: unknown
 }
 
+/** Key inputs are identical for every client built from the same run logger. */
+const loggedCacheKeyLoggers = new WeakSet<object>()
+
 /** Memoise responses by stable request hash using core `Cache`-compatible storage. */
 export function withCache(
   inner: LlmClient,
@@ -196,16 +210,25 @@ export function withCache(
   options: LlmCacheOptions = {},
 ): LlmClient {
   const toolName = `llm-chat${options.namespace ? `:${options.namespace}` : ''}`
-  // v2: reasoningEffort is part of the key and failed replies are not stored; v1 entries are
-  // unaddressable by design, so abandon them. Streaming shares the same key: the aggregated
-  // response is transport-independent, so a stream can be served from (and stored into) the
-  // same entry as a buffered call.
-  const version = options.version ?? '2'
+  // Audit finding (T262): v2 keyed model, prompt/system, temperature, maxTokens,
+  // responseFormat/reasoningEffort and provider (via namespace), but NOT the endpoint. v3 adds
+  // the backend identity (provider + base URL + transport), so a reply can never cross a model
+  // or endpoint switch; v1/v2 entries are unaddressable by design. v2 added reasoningEffort and
+  // stopped storing failed replies. Streaming shares the buffered key: the aggregated response
+  // is transport-independent.
+  const version = options.version ?? '3'
+
+  const logKeyOnce = (): void => {
+    const logger = options.logger
+    if (!logger || loggedCacheKeyLoggers.has(logger)) return
+    loggedCacheKeyLoggers.add(logger)
+    logger.debug('[cache] key=model+backend+mode+params')
+  }
 
   const keyOptionsFor = (req: LlmRequest): CacheKeyOptions => ({
     toolName,
     version,
-    input: cacheableRequest(req),
+    input: cacheableRequest(req, options.backend),
   })
 
   const read = async (key: string, req: LlmRequest): Promise<LlmResponse | undefined> => {
@@ -234,6 +257,7 @@ export function withCache(
   const client: LlmClient = {
     async chatCompletion(req: LlmRequest): Promise<LlmResponse> {
       if (options.when && !options.when(req)) return inner.chatCompletion(req)
+      logKeyOnce()
       const keyOptions = keyOptionsFor(req)
       const key = cache.computeKey(keyOptions)
       const hit = await read(key, req)
@@ -247,6 +271,7 @@ export function withCache(
   if (stream) {
     client.chatCompletionStream = async (req, onDelta) => {
       if (options.when && !options.when(req)) return stream.call(inner, req, onDelta)
+      logKeyOnce()
       const keyOptions = keyOptionsFor(req)
       const key = cache.computeKey(keyOptions)
       const hit = await read(key, req)

@@ -420,6 +420,10 @@ export function createLlmClient(
     const cache = deps.cache ?? new Cache(`${readCtx(ctx).projectRoot}/.mt`)
     client = withCache(client, cache, {
       namespace: cfg.provider,
+      // A reply must never cross a model or endpoint switch. Credentials are excluded on
+      // purpose: rotating a key keeps the cache warm.
+      backend: { provider: cfg.provider, baseUrl: cfg.baseUrl, transport: cfg.transport },
+      logger: readCtx(ctx).logger,
       onCacheError: (err, op) => {
         const msg = err instanceof Error ? err.message : String(err)
         readCtx(ctx).logger?.warn(`[llm] cache ${op} failed (ignored): ${msg}`)

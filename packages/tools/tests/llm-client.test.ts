@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Cache } from '@mt/core'
@@ -415,5 +415,157 @@ describe('router provider token (T119)', () => {
       env: { MT_ROUTER_TOKEN: 'rt-secret', MT_LLM_PROVIDER: 'openai' },
     })
     expect(other.apiKey).toBeUndefined()
+  })
+})
+
+describe('LLM cache key identity (T262)', () => {
+  const cacheDir = (): string => mkdtempSync(join(tmpdir(), 'llm-cache-key-'))
+  const entries = (dir: string): string[] =>
+    existsSync(join(dir, 'cache')) ? readdirSync(join(dir, 'cache')) : []
+  const memory = (): CacheLike & { store: Map<string, unknown> } => {
+    const store = new Map<string, unknown>()
+    const core = new Cache('/nonexistent')
+    return {
+      store,
+      computeKey: (o) => core.computeKey(o),
+      get: async <T>(k: string) => store.get(k) as T | undefined,
+      set: async (k, _o, v) => {
+        store.set(k, v)
+      },
+    }
+  }
+  const cfgFor = (overrides: Record<string, unknown> = {}): ReturnType<typeof resolveLlmConfig> =>
+    resolveLlmConfig({
+      tool: {
+        provider: 'openai',
+        model: 'model-a',
+        apiKey: 'sk-1',
+        baseUrl: 'http://h',
+        cache: true,
+        retry: fast,
+        ...overrides,
+      },
+    })
+
+  it('two models, same prompt: two entries and two calls; model A then hits', async () => {
+    const dir = cacheDir()
+    const { transport, seen } = scripted([
+      { status: 200, body: okBody('answer-a') },
+      { status: 200, body: okBody('answer-b') },
+    ])
+    const cache = new Cache(dir)
+    const a = createLlmClient(cfgFor({ model: 'model-a' }), undefined, { transport, cache })
+    const b = createLlmClient(cfgFor({ model: 'model-b' }), undefined, { transport, cache })
+
+    expect((await a.chatCompletion({ ...req, model: 'model-a' })).content).toBe('answer-a')
+    expect((await b.chatCompletion({ ...req, model: 'model-b' })).content).toBe('answer-b')
+    expect(seen).toHaveLength(2)
+    expect(entries(dir)).toHaveLength(2)
+
+    const again = await a.chatCompletion({ ...req, model: 'model-a' })
+    expect(again).toMatchObject({ content: 'answer-a', cached: true })
+    expect(seen).toHaveLength(2)
+  })
+
+  it('backend-only change (router -> ollama, same model) misses', async () => {
+    const dir = cacheDir()
+    const { transport, seen } = scripted([
+      { status: 200, body: okBody('router') },
+      { status: 200, body: okBody('ollama') },
+    ])
+    const cache = new Cache(dir)
+    const router = createLlmClient(cfgFor({ provider: 'router' }), undefined, { transport, cache })
+    const ollama = createLlmClient(cfgFor({ provider: 'ollama' }), undefined, { transport, cache })
+    expect((await router.chatCompletion({ ...req, model: 'model-a' })).content).toBe('router')
+    expect((await ollama.chatCompletion({ ...req, model: 'model-a' })).content).toBe('ollama')
+    expect(seen).toHaveLength(2)
+    expect(entries(dir)).toHaveLength(2)
+  })
+
+  it('backend identity alone changes the key at the decorator level', async () => {
+    const cache = memory()
+    const { transport, seen } = scripted([
+      { status: 200, body: okBody('one') },
+      { status: 200, body: okBody('two') },
+    ])
+    const inner = new OpenAiCompatClient({ baseUrl: 'http://h', transport })
+    const a = withCache(inner, cache, {
+      namespace: 'openai',
+      backend: { provider: 'router', baseUrl: 'http://h', transport: 'fetch' },
+    })
+    const b = withCache(inner, cache, {
+      namespace: 'openai',
+      backend: { provider: 'ollama', baseUrl: 'http://h', transport: 'fetch' },
+    })
+    await a.chatCompletion(req)
+    await b.chatCompletion(req)
+    expect(seen).toHaveLength(2)
+    expect(cache.store.size).toBe(2)
+  })
+
+  it('baseUrl-only change misses', async () => {
+    const dir = cacheDir()
+    const { transport, seen } = scripted([
+      { status: 200, body: okBody('h1') },
+      { status: 200, body: okBody('h2') },
+    ])
+    const cache = new Cache(dir)
+    const c1 = createLlmClient(cfgFor({ baseUrl: 'http://h1' }), undefined, { transport, cache })
+    const c2 = createLlmClient(cfgFor({ baseUrl: 'http://h2' }), undefined, { transport, cache })
+    await c1.chatCompletion(req)
+    await c2.chatCompletion(req)
+    expect(seen).toHaveLength(2)
+    expect(entries(dir)).toHaveLength(2)
+  })
+
+  it('temperature and maxTokens changes miss', async () => {
+    const dir = cacheDir()
+    const { transport, seen } = scripted([
+      { status: 200, body: okBody('cold') },
+      { status: 200, body: okBody('hot') },
+      { status: 200, body: okBody('short') },
+    ])
+    const cache = new Cache(dir)
+    const client = createLlmClient(cfgFor(), undefined, { transport, cache })
+    await client.chatCompletion({ ...req, temperature: 0.1 })
+    await client.chatCompletion({ ...req, temperature: 0.9 })
+    await client.chatCompletion({ ...req, temperature: 0.1, maxTokens: 32 })
+    expect(seen).toHaveLength(3)
+    expect(entries(dir)).toHaveLength(3)
+  })
+
+  it('api key rotation keeps the cache warm', async () => {
+    const dir = cacheDir()
+    const { transport, seen } = scripted([{ status: 200, body: okBody('warm') }])
+    const cache = new Cache(dir)
+    const k1 = createLlmClient(cfgFor({ apiKey: 'sk-first' }), undefined, { transport, cache })
+    const k2 = createLlmClient(cfgFor({ apiKey: 'sk-rotated' }), undefined, { transport, cache })
+    expect((await k1.chatCompletion(req)).content).toBe('warm')
+    expect((await k2.chatCompletion(req)).content).toBe('warm')
+    expect(seen).toHaveLength(1)
+  })
+
+  it('MT_LLM_CACHE=0 bypasses read and write (no cache files)', async () => {
+    const dir = cacheDir()
+    const { transport, seen } = scripted([
+      { status: 200, body: okBody('one') },
+      { status: 200, body: okBody('two') },
+    ])
+    const cfg = resolveLlmConfig({
+      env: {
+        MT_LLM_CACHE: '0',
+        MT_LLM_PROVIDER: 'openai',
+        MT_LLM_MODEL: 'model-a',
+        MT_LLM_BASE_URL: 'http://h',
+        OPENAI_API_KEY: 'sk-1',
+      },
+      tool: { retry: fast },
+    })
+    expect(cfg.cache).toBe(false)
+    const client = createLlmClient(cfg, undefined, { transport, cache: new Cache(dir) })
+    await client.chatCompletion(req)
+    await client.chatCompletion(req)
+    expect(seen).toHaveLength(2)
+    expect(entries(dir)).toHaveLength(0)
   })
 })

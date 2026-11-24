@@ -939,6 +939,13 @@ reached `onDelta` (afterwards a retry would duplicate text, so the error surface
 buffered call's key — a hit replays the stored content through `onDelta` once. Cache `get`/`set` failures are
 swallowed (`onCacheError` warns) because a broken cache must never discard a paid response.
 
+The cache key (v3) covers **model**, **backend** (`provider` + `baseUrl` + `transport`), **mode**
+(`responseFormat` + `reasoningEffort`) and generation params (`messages`, `system`, `temperature`,
+`maxTokens`). Credentials are deliberately excluded: rotating an API key keeps the cache warm. A reply
+therefore never crosses a model or endpoint switch; the effective inputs are logged once per run at
+`DEBUG` as `[cache] key=model+backend+mode+params`. Any change to the covered fields bumps the cache
+`version`, and old entries become unaddressable (a clean invalidation point).
+
 ### LLM config precedence (`resolveLlmConfig`, pure)
 
 First defined wins, per field: **call input** (`item.llm`, `item.model`) > **tool option** (`createLlmGate({ llm })`) >
