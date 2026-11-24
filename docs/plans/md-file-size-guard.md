@@ -43,6 +43,7 @@ Exclude, with a documented reason in the script config:
 ## Time
 
 Planned: 6h
+Estimated: 1h30m
 
 ## Steps
 
