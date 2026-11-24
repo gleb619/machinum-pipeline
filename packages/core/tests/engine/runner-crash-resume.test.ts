@@ -122,7 +122,8 @@ function crashPipeline(id: string, targetScheme: string): Pipeline {
 }
 
 /** Wait until `predicate` holds, polling — the abandoned runner is stuck mid-run. */
-async function waitFor(predicate: () => boolean, timeoutMs = 5000): Promise<void> {
+// 20 s: the abandoned runner is a real subprocess; 5 s polls fail under a loaded host (T367).
+async function waitFor(predicate: () => boolean, timeoutMs = 20_000): Promise<void> {
   const deadline = Date.now() + timeoutMs
   while (!predicate()) {
     if (Date.now() > deadline) throw new Error('timed out waiting for condition')

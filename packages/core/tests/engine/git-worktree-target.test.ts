@@ -9,7 +9,8 @@ import type { Envelope, ParsedUri } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
 import { makeTargetContext, mockTarget, setupGitRepo } from './git-worktree-helpers.js'
 
-describe('GitWorktreeTarget', () => {
+// Real `git worktree` add/commit/merge: the 5 s default times out when the host is loaded.
+describe('GitWorktreeTarget', { timeout: 20_000 }, () => {
   let repoRoot: string
 
   beforeEach(() => {
