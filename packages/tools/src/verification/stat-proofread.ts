@@ -1,4 +1,4 @@
-import { category, defineTool, tool, useCase } from '@mt/core'
+import { category, defineTool, itemArg, tool, useCase, variableArg } from '@mt/core'
 import { setVariable } from '@mt/core'
 import type { Exchange, Tool, ToolContext } from '@mt/core'
 import {
@@ -265,6 +265,15 @@ export function createStatProofread(options: StatProofreadOptions = {}): Tool<st
       }),
       useCase('UC057'),
       category(['statistics', 'validator']),
+    ],
+    args: [
+      itemArg({ type: 'string', description: 'translated text to proofread' }),
+      variableArg({
+        name: 'proofread',
+        type: 'object',
+        direction: 'out',
+        description: 'proofread report (shares + issues)',
+      }),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
       const text = env.item

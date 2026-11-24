@@ -1,4 +1,4 @@
-import { category, defineTool, tool, useCase } from '@mt/core'
+import { category, defineTool, itemArg, metaArg, tool, useCase, variableArg } from '@mt/core'
 import { getVariable, setVariable, setVariables, withItem } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { spellCheckDocument } from 'cspell-lib'
@@ -75,6 +75,15 @@ export const forbiddenCharDetector = defineTool<string, string>({
     }),
     useCase('UC057'),
     category(['validator']),
+  ],
+  args: [
+    itemArg({ type: 'string', description: 'markdown text to scan for forbidden characters' }),
+    variableArg({
+      name: 'forbidden',
+      type: 'array',
+      direction: 'out',
+      description: 'zero-width and control character findings with offsets',
+    }),
   ],
   async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<string>> {
     const text = env.item
@@ -242,6 +251,21 @@ export const chapterValidator = defineTool<string, string>({
     useCase('UC055'),
     category(['validator']),
   ],
+  args: [
+    itemArg({ type: 'string', description: 'chapter markdown to validate' }),
+    variableArg({
+      name: 'valid',
+      type: 'boolean',
+      direction: 'out',
+      description: 'true when no structural error was found',
+    }),
+    variableArg({
+      name: 'errors',
+      type: 'string[]',
+      direction: 'out',
+      description: 'structural validation error messages',
+    }),
+  ],
   async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<string>> {
     const text = env.item
     const errors: string[] = []
@@ -281,6 +305,28 @@ export const typoFinder = defineTool<FinderInput, FinderOutput>({
     }),
     useCase('UC057'),
     category(['validator', 'extractor']),
+  ],
+  args: [
+    itemArg({
+      type: 'object',
+      description: '`{ text }` markdown to spell-check; returned with `issues`',
+    }),
+    variableArg({
+      name: 'warnings',
+      type: 'array',
+      description: 'existing warnings, appended with the new typo issues',
+    }),
+    metaArg({
+      name: 'warnings',
+      type: 'array',
+      description: 'fallback source of existing warnings when the variable is absent',
+    }),
+    variableArg({
+      name: 'typoWarned',
+      type: 'boolean',
+      direction: 'out',
+      description: 'set to true once the typo check has run',
+    }),
   ],
   async invoke(env: Exchange<FinderInput>, _ctx: ToolContext): Promise<Exchange<FinderOutput>> {
     const { text } = env.item
@@ -348,6 +394,24 @@ export const markdownFormatter = defineTool<MarkdownFormatterInput, MarkdownForm
     }),
     useCase('UC058'),
     category(['formatter', 'normalizer']),
+  ],
+  args: [
+    itemArg({
+      type: 'object',
+      description: '`{ text }` markdown to format; returned with the fix count',
+    }),
+    variableArg({
+      name: 'formatted',
+      type: 'boolean',
+      direction: 'out',
+      description: 'set to true once the text has been formatted',
+    }),
+    variableArg({
+      name: 'fixes',
+      type: 'number',
+      direction: 'out',
+      description: 'number of formatting fixes applied',
+    }),
   ],
   async invoke(
     env: Exchange<MarkdownFormatterInput>,

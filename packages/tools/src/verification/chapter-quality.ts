@@ -1,14 +1,18 @@
 import { existsSync, readFileSync } from 'node:fs'
 import {
   type Exchange,
+  MD_OUTPUTS_VARIABLE,
   type ToolContext,
   batchMembersOf,
   category,
   createExchange,
   defineTool,
   getVariable,
+  itemArg,
+  metaArg,
   setVariable,
   tool,
+  variableArg,
 } from '@mt/core'
 import { spellCheckDocument } from 'cspell-lib'
 import { compactArrays } from '../core/json-format.js'
@@ -453,6 +457,20 @@ export function createCollectChapterQuality(options: { names?: () => ReadonlySet
       }),
       category(['validator']),
     ],
+    args: [
+      itemArg({ type: 'string', description: 'English chapter markdown to measure' }),
+      metaArg({
+        name: 'chapterNum',
+        type: 'number',
+        description: 'chapter number recorded on the quality row',
+      }),
+      variableArg({
+        name: VAR_CHAPTER_QUALITY,
+        type: 'object',
+        direction: 'out',
+        description: 'measured chapter row (signals + pass/reasons)',
+      }),
+    ],
     async invoke(env: Exchange<string>, ctx: ToolContext) {
       const n = Number(env.meta.chapterNum ?? 0)
       const names = options.names
@@ -490,6 +508,19 @@ export function createWriteQualityTool(options: WriteQualityToolOptions) {
         refs: ['UC057'],
       }),
       category(['analyzer']),
+    ],
+    args: [
+      variableArg({
+        name: VAR_CHAPTER_QUALITY,
+        type: 'object',
+        description: 'per-member measured chapter row collected by collect-chapter-quality',
+      }),
+      variableArg({
+        name: MD_OUTPUTS_VARIABLE,
+        type: 'array',
+        direction: 'out',
+        description: 'md:// write intent carrying `schema/quality.json`',
+      }),
     ],
     async invoke(env, ctx) {
       const members = batchMembersOf<unknown>(env) ?? []

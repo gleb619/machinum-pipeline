@@ -1,4 +1,4 @@
-import { category, defineTool, setVariable, tool, useCase } from '@mt/core'
+import { category, defineTool, itemArg, setVariable, tool, useCase, variableArg } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import matter from 'gray-matter'
 import { readChapterDoc } from '../modification/chapter-doc.js'
@@ -43,6 +43,18 @@ export function createChapterDocLinter(options: ChapterDocLintOptions = {}) {
       }),
       useCase('UC057'),
       category(['validator']),
+    ],
+    args: [
+      itemArg({
+        type: 'object',
+        description: 'EN/RU chapter documents as `{ en, ru }` markdown',
+      }),
+      variableArg({
+        name: 'parity',
+        type: 'object',
+        direction: 'out',
+        description: 'line-parity report (LineParityReport)',
+      }),
     ],
     async invoke(env: Exchange<LineParityInput>, _ctx: ToolContext) {
       const report = lintLineParity(chapterText(env.item.en), chapterText(env.item.ru), options)

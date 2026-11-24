@@ -1,4 +1,4 @@
-import { category, defineTool, setVariable, tool, useCase } from '@mt/core'
+import { category, defineTool, itemArg, setVariable, tool, useCase, variableArg } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import {
   MAX_ISSUES_IN_ERROR,
@@ -355,6 +355,18 @@ export function createLineParityLinter(options: LineParityLinterOptions = {}) {
       }),
       useCase('UC057'),
       category(['validator']),
+    ],
+    args: [
+      itemArg({
+        type: 'object',
+        description: 'EN/RU text pair `{ en, ru }` to compare line by line',
+      }),
+      variableArg({
+        name: 'parity',
+        type: 'object',
+        direction: 'out',
+        description: 'line-parity report (LineParityReport)',
+      }),
     ],
     async invoke(env, ctx: ToolContext) {
       const previous = history.get(env)

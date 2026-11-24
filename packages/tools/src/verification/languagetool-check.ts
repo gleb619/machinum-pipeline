@@ -1,5 +1,15 @@
 import { resolve } from 'node:path'
-import { category, defineTool, setVariable, tool, useCase, wait, withItem } from '@mt/core'
+import {
+  category,
+  defineTool,
+  itemArg,
+  setVariable,
+  tool,
+  useCase,
+  variableArg,
+  wait,
+  withItem,
+} from '@mt/core'
 import type { Exchange, Tool, ToolContext } from '@mt/core'
 
 import { atomicWriteFile, ensureParentDir } from '../core/fs-write.js'
@@ -156,6 +166,18 @@ export function languagetoolCheckTool(
       }),
       useCase('UC057'),
       category(['validator']),
+    ],
+    args: [
+      itemArg({
+        type: 'string',
+        description: 'text (or `{ text }` / batch items) to grammar-check',
+      }),
+      variableArg({
+        name: VAR_LT_ISSUES,
+        type: 'array',
+        direction: 'out',
+        description: 'normalized grammar/style issues with global offsets',
+      }),
     ],
     async invoke(env: Exchange<unknown>, ctx: ToolContext): Promise<Exchange<LanguageToolReport>> {
       const view = readCtx(ctx)

@@ -1,4 +1,14 @@
-import { category, defineTool, getVariable, setVariable, tool, useCase, withItem } from '@mt/core'
+import {
+  category,
+  defineTool,
+  getVariable,
+  itemArg,
+  setVariable,
+  tool,
+  useCase,
+  variableArg,
+  withItem,
+} from '@mt/core'
 import { LineParityError, lineParityLinter } from './line-parity-linter.js'
 import type { LineParityInput, LineParityReport } from './line-parity-linter.js'
 
@@ -20,6 +30,23 @@ export const chapterPairsLinter = defineTool<LineParityInput, LineParityInput>({
     }),
     useCase('UC057'),
     category(['validator']),
+  ],
+  args: [
+    itemArg({
+      type: 'object',
+      description: 'EN/RU chapter pair `{ en, ru }` (or batch `items`) to lint',
+    }),
+    variableArg({
+      name: 'chapterNums',
+      type: 'number[]',
+      description: 'chapter numbers keyed per batch item; defaults to 1-based position',
+    }),
+    variableArg({
+      name: 'parityByChapter',
+      type: 'object',
+      direction: 'out',
+      description: 'per-chapter error/warning counts keyed by chapter number',
+    }),
   ],
   async invoke(env, ctx) {
     const pairs = env.items ?? [env.item]
