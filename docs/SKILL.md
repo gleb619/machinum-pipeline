@@ -501,7 +501,9 @@ Losing `master.key` makes embedded secrets unrecoverable.
 
 `vault://<entry>[/<model>]` (alias `@vault/<entry>[/<model>]`). Model may contain `:` and `/`; it defaults
 to the entry's `defaultModel`. Same via env `MT_LLM_USE` (mt.json wins). Refs resolve lazily at tool
-call time, in memory only.
+call time, in memory only. The picked backend pins its provider next to the ref, so an entry of another
+provider (e.g. a paid `openrouter` ref in `mt.local.json` while `MT_LLM_TOOL=ollama`) fails before any
+request instead of silently re-routing.
 
 ## LLM backends and tests (mock)
 

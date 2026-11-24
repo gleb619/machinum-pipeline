@@ -942,7 +942,10 @@ First defined wins, per field: **call input** (`item.llm`, `item.model`) > **too
 Vault refs (`vault://<entry>[/<model>]` | `@vault/<entry>[/<model>]`, see [vault.md](../guiding/vault.md)): tools only read
 `ctx.run.global.vault`, never files. Presets (`ollamaTool`, `openrouterFree`, `openrouterPool`) pin only the provider on
 the tool layer (their model/endpoint are `llmDefaults`), so a vault model/endpoint wins; an entry of a different provider
-throws naming the ref. Secrets are reported as `vault:<entry>` in `sources` and never reach meta/logs/errors.
+throws naming the ref. `pickLlmTool` pins the picked backend's provider on the gate input next to its ref, so a vault
+`llm.use` from `mt.local.json` cannot silently outrank `MT_LLM_TOOL` (a mismatch — e.g. a paid `openrouter` ref while
+`MT_LLM_TOOL=ollama` — fails in `prepare`, before any request). Secrets are reported as `vault:<entry>` in `sources` and
+never reach meta/logs/errors.
 
 | Field | Env | Default |
 |---|---|---|

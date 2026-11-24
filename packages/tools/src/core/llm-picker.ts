@@ -6,7 +6,9 @@
  * - `MT_LLM_MODEL` picks the model (default: the backend's own model).
  * - `MT_LLM_USE` / `settings.llm.use` = `vault://<entry>[/<model>]` | `@vault/<entry>[/<model>]`
  *   routes the chosen backend through a vault entry (endpoint, keys, model; see docs/guiding/vault.md).
- *   Without an explicit `MT_LLM_MODEL` / `settings.llm.model`, the vault model is used.
+ *   Without an explicit `MT_LLM_MODEL` / `settings.llm.model`, the vault model is used. The picked
+ *   backend pins its provider next to the ref, so an entry of another provider (e.g. a paid
+ *   `openrouter` ref left in `mt.local.json` while `MT_LLM_TOOL=ollama`) fails before any request.
  * - `mt.json` -> `settings.llm.tool` / `settings.llm.model` are the file-based fallback;
  *   the env vars win over them. Files listed in `mt.json` -> `imports` (a gitignored
  *   `mt.local.json`) are merged in first, so local settings override the committed ones.
@@ -19,6 +21,7 @@ import { dirname, join } from 'node:path'
 import { createExchange, defineTool, parseVaultRef, readMtConfigSync, withItem } from '@mt/core'
 import type { ComposableTool, Exchange, Tool, ToolContext } from '@mt/core'
 import type { SchemaDocLlmCall } from '../normalization/schema/llm.js'
+import type { LlmProvider } from './llm-config.js'
 import {
   type GateInput,
   type GateOutput,
@@ -51,6 +54,19 @@ const DEFAULT_MODELS: Record<LlmTool, string> = {
   'openrouter-pool': 'openrouter/free',
   ollama: OLLAMA_MODEL,
   mock: 'mock',
+}
+
+/**
+ * Provider each backend talks to. Pinned on the gate input together with a vault ref, so an
+ * `llm.use` entry of another provider (e.g. a paid router left in a gitignored `mt.local.json`)
+ * fails in `resolveLlmConfig` instead of silently re-routing the picked backend. `mock` is
+ * offline and has no provider.
+ */
+const TOOL_PROVIDERS: Partial<Record<LlmTool, LlmProvider>> = {
+  router: 'router',
+  'openrouter-free': 'openrouter',
+  'openrouter-pool': 'openrouter',
+  ollama: 'ollama',
 }
 
 /** Effective LLM configuration (backend + model). */
@@ -161,12 +177,14 @@ function gateFor(
 /**
  * Pin the picked model on the gate input (the input layer wins over every other layer).
  * With a vault ref and no explicit model, the model is NOT pinned (the vault entry decides)
- * and the ref is passed on the input layer so it reaches the chosen tool.
+ * and the ref is passed on the input layer so it reaches the chosen tool. The picked backend's
+ * provider is pinned alongside the ref (unless the call input names one), so a vault entry of
+ * another provider is a loud resolve-time error rather than a silent re-route.
  */
 function withModel(
   gate: ComposableTool<GateInput, GateOutput, GateSlot>,
   model: string,
-  vault?: { use: string; pinModel: boolean },
+  vault?: { use: string; pinModel: boolean; provider?: LlmProvider },
 ): ComposableTool<GateInput, GateOutput, GateSlot> {
   const prepare = gate.slots.prepare as Tool<GateInput, GateState>
   const pinned = defineTool<GateInput, GateState>({
@@ -178,7 +196,11 @@ function withModel(
       const { model: _callerModel, ...rest } = env.item
       const item: GateInput = {
         ...rest,
-        llm: { ...env.item.llm, use: vault.use },
+        llm: {
+          ...(vault.provider ? { provider: vault.provider } : {}),
+          ...env.item.llm,
+          use: vault.use,
+        },
         ...(vault.pinModel ? { model } : {}),
       }
       return prepare.invoke(withItemKeepItems(env, item), ctx)
@@ -270,7 +292,7 @@ export function pickLlmTool(options: PickLlmToolOptions = {}): LlmChoice {
   const gate = withModel(
     gateFor(config.tool, options.mockSource ?? ['mock']),
     config.model,
-    config.use ? { use: config.use, pinModel } : undefined,
+    config.use ? { use: config.use, pinModel, provider: TOOL_PROVIDERS[config.tool] } : undefined,
   )
   return {
     tool: config.tool,

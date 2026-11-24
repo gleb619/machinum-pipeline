@@ -264,8 +264,9 @@ function expandVaultRef(
  * model = ref model ?? entry.defaultModel) placed directly below the layer that carried the ref
  * (settings and env `MT_LLM_USE` -> directly below mt.json settings). So explicit fields of the
  * carrying layer and every higher layer beat the vault; vault beats provider env, preset defaults
- * and generic env. A higher layer pinning a different provider (e.g. the `ollamaTool` preset vs a
- * vault `openrouter` entry) is an error naming the ref. Secrets never reach `sources`
+ * and generic env. A layer pinning a different provider (e.g. the `ollamaTool` preset, or the
+ * `pickLlmTool` backend pin next to its ref, vs a vault `openrouter` entry) is an error naming the
+ * ref — never a silent re-route. Secrets never reach `sources`
  * (reported as `vault:<entry>`), meta, logs or errors; `meta.llm` apiKey(s) stay ignored.
  *
  * Extras: `baseUrl` for provider `router` falls back to ctx `routerUrl`, `MT_ROUTER_URL`, then
@@ -335,7 +336,7 @@ export function resolveLlmConfig(args: ResolveLlmConfigArgs = {}): ResolvedLlmCo
   if (vaultRef?.layer.provider && vaultRef.layer.provider !== provider) {
     throw new Error(
       `Vault ref "${vaultRef.ref}": entry "${vaultRef.name}" has provider '${vaultRef.layer.provider}' ` +
-        `but a higher-precedence layer (${sources.provider}) pins provider '${provider}'`,
+        `but provider '${provider}' is pinned by ${sources.provider}`,
     )
   }
   layers = withVault([

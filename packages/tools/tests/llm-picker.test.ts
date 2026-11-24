@@ -138,11 +138,27 @@ describe('llm.use vault refs', () => {
           version: 1,
           entries: {
             gpu: { provider: 'ollama', baseUrl: 'http://vault-host:1/v1', defaultModel: 'llama3' },
+            or: {
+              provider: 'openrouter',
+              apiKeys: ['fake-key-aaaa'],
+              defaultModel: 'openai/gpt-4o-mini',
+            },
           },
         },
       },
     },
   } as unknown as ToolContext
+
+  function localConfig(localSettings: Record<string, unknown>): string {
+    const dir = mkdtempSync(join(tmpdir(), 'mt-llm-picker-local-'))
+    writeFileSync(
+      join(dir, 'mt.json'),
+      JSON.stringify({ imports: ['./mt.local.json'], settings: { 'llm.tool': 'mock' } }),
+      'utf-8',
+    )
+    writeFileSync(join(dir, 'mt.local.json'), JSON.stringify({ settings: localSettings }), 'utf-8')
+    return join(dir, 'mt.json')
+  }
 
   it('MT_LLM_USE is read from env; settings llm.use from mt.json; env wins', () => {
     expect(readLlmConfig({ MT_LLM_TOOL: 'ollama', MT_LLM_USE: 'vault://gpu/qwen3:8b' })).toEqual({
@@ -175,5 +191,31 @@ describe('llm.use vault refs', () => {
       .with({ call: mock })
       .invoke({ id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} }, vctx)
     expect(mock.calls[0]?.model).toBe('pinned')
+  })
+
+  it('a settings llm.use whose provider matches the picked backend still applies', async () => {
+    const llm = pickLlmTool({
+      env: { MT_LLM_TOOL: 'ollama' },
+      configPath: localConfig({ 'llm.use': 'vault://gpu' }),
+    })
+    const mock = mockLlmCall(['ok'])
+    await llm.gate
+      .with({ call: mock })
+      .invoke({ id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} }, vctx)
+    expect(mock.calls[0]?.model).toBe('llama3')
+  })
+
+  it('a paid llm.use in mt.local.json cannot silently outrank MT_LLM_TOOL', async () => {
+    const llm = pickLlmTool({
+      env: { MT_LLM_TOOL: 'ollama' },
+      configPath: localConfig({ 'llm.use': 'vault://or' }),
+    })
+    const mock = mockLlmCall(['paid answer'])
+    await expect(
+      llm.gate
+        .with({ call: mock })
+        .invoke({ id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} }, vctx),
+    ).rejects.toThrow(/vault:\/\/or.*'openrouter'.*'ollama'/)
+    expect(mock.calls).toHaveLength(0)
   })
 })
