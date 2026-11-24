@@ -1,0 +1,181 @@
+import { describe, expect, it, vi } from 'vitest'
+import { type TabRef, type WorkspaceState, tabFromId } from './routes'
+import { type WorkspaceHistory, createMemoryHolder, evictableTabs, useWorkspace } from './store'
+
+function tab(id: string): TabRef {
+  const ref = tabFromId(id)
+  if (!ref) throw new Error(`unknown tab id in test: ${id}`)
+  return ref
+}
+
+function previewTab(id: string): TabRef {
+  return { ...tab(id), preview: true }
+}
+
+function ids(state: WorkspaceState): string[] {
+  return state.tabs.map((entry) => entry.id)
+}
+
+function historySpy(): {
+  history: WorkspaceHistory
+  push: ReturnType<typeof vi.fn>
+  replace: ReturnType<typeof vi.fn>
+} {
+  const push = vi.fn<(hash: string) => void>()
+  const replace = vi.fn<(hash: string) => void>()
+  return { history: { push, replace }, push, replace }
+}
+
+describe('workspace store', () => {
+  it('acceptance #1: opening view:pipelines three times keeps one tab, active, and reorders nothing', () => {
+    const { history, push } = historySpy()
+    const workspace = useWorkspace({ history })
+    const initial = workspace.getState()
+
+    workspace.openTab(tab('view:pipelines'))
+    workspace.openTab(tab('view:pipelines'))
+    workspace.openTab(tab('view:pipelines'))
+
+    const state = workspace.getState()
+    expect(ids(state)).toEqual(['view:pipelines'])
+    expect(state.activeId).toBe('view:pipelines')
+    expect(state).toBe(initial)
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('acceptance #2: pipelines active -> open runs keeps pipelines first and adds exactly one tab', () => {
+    const workspace = useWorkspace()
+    workspace.openTab(tab('view:runs'))
+
+    expect(ids(workspace.getState())).toEqual(['view:pipelines', 'view:runs'])
+    expect(workspace.getState().activeId).toBe('view:runs')
+  })
+
+  it('acceptance #3: opening pipeline:a twice reuses the tab and the same state object', () => {
+    const workspace = useWorkspace()
+    workspace.openTab(tab('pipeline:a'))
+    const opened = workspace.getState()
+    const tabs = opened.tabs
+
+    workspace.openTab(tab('pipeline:a'))
+
+    expect(ids(workspace.getState())).toEqual(['view:pipelines', 'pipeline:a'])
+    expect(workspace.getState()).toBe(opened)
+    expect(workspace.getState().tabs).toBe(tabs)
+  })
+
+  it('acceptance #4: single-click A then B keeps one preview tab and B replaces A in place', () => {
+    const workspace = useWorkspace()
+    workspace.openTab(previewTab('pipeline:a'))
+    workspace.openTab(previewTab('pipeline:b'))
+
+    const state = workspace.getState()
+    expect(ids(state)).toEqual(['view:pipelines', 'pipeline:b'])
+    expect(state.activeId).toBe('pipeline:b')
+    expect(state.tabs[1]?.preview).toBe(true)
+    expect(state.tabs.filter((entry) => entry.preview === true)).toHaveLength(1)
+  })
+
+  it('acceptance #5: pin A, then single-click B -> A pinned plus B preview', () => {
+    const workspace = useWorkspace()
+    workspace.openTab(previewTab('pipeline:a'))
+    workspace.pinTab('pipeline:a')
+    workspace.openTab(previewTab('pipeline:b'))
+
+    const state = workspace.getState()
+    expect(ids(state)).toEqual(['view:pipelines', 'pipeline:a', 'pipeline:b'])
+    expect(state.tabs[1]?.preview).toBeUndefined()
+    expect(state.tabs[2]?.preview).toBe(true)
+    expect(state.activeId).toBe('pipeline:b')
+  })
+
+  it('acceptance #6: closing the middle tab activates its right neighbour and preserves order', () => {
+    const workspace = useWorkspace()
+    workspace.openTab(tab('view:runs'))
+    workspace.openTab(tab('view:router'))
+    workspace.activate('view:runs')
+    workspace.closeTab('view:runs')
+
+    const state = workspace.getState()
+    expect(ids(state)).toEqual(['view:pipelines', 'view:router'])
+    expect(state.activeId).toBe('view:router')
+  })
+
+  it('acceptance #7: closing the last tab opens view:pipelines', () => {
+    const workspace = useWorkspace()
+    workspace.openTab(tab('run:r1'))
+    workspace.closeTab('view:pipelines')
+    expect(ids(workspace.getState())).toEqual(['run:r1'])
+
+    workspace.closeTab('run:r1')
+    const state = workspace.getState()
+    expect(ids(state)).toEqual(['view:pipelines'])
+    expect(state.activeId).toBe('view:pipelines')
+  })
+
+  it('preview replacement uses replaceState, while opening a preview uses pushState', () => {
+    const { history, push, replace } = historySpy()
+    const workspace = useWorkspace({ history })
+
+    workspace.openTab(previewTab('pipeline:a'))
+    workspace.openTab(previewTab('pipeline:b'))
+
+    expect(push).toHaveBeenCalledTimes(1)
+    expect(push).toHaveBeenCalledWith('#/p/a')
+    expect(replace).toHaveBeenCalledTimes(1)
+    expect(replace).toHaveBeenCalledWith('#/p/b')
+  })
+
+  it('closing an inactive tab keeps the active tab', () => {
+    const workspace = useWorkspace()
+    workspace.openTab(tab('view:runs'))
+    workspace.closeTab('view:pipelines')
+
+    const state = workspace.getState()
+    expect(ids(state)).toEqual(['view:runs'])
+    expect(state.activeId).toBe('view:runs')
+  })
+
+  it('pinning an already pinned tab and activating an unknown tab are no-ops', () => {
+    const workspace = useWorkspace()
+    workspace.openTab(tab('pipeline:a'))
+    const pinned = workspace.getState()
+
+    workspace.pinTab('pipeline:a')
+    workspace.activate('view:missing')
+
+    expect(workspace.getState()).toBe(pinned)
+  })
+
+  it('evictableTabs returns the oldest background doc only past the LRU bound', () => {
+    const workspace = useWorkspace()
+    for (let i = 0; i < 10; i += 1) workspace.openTab(tab(`pipeline:p${i}`))
+    expect(evictableTabs(workspace.getState())).toBeNull()
+
+    workspace.openTab(tab('pipeline:p10'))
+    const victim = evictableTabs(workspace.getState())
+    expect(victim?.id).toBe('pipeline:p0')
+
+    expect(evictableTabs({ tabs: [tab('pipeline:only')], activeId: 'pipeline:only' })).toBeNull()
+    expect(evictableTabs(workspace.getState(), 20)).toBeNull()
+  })
+
+  it('uses an injected holder so the shell owns reactivity', () => {
+    const holder = createMemoryHolder()
+    const workspace = useWorkspace({ holder })
+    workspace.openTab(tab('view:settings'))
+    expect(holder.get().activeId).toBe('view:settings')
+  })
+
+  it('setState restores a resolved workspace without touching history', () => {
+    const { history, push, replace } = historySpy()
+    const workspace = useWorkspace({ history })
+    const restored = { tabs: [tab('view:runs')], activeId: 'view:runs' }
+
+    workspace.setState(restored)
+
+    expect(workspace.getState()).toBe(restored)
+    expect(push).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
+  })
+})

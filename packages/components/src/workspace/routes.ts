@@ -1,0 +1,243 @@
+/**
+ * Workspace hash routes (layout.md §10.9).
+ *
+ * The SPA is served as static files, so navigation lives in the fragment: there is no server rewrite
+ * and no `vue-router`. Tab ids are route identities — derived from the target, never from a click —
+ * which is what keeps `#/p/<declared>` and `pipeline:<declared>` in lockstep.
+ *
+ * DOM-free and Vue-free: the web tab strip (T266) and the TUI accordion share this module.
+ */
+
+export type TabKind = 'view' | 'doc'
+
+export interface TabRef {
+  id: string
+  kind: TabKind
+  title: string
+  preview?: boolean
+}
+
+export interface WorkspaceState {
+  tabs: TabRef[]
+  activeId: string
+}
+
+/** `localStorage['mt-workspace']` shape: ids only, titles are re-resolved on load. */
+export interface PersistedWorkspace {
+  tabs: string[]
+  activeId: string
+}
+
+/** Singleton view tabs (layout.md §2). Rail order is this order; tab order is open order. */
+export const VIEW_TITLES = {
+  pipelines: 'Pipelines',
+  runs: 'Runs',
+  router: 'Router',
+  workers: 'Workers',
+  settings: 'Settings',
+} as const
+
+export type ViewName = keyof typeof VIEW_TITLES
+
+export const VIEW_NAMES = Object.keys(VIEW_TITLES) as ViewName[]
+
+export const DEFAULT_TAB_ID = 'view:pipelines'
+
+const DEFAULT_HASH = '#/pipelines'
+
+export function defaultWorkspaceState(): WorkspaceState {
+  return { tabs: [viewTab('pipelines')], activeId: DEFAULT_TAB_ID }
+}
+
+function isViewName(value: string): value is ViewName {
+  return Object.prototype.hasOwnProperty.call(VIEW_TITLES, value)
+}
+
+export function viewTab(name: ViewName): TabRef {
+  return { id: `view:${name}`, kind: 'view', title: VIEW_TITLES[name] }
+}
+
+/** `<basename>.ts` as the tab title (layout.md §10.9 table). */
+export function pipelineTitle(declared: string): string {
+  const normalized = declared.replace(/\\/g, '/').replace(/\/+$/, '')
+  const base = normalized.slice(normalized.lastIndexOf('/') + 1) || declared
+  return /\.[a-z0-9]+$/i.test(base) ? base : `${base}.ts`
+}
+
+/** `run <short id>`; a UUID shows its first four characters. */
+export function shortRunId(runId: string): string {
+  return runId.slice(0, 4)
+}
+
+export function pipelineTab(declared: string): TabRef {
+  return { id: `pipeline:${declared}`, kind: 'doc', title: pipelineTitle(declared) }
+}
+
+export function runTab(runId: string): TabRef {
+  return { id: `run:${runId}`, kind: 'doc', title: `run ${shortRunId(runId)}` }
+}
+
+/** Rebuild a tab (and its title) from a persisted id; unknown/malformed ids return `null`. */
+export function tabFromId(id: string): TabRef | null {
+  if (id.startsWith('view:')) {
+    const name = id.slice('view:'.length)
+    return isViewName(name) ? viewTab(name) : null
+  }
+  if (id.startsWith('pipeline:')) {
+    const declared = id.slice('pipeline:'.length)
+    return declared.length > 0 ? pipelineTab(declared) : null
+  }
+  if (id.startsWith('run:')) {
+    const runId = id.slice('run:'.length)
+    return runId.length > 0 ? runTab(runId) : null
+  }
+  return null
+}
+
+/** Tab → canonical fragment. Unknown ids fall back to the pipelines floor. */
+export function tabToHash(tab: TabRef): string {
+  if (tab.id.startsWith('view:')) {
+    const name = tab.id.slice('view:'.length)
+    return isViewName(name) ? `#/${name}` : DEFAULT_HASH
+  }
+  if (tab.id.startsWith('pipeline:')) {
+    return `#/p/${encodeURIComponent(tab.id.slice('pipeline:'.length))}`
+  }
+  if (tab.id.startsWith('run:')) {
+    return `#/runs/${tab.id.slice('run:'.length)}`
+  }
+  return DEFAULT_HASH
+}
+
+function safeDecode(value: string): string | null {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return null
+  }
+}
+
+/** Parse `#/pipelines`, `#/runs/<id>`, `#/p/<encoded>` …; anything else is not a route. */
+export function parseHash(hash: string): TabRef | null {
+  if (!hash) return null
+  const fragment = hash.startsWith('#') ? hash.slice(1) : hash
+  if (!fragment.startsWith('/')) return null
+  const segments = fragment
+    .slice(1)
+    .split('/')
+    .filter((segment) => segment.length > 0)
+  if (segments.length === 1) {
+    const name = segments[0]
+    return name !== undefined && isViewName(name) ? viewTab(name) : null
+  }
+  if (segments.length === 2) {
+    const head = segments[0]
+    const tail = segments[1]
+    if (head === undefined || tail === undefined || tail.length === 0) return null
+    if (head === 'p') {
+      const declared = safeDecode(tail)
+      return declared ? pipelineTab(declared) : null
+    }
+    if (head === 'runs') return runTab(tail)
+  }
+  return null
+}
+
+/** Ids the shell has resolved from `/api/pipelines` and `/api/runs`. */
+export interface KnownWorkspace {
+  pipelines?: Iterable<string>
+  runs?: Iterable<string>
+}
+
+/** Escape hatch for callers that already have a per-tab resolvability predicate. */
+export type WorkspaceKnown = KnownWorkspace | ((tab: TabRef) => boolean)
+
+export interface ResolveRouteInput {
+  hash: string
+  restored?: PersistedWorkspace | null
+  /**
+   * Omit a collection while it is still loading: `undefined` accepts every id of that kind.
+   * An empty iterable drops every doc tab of that kind (the list really is empty).
+   */
+  known?: WorkspaceKnown
+}
+
+export interface ResolvedRoute {
+  state: WorkspaceState
+  /** Fragment the shell should `replaceState` when `rewrite` is true. */
+  hash: string
+  rewrite: boolean
+}
+
+function pinnedCopy(tab: TabRef): TabRef {
+  return { id: tab.id, kind: tab.kind, title: tab.title }
+}
+
+function knownPredicate(known?: WorkspaceKnown): (tab: TabRef) => boolean {
+  if (typeof known === 'function') return known
+  const pipelines = known?.pipelines ? new Set(known.pipelines) : undefined
+  const runs = known?.runs ? new Set(known.runs) : undefined
+  return (tab) => {
+    if (tab.id.startsWith('pipeline:')) {
+      return pipelines === undefined || pipelines.has(tab.id.slice('pipeline:'.length))
+    }
+    if (tab.id.startsWith('run:')) {
+      return runs === undefined || runs.has(tab.id.slice('run:'.length))
+    }
+    return true
+  }
+}
+
+function restoredState(
+  restored: PersistedWorkspace | null | undefined,
+  isKnown: (tab: TabRef) => boolean,
+): WorkspaceState | null {
+  if (!restored || !Array.isArray(restored.tabs)) return null
+  const seen = new Set<string>()
+  const tabs: TabRef[] = []
+  for (const id of restored.tabs) {
+    if (typeof id !== 'string' || seen.has(id)) continue
+    const tab = tabFromId(id)
+    if (!tab || !isKnown(tab)) continue
+    seen.add(id)
+    tabs.push(tab)
+  }
+  if (tabs.length === 0) return null
+  const activeId = tabs.some((tab) => tab.id === restored.activeId)
+    ? restored.activeId
+    : (tabs[0]?.id ?? DEFAULT_TAB_ID)
+  return { tabs, activeId }
+}
+
+function hashOfState(state: WorkspaceState): string {
+  const active = state.tabs.find((tab) => tab.id === state.activeId) ?? state.tabs[0]
+  return active ? tabToHash(active) : DEFAULT_HASH
+}
+
+/**
+ * Load precedence (layout.md §10.9 "Deep links and restore"): **URL > restore > default**.
+ *
+ * A valid fragment opens/focusses its tab (pinned) on top of the restored workspace. An unknown
+ * document id drops that tab; with nothing left the pipelines floor opens and the fragment is
+ * rewritten to `#/pipelines`.
+ */
+export function resolveRoute(input: ResolveRouteInput): ResolvedRoute {
+  const isKnown = knownPredicate(input.known)
+  const routeTab = parseHash(input.hash)
+  const restored = restoredState(input.restored, isKnown)
+
+  if (routeTab && isKnown(routeTab)) {
+    const base = restored ?? { tabs: [], activeId: '' }
+    const existing = base.tabs.some((tab) => tab.id === routeTab.id)
+    const route = pinnedCopy(routeTab)
+    const tabs = existing
+      ? base.tabs.map((tab) => (tab.id === route.id ? pinnedCopy(tab) : tab))
+      : [...base.tabs, route]
+    const state: WorkspaceState = { tabs, activeId: route.id }
+    return { state, hash: tabToHash(route), rewrite: tabToHash(route) !== input.hash }
+  }
+
+  const state = restored ?? defaultWorkspaceState()
+  const hash = hashOfState(state)
+  return { state, hash, rewrite: hash !== input.hash }
+}
