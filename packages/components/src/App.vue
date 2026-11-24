@@ -1,50 +1,19 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-
-interface PipelineInfo {
-  path: string
-  declared: string
-}
-
-interface RunInfo {
-  id: string
-  state: string
-  started?: string
-}
-
-interface RouterDashboard {
-  today: { calls: number; totalCost: number }
-  month: { calls: number; totalCost: number }
-  budgetRemaining: number
-  budgetLimit: number
-  clientBudgetLimit: number | null
-}
-
-interface RouterPool {
-  mockMode: boolean
-  totalKeys: number
-  activeKeys: number
-  rateLimitedKeys: number
-  blockedKeys: number
-  upstreams: Array<{
-    name: string
-    kind: string
-    keyless: boolean
-    total: number
-    available: number
-    rateLimited: number
-    disabled: number
-  }>
-}
-
-interface RouterLog {
-  timestamp: string
-  model: string
-  promptTokens: number
-  completionTokens: number
-  cost: number
-  client?: string
-}
+import {
+  type PipelineInfo,
+  type RouterDashboard,
+  type RouterLog,
+  type RouterPool,
+  type RunInfo,
+  listPipelines,
+  listRuns,
+  fetchRouterPanel as loadRouterPanel,
+  pauseRun as pauseRunRequest,
+  resumeRun as resumeRunRequest,
+  startRun as startRunRequest,
+} from './lib/api'
+import { BUTTONS, TEXT, clock, money, stateColor, stateLabel } from './lib/contract'
 
 type Tab = 'pipelines' | 'runs' | 'router'
 
@@ -82,20 +51,11 @@ function persistRouterToken(): void {
   }
 }
 
-async function routerFetch(path: string): Promise<Response> {
-  const headers: Record<string, string> = {}
-  const token = routerToken.value.trim()
-  if (token) headers.Authorization = `Bearer ${token}`
-  return fetch(path, { headers })
-}
-
 async function fetchPipelines() {
   loading.value = true
   error.value = null
   try {
-    const res = await fetch('/api/pipelines')
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    pipelines.value = await res.json()
+    pipelines.value = await listPipelines()
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Failed to load pipelines'
   } finally {
@@ -104,34 +64,18 @@ async function fetchPipelines() {
 }
 
 async function fetchRuns() {
-  try {
-    const res = await fetch('/api/runs')
-    if (res.ok) runs.value = await res.json()
-  } catch {
-    // runs may not be available
-  }
+  const next = await listRuns()
+  if (next) runs.value = next
 }
 
 async function fetchRouterPanel() {
   routerLoading.value = true
   routerError.value = null
   try {
-    const responses = await Promise.all([
-      routerFetch('/api/dashboard'),
-      routerFetch('/api/pool'),
-      routerFetch('/api/logs?limit=20'),
-    ])
-    if (responses.some((res) => res.status === 401)) {
-      throw new Error('Router token required or invalid')
-    }
-    const [dashRes, poolRes, logsRes] = responses
-    if (!dashRes?.ok || !poolRes?.ok || !logsRes?.ok) {
-      throw new Error(`HTTP ${dashRes?.status ?? poolRes?.status ?? logsRes?.status ?? 'error'}`)
-    }
-    dashboard.value = (await dashRes.json()) as RouterDashboard
-    pool.value = (await poolRes.json()) as RouterPool
-    const logs = (await logsRes.json()) as { entries: RouterLog[] }
-    routerLogs.value = logs.entries
+    const panel = await loadRouterPanel(routerToken.value)
+    dashboard.value = panel.dashboard
+    pool.value = panel.pool
+    routerLogs.value = panel.logs
   } catch (err) {
     routerError.value = err instanceof Error ? err.message : 'Failed to load router status'
   } finally {
@@ -143,16 +87,7 @@ async function fetchRouterPanel() {
 async function startRun(declared: string) {
   toast.value = null
   try {
-    const res = await fetch('/api/runs/start', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pipeline: declared }),
-    })
-    if (!res.ok) {
-      const msg = await res.text()
-      throw new Error(msg || `HTTP ${res.status}`)
-    }
-    const data = await res.json()
+    const data = await startRunRequest(declared)
     toast.value = `Run started: ${data.runId}`
     await fetchRuns()
   } catch (err) {
@@ -164,11 +99,7 @@ async function startRun(declared: string) {
 async function pauseRun(runId: string) {
   toast.value = null
   try {
-    const res = await fetch(`/api/runs/${runId}/pause`, { method: 'POST' })
-    if (!res.ok) {
-      const msg = await res.text()
-      throw new Error(msg || `HTTP ${res.status}`)
-    }
+    await pauseRunRequest(runId)
     toast.value = `Run ${runId} paused`
     await fetchRuns()
   } catch (err) {
@@ -180,11 +111,7 @@ async function pauseRun(runId: string) {
 async function resumeRun(runId: string) {
   toast.value = null
   try {
-    const res = await fetch(`/api/runs/${runId}/resume`, { method: 'POST' })
-    if (!res.ok) {
-      const msg = await res.text()
-      throw new Error(msg || `HTTP ${res.status}`)
-    }
+    await resumeRunRequest(runId)
     toast.value = `Run ${runId} resumed`
     await fetchRuns()
   } catch (err) {
@@ -195,33 +122,6 @@ async function resumeRun(runId: string) {
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function clearToast() {
   toast.value = null
-}
-
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-function stateColor(state: string): string {
-  switch (state) {
-    case 'running':
-      return 'text-green-400'
-    case 'paused':
-      return 'text-yellow-400'
-    case 'done':
-      return 'text-blue-400'
-    case 'failed':
-      return 'text-red-400'
-    default:
-      return 'text-gray-500'
-  }
-}
-
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-function money(value: number): string {
-  return `$${value.toFixed(4)}`
-}
-
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-function clock(timestamp: string): string {
-  const date = new Date(timestamp)
-  return Number.isNaN(date.getTime()) ? timestamp : date.toLocaleTimeString()
 }
 
 watch(activeTab, (tab) => {
@@ -275,7 +175,7 @@ onMounted(() => {
 
       <!-- Pipelines Tab -->
       <div v-if="activeTab === 'pipelines'">
-        <div v-if="loading" class="text-gray-500 text-sm animate-pulse">Loading pipelines...</div>
+        <div v-if="loading" class="text-gray-500 text-sm animate-pulse">{{ TEXT.loadingPipelines }}</div>
 
         <div v-else-if="error" class="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-400">
           {{ error }}
@@ -283,7 +183,7 @@ onMounted(() => {
         </div>
 
         <div v-else-if="pipelines.length === 0" class="text-gray-600 text-sm">
-          No pipelines registered.
+          {{ TEXT.noPipelines }}
         </div>
 
         <ul v-else class="space-y-2">
@@ -299,7 +199,7 @@ onMounted(() => {
             <button
               class="ml-4 shrink-0 rounded-md bg-green-400 px-4 py-1.5 text-sm font-medium text-gray-50 hover:opacity-90 active:opacity-80 transition-opacity"
               @click="startRun(pipe.declared)"
-            >&#9654; Run</button>
+            >{{ BUTTONS.run }}</button>
           </li>
         </ul>
       </div>
@@ -319,7 +219,7 @@ onMounted(() => {
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-2">
                 <code class="text-sm text-gray-800 font-mono truncate">{{ run.id }}</code>
-                <span class="text-xs font-medium uppercase" :class="stateColor(run.state)">{{ run.state }}</span>
+                <span class="text-xs font-medium uppercase" :class="stateColor(run.state)">{{ stateLabel(run.state) }}</span>
               </div>
               <span v-if="run.started" class="text-xs text-gray-500 mt-0.5 block">{{ run.started }}</span>
             </div>
@@ -328,12 +228,12 @@ onMounted(() => {
                 v-if="run.state === 'running'"
                 class="rounded-md bg-yellow-400 px-3 py-1.5 text-xs font-medium text-gray-50 hover:opacity-90 active:opacity-80 transition-opacity"
                 @click="pauseRun(run.id)"
-              >⏸ Pause</button>
+              >{{ BUTTONS.pause }}</button>
               <button
                 v-if="run.state === 'paused'"
                 class="rounded-md bg-green-400 px-3 py-1.5 text-xs font-medium text-gray-50 hover:opacity-90 active:opacity-80 transition-opacity"
                 @click="resumeRun(run.id)"
-              >▶ Resume</button>
+              >{{ BUTTONS.resume }}</button>
             </div>
           </li>
         </ul>
@@ -355,7 +255,7 @@ onMounted(() => {
           <p class="mt-1 text-xs text-gray-500">Kept in this tab only; never added to URLs or logs.</p>
         </div>
 
-        <div v-if="routerLoading" class="text-gray-500 text-sm animate-pulse">Loading router status...</div>
+        <div v-if="routerLoading" class="text-gray-500 text-sm animate-pulse">{{ TEXT.loadingRouter }}</div>
 
         <div v-else-if="routerError" class="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-400">
           {{ routerError }}
@@ -407,7 +307,7 @@ onMounted(() => {
           <section class="mt-6">
             <h2 class="mb-2 text-xs uppercase tracking-wide text-gray-600">Recent calls</h2>
             <div v-if="routerLogs.length === 0" class="text-gray-600 text-sm">
-              No router calls logged today.
+              {{ TEXT.noRouterCalls }}
             </div>
             <ul v-else class="space-y-2">
               <li

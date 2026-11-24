@@ -1,0 +1,73 @@
+/**
+ * Admin UI contract (layout.md §4–§6, colors.md §7).
+ *
+ * DOM-free module: every label, colour class, glyph and formatting helper the admin UI renders lives
+ * here so tests can assert the contract and a second skin can import the same strings.
+ */
+
+/** State → Tailwind colour class (layout.md §5). One mapping for every skin. */
+export function stateColor(state: string): string {
+  switch (state) {
+    case 'running':
+      return 'text-green-400'
+    case 'paused':
+      return 'text-yellow-400'
+    case 'done':
+      return 'text-blue-400'
+    case 'failed':
+      return 'text-red-400'
+    default:
+      return 'text-gray-600'
+  }
+}
+
+const STATE_GLYPHS: Readonly<Record<string, string>> = {
+  running: '●',
+  paused: '⏸',
+  done: '✓',
+  failed: '✕',
+}
+
+const FALLBACK_GLYPH = '○'
+
+/** Mandatory state glyph (colors.md §7). */
+export function stateGlyph(state: string): string {
+  return STATE_GLYPHS[state] ?? FALLBACK_GLYPH
+}
+
+/** Mandatory uppercase state label (layout.md §4, colors.md §7). */
+export function stateLabel(state: string): string {
+  return state.toUpperCase()
+}
+
+/** Literal button labels (layout.md §4, §10.3). Keep glyph + word. */
+export const BUTTONS = {
+  run: '▶ Run',
+  pause: '⏸ Pause',
+  resume: '▶ Resume',
+  stop: '■ Stop',
+  autoLayout: 'Auto-layout',
+  save: 'Save',
+} as const
+
+/** Literal empty/loading/error strings (layout.md §6, §10.7). Same text in both skins. */
+export const TEXT = {
+  loadingPipelines: 'Loading pipelines...',
+  noPipelines: 'No pipelines registered.',
+  noRuns: 'No runs yet. Start one from the Pipelines tab.',
+  loadingRouter: 'Loading router status...',
+  routerTokenRequired: 'Router token required or invalid',
+  noRouterCalls: 'No router calls logged today.',
+  noRunSelected: 'No run selected.',
+} as const
+
+/** USD amount with four decimals (router panel, layout.md §4). */
+export function money(value: number): string {
+  return `$${value.toFixed(4)}`
+}
+
+/** Local time for an ISO timestamp; unparsable input is shown verbatim. */
+export function clock(timestamp: string): string {
+  const date = new Date(timestamp)
+  return Number.isNaN(date.getTime()) ? timestamp : date.toLocaleTimeString()
+}

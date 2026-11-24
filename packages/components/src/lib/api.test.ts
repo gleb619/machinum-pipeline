@@ -1,0 +1,187 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fetchRouterPanel, listPipelines, listRuns, pauseRun, resumeRun, startRun } from './api'
+
+interface MockResponse {
+  ok: boolean
+  status: number
+  json: () => Promise<unknown>
+  text: () => Promise<string>
+}
+
+function response(body: unknown, init: { ok?: boolean; status?: number; text?: string } = {}) {
+  return {
+    ok: init.ok ?? true,
+    status: init.status ?? 200,
+    json: async () => body,
+    text: async () => init.text ?? '',
+  } satisfies MockResponse
+}
+
+function stubFetch(...responses: MockResponse[]) {
+  const fetchMock = vi.fn()
+  for (const res of responses) fetchMock.mockResolvedValueOnce(res)
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('listPipelines', () => {
+  it('returns the pipeline list', async () => {
+    const pipelines = [{ path: 'pipelines/a.ts', declared: 'a' }]
+    const fetchMock = stubFetch(response(pipelines))
+
+    await expect(listPipelines()).resolves.toEqual(pipelines)
+    expect(fetchMock).toHaveBeenCalledWith('/api/pipelines')
+  })
+
+  it('throws the HTTP status for a failed response', async () => {
+    stubFetch(response(null, { ok: false, status: 500 }))
+
+    await expect(listPipelines()).rejects.toThrow('HTTP 500')
+  })
+
+  it('rethrows a network failure', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+
+    await expect(listPipelines()).rejects.toThrow('offline')
+  })
+})
+
+describe('listRuns', () => {
+  it('returns the run list', async () => {
+    const runs = [{ id: 'r1', state: 'running' }]
+    stubFetch(response(runs))
+
+    await expect(listRuns()).resolves.toEqual(runs)
+  })
+
+  it('returns null on a failed response so the caller keeps its list', async () => {
+    stubFetch(response(null, { ok: false, status: 503 }))
+
+    await expect(listRuns()).resolves.toBeNull()
+  })
+
+  it('returns null on a network failure', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+
+    await expect(listRuns()).resolves.toBeNull()
+  })
+})
+
+describe('run actions', () => {
+  it('starts a run with the declared pipeline', async () => {
+    const fetchMock = stubFetch(response({ runId: 'r7' }))
+
+    await expect(startRun('pipeline.ts')).resolves.toEqual({ runId: 'r7' })
+    expect(fetchMock).toHaveBeenCalledWith('/api/runs/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pipeline: 'pipeline.ts' }),
+    })
+  })
+
+  it('surfaces the server error text', async () => {
+    stubFetch(response(null, { ok: false, status: 409, text: 'run already active' }))
+
+    await expect(startRun('pipeline.ts')).rejects.toThrow('run already active')
+  })
+
+  it('falls back to the HTTP status when the body is empty', async () => {
+    stubFetch(response(null, { ok: false, status: 500 }))
+
+    await expect(startRun('pipeline.ts')).rejects.toThrow('HTTP 500')
+  })
+
+  it('posts pause and resume for the run id', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response(null))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await pauseRun('r1')
+    await resumeRun('r1')
+    expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/runs/r1/pause', { method: 'POST' })
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/runs/r1/resume', { method: 'POST' })
+  })
+
+  it('throws on a failed pause', async () => {
+    stubFetch(response(null, { ok: false, status: 404, text: 'no such run' }))
+
+    await expect(pauseRun('r1')).rejects.toThrow('no such run')
+  })
+})
+
+describe('fetchRouterPanel', () => {
+  const dashboard = {
+    today: { calls: 1, totalCost: 0.5 },
+    month: { calls: 10, totalCost: 5 },
+    budgetRemaining: 4.5,
+    budgetLimit: 5,
+    clientBudgetLimit: null,
+  }
+  const pool = {
+    mockMode: false,
+    totalKeys: 2,
+    activeKeys: 2,
+    rateLimitedKeys: 0,
+    blockedKeys: 0,
+    upstreams: [],
+  }
+  const entries = [
+    {
+      timestamp: '2026-01-02T03:04:05Z',
+      model: 'm',
+      promptTokens: 1,
+      completionTokens: 2,
+      cost: 0.1,
+    },
+  ]
+
+  it('returns dashboard, pool and logs', async () => {
+    stubFetch(response(dashboard), response(pool), response({ entries }))
+
+    await expect(fetchRouterPanel('secret')).resolves.toEqual({ dashboard, pool, logs: entries })
+  })
+
+  it('sends the bearer token on every request', async () => {
+    const fetchMock = stubFetch(response(dashboard), response(pool), response({ entries }))
+
+    await fetchRouterPanel(' secret ')
+    for (const call of fetchMock.mock.calls) {
+      expect(call[1]).toEqual({ headers: { Authorization: 'Bearer secret' } })
+    }
+  })
+
+  it('omits the Authorization header without a token', async () => {
+    const fetchMock = stubFetch(response(dashboard), response(pool), response({ entries }))
+
+    await fetchRouterPanel('  ')
+    for (const call of fetchMock.mock.calls) {
+      expect(call[1]).toEqual({ headers: {} })
+    }
+  })
+
+  it('maps a 401 to the router token error', async () => {
+    stubFetch(response(null, { ok: false, status: 401 }), response(pool), response({ entries }))
+
+    await expect(fetchRouterPanel('')).rejects.toThrow('Router token required or invalid')
+  })
+
+  it('throws the HTTP status for other failures', async () => {
+    stubFetch(
+      response(dashboard),
+      response(null, { ok: false, status: 502 }),
+      response({ entries }),
+    )
+
+    await expect(fetchRouterPanel('')).rejects.toThrow('HTTP 200')
+  })
+
+  it('rethrows a network failure', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+
+    await expect(fetchRouterPanel('')).rejects.toThrow('offline')
+  })
+})
