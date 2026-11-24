@@ -3,7 +3,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { type KindConfig, collectViolations, countLines, globToRegExp } from './lint-file-size'
+import {
+  KINDS,
+  type KindConfig,
+  collectViolations,
+  countLines,
+  globToRegExp,
+  partitionViolations,
+} from './lint-file-size'
 
 const SCRIPT = join(__dirname, 'lint-file-size.ts')
 const TSX = join(__dirname, '..', 'node_modules', '.bin', 'tsx')
@@ -153,6 +160,81 @@ describe('md kind exclusions (repo layout)', () => {
   }
 })
 
+describe('ts kind boundaries', () => {
+  let root: string
+  const config: KindConfig = {
+    kind: 'ts',
+    warn: 300,
+    error: 600,
+    globs: ['packages/**/*.ts'],
+    ignores: [],
+  }
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'lint-size-'))
+  })
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('300 lines is clean, 301 warns, 600 warns, 601 errors', () => {
+    write(root, 'packages/a/src/ok.ts', 300)
+    write(root, 'packages/a/src/warn1.ts', 301)
+    write(root, 'packages/a/src/warn2.ts', 600)
+    write(root, 'packages/a/src/err.ts', 601)
+    const violations = collectViolations(config, root)
+    expect(violations).toHaveLength(3)
+    expect(violations.filter((v) => v.level === 'warn').map((v) => v.path)).toEqual([
+      'packages/a/src/warn1.ts',
+      'packages/a/src/warn2.ts',
+    ])
+    const err = violations.find((v) => v.level === 'error')
+    expect(err?.path).toBe('packages/a/src/err.ts')
+    expect(err?.lines).toBe(601)
+    expect(err?.limit).toBe(600)
+  })
+
+  it('excludes .d.ts, generated and dist files', () => {
+    const ts = KINDS.find((k) => k.kind === 'ts') as KindConfig
+    write(root, 'packages/a/src/generated/big.ts', 900)
+    write(root, 'packages/a/dist/big.ts', 900)
+    write(root, 'packages/a/src/big.d.ts', 900)
+    write(root, 'packages/a/src/real.ts', 601)
+    expect(collectViolations(ts, root).map((v) => v.path)).toEqual(['packages/a/src/real.ts'])
+  })
+
+  it('excludes generated sample run and out output', () => {
+    const ts = KINDS.find((k) => k.kind === 'ts') as KindConfig
+    write(root, 'samples/s1/runs/generated.ts', 900)
+    write(root, 'samples/s1/out/generated.ts', 900)
+    write(root, 'samples/s1/scripts/real.ts', 601)
+    expect(collectViolations(ts, root).map((v) => v.path)).toEqual(['samples/s1/scripts/real.ts'])
+  })
+})
+
+describe('baseline ratchet', () => {
+  it('grandfathers known errors, blocks new ones and reports stale entries', () => {
+    const violations = [
+      { path: 'packages/a.ts', lines: 700, level: 'error' as const, limit: 600 },
+      { path: 'packages/b.ts', lines: 650, level: 'error' as const, limit: 600 },
+      { path: 'packages/c.ts', lines: 350, level: 'warn' as const, limit: 300 },
+    ]
+    const parted = partitionViolations(violations, ['packages/a.ts', 'packages/gone.ts'])
+    expect(parted.grandfathered.map((v) => v.path)).toEqual(['packages/a.ts'])
+    expect(parted.errors.map((v) => v.path)).toEqual(['packages/b.ts'])
+    expect(parted.warns.map((v) => v.path)).toEqual(['packages/c.ts'])
+    expect(parted.stale).toEqual(['packages/gone.ts'])
+  })
+
+  it('does not grandfather warnings even when listed', () => {
+    const parted = partitionViolations(
+      [{ path: 'packages/c.ts', lines: 350, level: 'warn', limit: 300 }],
+      ['packages/c.ts'],
+    )
+    expect(parted.grandfathered).toEqual([])
+    expect(parted.warns).toHaveLength(1)
+  })
+})
+
 describe('CLI', () => {
   let root: string
   beforeEach(() => {
@@ -181,5 +263,44 @@ describe('CLI', () => {
 
   it('rejects unknown --kind', () => {
     expect(run(['--kind', 'nope'], root).code).toBe(1)
+  })
+
+  it('--kind ts exits 1 for a 601-line file and 0 for 600', () => {
+    write(root, 'packages/a/src/warn.ts', 600)
+    expect(run(['--kind', 'ts'], root).code).toBe(0)
+    write(root, 'packages/a/src/err.ts', 601)
+    const result = run(['--kind', 'ts'], root)
+    expect(result.code).toBe(1)
+    expect(result.stdout).toContain('packages/a/src/err.ts: 601 lines (error, limit 600)')
+  })
+
+  it('grandfathers baseline entries and fails on new error files', () => {
+    write(root, 'packages/a/src/old.ts', 700)
+    writeFileSync(join(root, 'baseline.json'), JSON.stringify({ ts: ['packages/a/src/old.ts'] }))
+    const known = run(['--kind', 'ts', '--baseline', 'baseline.json'], root)
+    expect(known.code).toBe(0)
+    expect(known.stdout).toContain('packages/a/src/old.ts: 700 lines (error (grandfathered), limit 600)')
+
+    write(root, 'packages/a/src/new.ts', 700)
+    const fresh = run(['--kind', 'ts', '--baseline', 'baseline.json'], root)
+    expect(fresh.code).toBe(1)
+    expect(fresh.stdout).toContain('packages/a/src/new.ts: 700 lines (error, limit 600)')
+  })
+
+  it('reports stale baseline entries', () => {
+    write(root, 'packages/a/src/small.ts', 400)
+    writeFileSync(join(root, 'baseline.json'), JSON.stringify({ ts: ['packages/a/src/small.ts'] }))
+    const result = run(['--kind', 'ts', '--baseline', 'baseline.json'], root)
+    expect(result.code).toBe(0)
+    expect(result.stdout).toContain('baseline entry is stale')
+  })
+
+  it('--json includes grandfathered and stale paths', () => {
+    write(root, 'packages/a/src/old.ts', 700)
+    writeFileSync(join(root, 'baseline.json'), JSON.stringify({ ts: ['packages/a/src/old.ts'] }))
+    const { stdout } = run(['--kind', 'ts', '--json', '--baseline', 'baseline.json'], root)
+    const parsed = JSON.parse(stdout) as { grandfathered: string[]; stale: string[] }
+    expect(parsed.grandfathered).toEqual(['packages/a/src/old.ts'])
+    expect(parsed.stale).toEqual([])
   })
 })

@@ -1,12 +1,23 @@
 #!/usr/bin/env tsx
 /**
- * Markdown file-size gate (`pnpm lint:size`).
+ * File-size gate (`pnpm lint:size`).
  *
- * Hand-written docs stay navigable: > `warn` lines prints a warning (exit 0),
- * > `error` lines fails the gate (exit 1). Scope matches the markdownlint docs
- * gate (`.markdownlint-cli2.jsonc`) plus documented exclusions.
+ * Hand-written source stays navigable: > `warn` lines prints a warning (exit 0),
+ * > `error` lines fails the gate (exit 1).
  *
- * Exclusions and why:
+ * Kinds:
+ * - `md` — documentation, scoped like the markdownlint docs gate
+ *   (`.markdownlint-cli2.jsonc`) plus documented exclusions.
+ * - `ts` — tracked TypeScript sources and tests under `packages/`, `scripts/`
+ *   and `samples/`. Generated files (`*.d.ts`, `packages/*\/src/generated/**`,
+ *   `samples/**\/runs|out/**`) are excluded: they are not hand-edited.
+ *
+ * Baseline ratchet: `.file-size-baseline.json` lists files that are already over
+ * the error limit. They still print as `error (grandfathered)` but do not fail
+ * the gate, so the set can be burned down without blocking unrelated work.
+ * Entries that drop under the limit are reported as stale.
+ *
+ * Markdown exclusions and why:
  * - `**` `*.ignore.md`, `docs/plans/**`, `docs/superpowers/**`, `docs/features/**`
  *   — same ignores as the markdownlint gate (scratch/generated areas).
  * - `docs/ideas/**` — scratch idea dumps; convention is to rename raw notes to
@@ -15,9 +26,10 @@
  *   `packages/cli/scripts/gen-skill.mjs`; splitting breaks the skill contract.
  * - `docs/kanban.md` — machine-mutated board that grows with task count.
  *
- * Usage: tsx scripts/lint-file-size.ts [--kind md] [--json] [--verbose]
+ * Usage: tsx scripts/lint-file-size.ts [--kind md|ts] [--json] [--verbose]
+ *        [--baseline <path>]
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
 export interface SizeLimit {
@@ -49,6 +61,26 @@ export const KINDS: KindConfig[] = [
       'docs/kanban.md',
     ],
   },
+  {
+    kind: 'ts',
+    warn: 300,
+    error: 600,
+    globs: [
+      'packages/**/*.ts',
+      'packages/**/*.tsx',
+      'scripts/**/*.ts',
+      'samples/**/*.ts',
+      'samples/**/*.tsx',
+    ],
+    ignores: [
+      '**/*.d.ts',
+      '**/generated/**',
+      '**/node_modules/**',
+      '**/dist/**',
+      'samples/**/runs/**',
+      'samples/**/out/**',
+    ],
+  },
 ]
 
 export interface Violation {
@@ -56,6 +88,10 @@ export interface Violation {
   lines: number
   level: 'warn' | 'error'
   limit: number
+}
+
+export interface Baseline {
+  [kind: string]: string[]
 }
 
 /** Convert a glob (`**`, `*`, `?`) to an anchored RegExp for POSIX paths. */
@@ -136,11 +172,57 @@ export function collectViolations(config: KindConfig, root: string): Violation[]
   return violations
 }
 
-function main(): void {
-  const args = process.argv.slice(2)
+/** Read the baseline ratchet file. Missing file = empty baseline. */
+export function loadBaseline(path: string): Baseline {
+  if (!existsSync(path)) return {}
+  const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error(`baseline must be an object of kind -> path[]: ${path}`)
+  }
+  const baseline: Baseline = {}
+  for (const [kind, paths] of Object.entries(parsed)) {
+    if (!Array.isArray(paths) || paths.some((p) => typeof p !== 'string')) {
+      throw new Error(`baseline '${kind}' must be an array of strings: ${path}`)
+    }
+    baseline[kind] = paths as string[]
+  }
+  return baseline
+}
+
+export interface PartitionedViolations {
+  /** Error-level violations not covered by the baseline: these fail the gate. */
+  errors: Violation[]
+  /** Error-level violations listed in the baseline: reported, not blocking. */
+  grandfathered: Violation[]
+  warns: Violation[]
+  /** Baseline entries that no longer exceed the error limit. */
+  stale: string[]
+}
+
+/** Split violations into blocking errors, grandfathered errors and warnings. */
+export function partitionViolations(
+  violations: Violation[],
+  baselinePaths: readonly string[],
+): PartitionedViolations {
+  const known = new Set(baselinePaths)
+  const errors: Violation[] = []
+  const grandfathered: Violation[] = []
+  const warns: Violation[] = []
+  for (const v of violations) {
+    if (v.level === 'warn') warns.push(v)
+    else if (known.has(v.path)) grandfathered.push(v)
+    else errors.push(v)
+  }
+  const overLimit = new Set(violations.filter((v) => v.level === 'error').map((v) => v.path))
+  const stale = baselinePaths.filter((p) => !overLimit.has(p)).sort()
+  return { errors, grandfathered, warns, stale }
+}
+
+function parseArgs(args: string[]): { kind: string; json: boolean; verbose: boolean; baseline: string } {
   let kind = 'md'
   let json = false
   let verbose = false
+  let baseline = '.file-size-baseline.json'
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
     if (arg === '--kind') {
@@ -149,14 +231,23 @@ function main(): void {
       json = true
     } else if (arg === '--verbose') {
       verbose = true
+    } else if (arg === '--baseline') {
+      baseline = args[++i] ?? ''
     } else if (arg === '-h' || arg === '--help') {
-      console.log('Usage: tsx scripts/lint-file-size.ts [--kind md] [--json] [--verbose]')
-      return
+      console.log(
+        'Usage: tsx scripts/lint-file-size.ts [--kind md|ts] [--json] [--verbose] [--baseline <path>]',
+      )
+      process.exit(0)
     } else {
       console.error(`Error: unknown option: ${arg}`)
       process.exit(1)
     }
   }
+  return { kind, json, verbose, baseline }
+}
+
+function main(): void {
+  const { kind, json, verbose, baseline: baselinePath } = parseArgs(process.argv.slice(2))
 
   const config = KINDS.find((k) => k.kind === kind)
   if (!config) {
@@ -166,20 +257,36 @@ function main(): void {
 
   const root = process.cwd()
   const violations = collectViolations(config, root)
-  const errors = violations.filter((v) => v.level === 'error')
-  const warns = violations.filter((v) => v.level === 'warn')
+  const baseline = loadBaseline(join(root, baselinePath))[kind] ?? []
+  const { errors, grandfathered, warns, stale } = partitionViolations(violations, baseline)
 
   if (json) {
     console.log(
-      JSON.stringify({ kind, warn: config.warn, error: config.error, violations }, null, 2),
+      JSON.stringify(
+        {
+          kind,
+          warn: config.warn,
+          error: config.error,
+          violations,
+          grandfathered: grandfathered.map((v) => v.path),
+          stale,
+        },
+        null,
+        2,
+      ),
     )
   } else {
     for (const v of violations) {
-      console.log(`${v.path}: ${v.lines} lines (${v.level}, limit ${v.limit})`)
+      const note = grandfathered.includes(v) ? ' (grandfathered)' : ''
+      console.log(`${v.path}: ${v.lines} lines (${v.level}${note}, limit ${v.limit})`)
     }
-    if (verbose || warns.length > 0 || errors.length > 0) {
+    for (const path of stale) {
+      console.log(`${path}: baseline entry is stale (now under the error limit)`)
+    }
+    if (verbose || warns.length > 0 || errors.length > 0 || grandfathered.length > 0 || stale.length > 0) {
       console.log(
-        `lint:size (${kind}): ${errors.length} error(s), ${warns.length} warning(s), limits warn>${config.warn} error>${config.error}`,
+        `lint:size (${kind}): ${errors.length} error(s), ${grandfathered.length} grandfathered, ` +
+          `${warns.length} warning(s), limits warn>${config.warn} error>${config.error}`,
       )
     }
   }

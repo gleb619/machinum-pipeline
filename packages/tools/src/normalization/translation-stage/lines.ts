@@ -1,0 +1,284 @@
+import { extractXmlResultEntries } from '../../core/prompt-blocks.js'
+import { LineParityError, lintLineParity } from '../../verification/line-parity-linter.js'
+import { stripTerms } from '../term-tagger.js'
+import type { Glossary } from '../term-tagger.js'
+import { buildTranslationPrompt, cleanTranslation, joinReplyLines } from '../translation-prompt.js'
+import type { TranslateWorkMode } from '../translation-prompt.js'
+import { DEFAULT_TRANSLATE_MAX_TOKENS } from './config.js'
+import { debugDump } from './debug.js'
+
+/** One non-blank body line of a chapter, with its index in the source line array. */
+export interface LineJob {
+  index: number
+  text: string
+}
+
+/** Per-chapter request accounting (logged as `translate chapter=… lines=… calls=…`). */
+export interface TranslateChapterStats {
+  /** Non-blank body lines of the chapter (the heading and fenced code excluded). */
+  lines: number
+  /** LLM requests actually sent: memo hits, skipped and replayed lines are not counted. */
+  calls: number
+  /** Lines recovered with a per-line request after their block failed. */
+  fallbackLines: number
+}
+
+export interface TranslateLinesOptions {
+  glossary: Glossary
+  summary: string
+  /**
+   * Ask the model for the `<terms>[]</terms>` report. Default: `translateTermsEnabled()`
+   * (`MT_TRANSLATE_TERMS=off` disables).
+   */
+  terms?: boolean
+  /** Pre-rendered named-entity block; empty = no block. */
+  entities?: string
+  /** Pre-rendered recurring-term block; empty = no block. */
+  vocabulary?: string
+  /** Pre-rendered "terms established in earlier chapters" block; empty = no block. */
+  priorTerms?: string
+  /** Chapter number of `tagged`: term state (ru/gender timelines) resolves at this chapter. */
+  chapter?: number
+  /** Translated `# ` heading text (without the `# `). */
+  titleRu: string
+  concurrency: number
+  /** Sends one prompt, returns the cleaned reply. */
+  ask: (system: string, user: string) => Promise<string>
+  /**
+   * Sends one prompt, returns the raw model content (no clean/parse). Block mode needs the raw
+   * structured reply to recover the lines a partial reply did produce; it falls back to `ask`
+   * when absent, which only works if `ask` returns that raw reply.
+   */
+  askRaw?: (system: string, user: string) => Promise<string>
+  /** Per-line memo of replies that already passed the line check (retry skips them). */
+  memo?: Map<string, string>
+  /**
+   * Scored-candidate fan-out for a block prompt (`MT_SCORED=1`). Returns the winning reply, or
+   * `undefined` when every candidate failed so the caller keeps the ordinary single-call path.
+   */
+  askScored?: (
+    system: string,
+    user: string,
+    source: string,
+    maxTokens: number,
+  ) => Promise<{ content: string; requests: number } | undefined>
+  /** Work mode of the per-line translation prompt. Default: `'plain'` (backward compatible). */
+  mode?: TranslateWorkMode
+  /**
+   * Consecutive body lines per LLM request in `xml` mode. Default `1` = one request per line
+   * (historical behaviour). A failed block is retried once; its still-failing lines then fall
+   * back to per-line requests, so a chapter keeps its 1:1 line mapping either way.
+   */
+  blockLines?: number
+  /** Output budget of every request. Default 2048; raise it for thinking models. */
+  maxTokens?: number
+  /** Called once per chapter, also when a line fails (the engine then retries the step). */
+  onStats?: (stats: TranslateChapterStats) => void
+}
+
+export async function* lines<T>(xs: readonly T[]): AsyncIterable<T> {
+  yield* xs
+}
+
+export function chunk<T>(xs: readonly T[], size: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < xs.length; i += size) out.push(xs.slice(i, i + size))
+  return out
+}
+
+export function linePrompt(job: LineJob, opts: TranslateLinesOptions) {
+  return buildTranslationPrompt({
+    text: job.text,
+    glossary: opts.glossary,
+    summary: opts.summary,
+    entities: opts.entities,
+    vocabulary: opts.vocabulary,
+    priorTerms: opts.priorTerms,
+    mode: opts.mode,
+    chapter: opts.chapter,
+    terms: opts.terms,
+  })
+}
+
+export function promptKey(prompt: { systemPrompt: string; userPrompt: string }): string {
+  return JSON.stringify([prompt.systemPrompt, prompt.userPrompt])
+}
+
+/** Translates one body line (plain single-line request), reusing the per-line memo. */
+export async function translateLine(
+  job: LineJob,
+  opts: TranslateLinesOptions,
+  stats: TranslateChapterStats,
+): Promise<string> {
+  const prompt = linePrompt(job, opts)
+  const key = promptKey(prompt)
+  const hit = opts.memo?.get(key)
+  if (hit !== undefined) return hit
+  stats.calls += 1
+  // plain mode: the model sometimes splits a long line: join it back (empty/bracket/other
+  // faults still fail); other modes already return exactly one line per input line
+  const reply = await opts.ask(prompt.systemPrompt, prompt.userPrompt)
+  // The prompt asks for the translation plus one trailing `<terms>` report block, and the
+  // model obeys literally: without this cleanup the block lands in the chapter text.
+  const clean = cleanTranslation(reply)
+  const ru = opts.mode === undefined || opts.mode === 'plain' ? joinReplyLines(clean) : clean
+  // parity is checked against the source line, not the (mode-wrapped) user prompt
+  const verdict = lintLineParity(stripTerms(job.text), ru, {
+    cyrillicSeverity: 'warn',
+    untranslatedSeverity: 'error',
+  })
+  if (!verdict.ok) {
+    debugDump(
+      opts.chapter,
+      `line-${job.index + 1}-fail`,
+      `${verdict.issues.map((i) => `${i.severity} ${i.code}: ${i.message}`).join('\n')}\n--- src ---\n${job.text}\n--- ru ---\n${ru}\n`,
+    )
+    throw new LineParityError(verdict, `chapter line ${job.index + 1}`)
+  }
+  opts.memo?.set(key, ru)
+  return ru
+}
+
+/**
+ * One reply value as a candidate line: `undefined` when it is empty or spans several lines.
+ * A value carrying an embedded newline means the model merged or split source lines; keeping it
+ * would either add a chapter line or silently swallow the neighbouring one, so the line is left
+ * to the per-line fallback instead.
+ */
+function candidateLine(value: string): string | undefined {
+  const trimmed = value.trim()
+  if (trimmed === '' || trimmed.includes('\n')) return undefined
+  return trimmed
+}
+
+/**
+ * Extracts the `<id>…<translated>` pairs of an `xml` block reply, keyed by the id the reply
+ * carries (never by document position, so a reordered, duplicated or missing entry cannot shift
+ * the later lines). A reply with no `<id>` at all falls back to document order. Missing,
+ * duplicated and multi-line entries stay `undefined` so the other lines of a partial reply can
+ * still be kept.
+ */
+function blockCandidates(reply: string, count: number): Array<string | undefined> {
+  const cleaned = cleanTranslation(reply)
+  const entries = extractXmlResultEntries(cleaned, 'translated')
+  const byId = new Map<number, string>()
+  const duplicate = new Set<number>()
+  for (const entry of entries) {
+    if (byId.has(entry.key)) duplicate.add(entry.key)
+    else byId.set(entry.key, entry.value)
+  }
+  const positional =
+    entries.length === 0
+      ? [...cleaned.matchAll(/<translated>([\s\S]*?)<\/translated>/g)].map((m) => m[1] ?? '')
+      : undefined
+  return Array.from({ length: count }, (_, i) => {
+    const id = i + 1
+    const raw = positional === undefined ? byId.get(id) : positional[i]
+    if (raw === undefined || duplicate.has(id)) return undefined
+    return candidateLine(raw)
+  })
+}
+
+/** Lines of a block reply that are present and pass the single-line parity check. */
+function passingBlockLines(block: readonly LineJob[], reply: string): Map<number, string> {
+  const candidates = blockCandidates(reply, block.length)
+  const passed = new Map<number, string>()
+  block.forEach((job, i) => {
+    const ru = candidates[i]
+    if (ru === undefined) return
+    const verdict = lintLineParity(stripTerms(job.text), ru, {
+      cyrillicSeverity: 'warn',
+      untranslatedSeverity: 'error',
+    })
+    if (verdict.ok) passed.set(job.index, ru)
+  })
+  return passed
+}
+
+/**
+ * Translates one block of consecutive lines in `xml` mode. One retry of the whole block, then a
+ * per-line request for every line the block still did not return; lines that passed are kept.
+ * A line whose per-line reply also fails parity throws the retryable {@link LineParityError}.
+ */
+export async function translateBlock(
+  block: readonly LineJob[],
+  opts: TranslateLinesOptions,
+  stats: TranslateChapterStats,
+): Promise<Map<number, string>> {
+  const send = opts.askRaw ?? opts.ask
+  const prompt = buildTranslationPrompt({
+    text: block.map((job) => job.text).join('\n'),
+    glossary: opts.glossary,
+    summary: opts.summary,
+    entities: opts.entities,
+    vocabulary: opts.vocabulary,
+    priorTerms: opts.priorTerms,
+    mode: 'xml',
+    chapter: opts.chapter,
+    terms: opts.terms,
+  })
+  const passed = new Map<number, string>()
+  const attempt = async () => {
+    debugDump(
+      opts.chapter,
+      'block-prompt',
+      `${prompt.systemPrompt}\n\n===== USER =====\n\n${prompt.userPrompt}`,
+    )
+    const source = block.map((job) => job.text).join('\n')
+    const scored = opts.askScored
+      ? await opts.askScored(
+          prompt.systemPrompt,
+          prompt.userPrompt,
+          source,
+          opts.maxTokens ?? DEFAULT_TRANSLATE_MAX_TOKENS,
+        )
+      : undefined
+    let reply: string
+    if (scored) {
+      stats.calls += scored.requests
+      reply = scored.content
+    } else {
+      // No scored stage, or every candidate failed: today's single-candidate path.
+      stats.calls += 1
+      reply = await send(prompt.systemPrompt, prompt.userPrompt)
+    }
+    debugDump(opts.chapter, 'block-reply', reply)
+    debugDump(
+      opts.chapter,
+      'block-candidates',
+      JSON.stringify(
+        { block: block.map((job) => job.text), candidates: blockCandidates(reply, block.length) },
+        null,
+        2,
+      ),
+    )
+    for (const [index, ru] of passingBlockLines(block, reply)) {
+      if (!passed.has(index)) passed.set(index, ru)
+    }
+  }
+  // A truncated reply throws LlmError, a garbled one yields no/missing ids: retry the block once
+  // before paying for per-line requests.
+  try {
+    await attempt()
+  } catch {
+    // the retry below decides whether this is recoverable
+  }
+  if (passed.size < block.length) {
+    try {
+      await attempt()
+    } catch {
+      // still failing: per-line fallback below recovers the lines one by one
+    }
+  }
+  // Memoise block results under the ordinary per-line key, so a resumed run re-sends nothing.
+  for (const job of block) {
+    const ru = passed.get(job.index)
+    if (ru !== undefined) opts.memo?.set(promptKey(linePrompt(job, opts)), ru)
+  }
+  for (const job of block) {
+    if (passed.has(job.index)) continue
+    stats.fallbackLines += 1
+    passed.set(job.index, await translateLine(job, opts, stats))
+  }
+  return passed
+}

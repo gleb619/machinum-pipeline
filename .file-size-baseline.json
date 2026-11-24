@@ -1,0 +1,31 @@
+{
+  "ts": [
+    "packages/cli/src/commands/info.ts",
+    "packages/cli/src/commands/vault.ts",
+    "packages/cli/src/commands/worker.ts",
+    "packages/cli/src/utils/remote-client.ts",
+    "packages/cli/src/utils/remote-run.ts",
+    "packages/cli/tests/commands/explain.test.ts",
+    "packages/core/src/dsl.ts",
+    "packages/core/src/engine/runner.ts",
+    "packages/core/src/pipeline-explanation.ts",
+    "packages/core/src/secrets.ts",
+    "packages/core/src/text-split.ts",
+    "packages/core/src/types/domain.ts",
+    "packages/core/src/uri.ts",
+    "packages/core/tests/engine/git-worktree.test.ts",
+    "packages/mcp/src/handlers.ts",
+    "packages/tools/src/core/llm-context.ts",
+    "packages/tools/src/core/llm-gate.ts",
+    "packages/tools/src/index.ts",
+    "packages/tools/src/modification/browser-translate-server.test.ts",
+    "packages/tools/src/modification/browser-translate-server.ts",
+    "packages/tools/src/modification/browser-translate.ts",
+    "packages/tools/src/normalization/glossary-extractor.ts",
+    "packages/tools/src/normalization/translation-stage.ts",
+    "packages/tools/tests/chapter-doc.test.ts",
+    "packages/tools/tests/chapter-stage-tools.test.ts",
+    "packages/waypoint/tests/builtins/md.test.ts",
+    "samples/sample2-practical/scripts/compare-runs.ts"
+  ]
+}

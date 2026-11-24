@@ -1,0 +1,21 @@
+// Quality scoring helpers.
+export {
+  DEFAULT_SOFT_WEIGHTS,
+  scoreCandidate,
+  pickBest,
+  hashPrompt,
+  appendCandidateReport,
+  readCandidateReport,
+  buildCandidateReport,
+  type CandidateStage,
+  type CandidateResult,
+  type CandidateGateCode,
+  type CandidateScoreComponents,
+  type SoftWeights,
+  type ScoreOptions,
+  type CandidateEvaluation,
+  type RejectedCandidate,
+  type PickResult,
+  type CandidateReportRow,
+  type CandidateReportEntry,
+} from '../quality/scored-candidates.js'
