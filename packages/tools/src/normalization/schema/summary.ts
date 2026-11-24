@@ -77,7 +77,8 @@ function normalizeSummaryReply(content: string): string {
   return lines.map((line) => line.replace(/^-\s+/, '').trim()).join(' ')
 }
 
-function validateSummary(raw: string, source: ChapterSource): PromptValidation<string> {
+/** Parse and coverage gate of a summary reply (shared with the scored-candidate core). */
+export function validateSummary(raw: string, source: ChapterSource): PromptValidation<string> {
   const content = normalizeSummaryReply(raw)
   const parseIssue = roundTripIssue(
     { ...source.doc, summary: content },
