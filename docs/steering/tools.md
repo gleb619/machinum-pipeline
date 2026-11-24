@@ -785,7 +785,7 @@ LanguageTool HTTP client for a self-hosted server (loopback only: `MT_LT_URL`, d
 
 ### `core/languagetool-install.ts` / `verification/languagetool-check.ts`
 
-- `languagetoolInstallTool(options?)` / `languagetoolInstall` (TL261, category `pipeline`) — writes
+- `languagetoolInstallTool(options?)` / `languagetoolInstall` (TL280, category `pipeline`) — writes
   the compose file through `dockerComposeEmitter` (service `languagetool`, pinned image, port 8010
   bound to **127.0.0.1**, `Java_Xms`/`Java_Xmx`/`mem_limit` configurable), optionally pulls the image
   and runs `docker compose -f <file> up -d` (injectable `docker` runner, `execFile` + argv, never a
@@ -793,7 +793,7 @@ LanguageTool HTTP client for a self-hosted server (loopback only: `MT_LT_URL`, d
   `{ ok, baseUrl, image, languageCount?, composePath, error? }` and records the
   `languagetoolServer` variable. A docker or readiness failure returns `ok: false` with an
   actionable message instead of a silent success.
-- `languagetoolCheckTool(options?)` / `languagetoolCheck` (TL262, category `validator`) —
+- `languagetoolCheckTool(options?)` / `languagetoolCheck` (TL281, category `validator`) —
   report-only grammar/style check: reads `env.item` / `env.items` (string or `{ text }`), chunks,
   one `/v2/check` call per chunk (bounded by `MT_LT_CONCURRENCY`), normalizes + dedupes. Returns the
   report `{ source: 'languagetool', checker, summary: { chunks, issues, durationMs, byCategory },
@@ -1432,8 +1432,8 @@ annotation. UC links point at [../guiding/uc.md](../guiding/uc.md).
 | TL258 | `gitStage`, `createGitStage` | `git-stage` | — | `modification/git-tools.ts` |
 | TL259 | `gitReset`, `createGitReset` | `git-reset` | — | `modification/git-tools.ts` |
 | TL260 | `gitCommit`, `createGitCommit` | `git-commit` | — | `modification/git-tools.ts` |
-| TL261 | `languagetoolInstall`, `languagetoolInstallTool` | `languagetool-install` | UC057 | `core/languagetool-install.ts` |
-| TL262 | `languagetoolCheck`, `languagetoolCheckTool` | `languagetool-check` | UC057 | `verification/languagetool-check.ts` |
+| TL280 | `languagetoolInstall`, `languagetoolInstallTool` | `languagetool-install` | UC057 | `core/languagetool-install.ts` |
+| TL281 | `languagetoolCheck`, `languagetoolCheckTool` | `languagetool-check` | UC057 | `verification/languagetool-check.ts` |
 
 ## Translation eval harness (`tests/eval/`)
 

@@ -92,13 +92,13 @@ export function languagetoolInstallTool(
   return defineTool<unknown, LanguageToolInstallResult>({
     name: 'languagetool-install',
     version: '1.0.0',
-    mdDescription:
+    description:
       'Provisions a self-hosted LanguageTool server: writes a docker-compose.yml with a ' +
       'loopback-only languagetool service (pinned image, bounded JVM heap), optionally pulls ' +
       'the image / runs `docker compose up -d`, and waits for GET /v2/languages. Records the ' +
       'languagetoolServer variable; readiness failure returns ok:false with an actionable message.',
     annotations: [
-      tool('TL261', {
+      tool('TL280', {
         name: 'languagetool-install',
         description: 'Composes and starts the local LanguageTool server, then probes readiness.',
         refs: ['UC057'],

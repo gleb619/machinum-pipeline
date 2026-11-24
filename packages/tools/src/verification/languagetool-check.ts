@@ -143,13 +143,13 @@ export function languagetoolCheckTool(
   return defineTool<unknown, LanguageToolReport>({
     name: 'languagetool-check',
     version: '1.0.0',
-    mdDescription:
+    description:
       'Checks text with a self-hosted LanguageTool server: chunks the document, calls ' +
       'POST /v2/check per chunk (form-urlencoded), normalizes and dedupes matches into ' +
       'issues with global offsets, and returns a JSON report. Report-only — the input text ' +
       'is never modified. Optional reportPath writes the report atomically.',
     annotations: [
-      tool('TL262', {
+      tool('TL281', {
         name: 'languagetool-check',
         description: 'Grammar/style report from the local LanguageTool server with global offsets.',
         refs: ['UC057'],
