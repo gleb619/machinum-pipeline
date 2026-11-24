@@ -17,8 +17,8 @@ Substitute these wherever the prompt says `<LINT>` / `<TEST>`:
 
 | Name   | Command |
 | ------ | ------- |
-| `LINT` | `pnpm lint && pnpm typecheck` |
-| `TEST` | `pnpm test` |
+| `LINT` | `pnpm exec biome ci . && npx tsc --noEmit` |
+| `TEST` | `npx vitest run` |
 
 ## Required Skills
 
@@ -26,7 +26,7 @@ Invoke before any work:
 
 - `caveman` — compressed communication throughout all sessions
 - `codegraph` — codebase exploration; never grep when `codegraph_*` tools are available
-- `at` — delegate code writing to subagents via the `at` CLI
+- `delegate-with-at` — delegate code writing to subagents via the `at` CLI
 
 ## Rules
 
@@ -40,16 +40,19 @@ Invoke before any work:
 
 ## State machine
 
-```text
+```
 CHECK ─► LINT ─► POLL ─► PREPARE ─► RUN ─► REVIEW ─► REPORT ─► ⏸
   │ job running  │ violations │ drained
   ▼ ⏸ one line   ▼ STOP       ▼ STOP
-```text
+```
 
 ### State: CHECK
 
 `at compose jobs`. Job `loop` `running` → `at compose logs loop -n 20`, report one line, ⏸ end tick.
-Never start a second job. Otherwise → **LINT**.
+Never start a second job. If the loop was started with a stop time ("stop after HH:MM") and it is now
+past: do NOT start a new job — let a running job finish, then `CronDelete` every job referencing this
+file (`ScheduleWakeup` with `stop: true` in dynamic mode) and **STOP** (`LOOP: TIME WINDOW`).
+Otherwise → **LINT**.
 
 ### State: LINT
 
@@ -77,37 +80,26 @@ at compose --loop --worktree --merge --max-tasks 3 --stop-on-fail \
 
 ⏸ end tick. The job works up to 3 tasks (claim → implement → test gate → merge); the next tick enters **CHECK**.
 
-#### Parallel mode (independent tasks)
-
-When several executable tasks touch disjoint packages/files and have no `Blocked By` edge between them,
-compose them in one batch instead of serially:
-
-```bash
-at compose --tasks T101,T102,T103 --parallel 3 --worktree \
-  --test-cmd '<LINT>' --background --name loop-par
-```
-
-- `--parallel N` requires `--worktree`; each task gets `<repo>-<id>` and `feat/<id>`.
-- Pre-create the worktrees with `at worktree-new <id> --copy .ollama-remote.md` so gitignored folders
-  (`node_modules`, `dist`, `.mt`) are linked — `--worktree` alone does not link them.
-- Batch only disjoint write scopes. Never mix two tasks that edit the same package, and never parallelize
-  `studio`/`webui` (`packages/components`) tasks: they share the shell files and must stay serial.
-- Add `--merge` only when every task is gate-green; merges serialize, and a rebase/FF failure halts the batch
-  so the next task never builds on an unmerged base.
-- Keep batches small (3-4): concurrent full test suites overload the host and turn timing tests flaky.
-
 ### State: REVIEW
 
 Entered on a tick where `at compose jobs` shows `loop` exited. `at kanban list`:
 
-- Row `Blocked`: read `~/.at/compose/<id lowercase>/outcome.md`, report the cause. Retry at most once
-  (`at kanban status <ID> Backlog`), second block → leave it for a human.
-- Log shows `merge feat/<id>: FAILED DIRTY_WORKTREE` (task finished but changes uncommitted), or any worktree/gate
-  env problem: finish it yourself in the worktree — commit only task files (never `node_modules`, stray generated
-  files), `git rebase main`, run the gate, `git merge --ff-only` from main, remove worktree + branch, then
-  `at kanban status <ID> Done` and restart the job. Do not stop for env problems.
-- Row newly `Done`: on main run `<LINT>` and `<TEST>`. Failure →
-  `at feedback add -k bug "<ID> broke main: <output tail>"`, **STOP** (`LOOP: MAIN BROKEN`).
+- Row `In Progress` (job died mid-task): compose resume is implicit — start the same job again with the
+  exact **RUN** command, once. Second exit on the same task → read `~/.at/compose/<id lowercase>/outcome.md`,
+  report the cause, leave it for a human.
+- Row `Blocked`: read `~/.at/compose/<id lowercase>/outcome.md`, report the cause (including any
+  `## Root cause` section). Retry at most once (`at kanban status <ID> Backlog`), second block →
+  leave it for a human.
+- Compose state `DONE` but the work never landed on main (old job died between test gate and merge):
+  the worktree `../<repo>-<id lowercase>` on `feat/<id lowercase>` holds committed work — merge it:
+  `bash scripts/merge-worktree.sh ../<repo>-<id lowercase> feat/<id lowercase>` (compose auto-commits
+  the worktree before merging; if it reported a commit/merge failure, fix the cause it logged first).
+- Row newly `Done`: on main run `<LINT>` and `<TEST>`, then `CI=true pnpm install --frozen-lockfile`
+  to catch node_modules drift after merges. A failure counts only when it is new: rerun the failing
+  command (or its narrowest scope) at clean main HEAD — if it fails there too, log
+  `at feedback add -k bug "<test> pre-existing on main: <output tail>"` and continue; only a new
+  failure stops the loop: `at feedback add -k bug "<ID> broke main: <output tail>"`, **STOP**
+  (`LOOP: MAIN BROKEN`).
 
 Then → **REPORT**.
 
@@ -118,7 +110,8 @@ Then → **POLL** (new work) or ⏸.
 
 ### State: STOP
 
-Terminal. Print one signal: `LOOP: BOARD DRAINED`, `LOOP: BOARD INVALID`, `LOOP: MAIN BROKEN`.
+Terminal. Print one signal: `LOOP: BOARD DRAINED`, `LOOP: BOARD INVALID`, `LOOP: MAIN BROKEN`,
+`LOOP: TIME WINDOW`.
 
 1. `CronList`, then `CronDelete` every job whose prompt references this file.
 2. In dynamic mode, `ScheduleWakeup` with `stop: true`. Never schedule another wakeup or `CronCreate`.
