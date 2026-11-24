@@ -129,7 +129,7 @@ duplicate of `packages/core/src/embed.ts`: `readFileSync`/`statSync` + `scryptSy
 picked up by the regular ≤2s poll with no background refresh.
 
 The vault is written by `mt vault` (`packages/cli/src/commands/vault.ts`, see
-[docs/steering/cli.md](cli.md#srccommandsvaultts)); the router only reads it. Format and CLI:
+[docs/steering/cli.md](cli/commands.md#srccommandsvaultts)); the router only reads it. Format and CLI:
 [docs/vault.md](../guiding/vault.md).
 
 ## Security Model (T119)

@@ -1,0 +1,147 @@
+# Layout — Studio shell
+
+> Part of [the layout contract](../layout.md).
+
+## 10. Studio shell (target layout)
+
+**Status: planned.** Web ships first; the TUI adopts the same workspace tabs/accordion contract in phase 3 (§10.8,
+§10.9) — the shell is not web-only. The TUI has no editor or graph pane, so §10.4–§10.6 apply to web only. §1–§9
+stay valid: screens, labels, colours and states are reused inside the new shell.
+
+### 10.1 Skeleton
+
+This is the **web** host. In VS Code the editor pane is the native editor and the sidebar/toolbar/status bar are native
+VS Code UI; the graph pane is the shared component ([§11](hosts.md#11-hosts-web-and-vs-code-shared-components)).
+
+```text
+┌────────────────────────────────────────────────────────────────────────────┐
+│ Mt  ▸ pipeline.ts      [▶ Run] [⏸ Pause] [■ Stop]  [Auto-layout] [Save]    │ toolbar
+├────────────────────────────────────────────────────────────────────────────┤
+│ ▎pipeline.ts × │ run 8f3a × │ pipelines × │ …                       ⌄      │ tab strip
+├──┬─────────────────────────────┬─┬───────────────────────────────────────┤
+│☰ │ editor tab: pipeline.ts     │ │ ┌─ Source ─▶ Tool ─▶ Target ─┐        │
+│📁│ ┌─────────────────────────┐ │▮│ │  (Vue Flow, read-only v1)   │ [mini] │
+│▶ │ │ definePipeline()        │ │ │ └────────────────────────────┘        │
+│⚙ │ │  .from('md://…')        │ │ │                                       │
+│  │ │  .use(translate)        │ │ │                                       │
+│  │ └─────────────────────────┘ │ │                                       │
+├──┴─────────────────────────────┴─┴───────────────────────────────────────┤
+│ ● running  run 8f3a…  step 3/7  items 120   router $0.42        UTF-8  Ln 4 │ status bar
+└────────────────────────────────────────────────────────────────────────────┘
+ rail(48px)  editor pane (Monaco)   splitter  graph pane (Vue Flow)
+```
+
+Zones (names fixed, same wording in code and docs):
+
+| Zone | Name | Content |
+|---|---|---|
+| top | **Toolbar** | title/breadcrumb left, run controls centre, graph/editor actions right |
+| under toolbar | **Tab strip** | workspace tabs (§10.9); one strip per window |
+| under tab strip | **Toast** | optional one-line message, same text/colours as §3 |
+| left | **Sidebar** | activity rail + collapsible panel (§10.2) |
+| centre-left | **Editor pane** | Monaco, pipeline module source |
+| centre-right | **Graph pane** | Vue Flow view of the pipeline steps |
+| middle | **Splitter** | draggable divider between editor and graph |
+| bottom | **Status bar** | run state, step, counts, router cost, cursor position |
+
+The §3 toast row sits just under the tab strip, above the panes; in the shipped §3 shell it stays under the header.
+Header tabs from §2 become **workspace tabs** (§10.9): each screen is one singleton view tab and the sidebar rail is
+a shortcut that opens-or-focuses it. The sidebar panel lists documents
+(pipelines, runs); clicking a row opens a document tab. Run detail is a document tab too. Default view on open:
+Pipelines tab active, sidebar expanded, first pipeline loaded.
+
+### 10.2 Sidebar
+
+- Two states: **rail** (48 px, icons only, vertical line) and **expanded** (240 px, rail + panel with labels).
+- Rail icons, fixed order top to bottom: Pipelines, Runs, Router, Workers; Settings pinned at the bottom.
+- Rail click = `openTab({ id: 'view:<screen>' })` (§10.9): first click opens the tab, every later click only focuses
+  it. The rail is navigation chrome, never a tab itself — every screen must also be reachable without the sidebar
+  (TUI has none, deep links exist).
+- Click the active icon or press `Ctrl+B` to toggle the panel; click another icon while collapsed = expand to that panel.
+- Active icon = bright with a left accent bar; hover shows a tooltip with the screen name from §2.
+- Width animates (`transition-[width] duration-200`); state persisted in `localStorage` key `mt-sidebar`
+  (`{ collapsed, panel }`), wrapped in try/catch. Below 768 px the sidebar is an overlay drawer, collapsed by default.
+- a11y: toggle is a `<button aria-expanded aria-controls>`, rail is `role="tablist"` (`aria-orientation="vertical"`),
+  icon buttons carry `aria-label` = screen name.
+
+### 10.3 Toolbar
+
+| Button | Label | Colour | Action |
+|---|---|---|---|
+| Run | `▶ Run` | green | `POST /api/runs/start` for the open pipeline |
+| Pause / Resume | `⏸ Pause` / `▶ Resume` | yellow / green | same endpoints as §1; state decides |
+| Stop | `■ Stop` | red, confirms first | planned: needs `POST /api/runs/:id/stop` (no API yet) |
+| Auto-layout | `Auto-layout` | neutral | re-run dagre on the graph |
+| Save | `Save` | neutral | write editor text back to the pipeline file (needs write API) |
+
+Labels are literal, same rule as §4. Buttons disabled (not hidden) when the state does not allow them.
+
+**Target rule.** Toolbar buttons act on the **active tab's** run or pipeline only — never on a row, node or selection
+in another panel. A `view:` tab resolves the pipeline from its breadcrumb; a `run:` tab resolves the run from its
+tab id. Hovering a row somewhere else does not retarget the toolbar.
+
+Keys: `Ctrl+Enter` run, `Ctrl+S` save, `Ctrl+B` sidebar, `Ctrl+J` focus graph, `Ctrl+K Z` swap panes (optional).
+
+### 10.4 Editor pane
+
+- `monaco-editor` loaded lazily (`defineAsyncComponent` + dynamic `import()`); never in the initial chunk.
+- Workers bundled in Vite via `vite-plugin-monaco-editor-esm` (only `editorWorkerService` + `typescript`); a missing
+  worker is a build-time/CI failure, not a runtime surprise.
+- Theme follows the page theme: `vs` when the document theme is light (the default), `vs-dark` when
+  `html[data-theme='dark']`; the theme is read from the same source as the rest of the app (no separate editor
+  setting in v1). Language `typescript`; type definitions of `@mt/core` DSL fed as extra lib so `definePipeline()`
+  completes. Read from `GET /api/pipelines/source?declared=<declared>` (planned; `declared` is a path with
+  slashes, so it travels as a query parameter, never as one URL segment); v1 may be read-only.
+- Editor owns the source of truth; graph never writes back in v1.
+
+### 10.5 Graph pane (Vue Flow)
+
+Library: `@vue-flow/core` + `@vue-flow/background`, `minimap`, `controls`. Import `@vue-flow/core/dist/style.css`
+and the default theme once; override colours with the §5 palette.
+
+- **Data**: nodes/edges come from the server, not from parsing TS in the browser. Pipelines are real modules (loops,
+  helpers, conditionals), so static AST parsing is unreliable. Use `mt explain --json` shape served as
+  `GET /api/pipelines/graph?declared=<declared>` →
+  `{ declared, pipelines: { name, nodes: { id, kind, name, step, loc? }[], edges: { source, target }[] }[] }` (planned;
+  reuses the `explain` loader, runs no Runner). v1 answers for the first declared pipeline only; the array keeps a
+  pipeline selector additive. Refresh debounced (500 ms) after save, not per keystroke.
+- **Node types** (custom node per step kind): `source`, `tool`, `flatMap`, `tap`, `subflow`, `fork`, `target`.
+  Header = kind badge + name; body = key config (URI, batch size); right/left `Handle`s for edges.
+- **Run state**: `data.state` maps to the §5 colours (border + dot). Live updates from the run's `/events` SSE
+  mutate node data only (`updateNodeData`); positions never change on state updates.
+- **Layout**: `dagre` (`rankdir: LR`), computed when step count or edges change or on `Auto-layout`; then
+  `fitView({ padding: 0.2 })` after nodes are measured (`onNodesInitialized`). Cache positions per node id so edits
+  that keep ids do not reshuffle.
+- **Interaction v1**: pan, zoom, select; `nodesDraggable` on, `nodesConnectable` off, `elementsSelectable` on.
+  Selecting a node reveals its call site in the editor (`editor.revealLineInCenter`) when `step.loc` is present.
+- **Resize**: `ResizeObserver` on the pane, debounced 150 ms, then `fitView`. Container needs explicit height.
+- Components: Background (dots), Controls (bottom-left), MiniMap (bottom-right, hidden under 1100 px).
+
+### 10.6 Splitter
+
+`splitpanes` (Vue 3) for editor/graph, horizontal split, min 25 % each, default 45/55, size persisted in
+`localStorage` key `mt-split`. Keyboard: focus splitter, `←`/`→` resize by 2 %, `Home`/`End` collapse a side.
+Dragging must not trigger a graph re-layout; only `fitView` after drag ends (`@resized`).
+
+### 10.7 Status bar
+
+One line, left to right: state dot + `STATE` (§5 colour), run id (short), `step N/M`, `items N`, router cost today,
+then right-aligned: connection (`SSE ● / ○`), cursor `Ln, Col`. Empty state text: `No run selected.`
+
+### 10.8 Delivery order
+
+1. Shell: workspace store (open-or-focus, preview, close, restore) + tab strip, toolbar, sidebar rail/expand, splitter,
+   status bar; existing screens as view tabs (no Monaco/Flow yet).
+2. Monaco editor pane, lazy-loaded, read-only source from API.
+3. Graph API (`/graph`) + Vue Flow read-only render + dagre layout.
+4. Run wiring: toolbar buttons, node run-state via SSE, status bar, stop endpoint.
+5. Save/edit loop and node↔editor reveal; label tests per §8.
+6. **TUI parity (phase 3).** Views column + accordion (§10.9), Run detail panes (§10.10), toolbar actions bound to
+   the §7 keys.
+
+Pitfalls: tab ids derived from the click instead of the target (duplicate tabs); `activeTab` state duplicated per
+screen instead of one workspace store; Monaco worker config in production builds; `fitView` before nodes are measured; re-layout on every
+change causing flicker; Vue Flow container without height renders nothing; shipping Monaco in the main bundle;
+state persisted in `localStorage` must tolerate it being unavailable.
+
+Reference docs: [Vue Flow guide](https://vueflow.dev/guide/) (getting started, nodes, `useVueFlow`, utils).

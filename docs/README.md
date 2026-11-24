@@ -17,6 +17,8 @@ Also here: [memory.md](memory.md) — the project **journal**: an ai-memory wiki
 
 Also here: [install.sh](install.sh) — installer (binary / `--docker` / `--from-source`; see [guiding/installation.md](guiding/installation.md)). Repo-root `Dockerfile` + `docker/entrypoint.sh` build the image; `.github/workflows/{ci,release}.yml` run CI and releases.
 
+File-size gate (`pnpm lint:size`, part of `pnpm lint`): hand-written Markdown over 150 lines warns, over 300 fails. Oversized docs are split into a short index page plus focused pages in a same-named directory (e.g. [steering/tools.md](steering/tools.md) → [steering/tools/](steering/tools/)). Excluded: `docs/SKILL.md` (single-file install payload), `docs/kanban.md` (machine-mutated), `docs/ideas/`, `docs/plans/`, `docs/features/`, `docs/superpowers/`, `*.ignore.md`.
+
 Everything else in this directory:
 
 - Flow docs (repo root): [kanban.md](kanban.md) (task board), [kanban-loop.md](kanban-loop.md), [kanban-compose.md](kanban-compose.md), [kanban-feeder-loop.md](kanban-feeder-loop.md) (automated loops), [change-workflow.md](change-workflow.md) (worktree → branch → gates → FF-merge lifecycle), [roadmap.md](roadmap.md) (book-processing pipeline roadmap for `samples/sample2-practical`: pipeline steps mapped to `at` kanban rows, request budget, risks).

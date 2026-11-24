@@ -1,0 +1,72 @@
+# Installation — Docker and gotchas
+
+> Part of [the installation guide](../installation.md).
+
+## Docker
+
+Image: `ghcr.io/gleb619/machinum-pipeline:<X.Y.Z | X.Y | latest>` (linux/amd64 + arm64, Debian slim,
+non-root user `mt` uid 1000, `WORKDIR /work`, `MT_HOME=/home/mt/.mt`). Built by the
+[`Dockerfile`](../../../Dockerfile) from the **released binary** (sha256-verified), not from npm: the
+artifact is a Bun binary, and the `mt` npm name is unscoped, which GitHub Packages' npm registry does not accept.
+Inside the container the name is plain `mt` (no `/usr/bin/mt` clash). No HEALTHCHECK: it is a CLI.
+The release is published by `.github/workflows/release.yml` on a `vX.Y.Z` tag (the package may need to be
+made public once in the GitHub package settings).
+
+```bash
+sh install.sh --docker --yes        # installs a wrapper `mt` in ~/.local/bin
+mt run ./pipelines/p.ts             # == docker run --rm -it --user $(id -u):$(id -g) -v $PWD:/work -w /work -v ~/.mt:/home/mt/.mt ... image run ./pipelines/p.ts
+
+# or by hand
+docker run --rm -v "$PWD":/work -v "$HOME/.mt":/home/mt/.mt ghcr.io/gleb619/machinum-pipeline:latest run ./pipelines/p.ts
+```
+
+What to mount:
+
+| Mount | Why |
+|---|---|
+| `$PWD` -> `/work` | project: `mt.json`, `pipelines/`, `.mt/` run state |
+| `~/.mt` -> `/home/mt/.mt` | `master.key`, embedded secret store (`secrets.embed.json`), user vault. Without it every `--rm` container forgets its key and its secrets |
+
+Env passed by the wrapper: `OPENROUTER_API_KEYS`, `MT_OLLAMA_URL`, `MT_ROUTER_URL`, `MT_LOG_LEVEL`, `MT_DEBUG`,
+`MT_EMBED_PASSWORD`. Extra flags: `MT_DOCKER_ARGS="-p 3000:3000"` (for `mt serve`), `MT_IMAGE` overrides the image.
+`localhost` inside the container is the container: point `MT_OLLAMA_URL` at the host/GPU address.
+
+**Master key in Docker.** Never bake a key into an image or commit it.
+
+- *First run (default):* the entrypoint (`mt-entrypoint`) generates `/home/mt/.mt/master.key` (mode 0600) when no key
+  source exists (no `MT_EMBED_PASSWORD(_FILE)`, no `$MT_HOME/master.key`, no `<project>/.mt/master.key`). It prints
+  only the path. It skips `--help`, `--version`, `skill`, `init` and `vault master-key ...`, and `MT_NO_AUTO_KEY=1` disables it.
+  This only helps if `/home/mt/.mt` **persists** (host dir or named volume `-v mt-home:/home/mt/.mt`).
+- *CI / orchestrators:* mount a secret and point at it, no key file is created:
+  `docker run -v ./mt_master_key:/run/secrets/mt_master_key:ro -e MT_EMBED_PASSWORD_FILE=/run/secrets/mt_master_key ...`
+  (compose: `secrets:` + the same env var; GitHub Actions: write the secret to a file, never echo it).
+- *Back it up:* lose `master.key` (or the secret) and `embed:` secrets are gone. `docker run --rm -v ~/.mt:/home/mt/.mt ... vault master-key status` shows the active source without printing the key.
+
+Build the image yourself:
+
+```bash
+docker build --build-arg MT_VERSION=0.1.0 -t mt .                      # from the GitHub release
+pnpm build:bin && docker build --build-arg MT_SOURCE=local -t mt .     # from packages/mt/dist/bin/mt (BuildKit)
+```
+
+**Dev services for pipelines** are a separate topic: the `dockerComposeEmitter` tool
+(`packages/tools/src/core/docker-compose.ts`) writes a `docker-compose.yml` with presets for
+`ollama`, `qdrant`, `lightrag` (the `lightrag` image is a placeholder — pin a real one first).
+
+## Gotchas
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `mt` prints tape usage | you ran `/usr/bin/mt` | use `mt-cli` |
+| `mt-cli: binary not found` | never built, or repo moved | `pnpm build:bin`; or set `MT_CLI_BIN` |
+| binary behaves like an old version | stale binary | rebuild: `pnpm build:bin` |
+| `mt-cli` not found in a new terminal | `~/.local/bin` not on PATH | add to `~/.profile` / `~/.bashrc` |
+| `GLIBC_2.x not found` | ancient distro / Alpine | use the musl target |
+| `install.sh`: could not determine the latest release | no release published / rate limited | `--version <v>` or `--from-source` |
+| `docker pull` denied | ghcr package still private | make it public in package settings, or `docker login ghcr.io` |
+| secrets vanish between `docker run`s | `~/.mt` not mounted | mount a volume/dir at `/home/mt/.mt` or use `MT_EMBED_PASSWORD_FILE` |
+| `mt serve` port busy | default port taken | `mt serve --port <p>` |
+| `mt serve` refuses a non-loopback host | no bearer token | set `MT_SERVE_TOKEN`, `--token-ref <ENV_OR_REF>`, or bind `127.0.0.1` |
+| `401 {"error":"Unauthorized"}` from `mt serve` | missing/wrong bearer token | add `Authorization: Bearer <secret>` (health is open) |
+| 401 / 429 from the LLM | keys missing or pool exhausted | `OPENROUTER_API_KEYS`, vault refs |
+| pipeline fails on a missing package | binary has no `node_modules` | project-local deps must be installed next to the pipeline |

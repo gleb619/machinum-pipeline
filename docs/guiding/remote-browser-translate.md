@@ -1,6 +1,6 @@
 # Remote browser translation
 
-← [Installation](installation.md) · [Tool catalogue](../steering/tools.md#modificationbrowser-translatets)
+← [Installation](installation.md) · [Tool catalogue](../steering/tools/llm.md#modificationbrowser-translatets)
 
 Run one long-lived Chrome worker on a remote PC and call it from `browserTranslate` over HTTP. Use this
 when the main machine has no Chrome, or when many runs should share one browser and one translation cache.

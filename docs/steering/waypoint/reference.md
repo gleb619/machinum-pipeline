@@ -1,0 +1,122 @@
+# Waypoint — URI schemes, annotations, atomicity
+
+> Part of [the waypoint steering doc](../waypoint.md).
+
+## URI Scheme Reference
+
+| ID | Scheme | File | Source | Target | Notes |
+|---|---|---|---|---|---|
+| WT001 | `jsonl://./file.jsonl` | `jsonl.ts` | ✓ | ✓ | Supports glob patterns for source |
+| WT002 | `md://./chapters/` | `md.ts` | ✓ | ✓ | Markdown files in directory; source `?split=chunks\|paragraphs\|lines` fans each file out with the registered splitter; target `?series=true` splits each document with the registered `series` splitter before writing |
+| WT003 | `hs://` / `http://` / `https://` | `http-server.ts` / `http-target.ts` | ✓ | ✓ | Long-lived HTTP POST endpoint (`hs://`/`http://`); outbound HTTP client (`http://`/`https://`) |
+| WT004 | `chapter://./en/` | `chapter-output.ts` | — | ✓ | Language-folder chapter layout (`<dir>/<lang>/chapter<N>.md`); sample1 registers this target under its own `@ru` alias; the read side is WT018 |
+| WT005 | `schema-doc://./docs/` | `schema-doc.ts` | ✓ | ✓ | Per-chapter schema doc files |
+| WT006 | `git://<path>?via=<scheme>&branch=<b>` | `git-worktree.ts` | ✓ | ✓ | Git worktree isolation; `via` (required) names any registered inner scheme; optional auto-commit on close |
+| WT007 | `range://<start>..<end>` | `range.ts` | ✓ | — | Integer generator; `?step=` magnitude, direction derived |
+| WT008 | `void://` | `void.ts` | — | ✓ | Discards everything (like /dev/null) |
+| WT009 | `console://` | `console.ts` | — | ✓ | Terminal sink (stdout/stderr), per-envelope, target-only |
+| WT010 | `events://<channel>` | `events.ts` | ✓ | ✓ | Source: live bus subscription — custom channel (`emitEvent()`) or lifecycle type, with `?only=`, `?limit=`, `?timeout=`. Target: run-scoped lifecycle log (`[lifecycle] …` lines) |
+| WT011 | `review://./out.md` | `review.ts` | — | ✓ | Glossary pending-proposals review queue as markdown |
+| WT012 | — | — | — | — | Retired write-side scheme: a string-form splitter subflow now auto-publishes into the matching `WT015` buffer |
+| WT013 | `ephemeral://<namespace>` / `mem://<namespace>` | `ephemeral.ts` | ✓ | ✓ | Process-local in-memory buffer; target clears on open |
+| WT014 | `batch://group\|members\|return` | `batch-scope.ts` | ✓ | ✓ | Child-side views of a batch subflow (`.subflow('batch://?size=N', pipe)`) |
+| WT015 | `batches://` … `words://` | `entity-buffers.ts` | ✓ | ✓ (`batches` only) | Typed entity-buffer family: `batches`, `chapters`, `paragraphs`, `chunks`, `tokens`, `lines`, `words`; ladder rungs are source-only |
+| WT016 | `book://./out/book` | `book.ts` | — | ✓ | Writes the assembled book: `book.md` (markdown) + `book.json` (TOC + warnings); needs the `book` variable from the `book-compiler` tool |
+| WT017 | `emit://<channel>` | `emit.ts` | — | ✓ | Publishes each envelope as a custom bus event; `?payload=item\|items\|envelope\|meta`. Consumed by an `events://<channel>` source |
+| WT018 | `chapter://./en/` | `chapter-input.ts` | ✓ | — | Chapter-typed source (directory, or a single `.md` file): one envelope per chapter with `meta.chapterNum` stamped, names decide the corpus and the `# Chapter N` heading fallback runs only on a corpus with no numbered names; `?only=1,3` narrows, else `MT_ONLY_CHAPTERS` |
+
+## Annotations
+
+Every scheme factory carries one sealed runtime `waypoint` annotation. The ID is the `ID`
+column above; source and target factories share it when they are one waypoint, while a side
+registered under its own ID gets its own row (`chapter://` is WT004 as target, WT018 as source).
+`meta.schemes` lists the URI schemes the factory serves and `meta.direction` is `source`,
+`target` or `both`. One ID may cover different scheme sets per direction — WT003 is the
+`hs://`/`http://` source and the `http://`/`https://` target. Each module annotates its factory
+right next to the registry call:
+
+```typescript
+// packages/waypoint/src/jsonl.ts
+annotate(
+  createJsonlSource,
+  waypoint('WT001', {
+    name: 'jsonl source',
+    description: 'Streams JSONL envelopes from a file or glob pattern.',
+    meta: { schemes: ['jsonl'], direction: 'source' },
+  }),
+)
+registry.registerSource('jsonl', createJsonlSource)
+
+// consumer
+annotationsOf(createJsonlSource) // [{ kind: 'waypoint', id: 'WT001', … }]
+```
+
+Scan the process-wide registry with `pnpm annotations --kind waypoint`. The
+`entity-buffers.ts` family keeps one annotation per export with `meta.schemes` covering
+all seven buffers (`WT015`). `WT012` is retired: splitter subflows auto-publish their
+children into the `WT015` buffer instead of a separate write-side scheme.
+
+Entity schemes descend the **Structure Ladder** (`jsonl://` → `md://` → `chunks://` ─┬→ `paragraphs://` → `lines://` → `words://` / └→ `tokens://` alternate) — see [Structure Ladder](wp-index.md#structure-ladder) below. Ladder rungs are **source-only** (creational); a string-form splitter subflow auto-publishes its output into the matching rung buffer. `batches://` is a non-ladder package buffer and stays bidirectional.
+
+## Source/Target Shape
+
+Every implementation follows the `Source<T>` / `Target<T>` interfaces from `@mt/core`.
+
+```typescript
+// Source: async generator
+class JsonlSource implements Source<unknown> {
+  uri: string
+  lifestyle: 'resumable'
+  async *start(ctx: SourceContext): AsyncIterable<ExchangeInput<unknown>> { … }   // stamp a stable `id`; the Runner runs toExchange
+  async *resume(ctx: SourceContext, cursor: unknown): AsyncIterable<ExchangeInput<unknown>> { … }   // stamp a stable `id`; the Runner runs toExchange
+}
+
+// Target: open/write/close lifecycle
+class JsonlTarget implements Target<unknown> {
+  uri: string
+  async open(ctx: TargetContext): Promise<void> { … }
+  async write(ex: Exchange<unknown>, ctx: TargetContext): Promise<void> { … }
+  async close(ctx: TargetContext): Promise<void> { … }
+}
+```
+
+### Source resume contract
+
+`resume(ctx, cursor)` must **skip `cursor` envelopes** of the source's deterministic ordering
+(`docs/steering/core.md` — Source cursor). The runner counts envelopes as the target accepts
+them and resumes at `sourceStart + envelopesWritten`; replaying already-accepted envelopes makes
+the runner double-count and the next resume silently skips unprocessed work. A non-number cursor
+means "skip nothing" (`sourceStart = 0`). All waypoint resumable orderings are deterministic
+(sorted file walks, buffer insertion order), so a plain skip is exact. Shared helper:
+`src/resume.ts` (`resumeFrom(startFn, cursor)` / `skipEnvelopes(stream, n)`), used by `md://`,
+`chapter://`, `ephemeral://`, `chapters://`/`paragraphs://`/`chunks://`/`tokens://`/`lines://`/`words://`, `schema-doc://` and `range://`.
+
+## Atomicity Contract (hard rule)
+
+> File writes are atomic (temp-then-rename).
+
+Every waypoint target writes through the helpers in `@mt/core`:
+
+| Helper | Use |
+|---|---|
+| `atomicWriteFile(path, data)` | Whole-file write: temp sibling → `rename` |
+| `AtomicStreamWriter.open(path, runId)` | Streamed write; `commit()` renames on `close()`, `abort()` drops the temp |
+| `removeStaleTmpFiles(path)` | Sweep temp files left by an interrupted run |
+
+Target shapes:
+
+- **Per-file targets** (`chapter://`, `schema-doc://`, `md://<dir>`) call `atomicWriteFile`
+  per envelope. A crash keeps every chapter written so far intact — never a truncated one.
+- **Single-file targets** (`jsonl://<file>`, `md://<file>`) accumulate into
+  `<path>.tmp.<runId>` and rename in `close()`. Their `checkpoint()` flushes the staged bytes and
+  returns the session envelope count; on resume (`TargetContext.resumeCursor`) they truncate the
+  staging file back to the persisted boundary before appending — JSONL by complete-line offset,
+  md file mode via an `<tmp>.offsets.json` sidecar of per-envelope byte offsets. Consequences:
+  - a crash mid-run leaves the final file untouched (absent, or its previous content);
+  - a fresh `open()` sweeps stale `.tmp.` siblings, so a rerun replaces instead of appending
+    duplicates — do **not** open these targets with `flags: 'a'` yourself;
+  - the final file becomes visible only once `close()` resolves, so read a target
+    file only after the run reaches its checkpoint.
+
+`Store.append` (run logs, dead-letter queue) is the one documented exception: those files are
+append-only line logs, never re-read whole, so it uses `fs.appendFile` rather than temp+rename.

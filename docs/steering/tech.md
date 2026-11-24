@@ -84,6 +84,10 @@ pnpm lint               # Biome + docs md/mermaid gate (`pnpm lint:md`)
 pnpm lint:md            # Markdown gate: docs correctness rules (.markdownlint-cli2.jsonc),
                         # sample runner reports (.markdownlint-cli2.reports.jsonc, MD013 on),
                         # mermaid render check (scripts/lint-mermaid.ts, renders every ```mermaid block)
+pnpm lint:size          # md file-size gate (scripts/lint-file-size.ts): warn >150 lines, error >300
+                        # same scope as lint:md; excludes docs/SKILL.md (single-file mt skill payload),
+                        # docs/kanban.md (machine-mutated), docs/ideas|plans|features|superpowers, *.ignore.md
+                        # oversized docs = short index page + same-named dir of focused pages
 pnpm format             # Biome auto-fix
 pnpm typecheck          # tsc across workspace
 pnpm test               # All tests (Vitest)
@@ -167,7 +171,7 @@ bun packages/mt/scripts/build-bin.ts --target bun-linux-arm64   # cross build ->
 | `MT_CONST_<NAME>` | built-in constant | Tunable-constant override (`NAME` = a core constant export name, e.g. `MT_CONST_DEFAULT_CHUNK_TARGET`). Chain: per-call `constants` variable > mt.json `settings.constants.<NAME>` > this env var > the constant; invalid values throw citing the source (`resolve-constants.ts`) |
 | `MT_LOG_LEVEL` | `info` | Logging verbosity |
 | `MT_METRICS` | `true` | Run metrics (`@mt/core`): `false` disables recording entirely — no DB file is created |
-| `MT_METRICS_DB` | `<projectRoot>/.mt/metrics.db` | SQLite metrics DB path (WAL mode); see [core.md](core.md#metricsts--metrics-storets--run-metrics-sqlite-wal) |
+| `MT_METRICS_DB` | `<projectRoot>/.mt/metrics.db` | SQLite metrics DB path (WAL mode); see [core.md](core/engine.md#metricsts--metrics-storets--run-metrics-sqlite-wal) |
 | `MT_DEBUG` | `false` | Verbose checkpoint debug output |
 | `MT_VAULT` | — | Path to a single vault file; when set, user/project vaults are ignored ([vault.md](../guiding/vault.md)) |
 | `MT_VLT` | `true` | Vault `vlt:<name>` secret refs: `false` disables vlt resolution entirely ([vault.md](../guiding/vault.md)) |
@@ -183,4 +187,4 @@ bun packages/mt/scripts/build-bin.ts --target bun-linux-arm64   # cross build ->
 | `MT_EMBED_PASSWORD` | — | Embedded store master password (CI; interactive commands prompt instead) |
 | `MT_EMBED_PASSWORD_FILE` | — | File containing the master password (one trailing newline stripped) |
 
-LLM precedence tables: [tools.md](tools.md#llm-toolkit). Secrets loaded from `.env` via `mt.json → secrets.envFile`.
+LLM precedence tables: [tools.md](tools/llm-toolkit.md#llm-toolkit). Secrets loaded from `.env` via `mt.json → secrets.envFile`.

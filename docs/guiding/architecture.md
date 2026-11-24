@@ -58,7 +58,7 @@ re-derived by the Source. See `toPersisted` in [`steering/core.md`](../steering/
 
 Cardinality changes only via DSL ops (`.flatMap()`, the batch subflow `.subflow('batch://?size=N', pipe)`).
 
-Data descends a **Structure Ladder** from whole documents to their smallest units (`jsonl://` → `md://` → `chunks://` ─┬→ `paragraphs://` → `lines://` → `words://` / └→ `tokens://`) — see [steering/waypoint.md](../steering/waypoint.md#structure-ladder).
+Data descends a **Structure Ladder** from whole documents to their smallest units (`jsonl://` → `md://` → `chunks://` ─┬→ `paragraphs://` → `lines://` → `words://` / └→ `tokens://`) — see [steering/waypoint.md](../steering/waypoint/wp-index.md#structure-ladder).
 
 A pipeline is a real TypeScript module — `import`, `console.log`, conditionals all work. The DSL (`definePipeline`) and the process factory (`defineProcess` — plain for setup, `defineProcess([...])` for a sync-by-default process with `.parallel(true)`) are only the orchestration grammar; `mt run <file>` runs the default pipeline/process, or an implicit process of all exported pipelines.
 `mt explain <file>` loads the same runnable and prints the declared dataflow, effective policy, nested
@@ -78,7 +78,7 @@ source, tool, target or hook is started.
 | **Target** | `open()` → `write()` → `close()`; URI-addressed | [`core.md`](../steering/core.md), [`waypoint.md`](../steering/waypoint.md) |
 | **Exchange** | `{ id, item, items?, meta, variables }` — `item` mirrors the `item` variable (payload history via `old`); single or batch; `Envelope` = deprecated alias | [`core.md`](../steering/core.md) |
 | **Context chain** | `GlobalContext → RunContext → ToolContext/SourceContext/TargetContext` (backrefs, never copies) | [`core.md`](../steering/core.md) |
-| **Pipeline DSL** | `defineProcess()` factory + `.from()` `.use()` `.useAll()` `.tap()` `.flatMap()` `.fork()` `.subflow()` `.to()` | [`core.md`](../steering/core.md#dslts--pipelinebuilder) |
+| **Pipeline DSL** | `defineProcess()` factory + `.from()` `.use()` `.useAll()` `.tap()` `.flatMap()` `.fork()` `.subflow()` `.to()` | [`core.md`](../steering/core/dsl.md#dslts--pipelinebuilder) |
 | **Run state** | `pending → running → done/failed`; pause is `running → paused → resumed → running`. `checkpoint` is allowed but not entered by the current Runner | [`core.md`](../steering/core.md) |
 | **Checkpoint tree** | Persisted depth-first replay graph; resume skips `done` nodes | [`core.md`](../steering/core.md) |
 
@@ -141,7 +141,7 @@ The embed store (format v2) is keyless by default: with no `MT_EMBED_PASSWORD(_F
 master password is used (obfuscation only, one-time warning). The master password (scrypt) unlocks a
 **keyring** of named 256-bit encryption keys (`kid`, active/retired); each secret is AES-256-GCM sealed
 under its own `kid`. Keys rotate with `mt vault embed-keyring …`, the master password changes with
-`embed-rekey`. See [vault.md](vault.md#secret-backends).
+`embed-rekey`. See [vault.md](vault/backends.md#secret-backends).
 
 The router is the inverse arrangement — a **gateway that holds the keys** so clients never need them:
 
