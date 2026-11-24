@@ -1,8 +1,20 @@
-import type { LlmClient, LlmMessage, LlmRequest, LlmResponse, LlmResponseFormat, LlmTransport, LlmUsage } from '../llm-client.js'
+import type { Tool, ToolContext } from '@mt/core'
+import type {
+  LlmClient,
+  LlmMessage,
+  LlmRequest,
+  LlmResponse,
+  LlmResponseFormat,
+  LlmTransport,
+  LlmUsage,
+} from '../llm-client.js'
 import type { CacheLike } from '../llm-client.js'
 import type { LlmConfigLayer, ResolvedLlmConfig } from '../llm-config.js'
-import type { ContextConfigLayer, ContextWindowOptions, ContextWindowRecord } from '../llm-context.js'
-import type { Tool, ToolContext } from '@mt/core'
+import type {
+  ContextConfigLayer,
+  ContextWindowOptions,
+  ContextWindowRecord,
+} from '../llm-context.js'
 
 /** Superset of ChatCompletionInput / PromptInput; what `prepare` understands. */
 export interface GateInput {

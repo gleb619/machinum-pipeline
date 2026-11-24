@@ -94,9 +94,7 @@ export function mergeOptions(target: DomainTreeOptions, opts: DomainTreeOptions)
 }
 
 /** First `# ` heading of a markdown text, or `undefined` when absent. */
-export function readHeading(
-  text: string,
-): { title: string; contentStart: number } | undefined {
+export function readHeading(text: string): { title: string; contentStart: number } | undefined {
   const lines = normalizeNewlines(text).split('\n')
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? ''

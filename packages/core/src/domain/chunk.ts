@@ -1,3 +1,4 @@
+import { Token } from './chapter-line.js'
 import {
   defaultSplitParagraphs,
   defineHidden,
@@ -7,7 +8,6 @@ import {
   serializeParagraphs,
 } from './helpers.js'
 import { Paragraph } from './paragraph.js'
-import { Token } from './chapter-line.js'
 import type { ChunkInit, DomainTreeOptions } from './types.js'
 
 /** Chunk — token-bounded slice of a chapter's content. */

@@ -4,11 +4,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { atomicWriteFile } from '../atomic.js'
 import { createConsoleLogger } from '../logging.js'
-import type {
-  MasterKeyPaths,
-  MasterKeyResolution,
-  WriteMasterKeyOptions,
-} from '../types.js'
+import type { MasterKeyPaths, MasterKeyResolution, WriteMasterKeyOptions } from '../types.js'
 
 /**
  * Embedded encrypted store backend for vault secrets.

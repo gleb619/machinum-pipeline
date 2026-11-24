@@ -153,7 +153,12 @@ export interface ContextWindowOptions extends ContextConfigLayer {
   /** `'throw'` raises LlmContextLengthError when the result still does not fit. Default `'pass'`. */
   onOverflow?: 'pass' | 'throw'
   /** Client for `summarize` (instance or factory). Default: created from LLM config (ctx/meta/env). */
-  llm?: LlmClient | ((ctx: import('@mt/core').ToolContext | undefined, meta: Record<string, unknown>) => LlmClient)
+  llm?:
+    | LlmClient
+    | ((
+        ctx: import('@mt/core').ToolContext | undefined,
+        meta: Record<string, unknown>,
+      ) => LlmClient)
   /** LLM config layer used when creating the summarize client. */
   llmConfig?: LlmConfigLayer
   /** Prompt overrides (e.g. `{ 'context.summarize': '@prompts/sum.md' }`). */

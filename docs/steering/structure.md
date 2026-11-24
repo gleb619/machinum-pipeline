@@ -37,25 +37,27 @@ machinum-pipeline/
 
 ```text
 packages/core/src/
-├── types/domain.ts   # active-record entities: Book, Chapter, Chunk, Paragraph, ParagraphLine, LineWord, Token
+├── types/domain.ts   # barrel: active-record entities (Book, Chapter, Chunk, Paragraph, ParagraphLine, LineWord) from ../domain/
 ├── types.ts          # Source<T>, Tool<I,O>, Target<T>, Exchange<T> (Envelope alias), Lifecycle, RunState
 ├── contexts.ts       # GlobalContext → RunContext → ToolContext chain (backrefs, no copies)
-├── dsl.ts            # definePipeline(), defineTool(), defineSource(), defineTarget(), defineWaypoint(), defineProcess()
+├── dsl.ts            # barrel over dsl/: definePipeline(), defineTool(), defineSource(), defineTarget(), defineWaypoint(), defineProcess()
 ├── process.ts        # Process types + isProcess() guard (runnable processes are built by defineProcess([...]))
-├── uri.ts            # UriRegistry: registerSource/Target, resolveSource/Target, parse
+├── uri.ts            # barrel over uri/: UriRegistry registerSource/Target, resolveSource/Target, parse
+├── secrets.ts        # barrel over secrets/: vault-file crypto, keyring, keys, entries, paths
+├── text-split.ts     # barrel over text-split/: token/unit/strategy splitting helpers
 ├── config.ts         # mt.json loader and shape
 ├── settings.ts       # getSetting() helper
 ├── store.ts          # Store: atomic file reads/writes under .mt/
 ├── discovery.ts      # discoverPipelines()
 ├── module-loader.ts  # importPipelineModule(): the one seam for importing user pipeline modules
 ├── runnable-loader.ts # loadRunnable()/collectPipelines(): a module's Pipeline or Process
-├── pipeline-explanation.ts # buildExplanation(): tools/settings/retry model behind `mt explain`
+├── pipeline-explanation.ts # barrel over pipeline-explanation/: buildExplanation() model behind `mt explain`
 ├── pipeline-graph.ts # buildPipelineGraph(): UI node/edge model of one explained pipeline
 ├── configured-filters.ts # parseFiltersConfig()/registerConfiguredFilters(): mt.json filters
 ├── sync/             # manifest, scope, diff, apply (project sync)
 ├── index.ts          # Public re-exports
 └── engine/
-    ├── runner.ts         # Runner: start(), pause(), resume(), state management
+    ├── runner.ts         # barrel over runner/: Runner start/pause/resume, state, streams, nested scopes, tools
     ├── state-machine.ts  # RunStateMachine: transition(), canTransition(), isTerminal()
     ├── checkpoint.ts     # createRootCheckpoint(), walkTree(), markDone/Failed/InProgress
     ├── cache.ts          # Cache: content-hash keyed tool output memoisation
@@ -94,12 +96,16 @@ packages/cli/src/
 │   ├── init.ts       # mt init
 │   ├── list.ts       # mt ls runs
 │   ├── inspect.ts    # mt inspect <runId>
-│   ├── info.ts       # mt info
+│   ├── info.ts       # barrel over info/ (args, collect, runs, size, render, util, command) — mt info
+│   ├── vault.ts      # barrel over vault/ (args, prompts, entries, embed, keepass, vlt, command) — mt vault
+│   ├── worker.ts     # barrel over worker/ (args, signals, child, run, command) — mt worker
 │   ├── tool.ts       # mt tool <name>
 │   └── serve.ts      # mt serve [--detach] (lazy-imports @mt/webui/standalone)
 └── utils/
     ├── logger.ts     # DuplexLogger (console + file)
-    └── args.ts       # parseInitArgs()
+    ├── args.ts       # parseInitArgs()
+    ├── remote-run.ts     # barrel over remote-run/ (inputs, http, events, artifacts, lifecycle) — remote execution
+    └── remote-client.ts  # barrel over remote-client/ (http, sync-protocol, sync-state, config, sync) — remote sync
 ```
 
 ## @mt/waypoint — URI Schemes
@@ -125,7 +131,18 @@ Import `'@mt/waypoint'` as a side-effect to register all URI schemes:
 
 ## @mt/tools — Tool Catalogue
 
-All tools live in `packages/tools/src/`, each as a `defineTool()` export:
+All tools live in `packages/tools/src/`, each as a `defineTool()` export. `src/index.ts` is a barrel over
+`src/exports/{annotation,core,normalization,modification,verification,quality,stubs}.ts`; files below marked
+"barrel" keep their historical path while the implementation lives in the matching directory.
+
+| Barrel | Implementation directory | Purpose |
+|---|---|---|
+| `core/llm-context.ts` | `core/llm-context/` | Context window fitting (limits, strategies, fitter) |
+| `core/llm-gate.ts` | `core/llm-gate/` | Model-gate factories, slots, mocks |
+| `normalization/translation-stage.ts` | `normalization/translation-stage/` | Chapter body/title translation stage |
+| `normalization/glossary-extractor.ts` | `normalization/glossary-extractor/` | Glossary extraction |
+| `modification/browser-translate.ts` | `modification/browser-translate/` | Browser/headless translation engine |
+| `modification/browser-translate-server.ts` | `modification/browser-translate-server/` | Translate HTTP server |
 
 | File | Exports | Purpose |
 |---|---|---|

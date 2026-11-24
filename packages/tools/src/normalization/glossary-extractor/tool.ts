@@ -4,12 +4,18 @@ import type { ChunkModeOptions } from '../../core/chunk-processor.js'
 import { resolveProcessLlm } from '../../core/llm-install.js'
 import { buildGlossaryGraph, serializeGlossaryGraph } from '../glossary-graph.js'
 import type { GlossaryGraph } from '../glossary-graph.js'
-import { type LlmGlossaryEntry, enrichTermWithLlm, extractGlossaryWithLlm, relateTermWithLlm } from '../glossary-llm.js'
+import {
+  type LlmGlossaryEntry,
+  enrichTermWithLlm,
+  extractGlossaryWithLlm,
+  relateTermWithLlm,
+} from '../glossary-llm.js'
 import { type NerBackend, heuristicNerBackend } from '../ner-candidates.js'
 import type { LlmAttemptMeta, SchemaDocLlmCall } from '../schema/llm.js'
 import type { Glossary, GlossaryChapter } from '../term-tagger.js'
-import { extractCandidates, seedCandidates, type GlossaryExtractOptions } from './candidates.js'
+import { type GlossaryExtractOptions, extractCandidates, seedCandidates } from './candidates.js'
 import {
+  type GlossaryRelations,
   applyRelations,
   buildGlossary,
   chapterNumberOf,
@@ -18,7 +24,6 @@ import {
   recountGlossary,
   serializeGlossary,
   sortGlossary,
-  type GlossaryRelations,
 } from './glossary.js'
 
 function chunkArgs(options: ChunkModeOptions): ChunkModeOptions {

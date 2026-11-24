@@ -80,14 +80,19 @@ Enforced by architecture tests: `packages/{cli,webui,router,mcp}/tests/layers.ar
 ```bash
 pnpm install            # Install all deps
 pnpm build              # Build all packages (Turborepo)
-pnpm lint               # Biome + docs md/mermaid gate (`pnpm lint:md`)
+pnpm lint               # Biome + docs md/mermaid gate (`pnpm lint:md`) + file-size gates (`pnpm lint:size`)
 pnpm lint:md            # Markdown gate: docs correctness rules (.markdownlint-cli2.jsonc),
                         # sample runner reports (.markdownlint-cli2.reports.jsonc, MD013 on),
                         # mermaid render check (scripts/lint-mermaid.ts, renders every ```mermaid block)
-pnpm lint:size          # md file-size gate (scripts/lint-file-size.ts): warn >150 lines, error >300
-                        # same scope as lint:md; excludes docs/SKILL.md (single-file mt skill payload),
-                        # docs/kanban.md (machine-mutated), docs/ideas|plans|features|superpowers, *.ignore.md
-                        # oversized docs = short index page + same-named dir of focused pages
+pnpm lint:size          # file-size gate (scripts/lint-file-size.ts), both kinds:
+                        #   md warn >150 / error >300 — same scope as lint:md; excludes docs/SKILL.md
+                        #     (single-file mt skill payload), docs/kanban.md (machine-mutated),
+                        #     docs/ideas|plans|features|superpowers, *.ignore.md
+                        #   ts warn >300 / error >600 — tracked .ts/.tsx under packages/, scripts/, samples/
+                        #     (src AND tests); excludes *.d.ts, **/generated/**, **/dist/**,
+                        #     samples/**/runs|out
+                        # oversized file = original path becomes a barrel + same-named dir of focused modules
+pnpm lint:size:ts       # ts size gate only (`--kind ts`)
 pnpm format             # Biome auto-fix
 pnpm typecheck          # tsc across workspace
 pnpm test               # All tests (Vitest)
@@ -95,7 +100,7 @@ pnpm test --filter=@mt/core          # Single package
 pnpm --filter=@mt/tools exec vitest run src/chapter-validator.ts  # Single file
 pnpm dev --filter=@mt/core           # Watch mode
 pnpm ci:check           # wrkflw validate only (fast loop when editing workflows)
-pnpm ci:local           # pre-merge gate: lint (incl. lint:md) + typecheck + wrkflw guard (validate + Docker jobs)
+pnpm ci:local           # pre-merge gate: lint (md + ts size gates) + typecheck + wrkflw guard (validate + Docker jobs)
 pnpm build:bin          # Single-file binary (incl. `mt serve` + UI) -> packages/mt/dist/bin/mt (needs bun)
 pnpm smoke:bin          # Build binary + smoke test: run/imports/serve/SSE/UI (no node_modules, no node on PATH)
 bun packages/mt/scripts/build-bin.ts --target bun-linux-arm64   # cross build -> dist/bin/mt-linux-arm64

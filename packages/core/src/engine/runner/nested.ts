@@ -7,12 +7,7 @@ import type {
   RunContext,
   Splitter,
 } from '../../types.js'
-import {
-  cloneEnvelopeForFork,
-  drainStream,
-  fanOut,
-  singleEnvelope,
-} from './streams-helpers.js'
+import { cloneEnvelopeForFork, drainStream, fanOut, singleEnvelope } from './streams-helpers.js'
 import { RunnerStreams } from './streams.js'
 import type { EnvelopeStream } from './types.js'
 

@@ -1,4 +1,5 @@
 import { DEFAULT_CHUNK_SEPARATOR } from '../text-split.js'
+import { ChapterMeta } from './book.js'
 import { Chunk } from './chunk.js'
 import {
   defaultSplitChunks,
@@ -10,9 +11,9 @@ import {
   readHeading,
   serializeChunks,
 } from './helpers.js'
-import { Paragraph } from './paragraph.js'
-import { ParagraphLine } from './lines.js'
-import { LineWord } from './lines.js'
+import type { ParagraphLine } from './lines.js'
+import type { LineWord } from './lines.js'
+import type { Paragraph } from './paragraph.js'
 import type {
   ChapterBody,
   ChapterContent,
@@ -21,7 +22,6 @@ import type {
   ChapterText,
   DomainTreeOptions,
 } from './types.js'
-import { ChapterMeta } from './book.js'
 
 /** {@link ChapterText} over a reader callback, so later mutations stay visible. */
 class TextValue implements ChapterText {

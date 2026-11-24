@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { atomicWriteFile } from '../atomic.js'
 import { readJsonOrThrow } from '../json-file.js'
 import type { CreateEmbedOptions } from '../types.js'
-import { buildEnvelope, type StoreData, unlockKeyring, validateEnvelope } from './crypto.js'
+import { type StoreData, buildEnvelope, unlockKeyring, validateEnvelope } from './crypto.js'
 import { freshKeyMaterial, withKey } from './keys.js'
 import { type Env, defaultEmbedPath, requirePassword } from './paths.js'
 
@@ -78,11 +78,7 @@ export function newStore(path: string): StoreData {
   }
 }
 
-export async function writeStore(
-  path: string,
-  store: StoreData,
-  password: string,
-): Promise<void> {
+export async function writeStore(path: string, store: StoreData, password: string): Promise<void> {
   const envelope = buildEnvelope(store, password)
   await atomicWriteFile(path, `${JSON.stringify(envelope, null, 2)}\n`, {
     mode: 0o600,

@@ -8,7 +8,6 @@ import type {
   WhitespaceStrategyOptions,
 } from '../types.js'
 import { balanceText, overlap, rebalanceLines } from './balance.js'
-import { splitSentenceUnits } from './units.js'
 import {
   DEFAULT_CHUNK_TARGET,
   DEFAULT_LINE_MAX_TOKENS,
@@ -17,6 +16,7 @@ import {
   heuristicTokenCount,
   splitLines,
 } from './tokens.js'
+import { splitSentenceUnits } from './units.js'
 
 function chunkUnits(
   units: string[],

@@ -10,6 +10,7 @@ import type {
   Splitter,
 } from '../../types.js'
 import { registry } from '../../uri.js'
+import { RunnerState } from './state.js'
 import {
   emptyEnvelope,
   fanOut,
@@ -17,7 +18,6 @@ import {
   normalizeStream,
   resolveBatchSize,
 } from './streams-helpers.js'
-import { RunnerState } from './state.js'
 import type { EnvelopeStream } from './types.js'
 
 /**

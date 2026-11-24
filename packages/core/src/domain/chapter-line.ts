@@ -1,9 +1,5 @@
 import { normalizeLineText, wordSpans } from './helpers.js'
-import type {
-  ChapterLineInit,
-  ChapterLineWordInit,
-  TokenInit,
-} from './types.js'
+import type { ChapterLineInit, ChapterLineWordInit, TokenInit } from './types.js'
 
 /** ChapterLine — a line addressed directly under a chapter, without the paragraph rung. */
 export class ChapterLine {

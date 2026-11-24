@@ -1,8 +1,14 @@
 import { BRACKET_TERM_MAX_WORDS, GLOSSARY_ALWAYS_CAP_MIN_COUNT, GLOSSARY_MIN_COUNT } from '@mt/core'
+import {
+  CONCEPT_WORDS,
+  ITEM_WORDS,
+  PLACE_WORDS,
+  SKILL_WORDS,
+  isCommonWord,
+} from '../glossary-lexicon.js'
+import type { NerCandidate } from '../ner-candidates.js'
 import type { GlossaryChapter, GlossaryTermType } from '../term-tagger.js'
 import { mapProse } from '../term-tagger.js'
-import { CONCEPT_WORDS, ITEM_WORDS, PLACE_WORDS, SKILL_WORDS, isCommonWord } from '../glossary-lexicon.js'
-import type { NerCandidate } from '../ner-candidates.js'
 
 /** One candidate term found in the corpus. */
 export interface GlossaryCandidate {

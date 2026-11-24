@@ -47,7 +47,8 @@ Other: docs/guiding/{architecture,installation,samples,adding-a-sample,mock-tool
 ```bash
 pnpm install | build | lint | format | typecheck   # lint = Biome + docs md/mermaid + size gate
 pnpm lint:md                                       # markdownlint docs gate + mermaid render check
-pnpm lint:size                                     # md file-size gate: warn >150 lines, error >300 (scripts/lint-file-size.ts)
+pnpm lint:size                                     # file-size gate (scripts/lint-file-size.ts): md warn >150/error >300, ts warn >300/error >600
+pnpm lint:size:ts                                  # ts size gate only (packages/, scripts/, samples/; excludes generated/dist/*.d.ts)
 pnpm test                                          # workspace + sample IT
 pnpm test --filter=@mt/tools                       # one package
 pnpm --filter=@mt/tools exec vitest run src/chapter-validator.ts   # one file

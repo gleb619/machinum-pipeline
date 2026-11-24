@@ -5,12 +5,16 @@ import type {
   DropOldestOptions,
   ShrinkStrategy,
   SlidingWindowOptions,
-  SummarizeOptions,
   StrategySpec,
+  SummarizeOptions,
   TruncateOptions,
 } from './types.js'
 
-function truncateStrategy(name: string, mode: 'tail' | 'head' | 'lines' | 'headtail', opts: TruncateOptions = {}): ShrinkStrategy {
+function truncateStrategy(
+  name: string,
+  mode: 'tail' | 'head' | 'lines' | 'headtail',
+  opts: TruncateOptions = {},
+): ShrinkStrategy {
   const minChars = opts.minChars ?? 200
   return {
     name,
@@ -195,7 +199,4 @@ export function resolveStrategy(spec: StrategySpec): ShrinkStrategy {
   return factory(options)
 }
 
-export const DEFAULT_STRATEGIES: StrategySpec[] = [
-  'dropOldest',
-  'truncateLines',
-]
+export const DEFAULT_STRATEGIES: StrategySpec[] = ['dropOldest', 'truncateLines']

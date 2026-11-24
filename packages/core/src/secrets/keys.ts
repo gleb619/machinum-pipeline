@@ -28,11 +28,7 @@ export function nextKid(keyring: Keyring): string {
   }
 }
 
-function newKeyRecord(
-  material: Buffer,
-  status: 'active' | 'retired',
-  note?: string,
-): KeyRecord {
+function newKeyRecord(material: Buffer, status: 'active' | 'retired', note?: string): KeyRecord {
   const record: KeyRecord = {
     key: material.toString('base64'),
     createdAt: new Date().toISOString(),

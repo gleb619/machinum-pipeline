@@ -1,11 +1,17 @@
 import { readFile } from 'node:fs/promises'
 import { chapterHeadingNumber } from '@mt/core'
 import { GLOSSARY_MAX_REFS_PER_TERM } from '@mt/core'
+import { type LlmGlossaryEntry, mapCategory } from '../glossary-llm.js'
 import { compileTermMatcher, countTerms } from '../term-tagger.js'
 import type { Glossary, GlossaryChapter, GlossaryTerm, GlossaryTermType } from '../term-tagger.js'
 import type { ReportedTerm } from '../translation-prompt.js'
-import { type GlossaryExtractOptions, extractCandidates, guessType, seedCandidates, slugify } from './candidates.js'
-import { mapCategory, type LlmGlossaryEntry } from '../glossary-llm.js'
+import {
+  type GlossaryExtractOptions,
+  extractCandidates,
+  guessType,
+  seedCandidates,
+  slugify,
+} from './candidates.js'
 
 /** Unique id from a slug base: `base`, `base-2`, `base-3`, … (`taken` is updated). */
 export function uniqueId(base: string, taken: Set<string>): string {
@@ -59,7 +65,8 @@ export function buildGlossary(
     known.add(t.term.trim().toLowerCase())
     for (const a of t.aliases ?? []) known.add(a.trim().toLowerCase())
   }
-  const scanned = options.candidates ?? extractCandidates(chapters, { minCount: options.minCount, ignored })
+  const scanned =
+    options.candidates ?? extractCandidates(chapters, { minCount: options.minCount, ignored })
   const fresh = seedCandidates(scanned, options.ner)
     .filter((c) => !known.has(c.term.trim().toLowerCase()))
     .filter((c) => !ignored.includes(c.term))

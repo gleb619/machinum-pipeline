@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto'
 import { annotate, useCase } from '../../annotation.js'
 import { closeBusRun, openBusRun, withRunContext } from '../../event-bus.js'
 import { formatLogLine } from '../../logging.js'
-import type { GlobalContext, Pipeline, RunContext, RunStateData, RunnerOptions } from '../../types.js'
+import type {
+  GlobalContext,
+  Pipeline,
+  RunContext,
+  RunStateData,
+  RunnerOptions,
+} from '../../types.js'
 import { registry } from '../../uri.js'
 import { createCoreVoidTarget } from '../../void-target.js'
 import { findFirstNonDone, markFailed } from '../checkpoint.js'
@@ -14,10 +20,6 @@ import { RunnerTools } from './tools.js'
  * Runner — executes a pipeline definition, manages state machine, checkpointing, and logging.
  */
 export class Runner extends RunnerTools {
-  constructor(pipeline: Pipeline, globalContext: GlobalContext, options?: RunnerOptions) {
-    super(pipeline, globalContext, options)
-  }
-
   /**
    * Start executing the pipeline.
    */

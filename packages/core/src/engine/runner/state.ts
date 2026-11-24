@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { publishBusEvent } from '../../event-bus.js'
-import { Store } from '../../store.js'
 import { formatLogLine } from '../../logging.js'
 import {
   type MetricsRecorder,
@@ -10,6 +9,7 @@ import {
   metricsEnabled,
 } from '../../metrics.js'
 import { getSetting } from '../../settings.js'
+import { Store } from '../../store.js'
 import type {
   CheckpointNode,
   Envelope,
@@ -354,11 +354,7 @@ export abstract class RunnerState {
   /**
    * Register a nested checkpoint node and derive its run context (extended path, own logger).
    */
-  protected enterNested(
-    runContext: RunContext,
-    nodeId: string,
-    pipelineId: string,
-  ): RunContext {
+  protected enterNested(runContext: RunContext, nodeId: string, pipelineId: string): RunContext {
     const node = createRootCheckpoint(nodeId)
     addChild(this.checkpoint, node)
     markInProgress(node)

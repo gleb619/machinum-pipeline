@@ -20,7 +20,10 @@ function safeDecode(text: string, rawUri: string): string {
  * Parse a query string into key-value pairs.
  * Splits each part on the first '=' only and includes the URI in any error.
  */
-export function parseQueryString(query: string | undefined, rawUri: string): Record<string, string> {
+export function parseQueryString(
+  query: string | undefined,
+  rawUri: string,
+): Record<string, string> {
   const result: Record<string, string> = {}
   if (!query) return result
   for (const part of query.split('&')) {

@@ -3,8 +3,8 @@ import { DEFAULT_STRATEGIES } from './strategies.js'
 import type {
   ContextConfigLayer,
   LastMessageStrategy,
-  ResolvedContextConfig,
   ResolveContextConfigArgs,
+  ResolvedContextConfig,
   StrategySpec,
 } from './types.js'
 

@@ -1,11 +1,11 @@
 import { type LlmClient, createLlmClient } from '../llm-client.js'
 import { resolveLlmConfigFromCtx } from '../llm-config.js'
+import { readCtx } from '../llm-config.js'
 import { LlmContextLengthError } from '../llm-errors.js'
 import { type PromptSources, promptSourcesFromCtx, resolvePrompt } from '../llm-prompts.js'
 import { resolveContextConfig } from './config.js'
 import { fitMessages } from './fit.js'
 import { modelContextLimit, parseContextLimits } from './limits.js'
-import { readCtx } from '../llm-config.js'
 import type { ContextWindowOptions, FitArgs, Fitter } from './types.js'
 
 export function createFitter(options: ContextWindowOptions = {}): Fitter {

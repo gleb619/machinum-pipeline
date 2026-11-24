@@ -2,7 +2,7 @@ import { defineTool } from '@mt/core'
 import type { LlmRequest, LlmResponse } from '../llm-client.js'
 import { mapEnv } from './helpers.js'
 import { runLlmCall } from './slots.js'
-import type { GateState, MockLlmClient, MockLlmCall, MockSource } from './types.js'
+import type { GateState, MockLlmCall, MockLlmClient, MockSource } from './types.js'
 
 /** Scripted client: array (last answer repeats when exhausted) or function. Errors are thrown. */
 export function mockLlmClient(source: MockSource = ['mock']): MockLlmClient {

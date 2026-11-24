@@ -4,11 +4,7 @@ import type { Exchange, Tool, ToolContext } from '@mt/core'
 import type { LlmMessage } from '../llm-client.js'
 import { VAR_CONTEXT_WINDOW, exchangeConfigBag } from '../llm-config.js'
 import { createFitter } from './fitter.js'
-import type {
-  ContextWindowItem,
-  ContextWindowOptions,
-  ContextWindowRecord,
-} from './types.js'
+import type { ContextWindowItem, ContextWindowOptions, ContextWindowRecord } from './types.js'
 
 /**
  * Tool placed before an LLM call: shrinks messages to a token budget with ordered strategies.

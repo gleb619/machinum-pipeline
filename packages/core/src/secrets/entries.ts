@@ -10,17 +10,17 @@ import type {
   SetEmbedSecretOptions,
 } from '../types.js'
 import {
+  type SecretPayload,
   buildEnvelope,
   openSecret,
   sealSecret,
-  type SecretPayload,
   unlockKeyring,
   validateEnvelope,
 } from './crypto.js'
 import { activeKid, checkKid } from './keys.js'
 import {
-  type Env,
   EMBED_REF_PREFIX,
+  type Env,
   defaultEmbedPath,
   embedDisabled,
   isEmbedRef,

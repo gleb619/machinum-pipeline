@@ -5,20 +5,8 @@ import type {
   GenerateEmbedKeyOptions,
   RotateEmbedKeysOptions,
 } from '../types.js'
-import {
-  deriveKey,
-  openSecret,
-  sealSecret,
-  type StoredSecret,
-  type StoreData,
-} from './crypto.js'
-import {
-  checkKid,
-  freshKeyMaterial,
-  nextKid,
-  requireKey,
-  withKey,
-} from './keys.js'
+import { type StoreData, type StoredSecret, deriveKey, openSecret, sealSecret } from './crypto.js'
+import { checkKid, freshKeyMaterial, nextKid, requireKey, withKey } from './keys.js'
 import type { Env } from './paths.js'
 import { locate, openOrNewStore, openStore, writeStore } from './store.js'
 

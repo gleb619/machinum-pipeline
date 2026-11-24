@@ -1,5 +1,4 @@
 import { DEFAULT_BATCH_SIZE } from '../../constants.js'
-import type { GlobalContext } from '../../types.js'
 import {
   BATCH_MEMBERS_VARIABLE,
   ITEM_VARIABLE,
@@ -11,6 +10,7 @@ import {
   toExchange,
   withBatchMembers,
 } from '../../exchange.js'
+import type { GlobalContext } from '../../types.js'
 import type { Envelope, ExchangeInput } from '../../types.js'
 import type { EnvelopeStream, PreparedInput } from './types.js'
 
