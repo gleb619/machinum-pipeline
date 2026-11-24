@@ -451,7 +451,34 @@ export {
   packageResolutionHint,
   setPipelineModuleLoader,
 } from './module-loader.js'
-export type { PipelineModuleLoader } from './module-loader.js'
+export type { ImportPipelineOptions, PipelineModuleLoader } from './module-loader.js'
+export { buildExplanation } from './pipeline-explanation.js'
+export type {
+  ExplainedPipeline,
+  ExplainedRunnable,
+  ExplainedRuntime,
+  ExplainedStep,
+  PipelineExplanation,
+} from './pipeline-explanation.js'
+export { buildPipelineGraph } from './pipeline-graph.js'
+export type {
+  PipelineGraph,
+  PipelineGraphEdge,
+  PipelineGraphNode,
+  PipelineNodeKind,
+} from './pipeline-graph.js'
+export { collectPipelines, loadRunnable } from './runnable-loader.js'
+export type { LoadRunnableOptions, Runnable } from './runnable-loader.js'
+export {
+  parseFiltersConfig,
+  registerConfiguredFilters,
+  resetConfiguredFilterCache,
+} from './configured-filters.js'
+export type {
+  ConfiguredBuiltinFilter,
+  ConfiguredFilter,
+  ConfiguredModuleFilter,
+} from './configured-filters.js'
 
 // Engine exports
 export { RunStateMachine } from './engine/state-machine.js'

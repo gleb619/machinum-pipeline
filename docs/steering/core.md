@@ -33,6 +33,16 @@ Re-exports everything needed by consumers:
 - Intra-tool stages: `defineStage`, `wrap`, `StageError` + `Stage`, `StageFn`, `WrappedChain`,
   `StageInterceptor`, `StageHookEvent`, `StageResultEvent`, `StageOutcome` (see [wrap.ts](#wrapts--intra-tool-stages-metricscheckpoints-inside-a-tool))
 - Event bus: `emitEvent`, `subscribeEvent`, `BusEvent`, `BusEventListener` (see [event-bus.ts](#event-busts--process-wide-publishsubscribe))
+- Pipeline inspection: `buildExplanation`, `PipelineExplanation`, `ExplainedPipeline`, `ExplainedStep`,
+  `ExplainedRunnable`, `ExplainedRuntime` (the model behind `mt explain` and the webui graph);
+  `buildPipelineGraph`, `PipelineGraph`, `PipelineGraphNode`, `PipelineGraphEdge`, `PipelineNodeKind`;
+  `loadRunnable`, `collectPipelines`, `Runnable`, `LoadRunnableOptions` (see
+  [pipeline-explanation.ts](#pipeline-explanationts--pipeline-inspection-model))
+- Declared filters: `parseFiltersConfig`, `registerConfiguredFilters`, `resetConfiguredFilterCache`,
+  `ConfiguredFilter`, `ConfiguredModuleFilter`, `ConfiguredBuiltinFilter` (see
+  [configured-filters.ts](#configured-filtersts--mtjson-filters))
+- Module loading: `importPipelineModule`, `ImportPipelineOptions`, `PipelineModuleLoader` (see
+  [module-loader.ts](#module-loaderts--pipeline-module-imports))
 
 ## Key Modules
 
@@ -771,6 +781,42 @@ Content-hash keyed memoisation. `computeKey(tool, exchange)` (id + ephemeral var
 ### `store.ts` — `Store`
 
 Atomic file I/O under `.mt/`. All writes: write to temp file → `fs.rename()`. `readJson/writeJson/append/exists/ensureDir`.
+
+### `pipeline-explanation.ts` — pipeline inspection model
+
+`buildExplanation(pipelineFile, pipelineName, projectRoot, options?)` registers the project's
+`mt.json` filters, loads the module (via `loadRunnable`) and resolves everything a pipeline would use
+— tools, splits, settings, env defaults, retry/concurrency, batch sizes, nested subflows — into
+`PipelineExplanation { runnable: ExplainedRunnable, warnings, projectRoot }`. Moved here from the
+CLI so `mt explain` and the webui graph share one model; `packages/cli` keeps only the rendering.
+It imports the module (top-level code runs), nothing else.
+
+### `pipeline-graph.ts` — UI graph
+
+`buildPipelineGraph(explained)` maps one `ExplainedPipeline` to `{ name, nodes, edges }` purely, with
+no I/O. Node ids are `<pipelineId>#<1-based step>`; edges are consecutive. `kind` is the seven-value
+UI vocabulary while `step` keeps the engine type (`batch` → `subflow`, `split` → `flatMap`,
+`filter` → `tool`); `loc` is reserved and never emitted. Nested pipelines are one node each (v1).
+
+### `runnable-loader.ts` — load a pipeline or process module
+
+`loadRunnable(filePath, name?, options?)` imports an absolute path and returns its `Pipeline`
+(default export, `mt.pipeline`, or a single named one) or `Process`; `collectPipelines(module)` lists
+the pipelines a module offers. `LoadRunnableOptions.cacheBust` is passed through to the module loader.
+
+### `configured-filters.ts` — `mt.json` filters
+
+`parseFiltersConfig(config)` turns `mt.json -> filters` entries (builtin names and module paths) into
+`ConfiguredFilter[]`; `registerConfiguredFilters(projectRoot)` installs them once per process and
+`resetConfiguredFilterCache()` clears that memo. Moved from `packages/cli/src/utils/filters-config.ts`,
+which now re-exports it.
+
+### `module-loader.ts` — pipeline module imports
+
+`importPipelineModule(filePath, { cacheBust })` is the one seam for importing user pipeline
+modules: the single-file binary installs a loader via `setPipelineModuleLoader()`, everything else
+uses `import()`. With `cacheBust` the specifier gets a URL **fragment** (`#mt=<key>`) so an edited
+file is re-imported; a query string would be swallowed by bundlers as loader options.
 
 ## Stage gate (`gate.ts`)
 

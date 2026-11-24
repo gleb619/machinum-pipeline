@@ -101,7 +101,16 @@ function restorePipelineId(
  * Load a pipeline module. Under Bun the imports are resolved per importer; everywhere else the
  * module is imported as-is.
  */
-export async function importPipelineModule(filePath: string): Promise<Record<string, unknown>> {
+/**
+ * Load a pipeline module from the project tree.
+ *
+ * The `options.cacheBust` key is accepted and ignored: this loader already re-imports a rewritten
+ * copy, but a Bun single-file build cannot invalidate it — edit a pipeline and restart the binary.
+ */
+export async function importPipelineModule(
+  filePath: string,
+  _options?: { cacheBust?: string },
+): Promise<Record<string, unknown>> {
   const bun = (globalThis as { Bun?: unknown }).Bun
   if (!bun) return (await import(filePath)) as Record<string, unknown>
 

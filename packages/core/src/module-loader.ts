@@ -6,9 +6,22 @@
  * project can ship its own copy of a third-party library and still fall back to the copy embedded
  * in the binary. Everything else (Node, `tsx`, ...) uses the plain dynamic import.
  */
+import { pathToFileURL } from 'node:url'
+
+/** Options for {@link importPipelineModule}. */
+export interface ImportPipelineOptions {
+  /**
+   * Opaque key appended to the import specifier as `?mt=<key>` so the ESM module cache returns
+   * fresh code for an edited file. Loaders that cannot re-import (the single-file binary) ignore it.
+   */
+  cacheBust?: string
+}
 
 /** Loader installed by the single-file binary. */
-export type PipelineModuleLoader = (filePath: string) => Promise<Record<string, unknown>>
+export type PipelineModuleLoader = (
+  filePath: string,
+  options?: ImportPipelineOptions,
+) => Promise<Record<string, unknown>>
 
 interface LoaderGlobal {
   __MT_IMPORT_PIPELINE__?: PipelineModuleLoader
@@ -22,10 +35,19 @@ export function setPipelineModuleLoader(loader: PipelineModuleLoader | undefined
 }
 
 /** Load a pipeline module, using the installed loader when there is one. */
-export async function importPipelineModule(filePath: string): Promise<Record<string, unknown>> {
+export async function importPipelineModule(
+  filePath: string,
+  options?: ImportPipelineOptions,
+): Promise<Record<string, unknown>> {
   const loader = (globalThis as LoaderGlobal).__MT_IMPORT_PIPELINE__
-  if (loader) return loader(filePath)
-  return (await import(filePath)) as Record<string, unknown>
+  if (loader) return loader(filePath, options)
+  if (options?.cacheBust === undefined) return (await import(filePath)) as Record<string, unknown>
+  // A URL fragment, not `?query`: bundler pipelines (Vite/esbuild) parse query params as loader
+  // options, while Node treats the whole URL including the fragment as a distinct module.
+  // Dots are escaped: a bundler reads the last `.` as a file extension.
+  const url = pathToFileURL(filePath)
+  url.hash = `mt=${encodeURIComponent(options.cacheBust).replace(/\./g, '%2E')}`
+  return (await import(url.href)) as Record<string, unknown>
 }
 
 const NATIVE_ADDON_PATTERNS = [

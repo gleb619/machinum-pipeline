@@ -47,6 +47,11 @@ packages/core/src/
 ├── settings.ts       # getSetting() helper
 ├── store.ts          # Store: atomic file reads/writes under .mt/
 ├── discovery.ts      # discoverPipelines()
+├── module-loader.ts  # importPipelineModule(): the one seam for importing user pipeline modules
+├── runnable-loader.ts # loadRunnable()/collectPipelines(): a module's Pipeline or Process
+├── pipeline-explanation.ts # buildExplanation(): tools/settings/retry model behind `mt explain`
+├── pipeline-graph.ts # buildPipelineGraph(): UI node/edge model of one explained pipeline
+├── configured-filters.ts # parseFiltersConfig()/registerConfiguredFilters(): mt.json filters
 ├── sync/             # manifest, scope, diff, apply (project sync)
 ├── index.ts          # Public re-exports
 └── engine/

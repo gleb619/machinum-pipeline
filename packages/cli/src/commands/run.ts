@@ -1,4 +1,4 @@
-import { basename, extname, join, relative, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import {
   Runner,
   annotate,
@@ -7,11 +7,12 @@ import {
   isPipeline,
   isProcess,
   loadGlobalContext,
+  loadRunnable as loadRunnableModule,
   nativeAddonHint,
   packageResolutionHint,
   useCase,
 } from '@mt/core'
-import type { GlobalContext, Pipeline, Process } from '@mt/core'
+import type { GlobalContext, Pipeline, Process, Runnable } from '@mt/core'
 
 // Ensure built-in sources/targets are registered before resolving URIs
 import '@mt/waypoint'
@@ -24,7 +25,8 @@ import { RunReporter } from '../utils/run-report.js'
 import { runLifecycleScript } from './utils/lifecycle.js'
 
 /** A module export the CLI can run directly. */
-export type Runnable = Pipeline | Process
+export type { Runnable }
+export { collectPipelines } from '@mt/core'
 
 export interface RunCommandOptions {
   pipelineFile?: string
@@ -371,71 +373,9 @@ async function runSwallowingHookErrors(
 }
 
 /**
- * Collect all exported pipelines from a module: default (or legacy `pipeline`)
- * first, then the remaining exports alphabetically, deduped by identity.
- */
-export function collectPipelines(mod: Record<string, unknown>): Pipeline[] {
-  const pipelines: Pipeline[] = []
-  const seen = new Set<Pipeline>()
-
-  const add = (value: unknown): void => {
-    if (!isPipeline(value) || seen.has(value)) return
-    seen.add(value)
-    pipelines.push(value)
-  }
-
-  const primaryKey = 'default' in mod ? 'default' : 'pipeline' in mod ? 'pipeline' : undefined
-  if (primaryKey) add(mod[primaryKey])
-  for (const key of Object.keys(mod).sort()) {
-    if (key === primaryKey) continue
-    add(mod[key])
-  }
-
-  return pipelines
-}
-
-/**
- * Resolve the runnable export for `mt run`.
- *
- * 1. `--pipeline <name>` selects exactly that export (pipeline or process).
- * 2. A process default export is run as-is.
- * 3. A pipeline default export (`mod.default ?? mod.pipeline`) runs alone.
- * 4. Otherwise every exported pipeline becomes an implicit sync process.
+ * Resolve the runnable export for `mt run`: the CLI resolves a project-relative path against its
+ * cwd and core does the rest (core requires an absolute path — a server resolves inside its root).
  */
 export async function loadRunnable(filePath: string, name?: string): Promise<Runnable> {
-  const resolvedPath = resolve(process.cwd(), filePath)
-  const mod = (await importPipelineModule(resolvedPath)) as Record<string, unknown>
-
-  if (name) {
-    const selected = name in mod ? mod[name] : undefined
-    if (isProcess(selected) || isPipeline(selected)) return selected
-    // Legacy modules/tests may expose an id-only pipeline object.
-    if (isLegacyPipeline(selected)) return selected
-    throw new Error(
-      `Invalid pipeline module: ${filePath}. (named export '${name}' not found or invalid)`,
-    )
-  }
-
-  const primaryKey = 'default' in mod ? 'default' : 'pipeline' in mod ? 'pipeline' : undefined
-  const primary = primaryKey ? mod[primaryKey] : undefined
-  if (isProcess(primary)) return primary
-  if (isPipeline(primary) || isLegacyPipeline(primary)) return primary
-
-  const pipelines = collectPipelines(mod)
-  if (pipelines.length > 0) {
-    const processId = `${basename(filePath, extname(filePath))}-process`
-    return defineProcess(pipelines, { id: processId })
-  }
-
-  throw new Error(
-    `Invalid pipeline module: ${filePath}. Expected a default pipeline/process export or exported pipelines from definePipeline().`,
-  )
-}
-
-function isLegacyPipeline(value: unknown): value is Pipeline {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as { id?: unknown }).id === 'string'
-  )
+  return loadRunnableModule(resolve(process.cwd(), filePath), name)
 }

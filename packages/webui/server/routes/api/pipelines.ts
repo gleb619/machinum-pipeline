@@ -1,13 +1,14 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { defineEventHandler } from 'h3'
+import { serveRootOf } from '../../utils/sync-root.js'
 
 interface MtConfig {
   pipelines?: string[]
 }
 
-export default defineEventHandler(async () => {
-  const projectRoot = process.cwd()
+export default defineEventHandler(async (event) => {
+  const projectRoot = serveRootOf(event)
   const configPath = join(projectRoot, 'mt.json')
 
   let config: MtConfig
