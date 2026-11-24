@@ -17,3 +17,9 @@ export interface Logger {
 export interface LogFunction extends Logger {
   (message: string, meta?: Record<string, unknown>): void
 }
+
+/**
+ * Log output format: `text` is the human/markdown-safe line format (default);
+ * `json` emits one JSON object per line (JSONL) for machines.
+ */
+export type LogFormat = 'text' | 'json'

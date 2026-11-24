@@ -1,14 +1,10 @@
 import type { Logger } from './types.js'
-import type { LogFunction } from './types.js'
+import type { LogFormat, LogFunction } from './types.js'
 
 /** Log severities emitted by the shared formatter. */
 export type LogSeverity = 'debug' | 'info' | 'warn' | 'error'
 
-/**
- * Log output format: `text` is the human/markdown-safe line format (default);
- * `json` emits one JSON object per line (JSONL) for machines.
- */
-export type LogFormat = 'text' | 'json'
+export type { LogFormat } from './types.js'
 
 /**
  * Escape the markdown constructs that would change how a log message renders when
@@ -133,7 +129,16 @@ export function createConsoleLogger(options?: {
   }
 }
 
-const consoleLogger = createConsoleLogger()
+let consoleLogger = createConsoleLogger()
+
+/**
+ * Select the format used by the process-wide {@link log} singleton. CLI commands
+ * call this once the requested `--json`/`--jsonl` format is known, so pipeline
+ * code using `log()` stays on the same JSONL stream as the engine.
+ */
+export function setLogFormat(format: LogFormat): void {
+  consoleLogger = createConsoleLogger({ format })
+}
 
 /**
  * Process-level singleton for pipeline code — no `ctx` needed. `log(message,
@@ -142,5 +147,10 @@ const consoleLogger = createConsoleLogger()
  */
 export const log: LogFunction = Object.assign(
   (message: string, meta?: Record<string, unknown>) => consoleLogger.info(message, meta),
-  consoleLogger,
+  {
+    info: (message: string, meta?: Record<string, unknown>) => consoleLogger.info(message, meta),
+    warn: (message: string, meta?: Record<string, unknown>) => consoleLogger.warn(message, meta),
+    error: (message: string, meta?: Record<string, unknown>) => consoleLogger.error(message, meta),
+    debug: (message: string, meta?: Record<string, unknown>) => consoleLogger.debug(message, meta),
+  },
 )

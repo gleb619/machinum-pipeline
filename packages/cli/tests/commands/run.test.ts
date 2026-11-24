@@ -86,6 +86,32 @@ describe('run command', () => {
     )
   })
 
+  it('passes --json to the Runner and emits JSONL CLI lines', async () => {
+    const pipelinePath = join(testDir, 'pipeline.ts')
+    await writeFile(pipelinePath, 'export default { id: "test-pipeline" }')
+    vi.doMock(pipelinePath, () => ({
+      default: { id: 'test-pipeline' },
+    }))
+
+    await runCommand(['pipeline.ts', '--json'])
+
+    const runnerOptions = vi.mocked(Runner).mock.calls.at(-1)?.[2]
+    expect(runnerOptions).toMatchObject({ logFormat: 'json' })
+
+    const outputLine = vi
+      .mocked(console.log)
+      .mock.calls.map((call) => call[0])
+      .find(
+        (line): line is string =>
+          typeof line === 'string' && line.includes('Pipeline complete. Run ID: test-run-id'),
+      )
+    expect(outputLine).toBeDefined()
+    expect(JSON.parse(outputLine as string)).toMatchObject({
+      level: 'info',
+      message: 'Pipeline complete. Run ID: test-run-id',
+    })
+  })
+
   it('writes the CLI log to .mt/runs/<runId>/run.log', async () => {
     const pipelinePath = join(testDir, 'pipeline.ts')
     await writeFile(pipelinePath, 'export default { id: "test-pipeline" }')

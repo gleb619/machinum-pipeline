@@ -9,6 +9,7 @@ import {
   loadGlobalContext,
   nativeAddonHint,
   packageResolutionHint,
+  setLogFormat,
   useCase,
 } from '@mt/core'
 import type { Pipeline, Process, RunStateData } from '@mt/core'
@@ -83,6 +84,9 @@ export function parseResumeArgs(args: readonly string[]): ResumeCommandOptions {
  */
 export async function resumeCommand(args: string[]): Promise<void> {
   const parsed = parseResumeArgs(args)
+  // Pipeline modules may use the process-wide `log()` singleton; select its
+  // format before the module is imported so every engine line stays JSONL.
+  setLogFormat(parsed.format ?? 'text')
   const runId = parsed.runId
   const pipelineFileArg = parsed.pipelineFile
   if (!runId) {
@@ -158,6 +162,7 @@ export async function resumeCommand(args: string[]): Promise<void> {
   const runner = new Runner(pipeline, globalContext, {
     pipelineFile: pipelineFileRel,
     pipelineName,
+    ...(parsed.format === undefined ? {} : { logFormat: parsed.format }),
   })
 
   // Create logger — the run id is known up front, so logs go straight to the run's log
@@ -178,7 +183,7 @@ export async function resumeCommand(args: string[]): Promise<void> {
   await reporter?.start()
 
   // Lifecycle hook: scripts.resume before resuming. A resume-hook error is logged but does not stop the resume.
-  await runSwallowingHookErrors(globalContext, 'resume', { logger })
+  await runSwallowingHookErrors(globalContext, 'resume', { logger, logFormat: parsed.format })
 
   try {
     const runContext = await runner.resume(runId)
@@ -189,7 +194,7 @@ export async function resumeCommand(args: string[]): Promise<void> {
     const hint = nativeAddonHint(error) || packageResolutionHint(error)
     logger.error(`Pipeline resume failed: ${errorMessage}${hint}`)
     await reporter?.flush()
-    await runSwallowingHookErrors(globalContext, 'error', { logger })
+    await runSwallowingHookErrors(globalContext, 'error', { logger, logFormat: parsed.format })
     // Make sure the per-run log file is fully written before the process exits
     await logger.flush()
     process.exit(1)
@@ -213,7 +218,7 @@ annotate(
 async function runSwallowingHookErrors(
   ctx: Awaited<ReturnType<typeof loadGlobalContext>>,
   name: import('./utils/lifecycle.js').LifecycleHookName,
-  options: { logger: Pick<import('@mt/core').Logger, 'info' | 'warn'> },
+  options: { logger: Pick<import('@mt/core').Logger, 'info' | 'warn'>; logFormat?: LogFormat },
 ): Promise<void> {
   try {
     await runLifecycleScript(ctx, name, options)

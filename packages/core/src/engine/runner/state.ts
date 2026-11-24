@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { publishBusEvent } from '../../event-bus.js'
-import { formatLogLine } from '../../logging.js'
+import { formatJsonLogLine, formatLogLine } from '../../logging.js'
 import {
   type MetricsRecorder,
   createMetricsRecorder,
@@ -474,7 +474,7 @@ export abstract class RunnerState {
     meta?: Record<string, unknown>,
   ): Promise<void> {
     if (!this.runId) return
-    const line = `${formatLogLine(level, message, meta)}\n`
+    const line = `${this.formatLine(level, message, meta)}\n`
     // Nested checkpoint ids carry path separators — keep log file names flat.
     const file = `${stepId.replace(/[^a-zA-Z0-9._-]/g, '_')}.log`
     await this.store.ensureDir('runs', this.runId, 'logs')
@@ -496,7 +496,7 @@ export abstract class RunnerState {
   ): void {
     void this.logStep(stepId, level, message, meta).catch((error: unknown) => {
       if (process.env.MT_DEBUG) {
-        console.debug(formatLogLine('debug', `Failed to write run log: ${error}`))
+        console.debug(this.formatLine('debug', `Failed to write run log: ${error}`))
       }
     })
   }
@@ -515,6 +515,13 @@ export abstract class RunnerState {
     return { ...runContext, logger: this.logger(stepId) }
   }
 
+  /** Format one engine line for both the console and the per-step log file. */
+  private formatLine(level: string, message: string, meta?: Record<string, unknown>): string {
+    return this.options.logFormat === 'json'
+      ? formatJsonLogLine(level, message, meta)
+      : formatLogLine(level, message, meta)
+  }
+
   /**
    * Get or create the logger.
    */
@@ -522,20 +529,20 @@ export abstract class RunnerState {
     // Default console logger
     return {
       info: (message: string, meta?: Record<string, unknown>) => {
-        console.log(formatLogLine('info', message, meta))
+        console.log(this.formatLine('info', message, meta))
         if (stepId) this.writeLog(stepId, 'info', message, meta)
       },
       warn: (message: string, meta?: Record<string, unknown>) => {
-        console.warn(formatLogLine('warn', message, meta))
+        console.warn(this.formatLine('warn', message, meta))
         if (stepId) this.writeLog(stepId, 'warn', message, meta)
       },
       error: (message: string, meta?: Record<string, unknown>) => {
-        console.error(formatLogLine('error', message, meta))
+        console.error(this.formatLine('error', message, meta))
         if (stepId) this.writeLog(stepId, 'error', message, meta)
       },
       debug: (message: string, meta?: Record<string, unknown>) => {
         if (process.env.MT_DEBUG) {
-          console.debug(formatLogLine('debug', message, meta))
+          console.debug(this.formatLine('debug', message, meta))
         }
         if (stepId) this.writeLog(stepId, 'debug', message, meta)
       },

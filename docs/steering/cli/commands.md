@@ -151,6 +151,12 @@ newline. With `--json`/`--jsonl` (`extractLogFormat()`) both sinks use `formatJs
 instead: one `{ ts, level, message, meta? }` object per line. Lines logged before `setRunId()` are
 buffered and flushed to the run log.
 
+`run.log` holds the CLI lifecycle lines only. The same format is passed to every `Runner`
+(`logFormat`) and lifecycle-hook Runner, so engine/tool/source/target lines on the console and in
+`logs/<stepId>.log` are JSONL too; `mt run --json` therefore produces one parseable JSONL stream.
+`--remote`/`--on` runs execute in another process, so their `run.log` and step logs keep that
+process's format; the flag only formats the local console there.
+
 ### `src/utils/remote-run.ts` — remote run client
 
 `runRemotePipeline()` and `resumeRemotePipeline()` implement the T204 flow on top of

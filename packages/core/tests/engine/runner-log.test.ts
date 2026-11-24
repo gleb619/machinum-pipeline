@@ -160,6 +160,44 @@ describe('runner log writes', () => {
     })
   })
 
+  it('emits JSONL engine lines on the console and in the step log', async () => {
+    sourceItems.push({ id: 'ex-log', variables: [], item: 'a', meta: {} })
+    const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    const runner = new Runner(pipeline(), context(), { logFormat: 'json' })
+    await runner.start()
+
+    const runId = runner.getRunId()
+    expect(runId).not.toBeNull()
+    const logsDir = join(projectRoot, '.mt', 'runs', runId as string, 'logs')
+
+    const consoleLine = consoleLog.mock.calls
+      .map((call) => call[0])
+      .find(
+        (line): line is string => typeof line === 'string' && line.includes('tool logged a line'),
+      )
+    expect(consoleLine).toBeDefined()
+    const consoleRecord = JSON.parse(consoleLine as string) as Record<string, unknown>
+    expect(consoleRecord).toMatchObject({ level: 'info', message: 'tool logged a line' })
+    expect(typeof consoleRecord.ts).toBe('string')
+    expect(consoleLine).not.toContain('[INFO]')
+
+    await vi.waitFor(async () => {
+      const files = await readdir(logsDir)
+      const stepLog = files.find((f) => /^tool-logger-\d+\.log$/.test(f))
+      expect(stepLog).toBeDefined()
+      const content = await readFile(join(logsDir, stepLog as string), 'utf8')
+      const records = content
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as Record<string, unknown>)
+      expect(records).toContainEqual(
+        expect.objectContaining({ level: 'info', message: 'tool logged a line' }),
+      )
+      expect(content).not.toContain('[INFO]')
+    })
+  })
+
   it('finishes the run when the per-step log write fails', async () => {
     sourceItems.push({ id: 'ex-log', variables: [], item: 'a', meta: {} })
     const attempts: string[] = []

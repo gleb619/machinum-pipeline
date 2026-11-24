@@ -10,6 +10,7 @@ import {
   loadRunnable as loadRunnableModule,
   nativeAddonHint,
   packageResolutionHint,
+  setLogFormat,
   useCase,
 } from '@mt/core'
 import type { GlobalContext, Pipeline, Process, Runnable } from '@mt/core'
@@ -124,6 +125,9 @@ export function parseRunArgs(args: readonly string[]): RunCommandOptions {
  */
 export async function runCommand(args: string[]): Promise<void> {
   const parsed = parseRunArgs(args)
+  // Pipeline modules may use the process-wide `log()` singleton; select its
+  // format before the module is imported so every engine line stays JSONL.
+  setLogFormat(parsed.format ?? 'text')
   if (parsed.pipelineFile === undefined) {
     console.error(
       'Usage: mt run <pipeline.ts> [--pipeline <name>] [--remote [url]] [--token-ref <ENV_OR_REF>] [--json|--jsonl]',
@@ -210,10 +214,18 @@ export async function runCommand(args: string[]): Promise<void> {
       : undefined
 
   // Lifecycle hook: scripts.start before the main run. A start-hook failure fails the run.
-  await runLifecycleScript(globalContext, 'start', { logger })
+  await runLifecycleScript(globalContext, 'start', { logger, logFormat: parsed.format })
 
   const failure = isProcess(runnable)
-    ? await runProcess(runnable, pipelineFile, pipelineName, globalContext, projectRoot, logger)
+    ? await runProcess(
+        runnable,
+        pipelineFile,
+        pipelineName,
+        globalContext,
+        projectRoot,
+        logger,
+        parsed.format,
+      )
     : await runPipeline(
         runnable,
         pipelineFile,
@@ -221,15 +233,16 @@ export async function runCommand(args: string[]): Promise<void> {
         globalContext,
         projectRoot,
         logger,
+        parsed.format,
         parsed.runId,
         reporter,
       )
 
   // scripts.end runs on success AND failure; an end-hook error must not mask the outcome.
-  await runSwallowingHookErrors(globalContext, 'end', { logger })
+  await runSwallowingHookErrors(globalContext, 'end', { logger, logFormat: parsed.format })
 
   // scripts.exit runs once as the process is about to leave, after end.
-  await runSwallowingHookErrors(globalContext, 'exit', { logger })
+  await runSwallowingHookErrors(globalContext, 'exit', { logger, logFormat: parsed.format })
 
   // Make sure the per-run log file is fully written before the process exits
   await logger.flush()
@@ -253,6 +266,7 @@ async function runPipeline(
   globalContext: GlobalContext,
   projectRoot: string,
   logger: DuplexLogger,
+  logFormat: LogFormat | undefined,
   runId?: string,
   reporter?: RunReporter,
 ): Promise<unknown> {
@@ -263,6 +277,7 @@ async function runPipeline(
   const runner = new Runner(pipeline, globalContext, {
     pipelineFile: relative(projectRoot, resolve(projectRoot, pipelineFile)),
     pipelineName,
+    ...(logFormat === undefined ? {} : { logFormat }),
     ...(runId === undefined ? {} : { runId }),
   })
 
@@ -270,8 +285,8 @@ async function runPipeline(
     logger.warn('SIGINT received: pausing pipeline...')
     await runner.pause()
     await reporter?.flush()
-    await runSwallowingHookErrors(globalContext, 'stop', { logger })
-    await runSwallowingHookErrors(globalContext, 'exit', { logger })
+    await runSwallowingHookErrors(globalContext, 'stop', { logger, logFormat })
+    await runSwallowingHookErrors(globalContext, 'exit', { logger, logFormat })
     logger.info(`Pipeline paused. Run ID: ${runner.getRunId()}`)
     logger.info(`Resume with: mt resume ${runner.getRunId()}`)
     await logger.flush()
@@ -296,7 +311,7 @@ async function runPipeline(
     const errorMessage = error instanceof Error ? error.message : String(error)
     const hint = nativeAddonHint(error) || packageResolutionHint(error)
     logger.error(`Pipeline failed: ${errorMessage}${hint}`)
-    await runSwallowingHookErrors(globalContext, 'error', { logger })
+    await runSwallowingHookErrors(globalContext, 'error', { logger, logFormat })
     return error
   }
 }
@@ -309,6 +324,7 @@ async function runProcess(
   globalContext: GlobalContext,
   projectRoot: string,
   logger: DuplexLogger,
+  logFormat: LogFormat | undefined,
 ): Promise<unknown> {
   logger.info(
     `Starting process: ${proc.id} (${proc.pipelines.length} pipelines, mode: ${proc.mode})`,
@@ -320,8 +336,8 @@ async function runProcess(
   process.on('SIGINT', async () => {
     logger.warn('SIGINT received: pausing process...')
     for (const { runner } of running) await runner.pause()
-    await runSwallowingHookErrors(globalContext, 'stop', { logger })
-    await runSwallowingHookErrors(globalContext, 'exit', { logger })
+    await runSwallowingHookErrors(globalContext, 'stop', { logger, logFormat })
+    await runSwallowingHookErrors(globalContext, 'exit', { logger, logFormat })
     logger.info('Process paused.')
     for (const { runner, pipeline } of running) {
       logger.info(`${pipeline.id} -> ${runner.getRunId()}`)
@@ -334,6 +350,7 @@ async function runProcess(
     await proc.run(globalContext, {
       pipelineFile: relative(projectRoot, resolve(projectRoot, pipelineFile)),
       pipelineName,
+      ...(logFormat === undefined ? {} : { logFormat }),
       onRunner: (runner, pipeline) => {
         running.push({ runner, pipeline })
         // start() mints the run id synchronously, before onRunner is called.
@@ -350,7 +367,7 @@ async function runProcess(
     const errorMessage = error instanceof Error ? error.message : String(error)
     const hint = nativeAddonHint(error) || packageResolutionHint(error)
     logger.error(`Process failed: ${errorMessage}${hint}`)
-    await runSwallowingHookErrors(globalContext, 'error', { logger })
+    await runSwallowingHookErrors(globalContext, 'error', { logger, logFormat })
     return error
   }
 }
@@ -362,7 +379,7 @@ async function runProcess(
 async function runSwallowingHookErrors(
   ctx: GlobalContext,
   name: import('./utils/lifecycle.js').LifecycleHookName,
-  options: { logger: Pick<import('@mt/core').Logger, 'info' | 'warn'> },
+  options: { logger: Pick<import('@mt/core').Logger, 'info' | 'warn'>; logFormat?: LogFormat },
 ): Promise<void> {
   try {
     await runLifecycleScript(ctx, name, options)

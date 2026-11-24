@@ -6,6 +6,7 @@ import {
   formatJsonLogLine,
   formatLogLine,
   log,
+  setLogFormat,
 } from '../src/logging.js'
 
 const INFO_LINE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z \[INFO\] hello$/
@@ -183,6 +184,7 @@ describe('createConsoleLogger', () => {
 
 describe('log', () => {
   afterEach(() => {
+    setLogFormat('text')
     vi.unstubAllEnvs()
     vi.restoreAllMocks()
   })
@@ -221,5 +223,24 @@ describe('log', () => {
     for (const method of ['info', 'warn', 'error', 'debug'] as const) {
       expect(typeof log[method]).toBe('function')
     }
+  })
+
+  it('emits JSONL after setLogFormat("json")', () => {
+    setLogFormat('json')
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    log('hello', { a: 1 })
+    log.warn('careful')
+
+    const infoLine = logSpy.mock.calls[0]?.[0] as string
+    expect(JSON.parse(infoLine)).toMatchObject({
+      level: 'info',
+      message: 'hello',
+      meta: { a: 1 },
+    })
+    expect(infoLine).not.toContain('[INFO]')
+    const warnLine = warnSpy.mock.calls[0]?.[0] as string
+    expect(JSON.parse(warnLine)).toMatchObject({ level: 'warn', message: 'careful' })
   })
 })

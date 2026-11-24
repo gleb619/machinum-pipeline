@@ -1,6 +1,6 @@
 import { relative, resolve } from 'node:path'
 import { Runner, importPipelineModule, isPipeline, isProcess, readMtConfig } from '@mt/core'
-import type { GlobalContext, Logger, Pipeline, Process } from '@mt/core'
+import type { GlobalContext, LogFormat, Logger, Pipeline, Process } from '@mt/core'
 
 /**
  * Shared runner for `mt.json` lifecycle hook scripts (`scripts.install` /
@@ -20,6 +20,8 @@ export type LifecycleHookName = 'install' | 'start' | 'end' | 'stop' | 'exit' | 
 export interface LifecycleRunOptions {
   /** Logger for progress lines; defaults to the console. */
   logger?: Pick<Logger, 'info' | 'warn'>
+  /** Format for the hook's own engine lines; inherited from the parent command. */
+  logFormat?: LogFormat
 }
 
 /** Load the script module for hook `name`; undefined when the hook is not defined. */
@@ -69,10 +71,12 @@ export async function runLifecycleScript(
   if (isProcess(script.runnable)) {
     await script.runnable.run(ctx, {
       pipelineFile: script.pipelineFile,
+      ...(options.logFormat === undefined ? {} : { logFormat: options.logFormat }),
     })
   } else {
     const runner = new Runner(script.runnable, ctx, {
       pipelineFile: script.pipelineFile,
+      ...(options.logFormat === undefined ? {} : { logFormat: options.logFormat }),
     })
     await runner.start()
   }

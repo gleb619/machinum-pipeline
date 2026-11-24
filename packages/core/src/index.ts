@@ -23,6 +23,7 @@ export {
   formatJsonLogLine,
   formatLogLine,
   log,
+  setLogFormat,
 } from './logging.js'
 export type { LogFormat, LogSeverity } from './logging.js'
 export { acquireListener, hostsShareListener } from './http-listener.js'

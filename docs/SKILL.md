@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.41.0 | 2026-11-24 -->
+<!-- skill-version: 1.42.0 | 2026-11-24 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli, filters, filter-uri), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,webui,waypoint,tools,filters}.md -->
 
 # mt (machinum-pipeline) for coding agents
@@ -301,10 +301,10 @@ All commands run from the project root. Exit code 0 ok, 1 error/usage (messages 
 | Command | What it does |
 |---|---|
 | `mt init [--settings <json>\|-s] [--force] [--no-master-key]` | scaffold project; `--settings` also writes `pipelines/example.ts`; `--force` overwrites |
-| `mt run <pipeline.ts>` | run in foreground; runs `scripts.start/end/error/stop/exit` hooks; Ctrl-C pauses. `--remote [url]` pushes, starts, streams, and pulls on a remote `mt serve`; `--json`/`--jsonl` = JSONL logs |
+| `mt run <pipeline.ts>` | run in foreground; runs `scripts.start/end/error/stop/exit` hooks; Ctrl-C pauses. `--remote [url]` pushes, starts, streams, and pulls on a remote `mt serve`; `--json`/`--jsonl` = JSONL on console, `run.log` and step logs |
 | `mt explain <pipeline.ts> [--pipeline <name>] [--json]` | import the module but describe the declared dataflow without running it; no `GlobalContext`/`.env`/vault, no run id or `.mt` writes |
 | `mt install` | run the `scripts.install` hook pipeline |
-| `mt resume <runId> [pipeline.ts]` | resume from the first non-done node; file comes from `state.json` unless given. `--remote [url]` re-attaches to a live remote run (unpauses when paused); `--json`/`--jsonl` = JSONL logs |
+| `mt resume <runId> [pipeline.ts]` | resume from the first non-done node; file comes from `state.json` unless given. `--remote [url]` re-attaches to a live remote run (unpauses when paused); `--json`/`--jsonl` = JSONL on console, `run.log` and step logs |
 | `mt ls runs` | table of runs (id, pipeline, state, start) |
 | `mt inspect <runId>` | checkpoint tree, events, metadata |
 | `mt info [--json] [--runs <n>]` | read-only project/state report: effective `mt.json` (imports + defaults, credential-looking values masked), `.mt` sizes/run health/slow steps, runtime + secrets-presence booleans; no pipeline import or writes |
@@ -599,7 +599,11 @@ Runner never enters it. `paused -> done` is illegal.
   source of truth. Resume keeps the run id and emits no new `started`.
 - File writes are atomic (temp then rename); safe to kill the process.
 - Logs: text mode is one markdown-safe line (`<ISO-ms> [LEVEL] msg[ {meta}]`); `mt run`/`mt resume`
-  accept `--json`/`--jsonl` for `{ ts, level, message, meta? }` JSONL in console and `run.log`.
+  accept `--json`/`--jsonl` for `{ ts, level, message, meta? }` JSONL in console, `run.log` and
+  `logs/<stepId>.log`. The format reaches the Runner and the process-wide `log()`, so engine, tool,
+  source and target lines parse as JSONL too; `run.log` itself holds only CLI lifecycle lines.
+  With `--remote`/`--on` the run executes in another process, so its `run.log` and step logs keep
+  that host's format (text unless it was started with `--json`); only the local console is JSONL.
 - Incremental targets (`jsonl://`, `md://`, `chapter://`, `schema-doc://`, `book://`,
   `review://`, `console://`, `void://`) flush each envelope, fsync where the sink supports it, and report how
   many envelopes they committed. The runner clamps the persisted source cursor to that count and

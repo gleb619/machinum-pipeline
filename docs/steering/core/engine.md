@@ -80,12 +80,16 @@ never affects the run. The console copy of the message is unaffected.
 ```
 
 `escapeLogNewlines()` folds CR/LF into the literal `\n` and TAB into `\t`, so one log call is
-always one physical line. `createConsoleLogger()` emits this format with a single console
-argument; the `log` singleton (same module) is the process-level equivalent for pipeline code —
-`log(message, meta?)` is INFO, plus `log.info/warn/error/debug`. JSON/JSONL (`events.jsonl`,
-`--json`) is excluded and keeps real newlines inside JSON strings. The Runner, `DuplexLogger`,
-tools, sources/targets, `.log()` and the CLI lifecycle lines all share this formatter; do not
-hand-build `[timestamp] [LEVEL]` strings.
+always one physical line. `createConsoleLogger({ format })` and `formatJsonLogLine()` provide the
+JSONL alternative: `{"ts","level","message","meta"?}`, with raw newlines kept inside the JSON
+string. `setLogFormat('json')` switches the process-wide `log` singleton, which `mt run --json`
+and `mt resume --json` call before importing a pipeline module.
+
+The Runner carries the selected format in `RunnerOptions.logFormat` and uses it for both the
+console and `logs/<stepId>.log` lines, so a `ctx.run.logger` call from a tool, source or target
+stays JSONL in both sinks. `DuplexLogger` applies the same format to the CLI's `run.log`; it does
+not receive engine lines. Text remains the default, including for library callers that build a
+`Runner` without `logFormat`. Do not hand-build `[timestamp] [LEVEL]` strings.
 
 ### `event-bus.ts` — process-wide publish/subscribe
 

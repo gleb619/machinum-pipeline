@@ -1,4 +1,5 @@
 import type { FilterStepStats } from './filter.js'
+import type { LogFormat } from './logging.js'
 
 /**
  * Run state enumeration.
@@ -88,6 +89,8 @@ export interface RunnerOptions {
   runId?: string
   /** Initial run event listeners, seeded before `start()` (same as `subscribeEvents`). */
   events?: RunEventListener[]
+  /** Console and per-step log format; `json` emits one JSON object per line. */
+  logFormat?: LogFormat
 }
 
 /**

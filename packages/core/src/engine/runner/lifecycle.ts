@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { annotate, useCase } from '../../annotation.js'
 import { closeBusRun, openBusRun, withRunContext } from '../../event-bus.js'
-import { formatLogLine } from '../../logging.js'
 import type {
   GlobalContext,
   Pipeline,
@@ -220,7 +219,7 @@ export class Runner extends RunnerTools {
       await this.emitEvent('failed', undefined, message)
     } catch (persistError) {
       // A storage failure must not mask the error that actually failed the run.
-      console.error(formatLogLine('error', `Failed to persist failed run state: ${persistError}`))
+      this.logger().error(`Failed to persist failed run state: ${persistError}`)
     }
     await this.closeMetrics()
     // A failed run is over as well — its channels close like a finished run's.
