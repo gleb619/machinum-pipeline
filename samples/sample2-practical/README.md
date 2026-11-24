@@ -62,8 +62,9 @@ need no `?size=` query.
 
 `extractEn` uses the `chapter://` source: it recognises chapter files (authored or normalized
 names), skips `index.md`/`plot.md` and stamps `meta.chapterNum`; `.to('@en')` then writes
-`chapter<N>.md`. No `flatMap`/`chapterIndexer` step is needed. Chapter-source aliases live in
-`mt.json`: `@book2-chapters`, `@en-chapters`, `@ru-chapters`.
+`chapter<N>.md`. No `flatMap`/`chapterIndexer` step is needed. `@book2` itself is a `chapter://`
+alias, so every chapter stage reads the book through it directly; the other chapter-source aliases
+in `mt.json` are `@en-chapters` and `@ru-chapters`.
 
 ## Filtering example (`filter://`)
 

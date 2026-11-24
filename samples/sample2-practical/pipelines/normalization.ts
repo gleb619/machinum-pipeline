@@ -16,9 +16,7 @@ import '@mt/waypoint'
  */
 
 /** Extract `# Chapter N` documents into `chapters/en/chapter<N>.md`. */
-export const extractEn = definePipeline({ id: 'practical-extract-en' })
-  .from('@book2-chapters')
-  .to('@en')
+export const extractEn = definePipeline({ id: 'practical-extract-en' }).from('@book2').to('@en')
 
 /** Measure every chapter (words, tokens, body length) → `schema/stats.json`. */
 const statsChild = definePipeline({ id: 'practical-stats-child' })
@@ -29,7 +27,7 @@ const statsChild = definePipeline({ id: 'practical-stats-child' })
 const statsAggregateChild = definePipeline({ id: 'practical-stats-aggregate' }).use(writeStats)
 
 export const stats = definePipeline({ id: 'practical-stats' })
-  .from('@book2-chapters')
+  .from('@book2')
   .subflow('batch://members', statsChild)
   .subflow('batch://', statsAggregateChild)
   .to('@schema')
@@ -43,7 +41,7 @@ const splitAggregateChild = definePipeline({ id: 'practical-split-aggregate' }).
 
 export const split = annotate(
   definePipeline({ id: 'practical-split' })
-    .from('@book2-chapters')
+    .from('@book2')
     .subflow('batch://members', splitChild)
     .subflow('batch://', splitAggregateChild)
     .to('@chapters'),

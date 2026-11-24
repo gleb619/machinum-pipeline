@@ -13,12 +13,11 @@
     "concurrency": 4
   },
   "uris": {
-    "book2": "md://../../books/book2",
+    "book2": "chapter://../../books/book2",
     "chapters": "md://./chapters",
     "en": "md://./chapters/en",
     "ru": "md://./chapters/ru",
     "schema": "md://./chapters/schema",
-    "book2-chapters": "chapter://../../books/book2",
     "en-chapters": "chapter://./chapters/en",
     "ru-chapters": "chapter://./chapters/ru"
   },

@@ -27,8 +27,7 @@ async function buildProject(): Promise<string> {
       {
         project: { name: 'stats-test' },
         uris: {
-          book2: `md://${BOOK_DIR}`,
-          'book2-chapters': `chapter://${BOOK_DIR}`,
+          book2: `chapter://${BOOK_DIR}`,
           schema: `md://${join(root, 'chapters', 'schema')}`,
         },
         settings: { 'llm.tool': 'mock' },

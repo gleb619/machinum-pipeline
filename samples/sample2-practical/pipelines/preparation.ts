@@ -42,7 +42,7 @@ const summaryChild = definePipeline({ id: 'practical-summary-child' })
   .to('@chapters')
 
 export const summary = definePipeline({ id: 'practical-summary' })
-  .from('@book2-chapters')
+  .from('@book2')
   .subflow('batch://', summaryChild)
 
 /** Book-wide entities in one auto-chunked pass: `schema/entities.json` + per-chapter files. */
@@ -59,7 +59,7 @@ const nerChild = definePipeline({ id: 'practical-ner-child' })
   .to('@schema')
 
 export const ner = definePipeline({ id: 'practical-ner' })
-  .from('@book2-chapters')
+  .from('@book2')
   .subflow('batch://', nerChild)
 
 /** CPU-only 4/3/2/1-gram vocabulary: `schema/vocabulary.json`. */
@@ -75,7 +75,7 @@ const vocabularyChild = definePipeline({ id: 'practical-vocabulary-child' })
   .to('@schema')
 
 export const vocabulary = definePipeline({ id: 'practical-vocabulary' })
-  .from('@book2-chapters')
+  .from('@book2')
   .subflow('batch://', vocabularyChild)
 
 /** Book-wide glossary with cross-chapter counts; hand edits in `glossary.json` survive a rerun. */
@@ -91,7 +91,7 @@ const glossaryChild = definePipeline({ id: 'practical-glossary-child' })
   .to('@chapters')
 
 export const glossary = definePipeline({ id: 'practical-glossary' })
-  .from('@book2-chapters')
+  .from('@book2')
   .subflow('batch://', glossaryChild)
 
 /** CPU-only: project `glossary.json` onto the chapters where each term occurs. */

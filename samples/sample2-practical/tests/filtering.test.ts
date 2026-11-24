@@ -66,8 +66,7 @@ async function buildFixture(): Promise<void> {
       {
         project: { name: 'mt-filter-fixture' },
         uris: {
-          book2: `md://${book}`,
-          'book2-chapters': `chapter://${book}`,
+          book2: `chapter://${book}`,
           chapters: `md://${outRoot}`,
           schema: `md://${join(outRoot, 'schema')}`,
         },

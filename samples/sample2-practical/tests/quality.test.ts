@@ -85,8 +85,7 @@ async function buildDirtyFixture(): Promise<{ book: string; out: string }> {
       {
         project: { name: 'mt-quality-fixture' },
         uris: {
-          book2: `md://${book}`,
-          'book2-chapters': `chapter://${book}`,
+          book2: `chapter://${book}`,
           chapters: `md://${out}`,
           schema: `md://${join(out, 'schema')}`,
         },
@@ -141,7 +140,7 @@ afterAll(async () => {
 describe('quality gate', () => {
   it('passes book2: translate verdict, passRate >= 0.9, no hard chapter', () => {
     expect(artifact.version).toBe(1)
-    expect(artifact.source).toBe('md://../../books/book2')
+    expect(artifact.source).toBe('chapter://../../books/book2')
     expect(artifact.verdict).toBe('translate')
     expect(artifact.summary.passRate).toBeGreaterThanOrEqual(THRESHOLDS.passRate)
     expect(artifact.summary.hard).toEqual([])
@@ -185,7 +184,7 @@ describe('quality gate', () => {
     })
     const dirty = parse(await readFile(join(out, 'schema', 'quality.json'), 'utf-8'))
     expect(dirty.verdict).toBe('preprocess')
-    expect(dirty.source).toBe(`md://${book}`)
+    expect(dirty.source).toBe(`chapter://${book}`)
     expect(dirty.chapters).toHaveLength(3)
     expect(dirty.summary.passRate).toBe(0.33)
     expect(dirty.summary.hard).toEqual([2])
@@ -230,8 +229,7 @@ describe('bookSource', () => {
         {
           project: { name: 'mt-branch-fixture' },
           uris: {
-            book2: 'md://../../books/book2',
-            'book2-chapters': 'chapter://../../books/book2',
+            book2: 'chapter://../../books/book2',
             chapters: `md://${root}`,
             schema: `md://${join(root, 'schema')}`,
           },
@@ -252,7 +250,7 @@ describe('bookSource', () => {
       )
       await writeFileAt(join(root, 'schema', 'chapter-map.json'), identityMap(2))
       process.chdir(root)
-      expect(bookSource()).toBe('md://../../books/book2')
+      expect(bookSource()).toBe('chapter://../../books/book2')
     } finally {
       restore()
       await rm(root, { recursive: true, force: true })
@@ -288,7 +286,7 @@ describe('bookSource', () => {
       process.env.MT_FORCE_BRANCH = 'preprocess'
       expect(bookSource()).toBe('md://./chapters/clean')
       process.env.MT_FORCE_BRANCH = 'translate'
-      expect(bookSource()).toBe('md://../../books/book2')
+      expect(bookSource()).toBe('chapter://../../books/book2')
     } finally {
       restore()
       await rm(root, { recursive: true, force: true })
@@ -300,7 +298,7 @@ describe('bookSource', () => {
     const logger = captureLogger()
     try {
       process.chdir(root)
-      expect(bookSource(logger)).toBe('md://../../books/book2')
+      expect(bookSource(logger)).toBe('chapter://../../books/book2')
       expect(logger.warnings).toHaveLength(1)
       expect(logger.warnings[0]).toContain('quality.json missing')
     } finally {

@@ -30,7 +30,7 @@ const MIN_CHAPTER_CHARS = 200
  * The inline `.filter()` shows the registry-free form for a one-off guard.
  */
 export const cleanup = definePipeline({ id: 'practical-filter-cleanup' })
-  .from('@book2-chapters')
+  .from('@book2')
   .subflow('filter://non-empty')
   .subflow(`filter://min-length/${MIN_CHAPTER_CHARS}`)
   .filter((ex) => Number(ex.meta.chapterNum) > 0)
@@ -47,7 +47,7 @@ const statsAggregateChild = definePipeline({
 }).use(writeStats)
 
 const seriesStats = definePipeline({ id: 'practical-filter-series-stats' })
-  .from('@book2-chapters')
+  .from('@book2')
   .subflow('batch://members', statsMeasureChild)
   .subflow('batch://', statsAggregateChild)
   .to('@schema')
@@ -66,7 +66,7 @@ const splitAggregateChild = definePipeline({ id: 'practical-filter-split-aggrega
  * tool, so the splitter never inspects a chapter it cannot split.
  */
 const seriesSplitRun = definePipeline({ id: 'practical-filter-series-split-run' })
-  .from('@book2-chapters')
+  .from('@book2')
   .subflow('filter://non-empty')
   .subflow(`filter://min-length/${MIN_CHAPTER_CHARS}`)
   .subflow('filter://series-filter')

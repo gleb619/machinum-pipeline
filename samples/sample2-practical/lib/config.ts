@@ -168,11 +168,10 @@ export function properNounSources(): {
 }
 
 /**
- * Chapter-source equivalent of a markdown/alias URI: the aliases with a dedicated chapter
+ * Chapter-source equivalent of a markdown URI: the aliases with a dedicated chapter
  * source, and a generic `md://` -> `chapter://` mapping. Anything else passes through.
  */
 export function chapterSourceOf(uri: string): string {
-  if (uri === '@book2') return '@book2-chapters'
   if (uri === '@en' || uri === 'md://./chapters/en') return '@en-chapters'
   if (uri === '@ru' || uri === 'md://./chapters/ru') return '@ru-chapters'
   if (uri.startsWith('chapter://')) return uri

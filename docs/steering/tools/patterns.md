@@ -35,14 +35,12 @@ export const myDoc = defineComposableTool({
 `appendMdOutput(ex, entry)` is the shared non-mutating `mdOutputs` variable append; `mdOutputEmitter` supports `when()` to skip.
 New tools that write md should expose `build`/`emit` slots instead of hardcoding both. Tests: `tests/composition.test.ts`.
 
-**One numbered chapter per envelope — no emitter.** The `md://` directory target already names
-files from `meta.chapterNum`, so the whole pipe is:
+**One numbered chapter per envelope — no emitter.** Read the book through the `chapter://` source,
+which stamps `meta.chapterNum` at read, and let the `md://` directory target name files from it:
 
 ```typescript
 definePipeline({ id: 'extract-en' })
-  .from('@book2')
-  .flatMap(async (markdown) => chapterDocs(markdown))
-  .use(chapterIndexer)      // stamps meta.chapterNum
+  .from('@book2')           // mt.json uris: { "book2": "chapter://../../books/book2" }
   .to('@en')                // mt.json uris: { "en": "md://./chapters/en" }
 ```
 

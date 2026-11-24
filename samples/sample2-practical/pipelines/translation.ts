@@ -33,7 +33,7 @@ const titlesChild = definePipeline({ id: 'practical-translate-titles-child' })
   .to('@chapters')
 
 export const translateTitles = definePipeline({ id: 'practical-translate-titles' })
-  .from('@book2-chapters')
+  .from('@book2')
   .subflow('batch://?size=5', titlesChild)
 
 /** Bodies: tag terms, translate titles, translate blocks, lint parity, write `chapters/ru/`. */
