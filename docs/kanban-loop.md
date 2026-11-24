@@ -77,6 +77,25 @@ at compose --loop --worktree --merge --max-tasks 3 --stop-on-fail \
 
 ⏸ end tick. The job works up to 3 tasks (claim → implement → test gate → merge); the next tick enters **CHECK**.
 
+#### Parallel mode (independent tasks)
+
+When several executable tasks touch disjoint packages/files and have no `Blocked By` edge between them,
+compose them in one batch instead of serially:
+
+```bash
+at compose --tasks T101,T102,T103 --parallel 3 --worktree \
+  --test-cmd '<LINT>' --background --name loop-par
+```
+
+- `--parallel N` requires `--worktree`; each task gets `<repo>-<id>` and `feat/<id>`.
+- Pre-create the worktrees with `at worktree-new <id> --copy .ollama-remote.md` so gitignored folders
+  (`node_modules`, `dist`, `.mt`) are linked — `--worktree` alone does not link them.
+- Batch only disjoint write scopes. Never mix two tasks that edit the same package, and never parallelize
+  `studio`/`webui` (`packages/components`) tasks: they share the shell files and must stay serial.
+- Add `--merge` only when every task is gate-green; merges serialize, and a rebase/FF failure halts the batch
+  so the next task never builds on an unmerged base.
+- Keep batches small (3-4): concurrent full test suites overload the host and turn timing tests flaky.
+
 ### State: REVIEW
 
 Entered on a tick where `at compose jobs` shows `loop` exited. `at kanban list`:
