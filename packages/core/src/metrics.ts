@@ -32,6 +32,12 @@ export interface MetricsEvent {
   readonly durationMs: number
   readonly outcome: MetricsOutcome
   readonly errorMessage?: string
+  /** Scored-candidate rows only: the candidate that produced this event. */
+  readonly candidateId?: string
+  /** Provider-reported tokens spent by this candidate, when known. */
+  readonly tokens?: number
+  /** Candidate score (0..1) when the invocation was scored. */
+  readonly score?: number
 }
 
 /**

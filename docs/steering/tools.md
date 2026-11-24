@@ -546,7 +546,15 @@ Reusable glue so sample pipelines only compose package tools (no bespoke `define
   per-line parity check falls back to per-line requests (logged as a `warn`); every passed line is memoised.
   Non-plain replies are parsed with `parseTranslationReply` (retryable parse
   error on missing/duplicate ids/keys); the line-parity check compares against the source line. `chaptersDir` holds
-  `glossary.json` and `schema/chapter<N>.summary.md`.
+  `glossary.json` and `schema/chapter<N>.summary.md`. `scored: true` (or `MT_SCORED=1`) turns on the
+  block-path fan-out from `scored-stage.ts`; `scoredCandidates` overrides the backends.
+- `normalization/scored-stage.ts` — `createScoredLlmStage({ stage, candidates, buildCall })` (`MT_SCORED=1`):
+  sends one block prompt to up to `MT_SCORED_MAX_CANDIDATES` (default 2, cap 3) candidate backends in
+  parallel (`Promise.allSettled`), scores each reply (`scoreCandidateReply`: line-parity hard gates plus
+  soft penalties) and returns the winner. Each reply is cached under a candidate-specific key, and one
+  `metrics_events` row per candidate records latency/tokens/score. `MT_SCORED_MIN_GAP` (default 0.05)
+  keeps the first candidate when the top two are that close; `MT_SCORED_TIMEOUT_MS` bounds one request.
+  When every candidate fails, `ask()` returns `undefined` so the caller keeps the ordinary single-call path.
 - `verification/chapter-pairs-linter.ts` — `chapterPairsLinter`: `lineParityLinter` over each `{ en, ru }` pair,
   `parityByChapter` variable.
 - `modification/translate-outputs.ts` — `createTranslateOutputs({ chaptersDir })`: `ru/chapter<N>.md` + merged `titles.json`.

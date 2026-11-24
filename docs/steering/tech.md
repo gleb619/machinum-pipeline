@@ -139,6 +139,10 @@ bun packages/mt/scripts/build-bin.ts --target bun-linux-arm64   # cross build ->
 | `MT_LLM_TIMEOUT_MS` | `120000` | Per-call timeout |
 | `MT_LLM_TRANSPORT` | `sdk` when the provider SDK is installed, else `fetch` | `sdk` \| `fetch`; router provider always uses `fetch` |
 | `MT_LLM_CACHE` | `false` | Cache LLM responses in `.mt/cache` |
+| `MT_SCORED` | `false` | `1` runs every block prompt against the scored candidates (`createChapterBodyTranslator` block path) and keeps the winner; per-line mode stays single-call |
+| `MT_SCORED_MAX_CANDIDATES` | `2` | Scored fan-out width, hard cap `3` |
+| `MT_SCORED_MIN_GAP` | `0.05` | Score gap below which the winner is a coin flip; the first candidate is kept and `gapTooSmall` is recorded |
+| `MT_SCORED_TIMEOUT_MS` | stage timeout | Per-candidate deadline for one scored request (defaults to the resolved LLM timeout) |
 | `MT_PROMPT_<NAME>` | built-in | Prompt override, inline text or `@path/to/file.md` (`translate.system` -> `MT_PROMPT_TRANSLATE_SYSTEM`) |
 | `MT_CONTEXT_MAX_TOKENS` / `MT_CONTEXT_LIMIT` / `MT_CONTEXT_RESERVE` | — | Context-window budget (input tokens / model window / output reserve) |
 | `MT_CONTEXT_STRATEGIES` | `dropOldest,truncateLines` | Comma-separated shrink strategies |

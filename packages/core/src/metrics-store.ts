@@ -35,6 +35,9 @@ interface MetricsEventRow {
   duration_ms: number
   outcome: string
   error_message: string | null
+  candidate_id: string | null
+  tokens: number | null
+  score: number | null
 }
 
 interface MetricsRunRow {
@@ -70,7 +73,10 @@ CREATE TABLE IF NOT EXISTS metrics_events (
   started_at    TEXT NOT NULL,
   duration_ms   REAL NOT NULL,
   outcome       TEXT NOT NULL,
-  error_message TEXT
+  error_message TEXT,
+  candidate_id  TEXT,
+  tokens        REAL,
+  score         REAL
 );
 CREATE INDEX IF NOT EXISTS idx_metrics_events_run_id ON metrics_events (run_id);
 CREATE INDEX IF NOT EXISTS idx_metrics_events_tool_name ON metrics_events (tool_name);
@@ -109,11 +115,12 @@ export class SqliteMetricsStore implements MetricsStore {
     db.exec('PRAGMA synchronous = NORMAL')
     db.exec('PRAGMA foreign_keys = ON')
     db.exec(SCHEMA)
+    ensureScoredColumns(db)
     this.insertEvent = db.prepare(
       `INSERT INTO metrics_events
          (run_id, pipeline_id, step_type, step_name, tool_name, exchange_id,
-          started_at, duration_ms, outcome, error_message)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          started_at, duration_ms, outcome, error_message, candidate_id, tokens, score)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     this.insertRun = db.prepare(
       `INSERT INTO metrics_runs
@@ -159,6 +166,9 @@ export class SqliteMetricsStore implements MetricsStore {
           event.durationMs,
           event.outcome,
           event.errorMessage ?? null,
+          event.candidateId ?? null,
+          event.tokens ?? null,
+          event.score ?? null,
         )
       }
       this.db.exec('COMMIT')
@@ -198,7 +208,7 @@ export class SqliteMetricsStore implements MetricsStore {
     }
     const sql = [
       'SELECT run_id, pipeline_id, step_type, step_name, tool_name, exchange_id,',
-      '       started_at, duration_ms, outcome, error_message',
+      '       started_at, duration_ms, outcome, error_message, candidate_id, tokens, score',
       'FROM metrics_events',
       ...(where.length > 0 ? [`WHERE ${where.join(' AND ')}`] : []),
       'ORDER BY id',
@@ -217,6 +227,9 @@ export class SqliteMetricsStore implements MetricsStore {
       durationMs: row.duration_ms,
       outcome: row.outcome as MetricsEvent['outcome'],
       ...(row.error_message !== null ? { errorMessage: row.error_message } : {}),
+      ...(row.candidate_id !== null ? { candidateId: row.candidate_id } : {}),
+      ...(row.tokens !== null ? { tokens: row.tokens } : {}),
+      ...(row.score !== null ? { score: row.score } : {}),
     }))
   }
 
@@ -238,6 +251,22 @@ export class SqliteMetricsStore implements MetricsStore {
 
   close(): void {
     this.db.close()
+  }
+}
+
+/** Additive migration for metrics DBs created before scored candidates existed. */
+function ensureScoredColumns(db: MetricsDatabase): void {
+  const rows = db.prepare('PRAGMA table_info(metrics_events)').all() as Array<{ name?: unknown }>
+  const names = new Set(
+    rows.map((row) => row.name).filter((name): name is string => typeof name === 'string'),
+  )
+  const extras = [
+    ['candidate_id', 'TEXT'],
+    ['tokens', 'REAL'],
+    ['score', 'REAL'],
+  ] as const
+  for (const [name, type] of extras) {
+    if (!names.has(name)) db.exec(`ALTER TABLE metrics_events ADD COLUMN ${name} ${type}`)
   }
 }
 

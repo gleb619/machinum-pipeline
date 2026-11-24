@@ -30,6 +30,13 @@ import {
 } from './glossary-index.js'
 import type { GlossaryIndex } from './glossary-index.js'
 import type { SchemaDocLlmCall } from './schema/llm.js'
+import {
+  type CandidateSpec,
+  buildScoredCandidateCall,
+  createScoredLlmStage,
+  resolveScoredBudget,
+  scoredEnabled,
+} from './scored-stage.js'
 import { countTerms, stripTerms, tagTerms } from './term-tagger.js'
 import type { Glossary, GlossaryTerm } from './term-tagger.js'
 import type { TranslateWorkMode } from './translation-prompt.js'
@@ -684,6 +691,16 @@ export interface TranslateLinesOptions {
   askRaw?: (system: string, user: string) => Promise<string>
   /** Per-line memo of replies that already passed the line check (retry skips them). */
   memo?: Map<string, string>
+  /**
+   * Scored-candidate fan-out for a block prompt (`MT_SCORED=1`). Returns the winning reply, or
+   * `undefined` when every candidate failed so the caller keeps the ordinary single-call path.
+   */
+  askScored?: (
+    system: string,
+    user: string,
+    source: string,
+    maxTokens: number,
+  ) => Promise<{ content: string; requests: number } | undefined>
   /** Work mode of the per-line translation prompt. Default: `'plain'` (backward compatible). */
   mode?: TranslateWorkMode
   /**
@@ -860,13 +877,29 @@ async function translateBlock(
   })
   const passed = new Map<number, string>()
   const attempt = async () => {
-    stats.calls += 1
     debugDump(
       opts.chapter,
       'block-prompt',
       `${prompt.systemPrompt}\n\n===== USER =====\n\n${prompt.userPrompt}`,
     )
-    const reply = await send(prompt.systemPrompt, prompt.userPrompt)
+    const source = block.map((job) => job.text).join('\n')
+    const scored = opts.askScored
+      ? await opts.askScored(
+          prompt.systemPrompt,
+          prompt.userPrompt,
+          source,
+          opts.maxTokens ?? DEFAULT_TRANSLATE_MAX_TOKENS,
+        )
+      : undefined
+    let reply: string
+    if (scored) {
+      stats.calls += scored.requests
+      reply = scored.content
+    } else {
+      // No scored stage, or every candidate failed: today's single-candidate path.
+      stats.calls += 1
+      reply = await send(prompt.systemPrompt, prompt.userPrompt)
+    }
     debugDump(opts.chapter, 'block-reply', reply)
     debugDump(
       opts.chapter,
@@ -1042,6 +1075,16 @@ export interface ChapterBodyTranslatorOptions {
    * `MT_PRIOR_TERMS=0`); a function renders the block itself. Absent = no block.
    */
   priorTerms?: boolean | ((chapter: number) => string)
+  /**
+   * Run each block prompt against N candidates in parallel, score the replies and keep the
+   * winner (T257). Off by default; `MT_SCORED=1` enables it. Per-line mode is never scored.
+   */
+  scored?: boolean
+  /**
+   * Candidate backends. Default: the picked backend twice (useful to prove the wiring; T260
+   * will wire a real second backend). Each entry may pin `provider`/`model`/`baseUrl`/`use`.
+   */
+  scoredCandidates?: CandidateSpec[]
 }
 
 /**
@@ -1053,6 +1096,7 @@ export interface ChapterBodyTranslatorOptions {
 export function createChapterBodyTranslator(options: ChapterBodyTranslatorOptions) {
   const memo = new Map<string, string>() // survives engine retries of this step
   let warnedBlockLines = false
+  let warnedScoredPerLine = false
   let loggedConfig = false
   let derivedGlossaryIndex: GlossaryIndex | undefined
   let derivedGlossaryIndexLoaded = false
@@ -1085,10 +1129,34 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
       const glossary = slots.has('glossary')
         ? await loadGlossaryOrEmpty(options.chaptersDir)
         : { terms: [] }
+      const { env: runEnv } = readCtx(ctx)
       const cfg = resolveTranslateBodyConfig(ctx, options)
       const blockLines = Math.max(1, Math.floor(cfg.blockLines))
       const concurrency = cfg.concurrency
       const terms = cfg.terms ?? !(blockLines > 1)
+      const scoredOn = options.scored ?? scoredEnabled(runEnv)
+      const budget = resolveScoredBudget(runEnv)
+      let scoredStage: ReturnType<typeof createScoredLlmStage> | undefined
+      if (scoredOn) {
+        if (blockLines <= 1) {
+          if (!warnedScoredPerLine) {
+            warnedScoredPerLine = true
+            ctx.run.logger.warn(
+              '[scored] ignored: scored candidates need block mode (MT_TRANSLATE_BLOCK_LINES > 1)',
+            )
+          }
+        } else {
+          scoredStage = createScoredLlmStage({
+            stage: 'translate',
+            candidates: options.scoredCandidates ?? [{ id: 'primary' }, { id: 'secondary' }],
+            buildCall: (candidate) =>
+              buildScoredCandidateCall(candidate, call, ctx, budget.timeoutMs),
+            maxCandidates: budget.maxCandidates,
+            minGap: budget.minGap,
+            ...(budget.timeoutMs !== undefined ? { timeoutMs: budget.timeoutMs } : {}),
+          })
+        }
+      }
       if (!loggedConfig) {
         loggedConfig = true
         ctx.run.logger.info(
@@ -1102,7 +1170,6 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
           ctx.run.logger.warn(`[translate] ${warning}`)
         }
       }
-      const { env: runEnv } = readCtx(ctx)
       const priorTerms: ((chapter: number) => string) | undefined =
         typeof options.priorTerms === 'function'
           ? options.priorTerms
@@ -1137,6 +1204,20 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
           maxTokens: cfg.maxTokens,
           ask: (system, user) => ask(call, system, user, ctx, options.mode, cfg.maxTokens),
           askRaw: (system, user) => askRawContent(call, system, user, ctx, cfg.maxTokens),
+          ...(scoredStage
+            ? {
+                askScored: async (system, user, source, maxTokens) => {
+                  const result = await scoredStage.ask(system, user, ctx, {
+                    source,
+                    chapter: n,
+                    exchangeId: env.id,
+                    maxTokens,
+                    temperature: 0.2,
+                  })
+                  return result ? { content: result.content, requests: result.requests } : undefined
+                },
+              }
+            : {}),
           onStats: (stats) => {
             if (options.log === false) return
             ctx.run.logger.info(

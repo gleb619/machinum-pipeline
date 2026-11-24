@@ -1027,6 +1027,31 @@ export {
   type ChapterBodyTranslatorOptions,
   type TranslateLinesOptions,
 } from './normalization/translation-stage.js'
+export {
+  SCORED_MAX_CANDIDATES,
+  SCORED_DEFAULT_MAX_CANDIDATES,
+  SCORED_DEFAULT_MIN_GAP,
+  scoredEnabled,
+  resolveScoredBudget,
+  scoreCandidateReply,
+  extractCandidateLines,
+  candidateLabel,
+  buildScoredCandidateCall,
+  createScoredLlmStage,
+  defaultScoredMetricSink,
+  type ScoredBudget,
+  type CandidateSpec,
+  type CandidateScore,
+  type CandidateScoreInput,
+  type CandidateScorer,
+  type ScoredMetricRow,
+  type ScoredMetricSink,
+  type ScoredCandidateResult,
+  type ScoredResult,
+  type ScoredAskInfo,
+  type ScoredLlmStageOptions,
+  type ScoredLlmStage,
+} from './normalization/scored-stage.js'
 export { chapterPairsLinter } from './verification/chapter-pairs-linter.js'
 export {
   createTranslateOutputs,
