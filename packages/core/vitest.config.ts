@@ -12,6 +12,9 @@ export default defineConfig({
     environment: 'node',
     watch: false,
     bail: 1,
+    env: {
+      MT_LOCK_IGNORE: '1',
+    },
   },
   coverage: {
     include: ['src/**/*.ts'],

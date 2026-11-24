@@ -78,6 +78,7 @@ import { autoCommit } from './git.js'
 import { invokeWithInterceptors } from './interceptors.js'
 import type { PartialRetryPolicy } from './retry.js'
 import { resolveRetryPolicy, withRetry } from './retry.js'
+import { type RunLockHandle, acquireRunLock } from './run-lock.js'
 import { RunStateMachine } from './state-machine.js'
 import { mapConcurrent } from './stream.js'
 
@@ -366,6 +367,8 @@ export class Runner {
   private writesSincePersist = 0
   /** Target writes between mid-run persists — `runner.persist.every` in mt.json, default 50. */
   private readonly persistEvery: number
+  /** Active run lock handle, released on terminal states (done/failed). */
+  private runLock: RunLockHandle | null = null
   /** Per-run metrics recorder; `null` when disabled (`MT_METRICS=false`) or the DB failed to open. */
   private metrics: MetricsRecorder | null = null
   /**
@@ -394,6 +397,12 @@ export class Runner {
    */
   async start(): Promise<RunContext> {
     this.runId = this.options.runId ?? randomUUID()
+    this.runLock = acquireRunLock({
+      runId: this.runId,
+      pipelineId: this.pipeline.id,
+      projectRoot: this.globalContext.project.root,
+      logger: this.logger(),
+    })
     // Registered synchronously, before the first await: a sibling run of the same process
     // must already be live when another pipeline attaches its event subscription.
     openBusRun(this.runId)
@@ -463,6 +472,12 @@ export class Runner {
       )
     }
     this.runId = runId
+    this.runLock = acquireRunLock({
+      runId: this.runId,
+      pipelineId: this.pipeline.id,
+      projectRoot: this.globalContext.project.root,
+      logger: this.logger(),
+    })
     openBusRun(runId)
     this.stateMachine.reset(stateData.state)
     this.checkpoint = stateData.checkpoint
@@ -516,6 +531,8 @@ export class Runner {
     await this.emitEvent('done')
     // The run is over: channels it was emitting on close once every emitter run ended.
     if (this.runId) closeBusRun(this.runId)
+    this.runLock?.release()
+    this.runLock = null
   }
 
   /**
@@ -1822,6 +1839,8 @@ export class Runner {
     await this.closeMetrics()
     // A failed run is over as well — its channels close like a finished run's.
     if (this.runId) closeBusRun(this.runId)
+    this.runLock?.release()
+    this.runLock = null
   }
 
   /**

@@ -446,6 +446,13 @@ export type { PipelineModuleLoader } from './module-loader.js'
 export { RunStateMachine } from './engine/state-machine.js'
 export { Runner } from './engine/runner.js'
 export {
+  RunLockError,
+  acquireRunLock,
+  getProcessStartTime,
+  isProcessAliveAndMatching,
+} from './engine/run-lock.js'
+export type { RunLockData, RunLockOptions, RunLockHandle } from './engine/run-lock.js'
+export {
   createRootCheckpoint,
   findNode,
   findFirstNonDone,

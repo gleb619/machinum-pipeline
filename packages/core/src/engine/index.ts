@@ -1,5 +1,12 @@
 export { RunStateMachine } from './state-machine.js'
 export { Runner } from './runner.js'
+export {
+  RunLockError,
+  acquireRunLock,
+  getProcessStartTime,
+  isProcessAliveAndMatching,
+} from './run-lock.js'
+export type { RunLockData, RunLockOptions, RunLockHandle } from './run-lock.js'
 export { Cache } from './cache.js'
 export type { CacheOptions, CacheEntry } from '../types.js'
 export { writeDeadLetter } from './dead-letter.js'
