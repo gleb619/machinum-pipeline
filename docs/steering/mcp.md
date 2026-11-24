@@ -39,8 +39,8 @@ Implemented in `src/handlers.ts`:
 | `runs.pause` | `{ runId }` | Pause a running pipeline | Deferred |
 | `runs.resume` | `{ runId }` | Resume a paused run | Deferred |
 | `tools.invoke` | `{ toolName, envelope }` | Invoke a processing tool directly | Done |
-| `book.read` | `{ path }` | Read book chapter index | Deferred |
-| `chapter.read` | `{ path }` | Read a single chapter | Deferred |
+| `book.read` | `{ path, content? }` | Read a book's frontmatter + chapter index | Done |
+| `chapter.read` | `{ path, num, lang? }` | Read a single chapter | Done |
 
 The implemented tools live in a single `TOOLS` registry in `src/handlers.ts`: `tools/list`
 returns its descriptors, `tools/call` dispatches through it. Unknown tool names and invalid
@@ -72,6 +72,23 @@ Tool semantics:
   pretty-printed JSON in the response text; an unknown/ambiguous tool, an invalid envelope or a
   tool failure becomes `{ content: [{ type: 'text', text }], isError: true }`, never a JSON-RPC
   error.
+- `book.read` / `chapter.read` — both call the **same core resolver** (`readBookContent` /
+  `readChapterContent` from `@mt/core`, `src/project-content.ts`) that `resources/read` uses, so a
+  URI and a tool call always answer with the same content. `path` is a project-relative book
+  directory (or a `book.md`); absolute paths and `..` are rejected. The resolver finds the artifact
+  `book://` writes (`<path>/book.md`, falling back to `<path>/book/book.md`) and the chapter corpus
+  next to it (`<path>/chapters`, `<path>/../chapters`, `<root>/chapters`, then a flat `<path>`),
+  applying the `chapter://` naming rules (`chapter7.md`, `chapter-1.en.md`) with the `# Chapter N`
+  heading as fallback only when no file name carries a number. `book.read` returns
+  `{ path, title, assembled, frontmatter, chapters[] }` (`content: true` adds the assembled
+  markdown); a directory that holds chapters but no `book.md` — a corpus that was never compiled —
+  is still readable: `assembled: false`, empty `frontmatter`, no `content`, and only its own
+  `<path>/chapters` and flat `<path>` are scanned, so an unrelated directory cannot resolve to the
+  project's `chapters/`. `chapter.read` returns `{ num, title, body, file, lang? }`, `lang`
+  narrowing a corpus that holds the same number twice. A missing book/chapter is a descriptive
+  `isError` result, never a JSON-RPC error. `resources/read` accepts `mt://book/<path>` and
+  `mt://chapter/<path>?num=<n>[&lang=<code>]`; there the same failure is a JSON-RPC error, because
+  a resource read has no `isError` channel.
 
 The project root of the server is `MT_PROJECT_ROOT`, falling back to the current working
 directory.
@@ -107,7 +124,8 @@ packages/mcp/tests/
 ├── server.arch.test.ts    # Arch: server exports, stdio wiring
 ├── methods.arch.test.ts   # Arch: all MCP methods implemented
 ├── layers.arch.test.ts    # Arch: @mt/mcp imports only @mt/core
-└── tools.test.ts          # Behaviour: tool surface, dispatch, run state
+├── tools.test.ts          # Behaviour: tool surface, dispatch, run state
+└── book-read.test.ts      # Behaviour: book.read / chapter.read + book/chapter resources
 ```
 
 ## Dependency Rule

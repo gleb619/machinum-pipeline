@@ -47,7 +47,7 @@
 | UC038 | Run pipeline via MCP                       | Done       | — |
 | UC039 | Inspect Run via MCP                        | Done       | — |
 | UC040 | Invoke single tool via MCP                 | —          | — |
-| UC041 | Read book/chapter via MCP                  | —          | — |
+| UC041 | Read book/chapter via MCP                  | Done       | — |
 | UC042 | Scrape chapters via Chrome ext.             | —          | — |
 | UC043 | Auto-upload chapters via Chrome ext.        | —          | — |
 | UC044 | Validate `mt.json` in VSCode               | —          | — |

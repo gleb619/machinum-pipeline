@@ -25,6 +25,9 @@ Re-exports everything needed by consumers:
   (named `filter://` filters — see [filters.md](filters.md#registry-and-builders))
 - `acquireListener`, `ListenerLease`, `HttpRouteHandler` (refcounted shared HTTP listener registry)
 - `Runner`, `Store`, `Cache`
+- Project content readers: `readBookContent`, `readChapterContent`, `readProjectText`, `resolveProjectPath`,
+  `BookReadResult`, `BookChapterEntry`, `ChapterReadResult` (UC041; the resolver the MCP
+  `book.read`/`chapter.read` tools and `resources/read` share)
 - Metrics: `MetricsEvent`, `MetricsRunSummary`, `MetricsRecorder`, `MetricsStore`, `SqliteMetricsStore`,
   `createMetricsRecorder`, `BufferedMetricsRecorder`, `metricsEnabled`, `defaultMetricsDbPath`
 - Intra-tool stages: `defineStage`, `wrap`, `StageError` + `Stage`, `StageFn`, `WrappedChain`,

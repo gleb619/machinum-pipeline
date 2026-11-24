@@ -324,6 +324,17 @@ export type {
 } from './domain-tree.js'
 export { chapterHeadingNumber, chapterSelection } from './chapters.js'
 export {
+  readBookContent,
+  readChapterContent,
+  readProjectText,
+  resolveProjectPath,
+} from './project-content.js'
+export type {
+  BookChapterEntry,
+  BookReadResult,
+  ChapterReadResult,
+} from './project-content.js'
+export {
   BALANCE_ALLOWED_DEVIATION,
   CHARS_PER_TOKEN_HEURISTIC,
   DECORATIVE_LINE_RE,

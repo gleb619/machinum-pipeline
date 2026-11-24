@@ -72,7 +72,7 @@ async function handleRequest(request: JsonRpcRequest): Promise<JsonRpcResponse> 
         return {
           jsonrpc: '2.0',
           id,
-          result: await handleResourcesRead(params as { uri: string }),
+          result: await handleResourcesRead(params as { uri: string }, projectRoot),
         }
 
       case 'ping':

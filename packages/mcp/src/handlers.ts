@@ -3,6 +3,8 @@ import type { Dirent } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { delimiter, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type {
+  BookReadResult,
+  ChapterReadResult,
   DiscoveredPipeline,
   Exchange,
   ExchangeInput,
@@ -21,6 +23,8 @@ import {
   formatLogLine,
   importPipelineModule,
   loadGlobalContext,
+  readBookContent,
+  readChapterContent,
   toExchange,
 } from '@mt/core'
 
@@ -218,6 +222,55 @@ const TOOLS: Record<string, ToolEntry> = {
     },
     handler: invokeTool,
   },
+  'book.read': {
+    definition: {
+      name: 'book.read',
+      description:
+        'Read an assembled book (frontmatter + chapter index) from the project, optionally with its markdown.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          path: {
+            type: 'string',
+            description: 'Book directory (or book.md) relative to the project root',
+          },
+          content: {
+            type: 'boolean',
+            description: 'Include the assembled book markdown in the response',
+          },
+        },
+        required: ['path'],
+        additionalProperties: false,
+      },
+    },
+    handler: readBook,
+  },
+  'chapter.read': {
+    definition: {
+      name: 'chapter.read',
+      description: 'Read one chapter ({ num, title, body }) of a project book.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          path: {
+            type: 'string',
+            description: 'Book directory (or book.md) relative to the project root',
+          },
+          num: {
+            type: 'number',
+            description: 'Chapter number to read',
+          },
+          lang: {
+            type: 'string',
+            description: 'Language folder to disambiguate a repeated chapter number',
+          },
+        },
+        required: ['path', 'num'],
+        additionalProperties: false,
+      },
+    },
+    handler: readChapter,
+  },
 }
 
 export function handleInitialize(): InitializeResult {
@@ -286,7 +339,10 @@ export async function handleResourcesList(
   return { resources }
 }
 
-export async function handleResourcesRead(params: { uri: string }): Promise<ResourceReadResult> {
+export async function handleResourcesRead(
+  params: { uri: string },
+  projectRoot?: string,
+): Promise<ResourceReadResult> {
   const uri = params.uri
 
   if (uri.startsWith('mt://pipeline/')) {
@@ -302,16 +358,25 @@ export async function handleResourcesRead(params: { uri: string }): Promise<Reso
     }
   }
 
-  if (uri.startsWith('mt://book/') || uri.startsWith('mt://chapter/')) {
-    return {
-      contents: [
-        {
-          uri,
-          mimeType: 'application/json',
-          text: JSON.stringify({ message: 'Source integration deferred to v2' }),
-        },
-      ],
+  // Book/chapter resources go through the same core resolver as `book.read` /
+  // `chapter.read`, so a URI and a tool call always answer with the same content.
+  // Forms: `mt://book/<path>` and `mt://chapter/<path>?num=<n>[&lang=<code>]`.
+  if (uri.startsWith('mt://book/')) {
+    const { path } = parseContentUri(uri, 'mt://book/')
+    const book = await readBookContent(resolveProjectRoot(projectRoot), path)
+    return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(book) }] }
+  }
+
+  if (uri.startsWith('mt://chapter/')) {
+    const { path, query } = parseContentUri(uri, 'mt://chapter/')
+    const num = Number(query.num)
+    if (!Number.isInteger(num) || num < 0) {
+      throw new Error(`Invalid chapter URI: ${uri} (expected ?num=<non-negative integer>)`)
     }
+    const chapter = await readChapterContent(resolveProjectRoot(projectRoot), path, num, {
+      lang: query.lang,
+    })
+    return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(chapter) }] }
   }
 
   return {
@@ -323,6 +388,71 @@ export async function handleResourcesRead(params: { uri: string }): Promise<Reso
       },
     ],
   }
+}
+
+/** Split `mt://<kind>/<path>[?key=value…]` into the project-relative path and its query. */
+function parseContentUri(
+  uri: string,
+  prefix: string,
+): {
+  path: string
+  query: Record<string, string>
+} {
+  const rest = uri.slice(prefix.length)
+  const queryStart = rest.indexOf('?')
+  const rawPath = decodeURIComponent(queryStart < 0 ? rest : rest.slice(0, queryStart))
+  const query: Record<string, string> = {}
+  if (queryStart >= 0) {
+    for (const pair of rest.slice(queryStart + 1).split('&')) {
+      const [key, value] = pair.split('=')
+      if (key) query[decodeURIComponent(key)] = decodeURIComponent(value ?? '')
+    }
+  }
+  return { path: rawPath, query }
+}
+
+/**
+ * Read a project book: frontmatter + chapter index, optionally the markdown.
+ * `path` is resolved inside the project root by the shared core resolver.
+ */
+async function readBook(
+  args: Record<string, unknown>,
+  projectRoot: string,
+): Promise<BookReadResult> {
+  const path = readRequiredString(args, 'book.read', 'path')
+  const content = args.content
+  if (content !== undefined && typeof content !== 'boolean') {
+    throw new Error("Invalid arguments for 'book.read': 'content' must be a boolean")
+  }
+  return readBookContent(projectRoot, path, { content })
+}
+
+/** Read one chapter of a project book as `{ num, title, body }`. */
+async function readChapter(
+  args: Record<string, unknown>,
+  projectRoot: string,
+): Promise<ChapterReadResult> {
+  const path = readRequiredString(args, 'chapter.read', 'path')
+  const num = args.num
+  if (typeof num !== 'number' || !Number.isInteger(num) || num < 0) {
+    throw new Error(
+      `Invalid arguments for 'chapter.read': 'num' must be a non-negative integer (got ${JSON.stringify(num)})`,
+    )
+  }
+  const lang = args.lang
+  if (lang !== undefined && (typeof lang !== 'string' || lang.trim() === '')) {
+    throw new Error("Invalid arguments for 'chapter.read': 'lang' must be a non-empty string")
+  }
+  return readChapterContent(projectRoot, path, num, { lang })
+}
+
+/** A required non-empty string argument of a named tool. */
+function readRequiredString(args: Record<string, unknown>, tool: string, key: string): string {
+  const value = args[key]
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new Error(`Invalid arguments for '${tool}': '${key}' must be a non-empty string`)
+  }
+  return value
 }
 
 /** List the pipelines declared in the project's `mt.json`. */
