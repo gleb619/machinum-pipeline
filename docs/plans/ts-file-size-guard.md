@@ -67,6 +67,7 @@ down after the error set clears.
 ## Time
 
 Planned: 12h
+Estimated: 3h
 
 ## Steps
 
