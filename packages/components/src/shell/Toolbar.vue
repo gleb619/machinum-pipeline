@@ -16,6 +16,7 @@ const props = defineProps<{
   target: ToolbarTarget | null
 }>()
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const emit = defineEmits<{
   run: []
   pause: []
@@ -25,20 +26,31 @@ const emit = defineEmits<{
   save: []
 }>()
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canRun = computed(() => props.target?.kind === 'pipeline')
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canPause = computed(() => props.target?.kind === 'run' && props.target.state === 'running')
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canResume = computed(() => props.target?.kind === 'run' && props.target.state === 'paused')
 // Stop needs `POST /api/runs/:id/stop` (T270), Auto-layout needs the graph pane (T269) and
 // Save needs a write API (v1.1): the buttons ship disabled, not hidden.
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canStop = computed(() => false)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canAutoLayout = computed(() => false)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canSave = computed(() => false)
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const BASE =
   'rounded-md px-3 py-1 text-xs font-medium transition-opacity disabled:cursor-not-allowed disabled:opacity-40'
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const GREEN = 'bg-green-400 text-gray-50 hover:opacity-90'
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const YELLOW = 'bg-yellow-400 text-gray-50 hover:opacity-90'
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const RED = 'bg-red-400 text-gray-50 hover:opacity-90'
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const NEUTRAL = 'border border-gray-300 bg-gray-100 text-gray-700 hover:opacity-80'
 </script>
 

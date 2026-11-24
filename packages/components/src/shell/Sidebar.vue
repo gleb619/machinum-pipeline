@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { type PipelineInfo, type RunInfo } from '../lib/api'
-import { VIEW_TITLES, type TabRef, type ViewName, pipelineTab, runTab } from '../workspace/routes'
+import type { PipelineInfo, RunInfo } from '../lib/api'
+import { type TabRef, VIEW_TITLES, type ViewName, pipelineTab, runTab } from '../workspace/routes'
 
 /**
  * Studio sidebar (layout.md §10.2).
@@ -27,8 +27,10 @@ const emit = defineEmits<{
   toggle: [collapsed: boolean]
 }>()
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const RAIL_SCREENS: ViewName[] = ['pipelines', 'runs', 'router', 'workers']
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const ICON: Record<ViewName, string> = {
   pipelines: '≡',
   runs: '▷',
@@ -46,8 +48,10 @@ let media: MediaQueryList | undefined
 
 const collapsed = computed(() => (narrow.value ? !drawerOpen.value : props.collapsed))
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const panelTitle = computed(() => (props.panel ? VIEW_TITLES[props.panel] : 'Documents'))
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const asideClass = computed(() => {
   if (narrow.value) {
     return drawerOpen.value ? 'fixed inset-y-0 left-0 z-30 w-72 shadow-md' : 'hidden'
@@ -61,6 +65,7 @@ function toggle(): void {
 }
 
 /** §10.2: the active icon toggles the panel, another icon expands to its own panel. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onRailClick(name: ViewName): void {
   emit('open-screen', name)
   if (name === props.activeView) {
@@ -71,10 +76,12 @@ function onRailClick(name: ViewName): void {
   if (props.collapsed) emit('toggle', false)
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function openPipeline(declared: string): void {
   emit('open-doc', { ...pipelineTab(declared), preview: true })
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function openRun(runId: string): void {
   emit('open-doc', { ...runTab(runId), preview: true })
 }

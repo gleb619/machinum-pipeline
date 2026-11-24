@@ -23,8 +23,11 @@ const props = defineProps<{
   cursor?: { line: number; col: number }
 }>()
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const stateClass = computed(() => (props.state ? stateColor(props.state) : ''))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const stateText = computed(() => (props.state ? stateLabel(props.state) : ''))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const stateDot = computed(() => (props.state ? stateGlyph(props.state) : ''))
 </script>
 

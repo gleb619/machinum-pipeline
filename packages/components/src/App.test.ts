@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { Pane } from 'splitpanes'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.vue'
 import { listPipelines } from './lib/api'
@@ -36,12 +37,12 @@ vi.mock('./lib/api', () => ({
 function tabTitles(wrapper: ReturnType<typeof mount>): string[] {
   return wrapper
     .findAll('[aria-label="Workspace tabs"] [role="tab"]')
-    .map((tab) => tab.text().replace('×', ''))
+    .map((tab) => tab.text().replace('×', '').replace(/\s+/g, ' ').trim())
 }
 
 function activeTitle(wrapper: ReturnType<typeof mount>): string {
   const active = wrapper.find('[aria-label="Workspace tabs"] [role="tab"][aria-selected="true"]')
-  return active.text().replace('×', '')
+  return active.text().replace('×', '').replace(/\s+/g, ' ').trim()
 }
 
 beforeEach(() => {
@@ -89,8 +90,9 @@ describe('App shell', () => {
     await wrapper.find('button[aria-label="Runs"]').trigger('click')
     await flushPromises()
 
-    expect(tabTitles(wrapper)).toEqual(['▤Pipelines', '▷Runs'])
-    expect(activeTitle(wrapper)).toBe('▷Runs')
+    // View tabs carry the generic view glyph; only doc tabs are typed by their target.
+    expect(tabTitles(wrapper)).toEqual(['▤Pipelines', '▤Runs'])
+    expect(activeTitle(wrapper)).toBe('▤Runs')
     wrapper.unmount()
   })
 
@@ -101,7 +103,7 @@ describe('App shell', () => {
     const buttons = wrapper.findAll('header button')
     expect(buttons).toHaveLength(6)
     for (const button of buttons) {
-      expect(button.element.disabled).toBe(true)
+      expect(button.attributes('disabled')).toBeDefined()
     }
     wrapper.unmount()
   })
@@ -132,20 +134,38 @@ describe('App shell', () => {
     await wrapper.find('button[aria-label="Runs"]').trigger('click')
     await wrapper.find('button[aria-label="Router"]').trigger('click')
     await flushPromises()
-    expect(tabTitles(wrapper)).toEqual(['▤Pipelines', '▷Runs', '⇄Router'])
+    expect(tabTitles(wrapper)).toEqual(['▤Pipelines', '▤Runs', '▤Router'])
 
     const runsTab = wrapper
       .findAll('[aria-label="Workspace tabs"] [role="tab"]')
       .find((tab) => tab.text().includes('Runs'))
     await runsTab?.trigger('click')
-    expect(activeTitle(wrapper)).toBe('▷Runs')
+    expect(activeTitle(wrapper)).toBe('▤Runs')
 
     await wrapper.find('button[aria-label="Close Runs"]').trigger('click')
     await flushPromises()
 
-    expect(tabTitles(wrapper)).toEqual(['▤Pipelines', '⇄Router'])
-    expect(activeTitle(wrapper)).toBe('⇄Router')
+    expect(tabTitles(wrapper)).toEqual(['▤Pipelines', '▤Router'])
+    expect(activeTitle(wrapper)).toBe('▤Router')
     wrapper.unmount()
+  })
+
+  it('restores the sidebar and splitter sizes from localStorage', async () => {
+    window.localStorage.setItem('mt-sidebar', JSON.stringify({ collapsed: true, panel: 'runs' }))
+    window.localStorage.setItem('mt-split', '60')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    expect(wrapper.get('aside').classes()).toContain('w-12')
+    // The shell hands the stored share to the editor pane; splitpanes normalises the geometry.
+    expect(wrapper.findAllComponents(Pane)[0]?.props('size')).toBe(60)
+    wrapper.unmount()
+
+    window.localStorage.setItem('mt-split', '90')
+    const clamped = mount(App)
+    await flushPromises()
+    expect(clamped.findAllComponents(Pane)[0]?.props('size')).toBe(75)
+    clamped.unmount()
   })
 
   it('opens the Runs tab from a cold #/runs load', async () => {
@@ -153,7 +173,7 @@ describe('App shell', () => {
     const wrapper = mount(App)
     await flushPromises()
 
-    expect(activeTitle(wrapper)).toBe('▷Runs')
+    expect(activeTitle(wrapper)).toBe('▤Runs')
     expect(window.location.hash).toBe('#/runs')
     wrapper.unmount()
   })

@@ -116,7 +116,8 @@ export async function listWorkers(): Promise<WorkerInfo[]> {
 /**
  * Router dashboard, key pool and recent logs in one call. A 401 on any endpoint means the token is
  * missing or invalid (layout.md §6).
- */export async function fetchRouterPanel(token: string): Promise<RouterPanel> {
+ */
+export async function fetchRouterPanel(token: string): Promise<RouterPanel> {
   const headers: Record<string, string> = {}
   const trimmed = token.trim()
   if (trimmed) headers.Authorization = `Bearer ${trimmed}`

@@ -37,6 +37,7 @@ const badges = computed<Record<string, string>>(() => {
   return map
 })
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function iconOf(tab: TabRef): string {
   if (tab.id.startsWith('pipeline:')) return ICON_PIPELINE
   if (tab.id.startsWith('run:')) return ICON_RUN
@@ -47,15 +48,18 @@ function isActive(tab: TabRef): boolean {
   return tab.id === props.activeId
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function badgeState(tab: TabRef): string {
   return badges.value[tab.id] ?? ''
 }
 
 /** The close `×` shows on hover, except on the active tab where it is always visible. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function closeClass(tab: TabRef): string {
   return isActive(tab) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function activateFromMenu(id: string): void {
   menuOpen.value = false
   emit('activate', id)

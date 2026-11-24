@@ -5,7 +5,14 @@ import TabStrip from './TabStrip.vue'
 
 const TABS = [viewTab('pipelines'), pipelineTab('samples/demo.ts'), runTab('abcdef12-3456')]
 
-function mountStrip(overrides: Partial<{ activeId: string; runStates: Record<string, string> }> = {}) {
+/** The dirty-dot slot leaves a whitespace text node between the title and the close glyph. */
+function labels(tabs: { text(): string }[]): string[] {
+  return tabs.map((tab) => tab.text().replace('×', '').replace(/\s+/g, ' ').trim())
+}
+
+function mountStrip(
+  overrides: Partial<{ activeId: string; runStates: Record<string, string> }> = {},
+) {
   return mount(TabStrip, {
     props: {
       tabs: TABS,
@@ -20,11 +27,7 @@ describe('TabStrip', () => {
     const wrapper = mountStrip()
     const rendered = wrapper.findAll('[role="tab"]')
     expect(rendered).toHaveLength(3)
-    expect(rendered.map((tab) => tab.text())).toEqual([
-      '▤Pipelines×',
-      '≡demo.ts×',
-      '▷run abc×',
-    ])
+    expect(labels(rendered)).toEqual(['▤Pipelines', '≡demo.ts', '▷run abcd'])
   })
 
   it('marks the active tab selected and gives it the accent bar', () => {
@@ -87,6 +90,6 @@ describe('TabStrip', () => {
     expect(wrapper.find('[role="menu"]').exists()).toBe(false)
     await wrapper.find('button[aria-label="All tabs"]').trigger('click')
     const items = wrapper.findAll('[role="menuitem"]')
-    expect(items.map((item) => item.text())).toEqual(['Pipelines', 'demo.ts', 'run abc'])
+    expect(items.map((item) => item.text())).toEqual(['Pipelines', 'demo.ts', 'run abcd'])
   })
 })

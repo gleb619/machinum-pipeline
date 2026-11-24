@@ -1,10 +1,18 @@
 /* Studio shell chrome (layout.md §10.6).
  *
- * The splitpanes `default-theme` stylesheet is not loaded: its colours are raw hex and would
- * bypass the §5 palette. The divider gets the token colours below instead.
+ * `splitpanes/dist/splitpanes.css` supplies the layout rules (flex panes, splitter sizing and
+ * cursor). Its colour rules are all scoped under `.default-theme`, which the shell never sets, so
+ * they are inert — the raw hex of that theme would otherwise bypass the §5 palette. The divider
+ * is styled from the tokens below instead.
  */
 .splitpanes__splitter {
   background-color: rgb(var(--gray-300));
+}
+
+/* Side-by-side panes: the base sheet only gives the divider a 1px minimum, too thin to grab. */
+.splitpanes--vertical > .splitpanes__splitter {
+  width: 4px;
+  flex-shrink: 0;
 }
 
 .splitpanes__splitter:hover,

@@ -9,12 +9,20 @@ const PIPELINES = [
 
 const RUNS = [{ id: 'abcdef12-3456', state: 'running' }]
 
-function mountSidebar(overrides: Partial<{
-  collapsed: boolean
-  panel: 'pipelines' | 'runs' | 'router' | 'workers' | 'settings' | null
-  activeView: 'pipelines' | 'runs' | 'router' | 'workers' | 'settings' | null
-}> = {}) {
-  return mount(Sidebar, {
+/** Attached wrappers must be unmounted or their window keydown listeners outlive the test. */
+const mounted: { unmount(): void }[] = []
+
+function mountSidebar(
+  overrides: Partial<{
+    collapsed: boolean
+    panel: 'pipelines' | 'runs' | 'router' | 'workers' | 'settings' | null
+    activeView: 'pipelines' | 'runs' | 'router' | 'workers' | 'settings' | null
+  }> = {},
+) {
+  const wrapper = mount(Sidebar, {
+    // Ctrl+B is a window-level shortcut (§10.3); a detached wrapper can never bubble a keydown
+    // to it, so the sidebar has to live in the document.
+    attachTo: document.body,
     props: {
       collapsed: overrides.collapsed ?? false,
       panel: overrides.panel ?? 'pipelines',
@@ -23,9 +31,12 @@ function mountSidebar(overrides: Partial<{
       runs: RUNS,
     },
   })
+  mounted.push(wrapper)
+  return wrapper
 }
 
 afterEach(() => {
+  while (mounted.length > 0) mounted.pop()?.unmount()
   vi.unstubAllGlobals()
 })
 
@@ -122,6 +133,8 @@ describe('Sidebar', () => {
       }),
     )
     const wrapper = mountSidebar({ collapsed: false })
+    // The viewport class comes from onMounted, so the first patch is still the desktop one.
+    await wrapper.vm.$nextTick()
     const aside = wrapper.get('aside')
     expect(aside.classes()).toContain('hidden')
 

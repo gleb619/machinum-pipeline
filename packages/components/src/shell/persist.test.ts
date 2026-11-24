@@ -11,7 +11,10 @@ import {
   saveSplit,
 } from './persist'
 
-function memoryStorage(): { getItem: (key: string) => string | null; setItem: (key: string, value: string) => void } {
+function memoryStorage(): {
+  getItem: (key: string) => string | null
+  setItem: (key: string, value: string) => void
+} {
   const map = new Map<string, string>()
   return {
     getItem: (key) => map.get(key) ?? null,

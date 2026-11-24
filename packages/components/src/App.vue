@@ -1,23 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
-import type { Component } from 'vue'
 import { Pane, Splitpanes } from 'splitpanes'
 import type { SplitpanesResizedPayload } from 'splitpanes'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import type { Component } from 'vue'
 import ToastRow from './components/ToastRow.vue'
-import PipelinesView from './views/PipelinesView.vue'
-import RouterView from './views/RouterView.vue'
-import RunsView from './views/RunsView.vue'
-import WorkersView from './views/WorkersView.vue'
-import PlaceholderPane from './shell/PlaceholderPane.vue'
-import Sidebar from './shell/Sidebar.vue'
-import StatusBar from './shell/StatusBar.vue'
-import TabStrip from './shell/TabStrip.vue'
-import Toolbar from './shell/Toolbar.vue'
-import type { ToolbarTarget } from './shell/types'
 import {
-  fetchRouterCost,
   type PipelineInfo,
   type RunInfo,
+  fetchRouterCost,
   listPipelines,
   listRuns,
   pauseRun,
@@ -25,7 +15,18 @@ import {
   startRun,
 } from './lib/api'
 import { ROUTER_TOKEN_KEY } from './lib/contract'
+import PlaceholderPane from './shell/PlaceholderPane.vue'
+import Sidebar from './shell/Sidebar.vue'
+import StatusBar from './shell/StatusBar.vue'
+import TabStrip from './shell/TabStrip.vue'
+import Toolbar from './shell/Toolbar.vue'
 import { DEFAULT_SPLIT, loadSidebar, loadSplit, saveSidebar, saveSplit } from './shell/persist'
+import type { ToolbarTarget } from './shell/types'
+import PipelinesView from './views/PipelinesView.vue'
+import RouterView from './views/RouterView.vue'
+import RunsView from './views/RunsView.vue'
+import WorkersView from './views/WorkersView.vue'
+import { loadWorkspace, saveWorkspace } from './workspace/persist'
 import {
   type TabRef,
   type ViewName,
@@ -40,7 +41,6 @@ import {
   viewNameFromId,
   viewTab,
 } from './workspace/routes'
-import { loadWorkspace, saveWorkspace } from './workspace/persist'
 import { type WorkspaceHistory, type WorkspaceHolder, useWorkspace } from './workspace/store'
 
 /**
@@ -52,6 +52,7 @@ import { type WorkspaceHistory, type WorkspaceHolder, useWorkspace } from './wor
  */
 
 /** §10.9 rule 6: at most 10 cached document tabs; the oldest clean background one goes first. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const KEEP_ALIVE_MAX = 10
 
 const VIEW_COMPONENTS: Record<string, Component> = {
@@ -59,6 +60,11 @@ const VIEW_COMPONENTS: Record<string, Component> = {
   'view:runs': RunsView,
   'view:router': RouterView,
   'view:workers': WorkersView,
+}
+
+/** Rail screens that have no view yet: Settings ships in T308, the tab id is reserved for it. */
+const VIEW_PLACEHOLDERS: Record<string, string> = {
+  'view:settings': 'Settings view loads in T308.',
 }
 
 const state = shallowRef<WorkspaceState>(defaultWorkspaceState())
@@ -105,6 +111,7 @@ const pipelineIds = ref<string[] | undefined>(undefined)
 const runIds = ref<string[] | undefined>(undefined)
 const routerCost = ref<number | undefined>(undefined)
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const activeComponent = computed<Component>(() => {
   const tab = activeTab.value
   if (!tab) return PipelinesView
@@ -112,15 +119,19 @@ const activeComponent = computed<Component>(() => {
   return PlaceholderPane
 })
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const activeProps = computed<Record<string, unknown>>(() => {
   const tab = activeTab.value
   if (!tab) return {}
   if (tab.id.startsWith('pipeline:')) return { label: 'Editor pane loads in T267.' }
   if (tab.id.startsWith('run:')) return { label: 'Run detail loads in T309.' }
-  return {}
+  const placeholder = VIEW_PLACEHOLDERS[tab.id]
+  return placeholder ? { label: placeholder } : {}
 })
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const activeTitle = computed(() => activeTab.value?.title ?? '')
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const activeView = computed<ViewName | null>(() =>
   activeTab.value ? viewNameFromId(activeTab.value.id) : null,
 )
@@ -131,6 +142,7 @@ const runStates = computed<Record<string, string>>(() => {
   return map
 })
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const statusRun = computed<{ id: string; state?: string } | null>(() => {
   const tab = activeTab.value
   if (!tab || !tab.id.startsWith('run:')) return null
@@ -155,45 +167,55 @@ const toolbarTarget = computed<ToolbarTarget | null>(() => {
   return null
 })
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onToast(message: string): void {
   toast.value = message
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onOpenPipeline(declared: string): void {
   // §10.9 rule 4: a row click opens a preview tab; the next click replaces it.
   workspace.openTab({ ...pipelineTab(declared), preview: true })
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onOpenRun(runId: string): void {
   workspace.openTab({ ...runTab(runId), preview: true })
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onOpenPipelines(): void {
   workspace.openTab(viewTab('pipelines'))
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onOpenScreen(name: ViewName): void {
   workspace.openTab(viewTab(name))
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onTabActivate(id: string): void {
   workspace.activate(id)
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onTabClose(id: string): void {
   workspace.closeTab(id)
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onSelectPanel(name: ViewName): void {
   sidebar.value = { ...sidebar.value, panel: name }
   saveSidebar(sidebar.value)
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onToggleSidebar(collapsed: boolean): void {
   sidebar.value = { ...sidebar.value, collapsed }
   saveSidebar(sidebar.value)
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onResized(payload: SplitpanesResizedPayload): void {
   const size = payload.panes[0]?.size
   if (size === undefined) return
@@ -214,6 +236,7 @@ async function act(
   }
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function onRunIntent(): Promise<void> {
   const target = toolbarTarget.value
   if (!target || target.kind !== 'pipeline') return
@@ -225,12 +248,14 @@ async function onRunIntent(): Promise<void> {
   }
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function onPauseIntent(): Promise<void> {
   const target = toolbarTarget.value
   if (!target || target.kind !== 'run') return
   await act(target.ref, pauseRun, 'paused')
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function onResumeIntent(): Promise<void> {
   const target = toolbarTarget.value
   if (!target || target.kind !== 'run') return

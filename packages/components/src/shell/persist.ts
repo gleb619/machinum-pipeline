@@ -5,8 +5,8 @@
  * wrapped in try/catch: private mode, disabled storage and quota errors must never break the shell.
  */
 
-import { VIEW_TITLES, type ViewName } from '../workspace/routes'
 import type { WorkspaceStorage } from '../workspace/persist'
+import { VIEW_TITLES, type ViewName } from '../workspace/routes'
 
 export const SIDEBAR_STORAGE_KEY = 'mt-sidebar'
 export const SPLIT_STORAGE_KEY = 'mt-split'
@@ -39,9 +39,7 @@ function resolveStorage(storage?: WorkspaceStorage | null): WorkspaceStorage | n
 }
 
 function isViewName(value: unknown): value is ViewName {
-  return (
-    typeof value === 'string' && Object.prototype.hasOwnProperty.call(VIEW_TITLES, value)
-  )
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(VIEW_TITLES, value)
 }
 
 /** Read `mt-sidebar`; a missing, corrupt or denied value falls back to the expanded panel. */
@@ -54,9 +52,7 @@ export function loadSidebar(storage?: WorkspaceStorage | null): SidebarState {
     const parsed = JSON.parse(raw) as { collapsed?: unknown; panel?: unknown }
     return {
       collapsed:
-        typeof parsed.collapsed === 'boolean'
-          ? parsed.collapsed
-          : DEFAULT_SIDEBAR.collapsed,
+        typeof parsed.collapsed === 'boolean' ? parsed.collapsed : DEFAULT_SIDEBAR.collapsed,
       panel: isViewName(parsed.panel) ? parsed.panel : DEFAULT_SIDEBAR.panel,
     }
   } catch {
