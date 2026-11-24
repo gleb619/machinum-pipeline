@@ -2,16 +2,34 @@ import { resolve } from 'node:path'
 import { defineTool, setVariable, withItem } from '@mt/core'
 import type { Exchange, Tool } from '@mt/core'
 
+import {
+  DEFAULT_LT_IMAGE,
+  DEFAULT_LT_JAVA_XMS,
+  DEFAULT_LT_JAVA_XMX,
+  DEFAULT_LT_MEM_LIMIT,
+  DEFAULT_LT_PORT,
+} from '../constants.js'
 import { atomicWriteFile } from './fs-write.js'
 
 /**
  * Docker-compose generator: emits a `docker-compose.yml` for the dev services a
- * pipeline needs (ollama / qdrant / lightrag presets) plus optional top-level
- * `include:` entries. YAML is hand-rolled — no yaml dependency.
+ * pipeline needs (ollama / qdrant / lightrag / languagetool presets) plus optional
+ * top-level `include:` entries. YAML is hand-rolled — no yaml dependency.
  */
 
 /** Services with a built-in compose preset. */
-export type DockerComposeService = 'ollama' | 'qdrant' | 'lightrag'
+export type DockerComposeService = 'ollama' | 'qdrant' | 'lightrag' | 'languagetool'
+
+/** Overrides applied on top of a built-in service preset. */
+export interface DockerComposeServicePreset {
+  image?: string
+  port?: number
+  volume?: string
+  /** Bind address prefix of the published port; loopback keeps the service local. */
+  host?: string
+  env?: Record<string, string>
+  memLimit?: string
+}
 
 export interface DockerComposeEmitterOptions {
   /** Output file path, relative to the project root. Default: `./docker-compose.yml`. */
@@ -20,6 +38,8 @@ export interface DockerComposeEmitterOptions {
   services: DockerComposeService[]
   /** Other compose file paths merged via the top-level docker compose `include:` instruction. */
   include?: string[]
+  /** Per-service overrides on top of the built-in presets. */
+  presets?: Partial<Record<DockerComposeService, DockerComposeServicePreset>>
 }
 
 export interface DockerComposeOutput {
@@ -32,7 +52,10 @@ export interface DockerComposeOutput {
 interface ServicePreset {
   image: string
   port: number
-  volume: string
+  volume?: string
+  host?: string
+  env?: Record<string, string>
+  memLimit?: string
 }
 
 const SERVICE_PRESETS: Record<DockerComposeService, ServicePreset> = {
@@ -40,24 +63,47 @@ const SERVICE_PRESETS: Record<DockerComposeService, ServicePreset> = {
   qdrant: { image: 'qdrant/qdrant', port: 6333, volume: 'qdrant_data' },
   // Placeholder image — pin a real LightRAG image before relying on this preset.
   lightrag: { image: 'lightrag/lightrag', port: 9621, volume: 'lightrag_data' },
+  // Self-hosted grammar checker; loopback-only, pinned image, JVM heap bounded.
+  languagetool: {
+    image: DEFAULT_LT_IMAGE,
+    port: DEFAULT_LT_PORT,
+    host: '127.0.0.1',
+    env: { Java_Xms: DEFAULT_LT_JAVA_XMS, Java_Xmx: DEFAULT_LT_JAVA_XMX },
+    memLimit: DEFAULT_LT_MEM_LIMIT,
+  },
 }
 
 function renderService(name: DockerComposeService, preset: ServicePreset): string {
-  return [
+  const lines = [
     `  ${name}:`,
     `    image: ${preset.image}`,
     '    restart: unless-stopped',
     '    ports:',
-    `      - "${preset.port}:${preset.port}"`,
-    '    volumes:',
-    `      - ${preset.volume}:/data`,
-  ].join('\n')
+    `      - "${preset.host ? `${preset.host}:` : ''}${preset.port}:${preset.port}"`,
+  ]
+  if (preset.env && Object.keys(preset.env).length > 0) {
+    lines.push('    environment:')
+    for (const [key, value] of Object.entries(preset.env)) {
+      lines.push(`      ${key}: "${value}"`)
+    }
+  }
+  if (preset.memLimit) lines.push(`    mem_limit: ${preset.memLimit}`)
+  if (preset.volume) {
+    lines.push('    volumes:')
+    lines.push(`      - ${preset.volume}:/data`)
+  }
+  return lines.join('\n')
 }
 
-function renderCompose(services: DockerComposeService[], include: string[]): string {
+function renderCompose(
+  services: DockerComposeService[],
+  include: string[],
+  presets: Partial<Record<DockerComposeService, DockerComposeServicePreset>>,
+): string {
   const blocks: string[] = ['services:']
   for (const service of services) {
-    blocks.push(renderService(service, SERVICE_PRESETS[service]))
+    const preset: ServicePreset = { ...SERVICE_PRESETS[service], ...(presets[service] ?? {}) }
+    blocks.push(renderService(service, preset))
   }
   if (include.length > 0) {
     blocks.push('include:')
@@ -90,7 +136,7 @@ export function dockerComposeEmitter(
       const projectRoot = ctx.run.global.project.root
       const targetPath = resolve(projectRoot, outPath)
       const include = options.include ?? []
-      const content = renderCompose(options.services, include)
+      const content = renderCompose(options.services, include, options.presets ?? {})
       await atomicWriteFile(targetPath, content)
       return setVariable(
         withItem(env, { path: targetPath, services: options.services, include }),

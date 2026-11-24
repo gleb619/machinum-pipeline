@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.38.0 | 2026-11-23 -->
+<!-- skill-version: 1.39.0 | 2026-11-24 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli, filters, filter-uri), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,webui,waypoint,tools,filters}.md -->
 
 # mt (machinum-pipeline) for coding agents
@@ -532,6 +532,24 @@ export default defineProcess()
 
 `MT_LLM_TOOL=ollama mt run ...` runs the same file against a real backend. Run offline smoke tests with
 `mt router --mock` (no keys, no network). An explicit `call`/`translate` argument on a tool beats everything.
+
+## Grammar checking (self-hosted LanguageTool)
+
+Two tools in `mt/tools` wrap a local LanguageTool server; nothing leaves the host.
+
+- `languagetoolInstall` (`languagetool-install`) — writes a `docker-compose.yml` with a
+  loopback-bound `languagetool` service (pinned image, `Java_Xms`/`Java_Xmx`/`mem_limit`), optionally
+  pulls the image / runs `docker compose up -d`, then waits for `GET /v2/languages`. Returns
+  `{ ok, baseUrl, image, languageCount, composePath, error? }` and records `languagetoolServer`.
+- `languagetoolCheck` (`languagetool-check`) — chunks the text, calls `POST /v2/check`
+  (form-urlencoded) per chunk, maps matches to global offsets and returns a read-only report
+  `{ source: 'languagetool', checker, summary, issues }`; records `languagetoolIssues`. Options:
+  `reportPath` (atomic JSON), `maxChars`, `overlap`, `concurrency`, `language`, `level`.
+
+Env: `MT_LT_URL` (default `http://127.0.0.1:8010`), `MT_LT_LANGUAGE` (`en-US`), `MT_LT_LEVEL`
+(`picky`), `MT_LT_MAX_CHARS` (`15000`), `MT_LT_CHUNK_OVERLAP` (`300`), `MT_LT_TIMEOUT_MS` (`120000`),
+`MT_LT_CONCURRENCY` (`1`), `MT_LT_IMAGE` (pinned tag), `MT_LT_DISABLED_RULES`,
+`MT_LT_DISABLED_CATEGORIES`. The input text is never modified.
 
 ## Remote browser translation
 

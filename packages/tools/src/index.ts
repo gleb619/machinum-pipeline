@@ -582,7 +582,71 @@ export {
   type DockerComposeEmitterOptions,
   type DockerComposeOutput,
   type DockerComposeService,
+  type DockerComposeServicePreset,
 } from './core/docker-compose.js'
+
+export {
+  LanguageToolClient,
+  LanguageToolError,
+  languagetoolHealth,
+  resolveLanguageToolConfig,
+  type CheckOptions,
+  type LanguageToolCheckResponse,
+  type LanguageToolConfig,
+  type LanguageToolContext,
+  type LanguageToolHealth,
+  type LanguageToolLevel,
+  type LanguageToolMatch,
+  type LanguageToolReplacement,
+  type LanguageToolRequestOptions,
+  type LanguageToolRule,
+  type LanguageToolRuleCategory,
+  type LanguageToolSoftware,
+  type NormalizedIssue,
+} from './core/languagetool.js'
+
+export {
+  chunkText,
+  dedupeIssues,
+  mapMatchToIssue,
+  type ChunkTextOptions,
+  type TextChunk,
+} from './core/languagetool-chunker.js'
+
+export {
+  createDockerRunner,
+  languagetoolInstall,
+  languagetoolInstallTool,
+  VAR_LT_SERVER,
+  type DockerCommandResult,
+  type DockerRunner,
+  type LanguageToolInstallOptions,
+  type LanguageToolInstallResult,
+} from './core/languagetool-install.js'
+
+export {
+  languagetoolCheck,
+  languagetoolCheckTool,
+  VAR_LT_ISSUES,
+  type LanguageToolCheckOptions,
+  type LanguageToolCheckerInfo,
+  type LanguageToolReport,
+} from './verification/languagetool-check.js'
+
+export {
+  DEFAULT_LT_CHUNK_OVERLAP,
+  DEFAULT_LT_CONCURRENCY,
+  DEFAULT_LT_IMAGE,
+  DEFAULT_LT_JAVA_XMS,
+  DEFAULT_LT_JAVA_XMX,
+  DEFAULT_LT_LANGUAGE,
+  DEFAULT_LT_LEVEL,
+  DEFAULT_LT_MAX_CHARS,
+  DEFAULT_LT_MEM_LIMIT,
+  DEFAULT_LT_PORT,
+  DEFAULT_LT_TIMEOUT_MS,
+  DEFAULT_LT_URL,
+} from './constants.js'
 
 export {
   markdownStats,

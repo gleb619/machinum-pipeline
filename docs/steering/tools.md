@@ -747,11 +747,60 @@ The only modules allowed to touch `node:fs`: `fs-read.ts` owns all reads (`readT
 
 - `dockerComposeEmitter(options)` — dev-environment generator tool: renders a `docker-compose.yml`
   (hand-rolled YAML, no yaml dep) with minimal service presets (`services: Array<'ollama' | 'qdrant' |
-  'lightrag'>` — image/port/volume; the `lightrag` image is a documented placeholder) and optional
+  'lightrag' | 'languagetool'>` — image/port/volume; the `lightrag` image is a documented placeholder,
+  `languagetool` is pinned and loopback-bound) and optional
   top-level docker compose `include:` entries (`include?: string[]`). `outPath?` defaults to
   `./docker-compose.yml`, resolved against `ctx.run.global.project.root`; written atomically via
-  `fs-write.ts`. Returns `{ path, services, include }` as the item and records `dockerCompose` variable.
-  The parent directory must already exist (same contract as `atomicWriteFile`).
+  `fs-write.ts`. `presets?: Partial<Record<DockerComposeService, DockerComposeServicePreset>>`
+  overrides image/port/volume/host/env/memLimit per service. Returns `{ path, services, include }`
+  as the item and records `dockerCompose` variable. The parent directory must already exist
+  (same contract as `atomicWriteFile`).
+
+### `core/languagetool.ts`
+
+LanguageTool HTTP client for a self-hosted server (loopback only: `MT_LT_URL`, default
+`http://127.0.0.1:8010`; no auth, manuscripts never leave the host).
+
+- `LanguageToolClient` — `languages()` (`GET /v2/languages`, returns language codes) and
+  `checkText(text, { language?, level?, disabledRules?, disabledCategories?, enabledOnly? })`
+  (`POST /v2/check`, **form-urlencoded** body via `URLSearchParams`, `AbortSignal.timeout`).
+  Non-2xx throws `LanguageToolError` carrying `status` + response `body`; network/timeout errors
+  carry no status (the check tool treats those as retryable).
+- `languagetoolHealth(baseUrl?, { fetch?, timeoutMs? })` — readiness probe; never throws
+  (mirror of `ollamaHealth`), returns `{ ok, baseUrl, languageCount?, error? }`.
+- Types: `LanguageToolLevel` (`'default' | 'picky'`), `LanguageToolMatch`, `LanguageToolReplacement`,
+  `LanguageToolContext`, `LanguageToolRule`, `LanguageToolCheckResponse`, `CheckOptions`,
+  `NormalizedIssue` (global-offset issue shape).
+- `resolveLanguageToolConfig(env, ex?, ctx?)` — `MT_LT_*` env over the tunable-constant chain
+  (`MT_CONST_DEFAULT_LT_*` → mt.json `settings.constants.*` → defaults in `src/constants.ts`).
+
+### `core/languagetool-chunker.ts`
+
+- `chunkText(text, { maxChars, overlap? })` — char-offset chunks (`{ id, text, startOffset,
+  endOffset }`), splitting paragraph → sentence → hard character split; `overlap` extends a chunk
+  backwards into the previous one.
+- `mapMatchToIssue(match, chunk, itemIndex?)` — `globalOffset = chunk.startOffset + match.offset`.
+- `dedupeIssues(issues)` — drops duplicates from overlapping chunks, keyed by
+  `itemIndex:globalOffset:length:ruleId`.
+
+### `core/languagetool-install.ts` / `verification/languagetool-check.ts`
+
+- `languagetoolInstallTool(options?)` / `languagetoolInstall` (TL261, category `pipeline`) — writes
+  the compose file through `dockerComposeEmitter` (service `languagetool`, pinned image, port 8010
+  bound to **127.0.0.1**, `Java_Xms`/`Java_Xmx`/`mem_limit` configurable), optionally pulls the image
+  and runs `docker compose -f <file> up -d` (injectable `docker` runner, `execFile` + argv, never a
+  shell string), then probes `/v2/languages` with retry. Returns
+  `{ ok, baseUrl, image, languageCount?, composePath, error? }` and records the
+  `languagetoolServer` variable. A docker or readiness failure returns `ok: false` with an
+  actionable message instead of a silent success.
+- `languagetoolCheckTool(options?)` / `languagetoolCheck` (TL262, category `validator`) —
+  report-only grammar/style check: reads `env.item` / `env.items` (string or `{ text }`), chunks,
+  one `/v2/check` call per chunk (bounded by `MT_LT_CONCURRENCY`), normalizes + dedupes. Returns the
+  report `{ source: 'languagetool', checker, summary: { chunks, issues, durationMs, byCategory },
+  issues }` and records the `languagetoolIssues` variable. `reportPath` writes the JSON atomically.
+  Retries network errors / timeouts / 429 / 502 / 503 / 504 (max 3 attempts, exponential backoff
+  with jitter); 400/404 (invalid language) surface the server error text immediately. The input
+  text is never modified.
 
 ### `text-splitter.ts`
 
@@ -1031,6 +1080,10 @@ itself (schema docs, indexes, per-chapter sidecars).
 Tests live in `packages/tools/tests/`:
 
 - `docker-compose.test.ts` — compose generator: service presets, `include:` block, atomic write
+- `languagetool.test.ts` — LanguageTool client (form-urlencoded request, error mapping), health,
+  chunker offsets/overlap, issue mapping/dedupe, install tool with a stubbed docker runner
+- `languagetool-check.test.ts` — check tool: report shape, global offsets, retry policy (503 retried,
+  400 not), batch items, overlap dedupe, atomic `reportPath`
 - `chapter-doc.test.ts` — unit tests for doc read/write
 - `schema-doc.test.ts` — schema-doc format tests (`readDoc` / `writeDoc` round-trip)
 - `schema/prompt-retry.test.ts` — `runPromptWithRetry` loop guard, retries and attempt budget
@@ -1069,7 +1122,7 @@ exists in `@mt/tools`, `covered by …` when another shipped tool covers it via 
 `meta.alsoCovers`, `—` when the tool is still planned. The runtime registry is the source of truth:
 `pnpm annotations --kind tool`.
 
-**25 of the 116 planned tools are already realized** — 20 shipped under their own TL id, 5 covered by
+**26 of the 116 planned tools are already realized** — 21 shipped under their own TL id, 5 covered by
 another shipped tool (TL002, TL011, TL016, TL062, TL071). The remaining 91 are unimplemented.
 
 | ID     | Tool                                   | UCs                                                                      | Implemented as                               |
@@ -1078,7 +1131,7 @@ another shipped tool (TL002, TL011, TL016, TL062, TL071). The remaining 91 are u
 | TL002  | trimWhitespace                         | [UC058](../guiding/uc.md)                                                | covered by `text-normalizer`                 |
 | TL003  | detectEmptyParagraph                   | —                                                                        | —                                            |
 | TL004  | spellcheckLine                         | [UC057](../guiding/uc.md)                                                | `typo-finder`                                |
-| TL005  | grammarCheckLine                       | [UC057](../guiding/uc.md)                                                | `ru-grammar`                                 |
+| TL005  | grammarCheckLine                       | [UC057](../guiding/uc.md)                                                | `languagetool-check`, `ru-grammar`           |
 | TL006  | detectRepeatedWords                    | [UC057](../guiding/uc.md)                                                | —                                            |
 | TL007  | titleCaseChapter                       | —                                                                        | —                                            |
 | TL008  | extractFrontmatter                     | [UC055](../guiding/uc.md)                                                | `markdown-strip-frontmatter`                 |
@@ -1379,6 +1432,8 @@ annotation. UC links point at [../guiding/uc.md](../guiding/uc.md).
 | TL258 | `gitStage`, `createGitStage` | `git-stage` | — | `modification/git-tools.ts` |
 | TL259 | `gitReset`, `createGitReset` | `git-reset` | — | `modification/git-tools.ts` |
 | TL260 | `gitCommit`, `createGitCommit` | `git-commit` | — | `modification/git-tools.ts` |
+| TL261 | `languagetoolInstall`, `languagetoolInstallTool` | `languagetool-install` | UC057 | `core/languagetool-install.ts` |
+| TL262 | `languagetoolCheck`, `languagetoolCheckTool` | `languagetool-check` | UC057 | `verification/languagetool-check.ts` |
 
 ## Translation eval harness (`tests/eval/`)
 

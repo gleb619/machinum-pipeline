@@ -147,6 +147,16 @@ bun packages/mt/scripts/build-bin.ts --target bun-linux-arm64   # cross build ->
 | `MT_CONTEXT_LIMITS` | — | JSON map `{"glob-or-prefix": tokens}` extending the built-in model context-limit table |
 | `MT_BATCH_SIZE` | `5` (`DEFAULT_BATCH_SIZE`) | Default package size for a bare `.subflow('batch://', pipe)`; process.env > mt.json env > `defineProcess().config({ env })`; explicit `?size=` wins; invalid values throw |
 | `MT_CHUNK_SIZE` | `6000` | Default chunk size in tokens for the `chunkSplit` tool (below mt.json `settings.chunkSize` and per-envelope `meta.chunkSize` / tool option) |
+| `MT_LT_URL` | `http://127.0.0.1:8010` | LanguageTool server base URL (loopback only — manuscripts never leave the host) |
+| `MT_LT_LANGUAGE` | `en-US` | LanguageTool language code (`auto` accepted by the server) |
+| `MT_LT_LEVEL` | `picky` | LanguageTool checking level: `default` \| `picky` |
+| `MT_LT_MAX_CHARS` | `15000` | Max characters per `/v2/check` request (chunk size) |
+| `MT_LT_CHUNK_OVERLAP` | `300` | Characters shared by two consecutive chunks |
+| `MT_LT_TIMEOUT_MS` | `120000` | Per-request timeout |
+| `MT_LT_CONCURRENCY` | `1` | Parallel `/v2/check` requests |
+| `MT_LT_IMAGE` | `docker.io/erikvl87/languagetool:6.5` | Pinned image written to the compose file by `languagetool-install` |
+| `MT_LT_DISABLED_RULES` | — | Comma list of LanguageTool rule ids to disable |
+| `MT_LT_DISABLED_CATEGORIES` | — | Comma list of LanguageTool category ids to disable |
 | `MT_CHROME_PATH` | auto-detected system Chrome | Chrome executable used by the `browser-translate` tool |
 | `MT_BROWSER_TRANSLATE_URL` | — | Remote `browser-translate` worker base URL; when set, `browserTranslate` uses the remote engine (`http://127.0.0.1:8787` through an SSH tunnel is typical) |
 | `MT_BROWSER_TRANSLATE_TOKEN` | — | Bearer token for the remote browser-translate worker; also the default worker token |
