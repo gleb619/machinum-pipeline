@@ -93,6 +93,7 @@ build
 /samples/sample1-tutorial/chapters/packaged/
 /samples/sample1-tutorial/chapters/translate-*/
 /samples/sample1-tutorial/chapters/book/
+/samples/sample1-tutorial/chapters/*.offsets.json
 /samples/sample1-tutorial/chapters/glossary.json
 /samples/sample1-tutorial/chapters/glossary.graph.json
 /samples/sample1-tutorial/chapters/titles.json
