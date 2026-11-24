@@ -40,6 +40,21 @@ export function stateLabel(state: string): string {
   return state.toUpperCase()
 }
 
+/**
+ * Worker heartbeat status → Tailwind colour class (layout.md §5 semantics: online is the live green,
+ * lost is the failed red; anything else stays dim gray).
+ */
+export function workerStatusColor(status: string): string {
+  switch (status) {
+    case 'online':
+      return 'text-green-400'
+    case 'lost':
+      return 'text-red-400'
+    default:
+      return 'text-gray-600'
+  }
+}
+
 /** Literal button labels (layout.md §4, §10.3). Keep glyph + word. */
 export const BUTTONS = {
   run: '▶ Run',
@@ -58,6 +73,8 @@ export const TEXT = {
   loadingRouter: 'Loading router status...',
   routerTokenRequired: 'Router token required or invalid',
   noRouterCalls: 'No router calls logged today.',
+  loadingWorkers: 'Loading workers...',
+  noWorkers: 'No workers registered.',
   noRunSelected: 'No run selected.',
 } as const
 

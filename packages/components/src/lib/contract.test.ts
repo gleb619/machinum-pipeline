@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { BUTTONS, TEXT, clock, money, stateColor, stateGlyph, stateLabel } from './contract'
+import {
+  BUTTONS,
+  TEXT,
+  clock,
+  money,
+  stateColor,
+  stateGlyph,
+  stateLabel,
+  workerStatusColor,
+} from './contract'
 
 describe('stateColor', () => {
   it.each([
@@ -40,6 +49,17 @@ describe('stateLabel', () => {
   })
 })
 
+describe('workerStatusColor', () => {
+  it.each([
+    ['online', 'text-green-400'],
+    ['lost', 'text-red-400'],
+    ['pending', 'text-gray-600'],
+    ['', 'text-gray-600'],
+  ])('maps %s to %s', (status, expected) => {
+    expect(workerStatusColor(status)).toBe(expected)
+  })
+})
+
 describe('BUTTONS', () => {
   it('keeps the literal labels from layout.md §4/§10.3', () => {
     expect(BUTTONS).toEqual({
@@ -62,6 +82,8 @@ describe('TEXT', () => {
       loadingRouter: 'Loading router status...',
       routerTokenRequired: 'Router token required or invalid',
       noRouterCalls: 'No router calls logged today.',
+      loadingWorkers: 'Loading workers...',
+      noWorkers: 'No workers registered.',
       noRunSelected: 'No run selected.',
     })
   })

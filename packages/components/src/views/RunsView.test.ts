@@ -1,0 +1,221 @@
+import { mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { type RunInfo, listRuns, pauseRun, resumeRun } from '../lib/api'
+import { BUTTONS, TEXT } from '../lib/contract'
+import RunsView from './RunsView.vue'
+
+vi.mock('../lib/api', () => ({
+  listRuns: vi.fn(),
+  pauseRun: vi.fn(),
+  resumeRun: vi.fn(),
+}))
+
+const listRunsMock = vi.mocked(listRuns)
+const pauseRunMock = vi.mocked(pauseRun)
+const resumeRunMock = vi.mocked(resumeRun)
+
+/** `flushPromises` schedules with setImmediate, which fake timers freeze. */
+async function drain(): Promise<void> {
+  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve()
+}
+
+function run(id: string, state: string, started?: string): RunInfo {
+  return { id, state, ...(started === undefined ? {} : { started }) }
+}
+
+function setDocumentHidden(hidden: boolean): void {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+}
+
+beforeEach(() => {
+  setDocumentHidden(false)
+  pauseRunMock.mockResolvedValue(undefined)
+  resumeRunMock.mockResolvedValue(undefined)
+  listRunsMock.mockResolvedValue([])
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.clearAllMocks()
+})
+
+describe('RunsView rows', () => {
+  it('stays blank while the first fetch is in flight (§6 has no Runs loading text)', () => {
+    listRunsMock.mockReturnValue(new Promise<RunInfo[]>(() => {}))
+    const wrapper = mount(RunsView)
+    expect(wrapper.text()).toBe('')
+    wrapper.unmount()
+  })
+
+  it('shows the §6 empty sentence and jumps to Pipelines', async () => {
+    const wrapper = mount(RunsView)
+    await drain()
+
+    expect(wrapper.text()).toContain(TEXT.noRuns)
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.emitted('open-pipelines')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('renders id, uppercase state badge and started line', async () => {
+    listRunsMock.mockResolvedValue([run('r-1', 'running', '2026-11-24T10:00:00Z')])
+    const wrapper = mount(RunsView)
+    await drain()
+
+    const row = wrapper.get('li')
+    expect(row.text()).toContain('r-1')
+    expect(row.text()).toContain('RUNNING')
+    expect(row.text()).toContain('2026-11-24T10:00:00Z')
+    expect(row.get('span').classes()).toContain('text-green-400')
+    wrapper.unmount()
+  })
+
+  it('shows Pause only while running and Resume only while paused', async () => {
+    listRunsMock.mockResolvedValue([
+      run('r-1', 'running'),
+      run('r-2', 'paused'),
+      run('r-3', 'done'),
+      run('r-4', 'failed'),
+      run('r-5', 'pending'),
+    ])
+    const wrapper = mount(RunsView)
+    await drain()
+
+    const labels = wrapper.findAll('li').map((row) => row.findAll('button').map((b) => b.text()))
+    expect(labels).toEqual([[BUTTONS.pause], [BUTTONS.resume], [], [], []])
+    wrapper.unmount()
+  })
+
+  it('emits the §6 toast strings and refreshes after pause and resume', async () => {
+    listRunsMock.mockResolvedValue([run('r-1', 'running'), run('r-2', 'paused')])
+    const wrapper = mount(RunsView)
+    await drain()
+
+    await wrapper.findAll('li')[0]?.get('button').trigger('click')
+    await drain()
+    expect(pauseRunMock).toHaveBeenCalledWith('r-1')
+    expect(wrapper.emitted('toast')?.[0]).toEqual(['Run r-1 paused'])
+
+    await wrapper.findAll('li')[1]?.get('button').trigger('click')
+    await drain()
+    expect(resumeRunMock).toHaveBeenCalledWith('r-2')
+    expect(wrapper.emitted('toast')?.[1]).toEqual(['Run r-2 resumed'])
+    expect(listRunsMock).toHaveBeenCalledTimes(3)
+    wrapper.unmount()
+  })
+
+  it('emits an Error toast when the action fails', async () => {
+    listRunsMock.mockResolvedValue([run('r-1', 'running')])
+    pauseRunMock.mockRejectedValue(new Error('not live in this process'))
+    const wrapper = mount(RunsView)
+    await drain()
+
+    await wrapper.get('button').trigger('click')
+    await drain()
+    expect(wrapper.emitted('toast')?.[0]).toEqual(['Error: not live in this process'])
+    expect(wrapper.findAll('li')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('emits open-run from the row without the button re-clicking it', async () => {
+    listRunsMock.mockResolvedValue([run('r-1', 'running')])
+    const wrapper = mount(RunsView)
+    await drain()
+
+    await wrapper.get('li').trigger('click')
+    expect(wrapper.emitted('open-run')?.[0]).toEqual(['r-1'])
+
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.emitted('open-run')).toHaveLength(1)
+    wrapper.unmount()
+  })
+})
+
+describe('RunsView polling (layout.md §6)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  it('refetches 3 s later while a run is live', async () => {
+    listRunsMock.mockResolvedValue([run('r-1', 'running')])
+    const wrapper = mount(RunsView)
+    await drain()
+    expect(listRunsMock).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(2_999)
+    await drain()
+    expect(listRunsMock).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(1)
+    await drain()
+    expect(listRunsMock).toHaveBeenCalledTimes(2)
+
+    vi.advanceTimersByTime(3_000)
+    await drain()
+    expect(listRunsMock).toHaveBeenCalledTimes(3)
+    wrapper.unmount()
+  })
+
+  it('waits 30 s when nothing is live', async () => {
+    listRunsMock.mockResolvedValue([run('r-1', 'done')])
+    const wrapper = mount(RunsView)
+    await drain()
+
+    vi.advanceTimersByTime(29_000)
+    await drain()
+    expect(listRunsMock).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(1_000)
+    await drain()
+    expect(listRunsMock).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('keeps the last list when a poll fails and takes no toast', async () => {
+    listRunsMock.mockResolvedValueOnce([run('r-1', 'done')]).mockResolvedValueOnce(null)
+    const wrapper = mount(RunsView)
+    await drain()
+    expect(wrapper.findAll('li')).toHaveLength(1)
+
+    vi.advanceTimersByTime(30_000)
+    await drain()
+    expect(wrapper.findAll('li')).toHaveLength(1)
+    expect(wrapper.emitted('toast')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('stops polling on unmount', async () => {
+    listRunsMock.mockResolvedValue([run('r-1', 'paused')])
+    const wrapper = mount(RunsView)
+    await drain()
+    wrapper.unmount()
+
+    vi.advanceTimersByTime(60_000)
+    await drain()
+    expect(listRunsMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops while the document is hidden and restarts on visible', async () => {
+    listRunsMock.mockResolvedValue([run('r-1', 'running')])
+    const wrapper = mount(RunsView)
+    await drain()
+    expect(listRunsMock).toHaveBeenCalledTimes(1)
+
+    setDocumentHidden(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await drain()
+    vi.advanceTimersByTime(30_000)
+    await drain()
+    expect(listRunsMock).toHaveBeenCalledTimes(1)
+
+    setDocumentHidden(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await drain()
+    expect(listRunsMock).toHaveBeenCalledTimes(2)
+
+    vi.advanceTimersByTime(3_000)
+    await drain()
+    expect(listRunsMock).toHaveBeenCalledTimes(3)
+    wrapper.unmount()
+  })
+})

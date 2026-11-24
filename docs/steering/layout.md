@@ -9,9 +9,9 @@ One component library, two hosts: the same Vue components run in the web admin (
 `packages/components` build) and inside the VS Code extension (`packages/vscode`, webview) so pipeline `.ts` files
 can be worked on locally in VS Code too. See §11.
 
-Source of truth today: `packages/components/src/App.vue`. §10 describes the target **Studio** shell (IDE-style
-layout); until it lands, §1–§9 describe the shipped tabbed shell. Where this file differs from `App.vue`, `App.vue` is a bug
-to fix (or this file is stale — fix one of them).
+Source of truth today: `packages/components/src/App.vue` and its `views/` (every label in `src/lib/contract.ts`).
+§10 describes the target **Studio** shell (IDE-style layout); until it lands, §1–§9 describe the shipped tabbed
+shell. Where this file differs from `App.vue`, `App.vue` is a bug to fix (or this file is stale — fix one of them).
 
 Colour, shadow and theme token values live in [colors.md](colors.md); this contract only says which token applies
 where.
@@ -33,7 +33,7 @@ Every top-level section states its status directly under the heading. A section 
 | Pipelines list (§1–§4) | `shipped` | `shipped` | `shipped` (`/api/pipelines`) | `@mt/components`, `@mt/tui` |
 | Runs list + Pause/Resume (§4) | `shipped` | `shipped` | `shipped` (`/api/runs`) | `@mt/components`, `@mt/tui` |
 | Router panel (§4) | `shipped` | `shipped` | `shipped` (`/api/dashboard`, `/api/pool`, `/api/logs`) | `@mt/components`, `@mt/tui` |
-| Workers (§2) | `planned` | `planned` | `shipped` (`/api/workers`) | `@mt/components`, `@mt/tui` |
+| Workers (§2) | `shipped` | `planned` | `shipped` (`/api/workers`) | `@mt/components`, `@mt/tui` |
 | Run detail tab (§10.10) | `planned` | `planned` | `shipped` (`/api/runs/:id`, `/items`, `/events`) | `@mt/components`, `@mt/tui` |
 | Studio shell: sidebar, toolbar, splitter, status bar (§10.1–§10.8) | `planned` | `planned` (phase 3) | — | `@mt/components`, `@mt/tui` |
 | Workspace tabs / accordion, deep links, restore (§10.9) | `planned` | `planned` (phase 3) | — | `@mt/components`, `@mt/tui` |
@@ -55,7 +55,7 @@ Every top-level section states its status directly under the heading. A section 
 | Pause | `POST /api/runs/:id/pause` | `Pause` button |
 | Resume | `POST /api/runs/:id/resume` | `Resume` button |
 | Run detail | `GET /api/runs/:id`, `/items`, `/events` (SSE) | Run detail tab (§10.10, planned) |
-| Workers | `GET /api/workers` → `{ id, name, tags, status, lastSeen, runs }[]` | Workers screen (planned) |
+| Workers | `GET /api/workers` → `{ id, name, tags, status, lastSeen, runs }[]` | Workers screen |
 | Router cost | `GET /api/dashboard` | Router screen |
 | Router pool | `GET /api/pool` | Router screen |
 | Router logs | `GET /api/logs?limit=20` | Router screen |
@@ -66,7 +66,7 @@ process", show it as an error toast, not a crash.
 
 ## 2. Screens and names
 
-**Status: shipped** (Workers and Run detail `planned`).
+**Status: shipped** (Run detail `planned`; Workers is web-only until the TUI builds it).
 
 Fixed names, fixed order. Same labels in both skins.
 
@@ -76,7 +76,7 @@ Fixed names, fixed order. Same labels in both skins.
 | 2 | **Runs** | list of all runs + state | shipped |
 | 3 | **Router** | cost totals, pool status, recent calls (same-origin embedded router) | shipped |
 | 4 | **Run detail** | one run: metadata, steps, live events (§10.10) | planned |
-| 5 | **Workers** | registered `mt worker` peers: name, tags, online/lost, mirrored runs | planned (API shipped) |
+| 5 | **Workers** | registered `mt worker` peers: name, tags, online/lost, mirrored runs | shipped (web), TUI planned |
 
 Rules:
 
@@ -148,7 +148,7 @@ them to the left. Buttons stay at the row's right edge.
 
 **Status: shipped.**
 
-One mapping, both skins (`stateColor()` in `App.vue`). Values here are semantic tokens; concrete colour, shadow and
+One mapping, both skins (`stateColor()` and `workerStatusColor()` in `src/lib/contract.ts`). Values here are semantic tokens; concrete colour, shadow and
 theme definitions live in [colors.md](colors.md).
 
 | State | Web (Tailwind) | TUI (ANSI) |
@@ -158,6 +158,8 @@ theme definitions live in [colors.md](colors.md).
 | `done` | `text-blue-400` | blue |
 | `failed` | `text-red-400` | red |
 | other (`pending`, …) | `text-gray-600` | dim gray |
+| worker `online` | `text-green-400` | green |
+| worker `lost` | `text-red-400` | red |
 
 Palette (web base): page `bg-gray-50 text-gray-900`; surface `bg-gray-100`; row `border-gray-300 bg-gray-100/70`,
 hover `border-gray-400`; dim text `text-gray-500`; muted `text-gray-600`; link `text-blue-400`. TUI maps to the
@@ -186,11 +188,15 @@ Same text in both skins.
 | Router loading | `Loading router status...` (dim, pulse/spinner) |
 | Router error | `<message>` + `Retry` link (red); 401 => `Router token required or invalid` |
 | No router calls | `No router calls logged today.` |
+| Workers loading | `Loading workers...` (dim, pulse/spinner) |
+| Workers error | `<message>` + `Retry` link (red) |
+| No workers | `No workers registered.` |
 | Action OK | `Run started: <runId>` · `Run <id> paused` · `Run <id> resumed` |
 | Action fail | `Error: <message>` |
 
 Runs fetch fails silently (list stays as is) — see T196 for refresh behaviour. Runs list refreshes by polling while
-any run is `running`/`paused`; the TUI follows the same cadence (3s active, 30s idle).
+any run is `running`/`paused`; both skins follow the same cadence (3s active, 30s idle). Web stops the timer when the
+Runs view unmounts and while `document.hidden`, and restarts it on the next `visibilitychange`.
 
 ## 7. Interaction mapping
 

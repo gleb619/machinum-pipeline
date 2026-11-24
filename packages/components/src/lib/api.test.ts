@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchRouterPanel, listPipelines, listRuns, pauseRun, resumeRun, startRun } from './api'
+import {
+  fetchRouterPanel,
+  listPipelines,
+  listRuns,
+  listWorkers,
+  pauseRun,
+  resumeRun,
+  startRun,
+} from './api'
 
 interface MockResponse {
   ok: boolean
@@ -110,6 +118,31 @@ describe('run actions', () => {
     stubFetch(response(null, { ok: false, status: 404, text: 'no such run' }))
 
     await expect(pauseRun('r1')).rejects.toThrow('no such run')
+  })
+})
+
+describe('listWorkers', () => {
+  const record = {
+    id: 'w1',
+    name: 'borispc3',
+    tags: ['gpu'],
+    status: 'online',
+    registeredAt: '2026-01-02T03:04:05Z',
+    lastSeen: '2026-01-02T03:05:05Z',
+    runs: ['r1'],
+  }
+
+  it('returns the registered workers', async () => {
+    const fetchMock = stubFetch(response([record]))
+
+    await expect(listWorkers()).resolves.toEqual([record])
+    expect(fetchMock).toHaveBeenCalledWith('/api/workers')
+  })
+
+  it('throws the HTTP status for a failed response', async () => {
+    stubFetch(response(null, { ok: false, status: 503 }))
+
+    await expect(listWorkers()).rejects.toThrow('HTTP 503')
   })
 })
 

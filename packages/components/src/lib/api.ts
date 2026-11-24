@@ -51,6 +51,17 @@ export interface RouterPanel {
   logs: RouterLog[]
 }
 
+/** Registered `mt worker` peers (`GET /api/workers`, layout.md §1). */
+export interface WorkerInfo {
+  id: string
+  name: string
+  tags: string[]
+  status: 'online' | 'lost'
+  registeredAt: string
+  lastSeen: string
+  runs: string[]
+}
+
 /** Pipelines registered with the webui; HTTP failures surface to the caller. */
 export async function listPipelines(): Promise<PipelineInfo[]> {
   const res = await fetch('/api/pipelines')
@@ -93,6 +104,13 @@ export function pauseRun(runId: string): Promise<void> {
 
 export function resumeRun(runId: string): Promise<void> {
   return runAction(runId, 'resume')
+}
+
+/** Registered workers; HTTP failures surface to the caller like every other list endpoint. */
+export async function listWorkers(): Promise<WorkerInfo[]> {
+  const res = await fetch('/api/workers')
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return (await res.json()) as WorkerInfo[]
 }
 
 /**

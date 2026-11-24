@@ -1,0 +1,97 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { type PipelineInfo, listPipelines, startRun } from '../lib/api'
+import { BUTTONS, TEXT } from '../lib/contract'
+import PipelinesView from './PipelinesView.vue'
+
+vi.mock('../lib/api', () => ({
+  listPipelines: vi.fn(),
+  startRun: vi.fn(),
+}))
+
+const listPipelinesMock = vi.mocked(listPipelines)
+const startRunMock = vi.mocked(startRun)
+
+const pipelines: PipelineInfo[] = [
+  { declared: 'book-translate', path: 'pipelines/book.ts' },
+  { declared: 'glossary', path: 'pipelines/glossary.ts' },
+]
+
+beforeEach(() => {
+  listPipelinesMock.mockResolvedValue(pipelines)
+  startRunMock.mockResolvedValue({ runId: 'run-1' })
+})
+
+afterEach(() => {
+  vi.clearAllMocks()
+})
+
+describe('PipelinesView', () => {
+  it('shows the §6 loading string until the list arrives', () => {
+    listPipelinesMock.mockReturnValue(new Promise<PipelineInfo[]>(() => {}))
+    const wrapper = mount(PipelinesView)
+    expect(wrapper.text()).toContain(TEXT.loadingPipelines)
+    wrapper.unmount()
+  })
+
+  it('shows the §6 empty string when nothing is registered', async () => {
+    listPipelinesMock.mockResolvedValue([])
+    const wrapper = mount(PipelinesView)
+    await flushPromises()
+    expect(wrapper.text()).toContain(TEXT.noPipelines)
+    wrapper.unmount()
+  })
+
+  it('renders declared over path with ▶ Run at the row edge', async () => {
+    const wrapper = mount(PipelinesView)
+    await flushPromises()
+
+    const rows = wrapper.findAll('li')
+    expect(rows.map((row) => row.get('code').text())).toEqual(['book-translate', 'glossary'])
+    expect(rows[1]?.text()).toContain('pipelines/glossary.ts')
+    expect(rows[0]?.get('button').text()).toBe(BUTTONS.run)
+    wrapper.unmount()
+  })
+
+  it('shows the error with a Retry link that refetches', async () => {
+    listPipelinesMock.mockRejectedValueOnce(new Error('HTTP 500'))
+    const wrapper = mount(PipelinesView)
+    await flushPromises()
+    expect(wrapper.text()).toContain('HTTP 500')
+    expect(wrapper.text()).toContain('Retry')
+
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(listPipelinesMock).toHaveBeenCalledTimes(2)
+    expect(wrapper.findAll('li')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it('starts a run and emits the §6 toast strings', async () => {
+    const wrapper = mount(PipelinesView)
+    await flushPromises()
+
+    await wrapper.findAll('li')[1]?.get('button').trigger('click')
+    await flushPromises()
+    expect(startRunMock).toHaveBeenCalledWith('glossary')
+    expect(wrapper.emitted('toast')?.[0]).toEqual(['Run started: run-1'])
+
+    startRunMock.mockRejectedValueOnce(new Error('boom'))
+    await wrapper.get('li').get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('toast')?.[1]).toEqual(['Error: boom'])
+    wrapper.unmount()
+  })
+
+  it('emits open-pipeline from the row without the button re-clicking it', async () => {
+    const wrapper = mount(PipelinesView)
+    await flushPromises()
+
+    await wrapper.get('li').trigger('click')
+    expect(wrapper.emitted('open-pipeline')?.[0]).toEqual(['book-translate'])
+
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.emitted('open-pipeline')).toHaveLength(1)
+    wrapper.unmount()
+  })
+})
