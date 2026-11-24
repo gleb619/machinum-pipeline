@@ -100,8 +100,9 @@ moves one item per arrival instead, so consecutive packages overlap. `?slide=` w
 segment, and `batchSize` is accepted as an alias of `size`. Definition time rejects an unknown
 mode segment, an unknown query key or a non-boolean `slide` with `TypeError`, and a
 non-positive/non-integer size with `RangeError`; an invalid `MT_BATCH_SIZE` fails the batch step
-with an error naming the env var. `batch://group`, `batch://members` and `batch://return` in the
-subflow source position are a `TypeError` — they are child-side views only. Grouping and the scope
+with an error naming the env var. `batch://group` and `batch://return` in the subflow
+source position are a `TypeError` — they are child-side views only; `batch://members` is
+also accepted there as shorthand for a member child (see below). Grouping and the scope
 state live in memory (`groupStream` on the Runner side, `createBatchScope` in
 `packages/core/src/batch-scope.ts`); the Runner-side grouping keeps a defensive fallback to size 1
 for unchecked step configs.
