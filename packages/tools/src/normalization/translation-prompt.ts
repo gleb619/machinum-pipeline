@@ -82,6 +82,7 @@ export interface TranslationPrompt {
 
 const TERM_ID_RE = /<term id="([^"]*)">/g
 const TERMS_BLOCK_RE = /<terms>([\s\S]*?)<\/terms>/gi
+const TERMS_OPENER_RE = /<terms>/gi
 
 /** One term reported by the model in a `<terms>` block. */
 export interface ReportedTerm {
@@ -412,23 +413,144 @@ function buildHandBuiltSystemPrompt(
   return parts.join('\n')
 }
 
+/** Index past the whitespace run that starts at `from`. */
+function skipSpace(text: string, from: number): number {
+  let i = from
+  while (i < text.length && /\s/.test(text[i] as string)) i++
+  return i
+}
+
+/**
+ * Index just past the JSON value that starts at `from`, or `-1` when the value is absent or
+ * never closes (a reply cut off in the middle of its report). Brackets inside string literals
+ * are skipped, so a reported term such as `"[Iron Keep]"` does not end the scan early.
+ */
+function jsonValueEnd(text: string, from: number): number {
+  const open = text[from]
+  if (open !== '[' && open !== '{') return -1
+  let depth = 0
+  let inString = false
+  let escaped = false
+  for (let i = from; i < text.length; i++) {
+    const ch = text[i] as string
+    if (inString) {
+      if (escaped) escaped = false
+      else if (ch === '\\') escaped = true
+      else if (ch === '"') inString = false
+    } else if (ch === '"') inString = true
+    else if (ch === '[' || ch === '{') depth++
+    else if (ch === ']' || ch === '}') {
+      depth--
+      if (depth <= 0) return i + 1
+    }
+  }
+  return -1
+}
+
+/** Line-break run at the end of `text`: how many breaks and where the run starts. */
+function trailingBreaks(text: string): { count: number; at: number } {
+  let i = text.length
+  let count = 0
+  while (i > 0) {
+    if (text[i - 1] === '\n') {
+      i--
+      if (i > 0 && text[i - 1] === '\r') i--
+    } else if (text[i - 1] === '\r') {
+      i--
+    } else break
+    count++
+  }
+  return { count, at: i }
+}
+
+/** Line-break run at the start of `text`: how many breaks and where the run ends. */
+function leadingBreaks(text: string): { count: number; at: number } {
+  let i = 0
+  let count = 0
+  while (i < text.length) {
+    if (text[i] === '\r' && text[i + 1] === '\n') i += 2
+    else if (text[i] === '\r' || text[i] === '\n') i++
+    else break
+    count++
+  }
+  return { count, at: i }
+}
+
+/**
+ * Joins the text around a removed metadata block. Line-break runs of both sides merge into the
+ * longer one instead of adding the block's own gap, and an inline block leaves a single space:
+ * line positions are what the line-parity linter compares, so the cut must not shift them.
+ */
+function joinAroundCut(before: string, after: string): string {
+  const pre = before.replace(/[ \t]+$/, '')
+  const rest = after.replace(/^[ \t]+/, '')
+  const own = trailingBreaks(pre)
+  const other = leadingBreaks(rest)
+  if (own.count > 0 || other.count > 0) {
+    const gap = '\n'.repeat(Math.max(own.count, other.count))
+    return `${pre.slice(0, own.at)}${gap}${rest.slice(other.at)}`
+  }
+  if (pre === '' || rest === '') return pre + rest
+  return `${pre} ${rest}`
+}
+
+/** `[from, to)` span of a reply that is metadata rather than translated text. */
+interface TermsCut {
+  from: number
+  to: number
+}
+
+/**
+ * Cuts `<terms>` report blocks that were never closed. A block is bounded by the JSON value that
+ * follows its opener, so a model that forgets `</terms>` and then keeps translating does not take
+ * the rest of the chapter down with it (T251). Only a report whose JSON itself never closes — the
+ * reply hit its token limit inside the metadata — is cut to EOF, and only when the opener starts a
+ * line, so prose that merely mentions the markup survives.
+ */
+function dropOrphanTerms(text: string): string {
+  const cuts: TermsCut[] = []
+  let covered = 0
+  for (const match of text.matchAll(TERMS_OPENER_RE)) {
+    const start = match.index ?? 0
+    if (start < covered) continue
+    const end = jsonValueEnd(text, skipSpace(text, start + (match[0] as string).length))
+    if (end < 0) {
+      const lineStart = text.lastIndexOf('\n', start - 1) + 1
+      // A truncated report swallows the rest of the reply; the same markup mentioned inside a
+      // line is prose and stays.
+      if (/^\s*$/.test(text.slice(lineStart, start))) {
+        cuts.push({ from: lineStart, to: text.length })
+        break
+      }
+      continue
+    }
+    cuts.push({ from: start, to: end })
+    covered = end
+  }
+  let out = text
+  // Right to left: the later cuts are already spliced out, so the earlier offsets stay valid.
+  for (const cut of [...cuts].reverse())
+    out = joinAroundCut(out.slice(0, cut.from), out.slice(cut.to))
+  return out
+}
+
 /** Removes reasoning blocks, `<terms>` report blocks and `<term>` tags from a model reply. */
 export function cleanTranslation(reply: string): string {
   // Models routinely open the report block and forget `</terms>`; a strict pair matcher then
   // leaves the JSON in the chapter text (seen on chapter 1: five lines). An unterminated
-  // opener is metadata by definition, so drop it — but only when it starts a line or is
-  // followed by JSON, so prose that merely mentions the markup survives.
+  // opener is metadata by definition, so drop it — bounded by its own JSON value, never by
+  // EOF, because the reply may continue with translated lines after the block.
   // An orphan `</think>` is the chat template leaking its opener; drop a leading reasoning
   // prefix up to the first closer and an unterminated `<think…>` tail as well.
   return stripTerms(
-    reply
-      .replace(/<think[\s\S]*?<\/think>/gi, '')
-      .replace(/^\s*[\s\S]*?<\/think>(?=\s*\S)/i, '')
-      .replace(/\s*<\/think>\s*$/i, '')
-      .replace(/<think[\s\S]*$/i, '')
-      .replace(TERMS_BLOCK_RE, '')
-      .replace(/<terms>\s*[\[{][\s\S]*$/i, '')
-      .replace(/^\s*<terms>[\s\S]*$/im, ''),
+    dropOrphanTerms(
+      reply
+        .replace(/<think[\s\S]*?<\/think>/gi, '')
+        .replace(/^\s*[\s\S]*?<\/think>(?=\s*\S)/i, '')
+        .replace(/\s*<\/think>\s*$/i, '')
+        .replace(/<think[\s\S]*$/i, '')
+        .replace(TERMS_BLOCK_RE, ''),
+    ),
   ).trim()
 }
 

@@ -203,6 +203,41 @@ describe('cleanTranslation', () => {
     expect(cleanTranslation(reply)).toBe('Ночь была холодной.')
   })
 
+  it('keeps translated lines that follow an unclosed <terms> block (T251)', () => {
+    const reply = 'Первая строка.\n<terms>[{"term":"Arin","ru":"Арин"}]\nВторая строка.'
+    expect(cleanTranslation(reply)).toBe('Первая строка.\nВторая строка.')
+  })
+
+  it('keeps the blank-line structure of the translation around a cut block (T251)', () => {
+    const reply = 'Абзац один.\n\n<terms>[{"term":"Arin","ru":"Арин"}]\n\nАбзац два.'
+    expect(cleanTranslation(reply)).toBe('Абзац один.\n\nАбзац два.')
+  })
+
+  it('cuts every orphan block, not only the first (T251)', () => {
+    const reply = 'Раз.\n<terms>[{"term":"a"}]\nДва.\n<terms>[{"term":"b"}]\nТри.'
+    expect(cleanTranslation(reply)).toBe('Раз.\nДва.\nТри.')
+  })
+
+  it('does not end the block at a bracket inside a JSON string (T251)', () => {
+    const reply = 'Раз.\n<terms>[{"term":"[Iron Keep]","ru":"Железная крепость"}]\nДва.'
+    expect(cleanTranslation(reply)).toBe('Раз.\nДва.')
+  })
+
+  it('keeps the prose on the same line as an inline unclosed block (T251)', () => {
+    const reply = 'Раз <terms>[{"term":"a"}] два.'
+    expect(cleanTranslation(reply)).toBe('Раз два.')
+  })
+
+  it('still cuts to EOF when the report JSON itself is truncated (T251)', () => {
+    const reply = 'Раз.\n<terms>[{"term":"a", "ru":'
+    expect(cleanTranslation(reply)).toBe('Раз.')
+  })
+
+  it('merges a CRLF line break at the cut instead of leaving a blank line (T251)', () => {
+    const reply = 'Раз.\r\n<terms>[{"term":"a"}]\r\nДва.'
+    expect(cleanTranslation(reply)).toBe('Раз.\nДва.')
+  })
+
   it('strips an orphan think-block closer left by the chat template', () => {
     const closer = '<' + '/think>'
     const reply = `Reasoning about the line.\n\n${closer}Ночь была холодной.`
