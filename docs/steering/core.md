@@ -731,6 +731,30 @@ resolved onto the worktree directory in `createGitWorktreeSource` / `createGitWo
 before the inner factory is invoked. Absolute inner paths pass through unchanged.
 The engine never calls `process.chdir`; concurrent worktree writes are safe.
 
+### `engine/run-lock.ts` — one live writer per project
+
+`Runner.start()` (and the resume path) call `acquireRunLock({ runId, pipelineId, projectRoot })`,
+which writes `<projectRoot>/.mt/run.lock` with `O_EXCL`:
+
+```json
+{ "runId": "…", "pid": 1234, "startedAt": "…", "cwd": "…", "pipelineId": "…", "processStartTime": "…" }
+```
+
+A second live process is refused with `RunLockError` (`run <id> is already writing this project
+(pid N, since T) — stop it or set MT_LOCK_IGNORE=1`, exit code 1). `processStartTime` (from
+`/proc/<pid>/stat`, when available) keeps a recycled pid from looking alive. A holder that is gone
+(or recycled) is reclaimed with a `stale run lock reclaimed` warning and the acquire retries.
+
+Runs inside the **same** process share one lock file (refcount), so `mt run` in parallel mode —
+several Runners, one project — is not self-blocking; the file is removed when the last one
+releases. The lock is released on `done`, `failed`, any `process.exit`, and `SIGINT`/`SIGTERM`;
+when the signal handler exits before the runner does, the lock still goes away through the exit
+hook. Signal handlers the caller registered first (`mt run` pauses the pipeline on Ctrl+C) keep
+the exit path: the lock never preempts them with exit code 130/143.
+
+`MT_LOCK_IGNORE=1` bypasses acquisition for tooling that deliberately interleaves runs; it logs
+`run is unlocked (MT_LOCK_IGNORE=1)` and returns `null` (nothing to release).
+
 ### `engine/state-machine.ts` — `RunStateMachine`
 
 State transitions: `pending → running → checkpoint → paused → resumed → done / failed`.

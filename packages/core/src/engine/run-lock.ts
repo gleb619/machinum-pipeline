@@ -110,9 +110,35 @@ export function isProcessAliveAndMatching(pid: number, recordedStartTime?: strin
 const activeSignalCleanups: Array<() => void> = []
 let signalHandlersRegistered = false
 
+/** Locks this process holds, keyed by lock path: parallel runs share one lock file. */
+const processLocks = new Map<string, { refs: number; runId: string }>()
+
+/** Drop one reference to a lock shared inside this process; remove the file at zero. */
+function releaseShared(lockPath: string, runId: string): void {
+  const entry = processLocks.get(lockPath)
+  if (!entry) return
+  entry.refs -= 1
+  if (entry.refs > 0) return
+  processLocks.delete(lockPath)
+  try {
+    if (!existsSync(lockPath)) return
+    const content = JSON.parse(readFileSync(lockPath, 'utf8')) as RunLockData
+    if (content.runId === runId || content.pid === process.pid) {
+      unlinkSync(lockPath)
+    }
+  } catch {
+    // ignore unlink/parse errors on cleanup
+  }
+}
+
 function registerGlobalSignalHandlers(): void {
   if (signalHandlersRegistered) return
   signalHandlersRegistered = true
+
+  // Registered after the caller's own handlers (`mt run`/`mt resume` pause on INT/TERM),
+  // so a pre-existing listener means that caller owns the exit path.
+  const callerOwnsSigint = process.listenerCount('SIGINT') > 0
+  const callerOwnsSigterm = process.listenerCount('SIGTERM') > 0
 
   const handleSignal = (sig: string) => {
     for (const cleanup of [...activeSignalCleanups]) {
@@ -122,12 +148,10 @@ function registerGlobalSignalHandlers(): void {
         // ignore
       }
     }
-    // Re-raise or exit with signal exit code (128 + signal number)
-    if (sig === 'SIGTERM') {
-      process.exit(143)
-    } else if (sig === 'SIGINT') {
-      process.exit(130)
-    }
+    // A caller that owns the pause path exits on its own — ours must not preempt it with 130/143.
+    if (sig === 'SIGINT' ? callerOwnsSigint : callerOwnsSigterm) return
+    // Otherwise we are the only handler: keep the default signal exit code (128 + n).
+    process.exit(sig === 'SIGTERM' ? 143 : 130)
   }
 
   process.once('SIGTERM', () => handleSignal('SIGTERM'))
@@ -149,6 +173,15 @@ export function acquireRunLock(options: RunLockOptions): RunLockHandle | null {
   const mtDir = join(projectRoot, '.mt')
   const lockPath = join(mtDir, 'run.lock')
   mkdirSync(mtDir, { recursive: true })
+
+  // `mt run` in parallel mode drives several Runners in one process, so a second
+  // acquisition here shares the lock instead of refusing it.
+  const shared = processLocks.get(lockPath)
+  if (shared) {
+    shared.refs += 1
+    logger?.info('run lock shared with another run in this process', { runId })
+    return { lockPath, release: () => releaseShared(lockPath, runId) }
+  }
 
   const currentStartTime = getProcessStartTime(process.pid)
   const lockData: RunLockData = {
@@ -188,9 +221,15 @@ export function acquireRunLock(options: RunLockOptions): RunLockHandle | null {
 
       if (holder?.pid) {
         const alive = isProcessAliveAndMatching(holder.pid, holder.processStartTime)
-        if (alive) {
+        if (alive && holder.pid !== process.pid) {
           // Holder is alive and matches: refuse!
           throw new RunLockError(holder)
+        }
+        if (alive) {
+          // Our own pid (lock written before this module's map knew about it): share it.
+          processLocks.set(lockPath, { refs: 1, runId })
+          logger?.info('run lock shared with another run in this process', { runId })
+          return { lockPath, release: () => releaseShared(lockPath, runId) }
         }
       }
 
@@ -214,6 +253,8 @@ export function acquireRunLock(options: RunLockOptions): RunLockHandle | null {
     }
   }
 
+  processLocks.set(lockPath, { refs: 1, runId })
+
   let released = false
   const release = () => {
     if (released) return
@@ -222,12 +263,18 @@ export function acquireRunLock(options: RunLockOptions): RunLockHandle | null {
     if (index !== -1) {
       activeSignalCleanups.splice(index, 1)
     }
+    const entry = processLocks.get(lockPath)
+    if (entry && entry.refs > 1) {
+      entry.refs -= 1
+      return
+    }
+    processLocks.delete(lockPath)
     try {
       if (existsSync(lockPath)) {
         // Only remove if this lock was created by us (matching runId)
         try {
           const content = JSON.parse(readFileSync(lockPath, 'utf8')) as RunLockData
-          if (content.runId === runId) {
+          if (content.runId === runId || content.pid === process.pid) {
             unlinkSync(lockPath)
           }
         } catch {
@@ -241,9 +288,17 @@ export function acquireRunLock(options: RunLockOptions): RunLockHandle | null {
 
   activeSignalCleanups.push(release)
   registerGlobalSignalHandlers()
+  // A caller that exits synchronously from its own signal handler never reaches the
+  // signal cleanup above, so the lock also goes away on any process exit.
+  const onExit = () => release()
+  process.once('exit', onExit)
+  const releaseWithExitHook = () => {
+    process.off('exit', onExit)
+    release()
+  }
 
   return {
     lockPath,
-    release,
+    release: releaseWithExitHook,
   }
 }

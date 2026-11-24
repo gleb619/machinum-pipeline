@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.39.0 | 2026-11-24 -->
+<!-- skill-version: 1.40.0 | 2026-11-24 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli, filters, filter-uri), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,webui,waypoint,tools,filters}.md -->
 
 # mt (machinum-pipeline) for coding agents
@@ -22,6 +22,7 @@ mt.local.json        optional, gitignored; pulled in via "imports": ["./mt.local
 .env                 secrets.envFile (gitignored); process.env always wins over it
 pipelines/*.ts       pipeline modules (default export = the pipeline)
 .mt/                 state dir (gitignored)
+  run.lock           one live writer per project; a second run is refused (`MT_LOCK_IGNORE=1` off)
   runs/<runId>/      state.json, context.json, events.jsonl, run.log, logs/, dead-letter.jsonl, artifacts/
   cache/             content-hash memo for cacheable tools
   vault.json         vault entries (refs only, never plaintext keys)

@@ -33,16 +33,15 @@ describe('run-lock', () => {
     }
   })
 
-  it('second acquire is refused while a live holder exists with exact refusal message and exit code', () => {
-    const lock1 = acquireRunLock({
-      runId: 'run-1',
-      pipelineId: 'pipe-1',
-      projectRoot: tempDir,
-    })
-    expect(lock1).not.toBeNull()
-
+  it('second acquire is refused while another live process holds the lock', () => {
     const lockPath = join(tempDir, '.mt', 'run.lock')
-    expect(existsSync(lockPath)).toBe(true)
+    mkdirSync(join(tempDir, '.mt'), { recursive: true })
+    // pid 1 is always alive and is never this test process (the second run in one
+    // process shares the lock instead of being refused — see the parallel-run test).
+    writeFileSync(
+      lockPath,
+      JSON.stringify({ runId: 'run-1', pid: 1, startedAt: new Date().toISOString() }),
+    )
 
     let caughtError: unknown
     try {
@@ -59,13 +58,8 @@ describe('run-lock', () => {
     const lockErr = caughtError as RunLockError
     expect(lockErr.exitCode).toBe(1)
     expect(lockErr.message).toMatch(
-      new RegExp(
-        `^run run-1 is already writing this project \\(pid ${process.pid}, since .*\\) — stop it or set MT_LOCK_IGNORE=1$`,
-      ),
+      /^run run-1 is already writing this project \(pid 1, since .*\) — stop it or set MT_LOCK_IGNORE=1$/,
     )
-
-    lock1?.release()
-    expect(existsSync(lockPath)).toBe(false)
   })
 
   it('stale pid (dead process) is reclaimed with warning', () => {
@@ -200,6 +194,20 @@ describe('run-lock', () => {
     expect(existsSync(lockPath)).toBe(false)
   })
 
+  it('shares the lock between parallel runs of one process', () => {
+    const lockPath = join(tempDir, '.mt', 'run.lock')
+    const first = acquireRunLock({ runId: 'run-a', pipelineId: 'p', projectRoot: tempDir })
+    const second = acquireRunLock({ runId: 'run-b', pipelineId: 'p', projectRoot: tempDir })
+
+    expect(existsSync(lockPath)).toBe(true)
+
+    first?.release()
+    expect(existsSync(lockPath)).toBe(true)
+
+    second?.release()
+    expect(existsSync(lockPath)).toBe(false)
+  })
+
   it('release on SIGTERM verified with a child process', async () => {
     const lockPath = join(tempDir, '.mt', 'run.lock')
     // Child script acquires lock on tempDir and waits
@@ -237,6 +245,48 @@ describe('run-lock', () => {
     })
 
     // Lock file should be cleaned up on SIGTERM exit
+    expect(existsSync(lockPath)).toBe(false)
+  })
+
+  it('leaves the SIGINT exit code to the caller that owns the pause path', async () => {
+    const lockPath = join(tempDir, '.mt', 'run.lock')
+    const lockModule = fileURLToPath(new URL('../../src/engine/run-lock.ts', import.meta.url))
+    // The caller's pause handler is registered first, like `mt run` does.
+    const childCode = `
+      import { acquireRunLock } from ${JSON.stringify(lockModule)}
+      process.once('SIGINT', () => {
+        process.stdout.write('PAUSED\\n')
+        process.exit(0)
+      })
+      acquireRunLock({
+        runId: 'child-run',
+        pipelineId: 'child-pipe',
+        projectRoot: ${JSON.stringify(tempDir)}
+      })
+      process.stdout.write('READY\\n')
+      setInterval(() => {}, 1000)
+    `
+
+    const child = spawn('node', ['--import=tsx', '-e', childCode], {
+      cwd: process.cwd(),
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+
+    await new Promise<void>((resolve, reject) => {
+      child.stdout.on('data', (d) => {
+        if (d.toString().includes('READY')) resolve()
+      })
+      child.on('error', reject)
+    })
+
+    expect(existsSync(lockPath)).toBe(true)
+    child.kill('SIGINT')
+
+    const code = await new Promise<number | null>((resolve) => {
+      child.on('exit', (exitCode) => resolve(exitCode))
+    })
+
+    expect(code).toBe(0)
     expect(existsSync(lockPath)).toBe(false)
   })
 })
