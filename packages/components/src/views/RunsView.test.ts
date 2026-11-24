@@ -156,6 +156,22 @@ describe('RunsView polling (layout.md §6)', () => {
     wrapper.unmount()
   })
 
+  it('flips a live row to its new state on the next poll without any click', async () => {
+    listRunsMock
+      .mockResolvedValueOnce([run('r-1', 'running')])
+      .mockResolvedValueOnce([run('r-1', 'done')])
+    const wrapper = mount(RunsView)
+    await drain()
+    expect(wrapper.get('li').text()).toContain('RUNNING')
+    expect(wrapper.findAll('button')).toHaveLength(1)
+
+    vi.advanceTimersByTime(3_000)
+    await drain()
+    expect(wrapper.get('li').text()).toContain('DONE')
+    expect(wrapper.findAll('button')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
   it('waits 30 s when nothing is live', async () => {
     listRunsMock.mockResolvedValue([run('r-1', 'done')])
     const wrapper = mount(RunsView)
