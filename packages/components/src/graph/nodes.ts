@@ -1,0 +1,104 @@
+import type { NodeComponent, NodeTypesObject } from '@vue-flow/core'
+import StepNode from './StepNode.vue'
+
+/** The seven graph kinds served by `GET /api/pipelines/graph` (layout.md §10.5). */
+export const STEP_KINDS = ['source', 'tool', 'flatMap', 'tap', 'subflow', 'fork', 'target'] as const
+
+export type StepKind = (typeof STEP_KINDS)[number]
+
+export interface StepLocation {
+  readonly line: number
+  readonly column?: number
+}
+
+export interface StepNodeData {
+  readonly kind: StepKind
+  readonly name: string
+  /** Raw engine step type, e.g. `batch`, `split` or `filter`. */
+  readonly step: string
+  readonly loc?: StepLocation
+}
+
+const KIND_SET: ReadonlySet<string> = new Set(STEP_KINDS)
+
+export function isStepKind(value: string): value is StepKind {
+  return KIND_SET.has(value)
+}
+
+export function normalizeStepKind(value: string): StepKind {
+  return isStepKind(value) ? value : 'tool'
+}
+
+/** Vue Flow types the node component against its own `NodeProps`; our props are the data slot. */
+const StepNodeComponent = StepNode as unknown as NodeComponent
+
+/** One custom Vue Flow node for every kind; the badge and body differ through the data. */
+export const nodeTypes = {
+  source: StepNodeComponent,
+  tool: StepNodeComponent,
+  flatMap: StepNodeComponent,
+  tap: StepNodeComponent,
+  subflow: StepNodeComponent,
+  fork: StepNodeComponent,
+  target: StepNodeComponent,
+} satisfies NodeTypesObject
+
+export function nodeTypeFor(kind: StepKind): NodeTypesObject[string] {
+  return nodeTypes[kind]
+}
+
+/** §5 palette classes only: source/target blue, tool green, fan-out/tap/fork neutral. */
+export const KIND_BADGE: Readonly<Record<StepKind, string>> = {
+  source: 'border-blue-300 bg-blue-100 text-blue-600',
+  tool: 'border-green-300 bg-green-100 text-green-600',
+  flatMap: 'border-yellow-300 bg-yellow-100 text-yellow-600',
+  tap: 'border-gray-300 bg-gray-200 text-gray-700',
+  subflow: 'border-red-300 bg-red-100 text-red-600',
+  fork: 'border-gray-400 bg-gray-200 text-gray-700',
+  target: 'border-blue-300 bg-blue-100 text-blue-600',
+}
+
+export interface ConfigLine {
+  readonly label: string
+  readonly value: string
+}
+
+export function isUriName(name: string): boolean {
+  return /^[a-z][a-z0-9+.-]*:/i.test(name)
+}
+
+/** Read the optional `?size=N` from a batch/subflow URI. */
+export function batchSizeOf(name: string): number | undefined {
+  const match = /[?&]size=(\d+)/.exec(name)
+  const raw = match?.[1]
+  if (!raw) return undefined
+  const size = Number(raw)
+  return Number.isFinite(size) ? size : undefined
+}
+
+/** Body lines: the URI for endpoints, the raw step type elsewhere, batch size when present. */
+export function configLines(data: StepNodeData): ConfigLine[] {
+  const lines: ConfigLine[] = []
+  if (data.kind === 'source' || data.kind === 'target') {
+    lines.push({ label: 'uri', value: data.name })
+  } else {
+    lines.push({ label: 'step', value: data.step })
+  }
+  const size = batchSizeOf(data.name)
+  if (size !== undefined) lines.push({ label: 'batch', value: `size ${size}` })
+  return lines
+}
+
+export function toStepNodeData(node: {
+  readonly kind: string
+  readonly name: string
+  readonly step: string
+  readonly loc?: StepLocation
+}): StepNodeData {
+  return {
+    kind: normalizeStepKind(node.kind),
+    name: node.name,
+    step: node.step,
+    ...(node.loc ? { loc: node.loc } : {}),
+  }
+}

@@ -87,6 +87,10 @@ function openRun(runId: string): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && narrow.value && drawerOpen.value) {
+    drawerOpen.value = false
+    return
+  }
   if (!event.ctrlKey || event.altKey || event.metaKey) return
   if (event.key.toLowerCase() !== 'b') return
   event.preventDefault()
@@ -116,6 +120,26 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <button
+    v-if="narrow && !drawerOpen"
+    type="button"
+    aria-controls="mt-sidebar-panel"
+    :aria-expanded="false"
+    aria-label="Open sidebar"
+    title="Open sidebar (Ctrl+B)"
+    class="fixed left-1 top-[72px] z-30 flex h-10 w-10 items-center justify-center rounded-md border border-gray-300 bg-gray-100 text-gray-600 shadow-md hover:text-gray-900"
+    @click="drawerOpen = true"
+  >
+    <span aria-hidden="true">&#9776;</span>
+  </button>
+
+  <div
+    v-if="narrow && drawerOpen"
+    class="fixed inset-0 z-20 bg-gray-900/20"
+    aria-hidden="true"
+    @click="drawerOpen = false"
+  />
+
   <aside
     class="flex h-full shrink-0 overflow-hidden border-r border-gray-300 bg-gray-50 transition-[width] duration-200 motion-reduce:transition-none"
     :class="asideClass"

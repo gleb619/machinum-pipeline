@@ -32,30 +32,12 @@ describe('Toolbar', () => {
     }
   })
 
-  it('enables Run for a pipeline target only', () => {
+  it('keeps every action disabled in T266 even with an active target', () => {
     const wrapper = mountToolbar({ kind: 'pipeline', ref: 'samples/demo.ts' })
     const buttons = wrapper.findAll('button')
-    expect(buttons[0]?.element.disabled).toBe(false)
-    expect(buttons[1]?.element.disabled).toBe(true)
-    expect(buttons[2]?.element.disabled).toBe(true)
-  })
-
-  it('enables Pause on a running run and Resume on a paused run', () => {
-    const running = mountToolbar({ kind: 'run', ref: 'r1', state: 'running' })
-    expect(running.findAll('button')[1]?.element.disabled).toBe(false)
-    expect(running.findAll('button')[2]?.element.disabled).toBe(true)
-
-    const paused = mountToolbar({ kind: 'run', ref: 'r1', state: 'paused' })
-    expect(paused.findAll('button')[1]?.element.disabled).toBe(true)
-    expect(paused.findAll('button')[2]?.element.disabled).toBe(false)
-  })
-
-  it('keeps Stop, Auto-layout and Save disabled in v1', () => {
-    const wrapper = mountToolbar({ kind: 'run', ref: 'r1', state: 'running' })
-    const buttons = wrapper.findAll('button')
-    expect(buttons[3]?.element.disabled).toBe(true)
-    expect(buttons[4]?.element.disabled).toBe(true)
-    expect(buttons[5]?.element.disabled).toBe(true)
+    for (const button of buttons) {
+      expect(button.element.disabled).toBe(true)
+    }
   })
 
   it('shows the active tab title next to the wordmark', () => {
@@ -64,9 +46,9 @@ describe('Toolbar', () => {
     expect(wrapper.text()).toContain('demo.ts')
   })
 
-  it('emits the intent of a clicked button', async () => {
+  it('does not emit an intent while the action is disabled', async () => {
     const wrapper = mountToolbar({ kind: 'pipeline', ref: 'samples/demo.ts' })
     await wrapper.findAll('button')[0]?.trigger('click')
-    expect(wrapper.emitted('run')).toHaveLength(1)
+    expect(wrapper.emitted('run')).toBeUndefined()
   })
 })

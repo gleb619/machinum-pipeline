@@ -68,6 +68,16 @@ describe('Sidebar', () => {
     ).toBe('false')
   })
 
+  it('uses a 48 px rail and a 240 px panel', () => {
+    const expanded = mountSidebar({ collapsed: false })
+    expect(expanded.get('aside').classes()).toContain('w-72')
+    expect(expanded.get('[role="tablist"]').classes()).toContain('w-12')
+    expect(expanded.get('#mt-sidebar-panel').classes()).toContain('w-60')
+
+    const collapsed = mountSidebar({ collapsed: true })
+    expect(collapsed.get('aside').classes()).toContain('w-12')
+  })
+
   it('opens a screen from the rail', async () => {
     const wrapper = mountSidebar()
     await wrapper.find('button[aria-label="Runs"]').trigger('click')
@@ -137,8 +147,31 @@ describe('Sidebar', () => {
     await wrapper.vm.$nextTick()
     const aside = wrapper.get('aside')
     expect(aside.classes()).toContain('hidden')
+    expect(wrapper.find('button[aria-label="Open sidebar"]').exists()).toBe(true)
 
-    await wrapper.find('button[aria-label="Toggle sidebar panel"]').trigger('click')
+    await wrapper.find('button[aria-label="Open sidebar"]').trigger('click')
     expect(wrapper.get('aside').classes()).toContain('fixed')
+    expect(wrapper.get('aside').classes()).toContain('w-72')
+    expect(wrapper.find('div[aria-hidden="true"]').exists()).toBe(true)
+
+    await wrapper.find('div[aria-hidden="true"]').trigger('click')
+    expect(wrapper.get('aside').classes()).toContain('hidden')
+  })
+
+  it('closes the narrow drawer with Escape', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockReturnValue({
+        matches: true,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }),
+    )
+    const wrapper = mountSidebar({ collapsed: false })
+    await wrapper.vm.$nextTick()
+
+    await wrapper.find('button[aria-label="Open sidebar"]').trigger('click')
+    await wrapper.trigger('keydown', { key: 'Escape' })
+    expect(wrapper.get('aside').classes()).toContain('hidden')
   })
 })

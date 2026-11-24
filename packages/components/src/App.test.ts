@@ -3,6 +3,7 @@ import { Pane } from 'splitpanes'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.vue'
 import { listPipelines } from './lib/api'
+import { BUTTONS } from './lib/contract'
 
 vi.mock('./lib/api', () => ({
   listPipelines: vi
@@ -159,13 +160,35 @@ describe('App shell', () => {
     expect(wrapper.get('aside').classes()).toContain('w-12')
     // The shell hands the stored share to the editor pane; splitpanes normalises the geometry.
     expect(wrapper.findAllComponents(Pane)[0]?.props('size')).toBe(60)
+    expect(wrapper.findAllComponents(Pane)[1]?.props('size')).toBe(40)
     wrapper.unmount()
 
     window.localStorage.setItem('mt-split', '90')
     const clamped = mount(App)
     await flushPromises()
     expect(clamped.findAllComponents(Pane)[0]?.props('size')).toBe(75)
+    expect(clamped.findAllComponents(Pane)[1]?.props('size')).toBe(25)
     clamped.unmount()
+  })
+
+  it('renders the toast under the tab strip', async () => {
+    const wrapper = mount(App)
+    await flushPromises()
+
+    const runButton = wrapper
+      .findAll('button')
+      .filter((button) => button.text() === BUTTONS.run)
+      .at(-1)
+    await runButton?.trigger('click')
+    await flushPromises()
+
+    const toastRow = wrapper.get('[data-testid="toast-row"]')
+    expect(toastRow.text()).toContain('Run started: run-1')
+    const tabStrip = wrapper.get('[aria-label="Workspace tabs"]')
+    expect(
+      tabStrip.element.compareDocumentPosition(toastRow.element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    wrapper.unmount()
   })
 
   it('opens the Runs tab from a cold #/runs load', async () => {

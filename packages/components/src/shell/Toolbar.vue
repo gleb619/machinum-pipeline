@@ -26,14 +26,21 @@ const emit = defineEmits<{
   save: []
 }>()
 
+// T266 renders the toolbar only. Run/Pause/Resume wiring is T270, Stop needs
+// `POST /api/runs/:id/stop`, Auto-layout needs the graph pane (T269) and Save needs a write API
+// (v1.1). The buttons ship disabled, not hidden.
+const V1_ACTIONS_WIRED: boolean = false
+
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const canRun = computed(() => props.target?.kind === 'pipeline')
+const canRun = computed(() => V1_ACTIONS_WIRED && props.target?.kind === 'pipeline')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const canPause = computed(() => props.target?.kind === 'run' && props.target.state === 'running')
+const canPause = computed(
+  () => V1_ACTIONS_WIRED && props.target?.kind === 'run' && props.target.state === 'running',
+)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const canResume = computed(() => props.target?.kind === 'run' && props.target.state === 'paused')
-// Stop needs `POST /api/runs/:id/stop` (T270), Auto-layout needs the graph pane (T269) and
-// Save needs a write API (v1.1): the buttons ship disabled, not hidden.
+const canResume = computed(
+  () => V1_ACTIONS_WIRED && props.target?.kind === 'run' && props.target.state === 'paused',
+)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const canStop = computed(() => false)
 // biome-ignore lint/correctness/noUnusedVariables: used in template

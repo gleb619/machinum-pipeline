@@ -10,11 +10,11 @@ import {
   fetchRouterCost,
   listPipelines,
   listRuns,
-  pauseRun,
-  resumeRun,
-  startRun,
 } from './lib/api'
 import { ROUTER_TOKEN_KEY } from './lib/contract'
+import EditorPane from './panes/EditorPane.vue'
+import GraphPane from './panes/GraphPane.vue'
+import type { EditorPaneHandle } from './panes/types'
 import PlaceholderPane from './shell/PlaceholderPane.vue'
 import Sidebar from './shell/Sidebar.vue'
 import StatusBar from './shell/StatusBar.vue'
@@ -136,6 +136,18 @@ const activeView = computed<ViewName | null>(() =>
   activeTab.value ? viewNameFromId(activeTab.value.id) : null,
 )
 
+/** `declared` of the active `pipeline:` tab; the editor and graph panes only exist for those. */
+const activePipeline = computed<string | null>(() => {
+  const id = activeTab.value?.id
+  return id?.startsWith('pipeline:') ? id.slice('pipeline:'.length) : null
+})
+
+const editorRef = ref<EditorPaneHandle | null>(null)
+
+function onSelectStep(loc: { line: number }): void {
+  editorRef.value?.revealLine(loc.line)
+}
+
 const runStates = computed<Record<string, string>>(() => {
   const map: Record<string, string> = {}
   for (const run of runs.value) map[run.id] = run.state
@@ -154,6 +166,7 @@ const statusRun = computed<{ id: string; state?: string } | null>(() => {
  * §10.3 target rule: the toolbar acts on the **active tab's** pipeline or run — never on a row
  * in another panel. A `view:` tab has no pipeline until it carries a breadcrumb.
  */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const toolbarTarget = computed<ToolbarTarget | null>(() => {
   const tab = activeTab.value
   if (!tab) return null
@@ -221,45 +234,6 @@ function onResized(payload: SplitpanesResizedPayload): void {
   if (size === undefined) return
   splitSize.value = size
   saveSplit(size)
-}
-
-async function act(
-  runId: string,
-  request: (id: string) => Promise<void>,
-  label: string,
-): Promise<void> {
-  try {
-    await request(runId)
-    toast.value = `Run ${runId} ${label}`
-  } catch (err) {
-    toast.value = `Error: ${err instanceof Error ? err.message : 'Unknown'}`
-  }
-}
-
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-async function onRunIntent(): Promise<void> {
-  const target = toolbarTarget.value
-  if (!target || target.kind !== 'pipeline') return
-  try {
-    const data = await startRun(target.ref)
-    toast.value = `Run started: ${data.runId}`
-  } catch (err) {
-    toast.value = `Error: ${err instanceof Error ? err.message : 'Unknown'}`
-  }
-}
-
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-async function onPauseIntent(): Promise<void> {
-  const target = toolbarTarget.value
-  if (!target || target.kind !== 'run') return
-  await act(target.ref, pauseRun, 'paused')
-}
-
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-async function onResumeIntent(): Promise<void> {
-  const target = toolbarTarget.value
-  if (!target || target.kind !== 'run') return
-  await act(target.ref, resumeRun, 'resumed')
 }
 
 /** Load precedence: URL > `mt-workspace` restore > default (§10.9 "Deep links and restore"). */
@@ -338,13 +312,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex h-screen flex-col overflow-hidden bg-gray-50 text-gray-900">
-    <Toolbar
-      :title="activeTitle"
-      :target="toolbarTarget"
-      @run="onRunIntent"
-      @pause="onPauseIntent"
-      @resume="onResumeIntent"
-    />
+    <Toolbar :title="activeTitle" :target="toolbarTarget" />
 
     <TabStrip
       :tabs="tabs"
@@ -354,7 +322,7 @@ onBeforeUnmount(() => {
       @close="onTabClose"
     />
 
-    <div class="px-2 pt-2">
+    <div class="px-2 pt-2" data-testid="toast-row">
       <ToastRow :message="toast" @dismiss="toast = null" />
     </div>
 
@@ -375,23 +343,38 @@ onBeforeUnmount(() => {
         <div class="min-h-0 flex-1">
           <Splitpanes class="h-full w-full" :keyboard-step="2" @resized="onResized">
             <Pane :size="splitSize" :min-size="25">
-              <div class="h-full overflow-auto p-4">
-                <KeepAlive :max="KEEP_ALIVE_MAX">
-                  <component
-                    :is="activeComponent"
-                    :key="activeTab?.id ?? 'view:pipelines'"
-                    v-bind="activeProps"
-                    @toast="onToast"
-                    @open-pipeline="onOpenPipeline"
-                    @open-run="onOpenRun"
-                    @open-pipelines="onOpenPipelines"
-                  />
-                </KeepAlive>
+              <div class="h-full overflow-hidden">
+                <EditorPane
+                  v-if="activePipeline"
+                  ref="editorRef"
+                  :key="activeTab?.id"
+                  :declared="activePipeline"
+                  :active="true"
+                />
+                <div v-else class="h-full overflow-auto p-4">
+                  <KeepAlive :max="KEEP_ALIVE_MAX">
+                    <component
+                      :is="activeComponent"
+                      :key="activeTab?.id ?? 'view:pipelines'"
+                      v-bind="activeProps"
+                      @toast="onToast"
+                      @open-pipeline="onOpenPipeline"
+                      @open-run="onOpenRun"
+                      @open-pipelines="onOpenPipelines"
+                    />
+                  </KeepAlive>
+                </div>
               </div>
             </Pane>
-            <Pane :min-size="25">
-              <div class="h-full overflow-auto p-4 text-sm text-gray-500">
-                Graph pane loads in T269.
+            <Pane :size="100 - splitSize" :min-size="25">
+              <GraphPane
+                v-if="activePipeline"
+                :key="`graph:${activePipeline}`"
+                :declared="activePipeline"
+                @select-step="onSelectStep"
+              />
+              <div v-else class="h-full overflow-auto p-4 text-sm text-gray-500">
+                Open a pipeline to see its step graph.
               </div>
             </Pane>
           </Splitpanes>
