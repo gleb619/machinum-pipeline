@@ -23,9 +23,11 @@ const BINARY_SPECIFIERS = new Set([
   'mt',
   'mt/tools',
   'mt/waypoint',
+  'mt/filters',
   '@mt/core',
   '@mt/tools',
   '@mt/waypoint',
+  '@mt/filters',
 ])
 
 /** Libraries embedded in the binary: the project's own copy wins when it has one. */

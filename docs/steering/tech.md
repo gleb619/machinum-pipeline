@@ -63,14 +63,14 @@ Run `pnpm lint` to check, `pnpm format` to auto-fix.
 ## Import Layer Rules (enforced)
 
 ```text
-cli/ → core/, waypoint/ (URI registration side effect),
+cli/ → core/, waypoint/ (URI registration side effect), filters/ (builtin registration side effect),
        webui/standalone (lazy, only for `mt serve`)
 webui/ → core/, router/standalone (only; router mounted for `mt serve`)
 mcp/ → core/           (only)
 components/ → webui API (HTTP only, no direct TS imports)
 router/ → standalone   (no @mt/* imports or deps)
 extensions → HTTP or MCP (never direct imports)
-mt/ → umbrella package (core, tools, waypoint, cli, webui, router)
+mt/ → umbrella package (core, tools, waypoint, filters, cli, webui, router)
 ```
 
 Enforced by architecture tests: `packages/{cli,webui,router,mcp}/tests/layers.arch.test.ts`.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { registerEmbeddedModules } from '../src/embed.js'
+import * as filters from '../src/filters.js'
 import * as root from '../src/index.js'
 import * as tools from '../src/tools.js'
 import * as waypoint from '../src/waypoint.js'
@@ -20,6 +21,12 @@ describe('mt umbrella exports', () => {
     expect(typeof waypoint.createJsonlSource).toBe('function')
     expect(typeof waypoint.createMdTarget).toBe('function')
     expect(typeof waypoint.createEntityBufferSource).toBe('function')
+  })
+
+  it('mt/filters exposes the builtin filters and registers them on import', () => {
+    expect(filters.minLength.name).toBe('min-length')
+    expect(filters.BUILTIN_FILTERS.length).toBeGreaterThan(0)
+    expect(root.filters.has('min-length')).toBe(true)
   })
 
   it('ladder entity buffer schemes are bidirectional (source reads, target publishes)', () => {

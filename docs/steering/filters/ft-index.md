@@ -31,15 +31,14 @@
 
 Tracked in [kanban](../../kanban.md); documented here so nobody re-derives them:
 
-- Nothing in the `mt` runtime imports `@mt/filters`, so builtins reach a run only when a pipeline module
-  imports the package itself. Consequence: because `registerConfiguredFilters()` runs *before* that
-  import, an `mt.json` `filters` entry with `kind: "builtin"` currently fails with
-  `unknown filter 'min-length' — no registered filter with that name` unless something already registered
-  the builtin set in the process. Tying the CLI/engine to the builtin library is open (T340); the
-  `mt` umbrella package exposes no `./filters` sub-path for it yet either (T344).
+- The `mt` runtime imports `@mt/filters` for its builtins: the CLI shim
+  (`packages/cli/src/utils/filters-config.ts`, used by `mt run`/`resume`/`explain`) and `mt install`,
+  the `mt` umbrella root, `mt/filters`, and the binary's embedded modules. So an `mt.json` `filters`
+  entry with `kind: "builtin"` resolves without a pipeline-module import.
 - `registerConfiguredFilters()` runs on the local `mt run` / `mt resume` / `mt explain` paths only -
   `mt run --remote` (`utils/remote-run.ts`), `mt serve`/webui and the MCP server do not bind `mt.json`
-  filters (T341).
+  filters (T341). A library process that imports `@mt/core` directly still imports `@mt/filters`
+  itself to get builtins.
 - The registry is process-wide; per-project isolation (T333) and further catalogue/plumbing items
   (T332) are pending.
 - `mt inspect` has no filter stats section yet - per-step counts are visible in `events.jsonl`

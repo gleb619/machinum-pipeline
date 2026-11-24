@@ -1,6 +1,6 @@
 import { definePipeline, defineProcess } from '@mt/core'
-// Registers every builtin `filter://` implementation process-wide. Nothing in the `mt`
-// runtime imports this package yet (T340), so a pipeline that uses builtins imports it itself.
+// Registers every builtin `filter://` implementation process-wide. The `mt` runtime registers them
+// too; the explicit import keeps this module self-contained as a bare library import.
 import '@mt/filters'
 import {
   collectChapterStats,

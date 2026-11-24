@@ -1,5 +1,6 @@
 import { dirname } from 'node:path'
 import * as core from '@mt/core'
+import * as filters from '@mt/filters'
 import * as tools from '@mt/tools'
 import * as waypoint from '@mt/waypoint'
 import * as zod from 'zod'
@@ -83,6 +84,8 @@ export function registerEmbeddedModules(): boolean {
     '@mt/tools': { ...tools },
     'mt/waypoint': { ...waypoint },
     '@mt/waypoint': { ...waypoint },
+    'mt/filters': { ...filters },
+    '@mt/filters': { ...filters },
     zod: { ...zod, default: zod.z },
   }
 

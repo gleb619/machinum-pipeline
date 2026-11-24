@@ -24,8 +24,11 @@ import directions).
 
 **Registration is a side effect.** `import '@mt/filters'` registers every builtin and builtin alias,
 like `@mt/waypoint` registers waypoints. The registry is **process-wide**, so an importing process
-sees the full set; nothing in the `mt` runtime imports `@mt/filters` yet (see
-[Gaps](filters/ft-index.md#gaps-and-backlog)).
+sees the full set. The `mt` runtime imports the package itself: `@mt/cli` (its `filters-config.ts`
+shim and `mt install`) and the `mt` umbrella (`mt` root, `mt/filters`, the single-file binary's
+embedded modules) register the builtins before any pipeline module or `mt.json` `filters` block is
+read. `@mt/core` cannot import it (layering); library users importing `@mt/core` directly still
+import `@mt/filters` themselves.
 
 ## Sections
 

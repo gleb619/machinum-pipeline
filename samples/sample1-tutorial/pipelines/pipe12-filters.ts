@@ -16,8 +16,9 @@ import '@mt/waypoint'
  *                                       'filter://gt/3' keeps 7 and 9
  *     → md://./chapters/filters.md
  *
- * `import '@mt/filters'` is required: the builtins register themselves as a side effect,
- * exactly like `@mt/waypoint` registers the URI schemes. See docs/steering/filters.md.
+ * `import '@mt/filters'` registers the builtins as a side effect, exactly like `@mt/waypoint`
+ * registers the URI schemes. `mt run` does this for you; the explicit import keeps the module
+ * self-contained. See docs/steering/filters.md.
  */
 
 // A child pipeline is steps-only (no `.from()`), so it receives the parent stream and hands

@@ -80,9 +80,9 @@ offline, no LLM calls.
   same).
 
 The builtins come from `@mt/filters`, imported at the top of the module: importing the package
-registers every `filter://` name process-wide. Nothing in the `mt` runtime imports it yet (T340),
-so a pipeline that uses builtins must import it itself. Full reference:
-[`docs/steering/filters.md`](../../docs/steering/filters.md).
+registers every `filter://` name process-wide. The `mt` CLI and umbrella register them too; the
+explicit import keeps this module self-contained when it is imported as a bare library module. Full
+reference: [`docs/steering/filters.md`](../../docs/steering/filters.md).
 
 Output lands under `chapters/filtered/` in the project root; fixtures and setups repoint it by
 editing the `chapters` entry of `uris` in mt.json. On the stock

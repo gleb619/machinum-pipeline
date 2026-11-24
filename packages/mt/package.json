@@ -21,6 +21,10 @@
       "types": "./dist/waypoint.d.ts",
       "import": "./dist/waypoint.js"
     },
+    "./filters": {
+      "types": "./dist/filters.d.ts",
+      "import": "./dist/filters.js"
+    },
     "./package.json": "./package.json"
   },
   "main": "./dist/index.js",
@@ -76,6 +80,7 @@
     "@mt/common": "workspace:*",
     "@mt/core": "workspace:*",
     "@mt/components": "workspace:*",
+    "@mt/filters": "workspace:*",
     "@mt/plugins": "workspace:*",
     "@mt/router": "workspace:*",
     "@mt/tools": "workspace:*",

@@ -50,6 +50,9 @@ importers:
       '@mt/core':
         specifier: workspace:*
         version: link:../core
+      '@mt/filters':
+        specifier: workspace:*
+        version: link:../filters
       '@mt/plugins':
         specifier: workspace:*
         version: link:../plugins
@@ -273,6 +276,9 @@ importers:
       '@mt/core':
         specifier: workspace:*
         version: link:../core
+      '@mt/filters':
+        specifier: workspace:*
+        version: link:../filters
       '@mt/plugins':
         specifier: workspace:*
         version: link:../plugins

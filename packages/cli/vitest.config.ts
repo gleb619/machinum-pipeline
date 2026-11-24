@@ -5,6 +5,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@mt/core': resolve(import.meta.dirname, '../core/src'),
+      '@mt/common': resolve(import.meta.dirname, '../common/src'),
+      '@mt/filters': resolve(import.meta.dirname, '../filters/src'),
       '@mt/core/engine/git-worktree-source.js': resolve(
         import.meta.dirname,
         '../core/src/engine/git-worktree-source.ts',

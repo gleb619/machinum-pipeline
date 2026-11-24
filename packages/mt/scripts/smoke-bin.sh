@@ -81,7 +81,7 @@ run explain ./pipelines/p.ts | grep -qF 'jsonl://./jsonl/*.jsonl'
 run explain ./pipelines/p.ts --json | grep -q '"schemaVersion": 1'
 
 echo "5/16 legacy @mt/core specifier also resolves"
-sed -e "s#from 'mt'#from '@mt/core'#" -e "s#'mt/tools'#'@mt/tools'#" -e "s#'mt/waypoint'#'@mt/waypoint'#" \
+sed -e "s#from 'mt'#from '@mt/core'#" -e "s#'mt/tools'#'@mt/tools'#" -e "s#'mt/waypoint'#'@mt/waypoint'#" -e "s#'mt/filters'#'@mt/filters'#" \
   pipelines/p.ts > pipelines/legacy.ts
 rm -rf chapters .mt/runs
 run run ./pipelines/legacy.ts >/dev/null

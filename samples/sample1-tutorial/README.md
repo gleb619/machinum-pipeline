@@ -29,8 +29,8 @@ by `prepare-input.ts`; the HTTP pipe and the gallery use the real `books/book1` 
 `pipelines/pipe12-filters.ts` is the smallest filter walkthrough: a `range://1..10` source,
 `.subflow('filter://odd')` for a named builtin, `.filter((ex) => …)` for the inline predicate
 form, and a `pipe()` child that applies `filter://gt/3` before the `md://` target. It also shows
-the required `import '@mt/filters'` side-effect import — the builtins are not registered by the
-`mt` runtime itself. Run it with `pnpm run runner:12`; the full filter API, semantics and the
+the `import '@mt/filters'` side-effect import — `mt run` registers the builtins itself, and the
+explicit import keeps the module self-contained. Run it with `pnpm run runner:12`; the full filter API, semantics and the
 builtin catalogue live in [docs/steering/filters.md](../../docs/steering/filters.md).
 
 ## Directory layout

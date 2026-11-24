@@ -2,6 +2,8 @@ import { annotate, loadGlobalContext, readMtConfig, useCase } from '@mt/core'
 
 // Ensure built-in sources/targets are registered before resolving URIs
 import '@mt/waypoint'
+// Builtin filters for the install lifecycle pipeline (side-effect registration).
+import '@mt/filters'
 
 import { runLifecycleScript } from './utils/lifecycle.js'
 

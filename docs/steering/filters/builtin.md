@@ -58,9 +58,11 @@ filter namespace.
 `mt.json -> filters` declares project-scoped names in the `filter://` namespace. The CLI
 (`packages/cli/src/utils/filters-config.ts`, `registerConfiguredFilters(projectRoot)`) binds them to the
 process-wide registry **before the pipeline module is imported**, so `.subflow('filter://<name>')`
-resolves at definition time. `mt run`, `mt resume` and `mt explain` do this; repeated calls for the same
-project root are idempotent (a stable per-project origin, so re-loading never raises a duplicate error).
-The call returns the declared names in declaration order.
+resolves at definition time. That shim imports `@mt/filters` for its side effect, so a `kind: "builtin"`
+entry can name any builtin without the pipeline module importing the package. `mt run`, `mt resume` and
+`mt explain` do this; repeated calls for the same project root are idempotent (a stable per-project
+origin, so re-loading never raises a duplicate error). The call returns the declared names in
+declaration order.
 
 ```json
 {
