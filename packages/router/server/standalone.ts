@@ -95,7 +95,7 @@ export async function prepareRouterRuntime(options: StartRouterOptions = {}): Pr
   resetVaultState()
   if (config.vault) await refreshVaultUpstreams()
   startMockMode()
-  await startLogRotation()
+  startLogRotation()
 }
 
 export async function startRouter(options: StartRouterOptions = {}): Promise<RouterHandle> {

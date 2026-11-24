@@ -1,4 +1,4 @@
-import { readdir, rename, stat, unlink } from 'node:fs/promises'
+import { readdir, rename, rmdir, stat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getRouterConfig } from './router-config.js'
 
@@ -39,6 +39,11 @@ export async function rotateLogs(retentionDays = 30): Promise<void> {
         const files = await readdir(entryPath)
         for (const file of files) {
           await unlink(join(entryPath, file))
+        }
+        try {
+          await rmdir(entryPath)
+        } catch {
+          // A writer re-created something in the dir concurrently: leave it for the next pass.
         }
       }
     }

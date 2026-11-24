@@ -20,6 +20,8 @@ export interface RouterConfig {
   /** Daily USD budget per `X-MT-Client` id (`MT_CLIENT_BUDGET`); undefined = no per-client limit. */
   clientBudget?: number
   retentionDays: number
+  /** How often the long-lived router re-runs log rotation (`MT_LOG_ROTATION_INTERVAL_MS`). */
+  logRotationIntervalMs: number
   /** OpenRouter keys backing the pool; empty means "no key configured". */
   apiKeys: string[]
   /** Extra upstreams (ollama, openai-compat, ...) besides the default OpenRouter one. */
@@ -63,6 +65,7 @@ function fromEnv(): RouterConfig {
     dailyBudget: numberFrom(process.env.MT_DAILY_BUDGET, 5),
     clientBudget: clientBudgetFrom(process.env.MT_CLIENT_BUDGET),
     retentionDays: numberFrom(process.env.MT_RETENTION_DAYS, 30),
+    logRotationIntervalMs: numberFrom(process.env.MT_LOG_ROTATION_INTERVAL_MS, 600_000),
     apiKeys: envKeys(),
     upstreams: upstreamSpecsFromEnv(),
     vault: process.env.MT_ROUTER_VAULT !== 'false',
@@ -91,6 +94,7 @@ export function setRouterConfig(input: RouterConfigInput = {}): RouterConfig {
     dailyBudget: input.dailyBudget ?? base.dailyBudget,
     clientBudget: input.clientBudget ?? base.clientBudget,
     retentionDays: input.retentionDays ?? base.retentionDays,
+    logRotationIntervalMs: input.logRotationIntervalMs ?? base.logRotationIntervalMs,
     apiKeys: input.apiKeys ?? base.apiKeys,
     upstreams: input.upstreams ?? base.upstreams,
     vault: input.vault ?? base.vault,

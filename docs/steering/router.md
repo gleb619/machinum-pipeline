@@ -176,7 +176,7 @@ Wraps the router-local pool for use inside Nitro context, building clients from 
 ### `server/utils/router-config.ts`
 
 Effective config: explicit `startRouter()` overrides (CLI flags) win, otherwise the environment. Fields: `port`, `host`,
-`token`, `mock`, `logDir`, `dailyBudget`, `retentionDays`, `apiKeys`, `upstreams`, `vault`. The environment alone is a
+`token`, `mock`, `logDir`, `dailyBudget`, `retentionDays`, `logRotationIntervalMs`, `apiKeys`, `upstreams`, `vault`. The environment alone is a
 valid configuration — no build-time injected config.
 
 ### `server/utils/cost-tracker.ts`
@@ -189,7 +189,7 @@ valid configuration — no build-time injected config.
 
 ### `server/utils/log-rotator.ts`
 
-- `rotateLogs()` — removes old log files beyond retention window
+- `rotateLogs()` — rotates `log.jsonl` past 5 MB and removes old day dirs beyond the retention window
 
 ### `server/plugins/mock-mode.ts`
 
@@ -198,7 +198,9 @@ valid configuration — no build-time injected config.
 
 ### `server/plugins/log-rotation.ts`
 
-- `logRotationPlugin` — runs `rotateLogs()` on server start
+- `startLogRotation()` — runs `rotateLogs()` immediately and then on the configured interval
+  (`MT_LOG_ROTATION_INTERVAL_MS`, default 10m); returns a disposer
+- `logRotationPlugin` — calls `startLogRotation()` on server start
 
 ### `server/middleware/rate-limit.ts`
 
@@ -261,6 +263,7 @@ URL, query, hash, or logs.
 | `PORT` / `MT_ROUTER_PORT` | `7777` | Router listen port |
 | `MT_DAILY_BUDGET` | `5` | Daily spend budget (USD) enforced by the rate-limit middleware |
 | `MT_RETENTION_DAYS` | `30` | Log file retention |
+| `MT_LOG_ROTATION_INTERVAL_MS` | `600000` | How often a running router re-checks log size and retention (10m) |
 
 ## Tests
 
