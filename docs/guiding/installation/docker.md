@@ -54,8 +54,13 @@ the dev stack, not the binary: `Dockerfile.dev` provides Node + pnpm 9.15.0, and
 bind-mounted at `/app`. The served project is the in-repo sample, `MT_PROJECT_ROOT=/app/samples/sample2-practical`
 (no separate `/work` mount, so pnpm workspace symlinks and `../../books` resolve as on the host).
 Nitro (`packages/webui/server`, port 3000 inside the container) and Vite (`packages/components`,
-port 5173) run together; open <http://127.0.0.1:7820>. UI edits hot-reload through Vite, API edits
-reload through Nitro, and `mt.json`/pipeline edits are read per request. Dependencies live in the
+port 5173) run together. Open either
+<http://127.0.0.1:7820/mt/> (direct) or <http://127.0.0.1:7821/mt/> (tunnelstack Caddy gateway →
+`projects/mt/mt_gateway.py`). The gateway prefixes Vite's root-absolute module URLs (`/src`,
+`/@vite`, `/@fs`, `/node_modules`, `/@id`, `/api`) with `/mt` and strips it again upstream; Vite
+itself keeps `base: '/'`, so the same server works with and without the prefix. HMR uses
+`MT_UI_HMR_PATH=/mt/` and is tunnelled over the gateway WebSocket. UI edits hot-reload through
+Vite, API edits reload through Nitro, and `mt.json`/pipeline edits are read per request. Dependencies live in the
 `mt-node-modules` volume, so the host `node_modules` is never touched; the entrypoint runs `pnpm install` when
 `pnpm-lock.yaml`/manifests change and builds all workspace packages on start (turbo-cached). Changes
 inside `packages/core`, `packages/plugins`, `packages/router` need `docker compose restart mt-web`;
@@ -65,8 +70,12 @@ dependency changes need `docker compose up --build mt-web`. The service intentio
 The single-binary production image is still available under the `prod` profile:
 
 ```bash
-docker compose --profile prod up -d mt-prod     # http://127.0.0.1:7821
+docker compose --profile prod up -d mt-prod     # http://127.0.0.1:7822
 ```
+
+The production binary serves the embedded UI from `/` and is **not** mounted behind `/mt`
+(`mt serve` has no path-prefix support); use it directly on its own port. Port `7821` belongs to the
+tunnelstack gateway, so the profile defaults to `7822` (`MT_PROD_PORT` overrides).
 
 **Dev services for pipelines** are a separate topic: the `dockerComposeEmitter` tool
 (`packages/tools/src/core/docker-compose.ts`) writes a `docker-compose.yml` with presets for
