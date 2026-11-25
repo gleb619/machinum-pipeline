@@ -33,14 +33,15 @@ describe('WorkersView', () => {
   it('shows the §6 loading string', () => {
     listWorkersMock.mockReturnValue(new Promise<WorkerInfo[]>(() => {}))
     const wrapper = mount(WorkersView)
-    expect(wrapper.text()).toContain(TEXT.loadingWorkers)
+    expect(wrapper.find('[data-testid="workers-view"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="workers-loading"]').text()).toContain(TEXT.loadingWorkers)
     wrapper.unmount()
   })
 
   it('shows the §6 empty string when no worker registered', async () => {
     const wrapper = mount(WorkersView)
     await flushPromises()
-    expect(wrapper.text()).toContain(TEXT.noWorkers)
+    expect(wrapper.get('[data-testid="workers-empty"]').text()).toContain(TEXT.noWorkers)
     wrapper.unmount()
   })
 
@@ -61,6 +62,8 @@ describe('WorkersView', () => {
     expect(rows[1]?.text()).toContain('arm')
     expect(rows[1]?.text()).toContain('0 runs')
     expect(rows[1]?.text()).not.toContain('undefined')
+    expect(wrapper.get('[data-testid="workers-list"]').findAll('li')).toHaveLength(2)
+    expect(wrapper.get('[data-testid="worker-row-w-1"]').text()).toContain('borispc3')
     wrapper.unmount()
   })
 
@@ -79,11 +82,10 @@ describe('WorkersView', () => {
     listWorkersMock.mockRejectedValueOnce(new Error('HTTP 503'))
     const wrapper = mount(WorkersView)
     await flushPromises()
-    expect(wrapper.text()).toContain('HTTP 503')
-    expect(wrapper.text()).toContain('Retry')
+    expect(wrapper.get('[data-testid="workers-error"]').text()).toContain('HTTP 503')
 
     listWorkersMock.mockResolvedValue([worker()])
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('[data-testid="workers-retry"]').trigger('click')
     await flushPromises()
     expect(listWorkersMock).toHaveBeenCalledTimes(2)
     expect(wrapper.findAll('li')).toHaveLength(1)

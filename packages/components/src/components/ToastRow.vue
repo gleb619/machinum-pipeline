@@ -19,9 +19,10 @@ const isError = computed(() => props.message?.startsWith('Error') ?? false)
         : 'border-green-300 bg-green-50 text-green-400'
     "
   >
-    <span>{{ message }}</span>
+    <span data-testid="toast-message">{{ message }}</span>
     <button
       class="ml-4 text-current opacity-60 hover:opacity-100 font-mono text-lg leading-none"
+      data-testid="toast-dismiss"
       @click="emit('dismiss')"
     >
       &times;

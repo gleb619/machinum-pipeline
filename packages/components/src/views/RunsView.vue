@@ -23,6 +23,12 @@ const runs = ref<RunInfo[]>([])
 const loaded = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 
+/** Test-id-safe fragment, same rule as the tab strip (`TabStrip.vue`). */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function slug(value: string): string {
+  return value.replace(/[^a-zA-Z0-9_-]+/g, '-')
+}
+
 function isLive(run: RunInfo): boolean {
   return run.state === 'running' || run.state === 'paused'
 }
@@ -73,19 +79,23 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="loaded">
-    <div v-if="runs.length === 0" class="text-gray-600 text-sm">
+  <div data-testid="runs-view">
+    <div v-if="!loaded" data-testid="runs-loading" aria-busy="true"></div>
+
+    <div v-else-if="runs.length === 0" class="text-gray-600 text-sm" data-testid="runs-empty">
       {{ noRunsLead }}<button
         class="underline text-blue-400 hover:opacity-80"
+        data-testid="runs-open-pipelines"
         @click="emit('open-pipelines')"
       >Pipelines</button>{{ noRunsTail }}
     </div>
 
-    <ul v-else class="space-y-2">
+    <ul v-else class="space-y-2" data-testid="runs-list">
       <li
         v-for="run in runs"
         :key="run.id"
         class="flex items-center justify-between rounded-lg border border-gray-300 bg-gray-100/70 px-4 py-3 hover:border-gray-400 transition-colors"
+        :data-testid="`run-row-${slug(run.id)}`"
         @click="emit('open-run', run.id)"
       >
         <div class="min-w-0 flex-1">
@@ -101,6 +111,7 @@ onBeforeUnmount(() => {
           <button
             v-if="run.state === 'running'"
             class="rounded-md bg-yellow-400 px-3 py-1.5 text-xs font-medium text-gray-50 hover:opacity-90 active:opacity-80 transition-opacity"
+            :data-testid="`run-pause-${slug(run.id)}`"
             @click.stop="act(run.id, pauseRun, 'paused')"
           >
             {{ BUTTONS.pause }}
@@ -108,6 +119,7 @@ onBeforeUnmount(() => {
           <button
             v-if="run.state === 'paused'"
             class="rounded-md bg-green-400 px-3 py-1.5 text-xs font-medium text-gray-50 hover:opacity-90 active:opacity-80 transition-opacity"
+            :data-testid="`run-resume-${slug(run.id)}`"
             @click.stop="act(run.id, resumeRun, 'resumed')"
           >
             {{ BUTTONS.resume }}

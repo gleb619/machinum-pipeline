@@ -11,8 +11,8 @@ describe('ToastRow', () => {
 
   it('shows one row with the message and a dismiss button', () => {
     const wrapper = mount(ToastRow, { props: { message: 'Run started: r-1' } })
-    expect(wrapper.text()).toContain('Run started: r-1')
-    expect(wrapper.get('button').text()).toBe('×')
+    expect(wrapper.get('[data-testid="toast-message"]').text()).toBe('Run started: r-1')
+    expect(wrapper.get('[data-testid="toast-dismiss"]').text()).toBe('×')
   })
 
   it('is green for success and red when the message starts with Error', () => {

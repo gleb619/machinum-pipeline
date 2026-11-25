@@ -30,7 +30,8 @@ describe('PipelinesView', () => {
   it('shows the §6 loading string until the list arrives', () => {
     listPipelinesMock.mockReturnValue(new Promise<PipelineInfo[]>(() => {}))
     const wrapper = mount(PipelinesView)
-    expect(wrapper.text()).toContain(TEXT.loadingPipelines)
+    expect(wrapper.find('[data-testid="pipelines-view"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="pipelines-loading"]').text()).toContain(TEXT.loadingPipelines)
     wrapper.unmount()
   })
 
@@ -38,7 +39,7 @@ describe('PipelinesView', () => {
     listPipelinesMock.mockResolvedValue([])
     const wrapper = mount(PipelinesView)
     await flushPromises()
-    expect(wrapper.text()).toContain(TEXT.noPipelines)
+    expect(wrapper.get('[data-testid="pipelines-empty"]').text()).toContain(TEXT.noPipelines)
     wrapper.unmount()
   })
 
@@ -50,6 +51,9 @@ describe('PipelinesView', () => {
     expect(rows.map((row) => row.get('code').text())).toEqual(['book-translate', 'glossary'])
     expect(rows[1]?.text()).toContain('pipelines/glossary.ts')
     expect(rows[0]?.get('button').text()).toBe(BUTTONS.run)
+    expect(wrapper.get('[data-testid="pipelines-list"]').findAll('li')).toHaveLength(2)
+    expect(wrapper.find('[data-testid="pipeline-row-book-translate"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="pipeline-run-glossary"]').text()).toBe(BUTTONS.run)
     wrapper.unmount()
   })
 
@@ -57,10 +61,9 @@ describe('PipelinesView', () => {
     listPipelinesMock.mockRejectedValueOnce(new Error('HTTP 500'))
     const wrapper = mount(PipelinesView)
     await flushPromises()
-    expect(wrapper.text()).toContain('HTTP 500')
-    expect(wrapper.text()).toContain('Retry')
+    expect(wrapper.get('[data-testid="pipelines-error"]').text()).toContain('HTTP 500')
 
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('[data-testid="pipelines-retry"]').trigger('click')
     await flushPromises()
     expect(listPipelinesMock).toHaveBeenCalledTimes(2)
     expect(wrapper.findAll('li')).toHaveLength(2)
@@ -92,6 +95,24 @@ describe('PipelinesView', () => {
 
     await wrapper.get('button').trigger('click')
     expect(wrapper.emitted('open-pipeline')).toHaveLength(1)
+    wrapper.unmount()
+  })
+})
+
+describe('PipelinesView test ids', () => {
+  it('sanitizes slashes and dots in pipeline row ids', async () => {
+    listPipelinesMock.mockResolvedValue([
+      { declared: 'pipelines/normalization.ts', path: 'pipelines/normalization.ts' },
+    ])
+    const wrapper = mount(PipelinesView)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="pipeline-row-pipelines-normalization-ts"]').exists()).toBe(
+      true,
+    )
+    expect(wrapper.find('[data-testid="pipeline-run-pipelines-normalization-ts"]').exists()).toBe(
+      true,
+    )
     wrapper.unmount()
   })
 })

@@ -44,6 +44,8 @@ describe('RunsView rows', () => {
     listRunsMock.mockReturnValue(new Promise<RunInfo[]>(() => {}))
     const wrapper = mount(RunsView)
     expect(wrapper.text()).toBe('')
+    expect(wrapper.find('[data-testid="runs-view"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="runs-loading"]').attributes('aria-busy')).toBe('true')
     wrapper.unmount()
   })
 
@@ -51,8 +53,8 @@ describe('RunsView rows', () => {
     const wrapper = mount(RunsView)
     await drain()
 
-    expect(wrapper.text()).toContain(TEXT.noRuns)
-    await wrapper.get('button').trigger('click')
+    expect(wrapper.get('[data-testid="runs-empty"]').text()).toContain(TEXT.noRuns)
+    await wrapper.get('[data-testid="runs-open-pipelines"]').trigger('click')
     expect(wrapper.emitted('open-pipelines')).toHaveLength(1)
     wrapper.unmount()
   })
@@ -62,7 +64,8 @@ describe('RunsView rows', () => {
     const wrapper = mount(RunsView)
     await drain()
 
-    const row = wrapper.get('li')
+    expect(wrapper.get('[data-testid="runs-list"]').findAll('li')).toHaveLength(1)
+    const row = wrapper.get('[data-testid="run-row-r-1"]')
     expect(row.text()).toContain('r-1')
     expect(row.text()).toContain('RUNNING')
     expect(row.text()).toContain('2026-11-24T10:00:00Z')
@@ -83,6 +86,8 @@ describe('RunsView rows', () => {
 
     const labels = wrapper.findAll('li').map((row) => row.findAll('button').map((b) => b.text()))
     expect(labels).toEqual([[BUTTONS.pause], [BUTTONS.resume], [], [], []])
+    expect(wrapper.get('[data-testid="run-pause-r-1"]').text()).toBe(BUTTONS.pause)
+    expect(wrapper.get('[data-testid="run-resume-r-2"]').text()).toBe(BUTTONS.resume)
     wrapper.unmount()
   })
 

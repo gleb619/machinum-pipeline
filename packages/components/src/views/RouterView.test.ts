@@ -65,7 +65,8 @@ describe('RouterView', () => {
   it('shows the §6 loading string while the panel is in flight', () => {
     panelMock.mockReturnValue(new Promise<RouterPanel>(() => {}))
     const wrapper = mount(RouterView)
-    expect(wrapper.text()).toContain(TEXT.loadingRouter)
+    expect(wrapper.find('[data-testid="router-view"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="router-loading"]').text()).toContain(TEXT.loadingRouter)
     wrapper.unmount()
   })
 
@@ -74,7 +75,7 @@ describe('RouterView', () => {
     await flushPromises()
 
     expect(wrapper.get('label').text()).toBe('Router token')
-    expect(wrapper.get('input').attributes('type')).toBe('password')
+    expect(wrapper.get('[data-testid="router-token-input"]').attributes('type')).toBe('password')
     expect(wrapper.text()).toContain('Today')
     expect(wrapper.text()).toContain(money(0.42))
     expect(wrapper.text()).toContain('Month')
@@ -85,6 +86,9 @@ describe('RouterView', () => {
     expect(wrapper.text()).toContain('Recent calls')
     expect(wrapper.text()).toContain(TEXT.noRouterCalls)
     expect(wrapper.text()).toContain('openai')
+    expect(wrapper.get('[data-testid="router-dashboard"]').text()).toContain(money(0.42))
+    expect(wrapper.get('[data-testid="router-pool"]').text()).toContain('MOCK')
+    expect(wrapper.get('[data-testid="router-logs"]').text()).toContain(TEXT.noRouterCalls)
     wrapper.unmount()
   })
 
@@ -93,11 +97,11 @@ describe('RouterView', () => {
     const wrapper = mount(RouterView)
     await flushPromises()
 
-    const row = wrapper.findAll('li').at(-1)
-    expect(row?.text()).toContain('gpt-4o-mini')
-    expect(row?.text()).toContain('tui')
-    expect(row?.text()).toContain('15 tokens')
-    expect(row?.text()).toContain(money(0.01))
+    const row = wrapper.get('[data-testid="router-log-row-0"]')
+    expect(row.text()).toContain('gpt-4o-mini')
+    expect(row.text()).toContain('tui')
+    expect(row.text()).toContain('15 tokens')
+    expect(row.text()).toContain(money(0.01))
     wrapper.unmount()
   })
 
@@ -129,10 +133,10 @@ describe('RouterView', () => {
     panelMock.mockRejectedValueOnce(new Error(TEXT.routerTokenRequired))
     const wrapper = mount(RouterView)
     await flushPromises()
-    expect(wrapper.text()).toContain(TEXT.routerTokenRequired)
+    expect(wrapper.get('[data-testid="router-error"]').text()).toContain(TEXT.routerTokenRequired)
 
     panelMock.mockResolvedValue(panel())
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('[data-testid="router-refresh"]').trigger('click')
     await flushPromises()
     expect(panelMock).toHaveBeenCalledTimes(2)
     expect(wrapper.text()).toContain('Today')

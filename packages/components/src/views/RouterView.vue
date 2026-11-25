@@ -50,12 +50,13 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
+  <div data-testid="router-view">
     <div class="mb-4 rounded-lg border border-gray-300 bg-gray-100 px-4 py-3">
       <label for="router-token" class="text-xs uppercase tracking-wide text-gray-600">Router token</label>
       <input
         id="router-token"
         v-model="routerToken"
+        data-testid="router-token-input"
         type="password"
         autocomplete="off"
         placeholder="MT_ROUTER_TOKEN (optional)"
@@ -65,18 +66,23 @@ onMounted(load)
       <p class="mt-1 text-xs text-gray-500">Kept in this tab only; never added to URLs or logs.</p>
     </div>
 
-    <div v-if="loading" class="text-gray-500 text-sm animate-pulse">{{ TEXT.loadingRouter }}</div>
+    <div v-if="loading" class="text-gray-500 text-sm animate-pulse" data-testid="router-loading">
+      {{ TEXT.loadingRouter }}
+    </div>
 
     <div
       v-else-if="error"
       class="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-400"
+      data-testid="router-error"
     >
       {{ error }}
-      <button class="ml-4 underline hover:opacity-80" @click="load">Retry</button>
+      <button class="ml-4 underline hover:opacity-80" data-testid="router-refresh" @click="load">
+        Retry
+      </button>
     </div>
 
     <template v-else>
-      <div v-if="dashboard" class="grid gap-4 sm:grid-cols-3">
+      <div v-if="dashboard" class="grid gap-4 sm:grid-cols-3" data-testid="router-dashboard">
         <section class="rounded-lg border border-gray-300 bg-gray-100 px-4 py-3">
           <h2 class="text-xs uppercase tracking-wide text-gray-600">Today</h2>
           <p class="mt-1 text-lg font-semibold text-gray-900">{{ money(dashboard.today.totalCost) }}</p>
@@ -94,7 +100,11 @@ onMounted(load)
         </section>
       </div>
 
-      <section v-if="pool" class="mt-6 rounded-lg border border-gray-300 bg-gray-100 px-4 py-3">
+      <section
+        v-if="pool"
+        class="mt-6 rounded-lg border border-gray-300 bg-gray-100 px-4 py-3"
+        data-testid="router-pool"
+      >
         <div class="flex items-center justify-between gap-3">
           <h2 class="text-xs uppercase tracking-wide text-gray-600">Pool</h2>
           <span
@@ -117,14 +127,17 @@ onMounted(load)
         </ul>
       </section>
 
-      <section class="mt-6">
+      <section class="mt-6" data-testid="router-logs">
         <h2 class="mb-2 text-xs uppercase tracking-wide text-gray-600">Recent calls</h2>
-        <div v-if="logs.length === 0" class="text-gray-600 text-sm">{{ TEXT.noRouterCalls }}</div>
+        <div v-if="logs.length === 0" class="text-gray-600 text-sm" data-testid="router-logs-empty">
+          {{ TEXT.noRouterCalls }}
+        </div>
         <ul v-else class="space-y-2">
           <li
             v-for="(entry, index) in logs"
             :key="`${entry.timestamp}-${index}`"
             class="flex items-center justify-between rounded-lg border border-gray-300 bg-gray-100/70 px-4 py-2 text-sm"
+            :data-testid="`router-log-row-${index}`"
           >
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-2">
