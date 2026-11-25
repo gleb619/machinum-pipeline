@@ -1,0 +1,16 @@
+# BuildKit uses this file for `docker build -f Dockerfile.dev` (the production Dockerfile keeps
+# its own allow-list in .dockerignore).
+.git
+**/node_modules
+**/dist
+**/.turbo
+**/.nitro
+**/.output
+**/.mt
+**/*.log
+books
+assets
+locks
+sandbox
+deploy
+docs

@@ -1,21 +1,121 @@
 name: mt
 
 services:
+  # Default: hot-reloading dev stack. Nitro API (:3000, internal) + Vite UI (:5173, published).
+  # Source edits in packages/components and packages/webui/server reload without a rebuild.
   mt-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:${MT_WEB_PORT:-7820}:5173"
+    environment:
+      # In-repo sample path: host pnpm symlinks and ../../books stay valid inside /app.
+      MT_PROJECT_ROOT: /app/samples/sample2-practical
+      # Nitro dev listener; must match the Vite proxy target (localhost:3000).
+      HOST: 127.0.0.1
+      PORT: "3000"
+      # pnpm store/cache must live in a writable home for the non-root container user.
+      HOME: /home/node
+      NODE_OPTIONS: --dns-result-order=ipv4first
+      # No MT_SERVE_TOKEN on purpose: the browser UI has no serve-token prompt, and both
+      # services publish on 127.0.0.1 only. MT_ROUTER_TOKEN still gates the router panel.
+      MT_ROUTER_TOKEN: ${MT_ROUTER_TOKEN:-}
+    working_dir: /app
+    # Keep files written by Vite/Nitro owned by the host user.
+    user: "${MT_DEV_UID:-1000}:${MT_DEV_GID:-1000}"
+    stop_grace_period: 10s
+    volumes:
+      # Live source: edits on the host are seen by Vite HMR / Nitro hot reload.
+      # The sample is served from /app/samples/sample2-practical (no separate /work mount).
+      - ./:/app
+      - mt-home:/home/mt/.mt
+      # Dependencies are installed inside the container only; the host node_modules is never touched.
+      - mt-node-modules:/app/node_modules
+      # Shadow host pnpm node_modules inside workspace packages so resolution always uses the
+      # container's hoisted /app/node_modules.
+      - type: tmpfs
+        target: /app/packages/chrome/node_modules
+        tmpfs:
+          mode: 0777
+      - type: tmpfs
+        target: /app/packages/cli/node_modules
+        tmpfs:
+          mode: 0777
+      - type: tmpfs
+        target: /app/packages/common/node_modules
+        tmpfs:
+          mode: 0777
+      - type: tmpfs
+        target: /app/packages/components/node_modules
+        tmpfs:
+          mode: 0777
+      - type: tmpfs
+        target: /app/packages/core/node_modules
+        tmpfs:
+          mode: 0777
+      - type: tmpfs
+        target: /app/packages/filters/node_modules
+        tmpfs:
+          mode: 0777
+      - type: tmpfs
+        target: /app/packages/mcp/node_modules
+        tmpfs:
+          mode: 0777
+      - type: tmpfs
+        target: /app/packages/mt/node_modules
+        tmpfs:
+          mode: 0777
+      - type: tmpfs
+        target: /app/packages/plugins/node_modules
+        tmpfs:
+          mode: 0777
+      - type: tmpfs
+        target: /app/packages/router/node_modules
+        tmpfs:
+          mode: 0777
+      - type: tmpfs
+        target: /app/packages/tools/node_modules
+        tmpfs:
+          mode: 0777
+      - type: tmpfs
+        target: /app/packages/tui/node_modules
+        tmpfs:
+          mode: 0777
+      - type: tmpfs
+        target: /app/packages/vscode/node_modules
+        tmpfs:
+          mode: 0777
+      - type: tmpfs
+        target: /app/packages/waypoint/node_modules
+        tmpfs:
+          mode: 0777
+      - type: tmpfs
+        target: /app/packages/webui/node_modules
+        tmpfs:
+          mode: 0777
+
+  # Production: the single Bun binary with the embedded UI. Not started by default.
+  #   docker compose --profile prod up -d mt-prod   ->  http://127.0.0.1:7821
+  mt-prod:
+    profiles: ["prod"]
     image: mt:local
-    container_name: mt-web
+    container_name: mt-web-prod
     restart: unless-stopped
     ports:
-      - "127.0.0.1:7820:3000"
+      - "127.0.0.1:${MT_PROD_PORT:-7821}:3000"
     command: ["serve", "--host", "0.0.0.0", "--port", "3000"]
     environment:
-      - MT_SERVE_TOKEN=${MT_SERVE_TOKEN}
-      - MT_ROUTER_TOKEN=${MT_ROUTER_TOKEN}
+      # See mt-web: no serve token (loopback only, the UI cannot send one); router token kept.
+      - MT_ROUTER_TOKEN=${MT_ROUTER_TOKEN:-}
     volumes:
       - ./samples/sample2-practical:/work
       - mt-home:/home/mt/.mt
 
 volumes:
+  mt-node-modules:
   mt-home:
     external: true
     name: tunnelstack_mt-home

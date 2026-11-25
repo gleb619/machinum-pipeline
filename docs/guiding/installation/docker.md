@@ -49,6 +49,25 @@ docker build --build-arg MT_VERSION=0.1.0 -t mt .                      # from th
 pnpm build:bin && docker build --build-arg MT_SOURCE=local -t mt .     # from packages/mt/dist/bin/mt (BuildKit)
 ```
 
+**Admin UI with live reload (`docker-compose.yml`).** The default `docker compose up` service is
+the dev stack, not the binary: `Dockerfile.dev` provides Node + pnpm 9.15.0, and the repo is
+bind-mounted at `/app`. The served project is the in-repo sample, `MT_PROJECT_ROOT=/app/samples/sample2-practical`
+(no separate `/work` mount, so pnpm workspace symlinks and `../../books` resolve as on the host).
+Nitro (`packages/webui/server`, port 3000 inside the container) and Vite (`packages/components`,
+port 5173) run together; open <http://127.0.0.1:7820>. UI edits hot-reload through Vite, API edits
+reload through Nitro, and `mt.json`/pipeline edits are read per request. Dependencies live in the
+`mt-node-modules` volume, so the host `node_modules` is never touched; the entrypoint runs `pnpm install` when
+`pnpm-lock.yaml`/manifests change and builds all workspace packages on start (turbo-cached). Changes
+inside `packages/core`, `packages/plugins`, `packages/router` need `docker compose restart mt-web`;
+dependency changes need `docker compose up --build mt-web`. The service intentionally has **no
+`MT_SERVE_TOKEN`**: the browser UI cannot send one, and the port is bound to loopback only.
+
+The single-binary production image is still available under the `prod` profile:
+
+```bash
+docker compose --profile prod up -d mt-prod     # http://127.0.0.1:7821
+```
+
 **Dev services for pipelines** are a separate topic: the `dockerComposeEmitter` tool
 (`packages/tools/src/core/docker-compose.ts`) writes a `docker-compose.yml` with presets for
 `ollama`, `qdrant`, `lightrag` (the `lightrag` image is a placeholder — pin a real one first).
