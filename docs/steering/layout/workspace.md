@@ -128,6 +128,10 @@ is open-or-focus, never a second copy:
   cannot be resolved (unknown `:declared`, pruned run) drops that tab, rewrites the hash to `#/pipelines`, and opens
   `view:pipelines` if nothing else remains. Unknown ids loaded from restore are dropped silently (§10.9 rule 8).
 - `pipeline:` / `run:` routes must work on a cold load with an empty store; they never depend on the sidebar.
+- The flow panel is opt-in: hidden by default (`mt-graph-visible=false`), toggled by the compact toolbar button or
+  `Alt+G`. The first open uses a 60/40 editor/flow split; a stored `mt-split` wins and neither pane drops below 25 %.
+- Web shortcuts use `Alt` + `event.code` (`shell/keymap.ts`) and are ignored while an input, textarea, select or
+  contenteditable element owns the keystroke. Holding `Alt` reveals `data-tooltip` hotkey bubbles.
 - TUI equivalent (planned): startup flags `--view <pipelines|runs|router|workers>`, `--run <id>`,
   `--pipeline <declared>` instead of URLs, same precedence (flag > in-memory restore > default). An unknown flag value
   prints the §6 error text and opens the default view.

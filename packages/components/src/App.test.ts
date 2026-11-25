@@ -2,8 +2,21 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { Pane } from 'splitpanes'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.vue'
-import { listPipelines } from './lib/api'
+import { listPipelines, startRun } from './lib/api'
 import { BUTTONS } from './lib/contract'
+
+vi.mock('./graph/api', () => ({
+  fetchPipelineGraph: vi.fn().mockResolvedValue({
+    declared: 'samples/demo.ts',
+    pipelines: [
+      {
+        name: 'demo',
+        nodes: [{ id: 'source', kind: 'source', name: 'source', step: '', loc: { line: 1 } }],
+        edges: [],
+      },
+    ],
+  }),
+}))
 
 vi.mock('./lib/api', () => ({
   listPipelines: vi
@@ -35,6 +48,15 @@ vi.mock('./lib/api', () => ({
   }),
 }))
 
+// jsdom has no ResizeObserver; Vue Flow creates one as soon as a graph pane mounts.
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  } as unknown as typeof ResizeObserver
+}
+
 function tabTitles(wrapper: ReturnType<typeof mount>): string[] {
   return wrapper
     .findAll('[aria-label="Workspace tabs"] [role="tab"]')
@@ -57,14 +79,172 @@ afterEach(() => {
 })
 
 describe('App shell', () => {
-  it('renders the rail, the tab strip, the splitter and the status bar', async () => {
+  it('renders the rail, the tab strip, the splitter shell and the status bar', async () => {
     const wrapper = mount(App)
     await flushPromises()
 
+    expect(wrapper.find('[data-testid="app-shell"]').exists()).toBe(true)
     expect(wrapper.find('[role="tablist"][aria-orientation="vertical"]').exists()).toBe(true)
     expect(wrapper.find('[aria-label="Workspace tabs"]').exists()).toBe(true)
-    expect(wrapper.find('.splitpanes').exists()).toBe(true)
-    expect(wrapper.find('footer').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="workspace-panes"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="main-pane"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="status-bar"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="status-sse"]').text()).toContain('SSE')
+    wrapper.unmount()
+  })
+
+  it('hides the flow panel by default and gives the main pane the full width', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    expect(window.localStorage.getItem('mt-graph-visible')).toBeNull()
+    expect(wrapper.find('[data-testid="editor-pane"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="graph-pane"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="graph-pane-slot"]').exists()).toBe(false)
+    const panes = wrapper.findAllComponents(Pane)
+    expect(panes).toHaveLength(1)
+    expect(panes[0]?.props('size')).toBe(100)
+    wrapper.unmount()
+  })
+
+  it('shows the flow panel on Alt+G with a compact 60/40 split and persists it', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', altKey: true }))
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="graph-pane"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="graph-canvas"]').exists()).toBe(true)
+    expect(window.localStorage.getItem('mt-graph-visible')).toBe('true')
+    const panes = wrapper.findAllComponents(Pane)
+    expect(panes).toHaveLength(2)
+    expect(panes[0]?.props('size')).toBe(60)
+    expect(panes[1]?.props('size')).toBe(40)
+    expect(
+      wrapper.get('button[data-testid="toolbar-toggle-graph"]').attributes('aria-pressed'),
+    ).toBe('true')
+    wrapper.unmount()
+  })
+
+  it('keeps a user-dragged split when the flow panel is shown', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    window.localStorage.setItem('mt-split', '35')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', altKey: true }))
+    await flushPromises()
+
+    const panes = wrapper.findAllComponents(Pane)
+    expect(panes[0]?.props('size')).toBe(35)
+    expect(panes[1]?.props('size')).toBe(65)
+    wrapper.unmount()
+  })
+
+  it('toggles the sidebar with Alt+B', async () => {
+    const wrapper = mount(App)
+    await flushPromises()
+
+    const aside = wrapper.get('[data-testid="sidebar"]')
+    expect(aside.classes()).toContain('w-72')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', altKey: true }))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="sidebar"]').classes()).toContain('w-12')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', altKey: true }))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="sidebar"]').classes()).toContain('w-72')
+    wrapper.unmount()
+  })
+
+  it('focuses and reveals the pipeline filter with Alt+F', async () => {
+    window.localStorage.setItem('mt-sidebar', JSON.stringify({ collapsed: true, panel: 'runs' }))
+    const wrapper = mount(App, { attachTo: document.body })
+    await flushPromises()
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', altKey: true }))
+    await flushPromises()
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="sidebar"]').classes()).toContain('w-72')
+    const input = document.querySelector('[data-testid="sidebar-pipelines-filter"]')
+    expect(input).not.toBeNull()
+    expect(document.activeElement).toBe(input)
+    wrapper.unmount()
+  })
+
+  it('runs the active pipeline with Alt+R and reports it in the toast', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR', altKey: true }))
+    await flushPromises()
+
+    expect(vi.mocked(startRun)).toHaveBeenCalledWith('samples/demo.ts')
+    expect(wrapper.get('[data-testid="toast-row"]').text()).toContain('Run started: run-1')
+    wrapper.unmount()
+  })
+
+  it('ignores shell chords while typing in a field', async () => {
+    const wrapper = mount(App)
+    await flushPromises()
+
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    input.focus()
+    input.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', altKey: true, bubbles: true }))
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="sidebar"]').classes()).toContain('w-72')
+    input.remove()
+    wrapper.unmount()
+  })
+
+  it('toggles show-hotkeys on Alt and reveals data-tooltip bubbles', async () => {
+    const wrapper = mount(App)
+    await flushPromises()
+
+    expect(wrapper.get('button[data-testid="toolbar-run"]').attributes('data-tooltip')).toBe(
+      'Run (Alt+R)',
+    )
+    expect(document.documentElement.classList.contains('show-hotkeys')).toBe(false)
+
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Alt', code: 'AltLeft', altKey: true }),
+    )
+    await flushPromises()
+    expect(document.documentElement.classList.contains('show-hotkeys')).toBe(true)
+
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt', code: 'AltLeft' }))
+    await flushPromises()
+    expect(document.documentElement.classList.contains('show-hotkeys')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('navigates and closes tabs with Alt+] / Alt+[ / Alt+W', async () => {
+    const wrapper = mount(App)
+    await flushPromises()
+    await wrapper.find('button[aria-label="Runs"]').trigger('click')
+    await wrapper.find('button[aria-label="Router"]').trigger('click')
+    await flushPromises()
+    expect(activeTitle(wrapper)).toBe('Router')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'BracketLeft', altKey: true }))
+    await flushPromises()
+    expect(activeTitle(wrapper)).toBe('Runs')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'BracketRight', altKey: true }))
+    await flushPromises()
+    expect(activeTitle(wrapper)).toBe('Router')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', altKey: true }))
+    await flushPromises()
+    expect(tabTitles(wrapper)).toEqual(['Pipelines', 'Runs'])
     wrapper.unmount()
   })
 
@@ -102,8 +282,11 @@ describe('App shell', () => {
     await flushPromises()
 
     const buttons = wrapper.findAll('header button')
-    expect(buttons).toHaveLength(6)
+    expect(buttons).toHaveLength(7)
+    const toggle = wrapper.get('button[data-testid="toolbar-toggle-graph"]')
+    expect(toggle.attributes('disabled')).toBeUndefined()
     for (const button of buttons) {
+      if (button.element === toggle.element) continue
       expect(button.attributes('disabled')).toBeDefined()
     }
     wrapper.unmount()
@@ -153,6 +336,7 @@ describe('App shell', () => {
 
   it('restores the sidebar and splitter sizes from localStorage', async () => {
     window.localStorage.setItem('mt-sidebar', JSON.stringify({ collapsed: true, panel: 'runs' }))
+    window.localStorage.setItem('mt-graph-visible', 'true')
     window.localStorage.setItem('mt-split', '60')
     const wrapper = mount(App)
     await flushPromises()

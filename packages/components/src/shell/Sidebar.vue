@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { PipelineInfo, RunInfo } from '../lib/api'
+import { HOTKEYS } from '../lib/contract'
 import { type TabRef, VIEW_TITLES, type ViewName, pipelineTab, runTab } from '../workspace/routes'
 
 /**
@@ -198,7 +199,9 @@ onBeforeUnmount(() => {
         aria-controls="mt-sidebar-panel"
         :aria-expanded="!collapsed"
         aria-label="Toggle sidebar panel"
-        title="Toggle sidebar panel (Ctrl+B)"
+        :title="`Toggle sidebar panel (${HOTKEYS.toggleSidebar})`"
+        :data-tooltip="`Toggle sidebar panel (${HOTKEYS.toggleSidebar})`"
+        data-tooltip-align="start"
         class="flex h-10 w-full items-center justify-center text-gray-600 hover:text-gray-900"
         @click="toggle"
       >
@@ -213,6 +216,12 @@ onBeforeUnmount(() => {
         :aria-label="VIEW_TITLES[screen]"
         :aria-selected="screen === activeView"
         :title="VIEW_TITLES[screen]"
+        :data-tooltip="
+          screen === 'pipelines'
+            ? `${VIEW_TITLES[screen]} (${HOTKEYS.focusPipelineFilter})`
+            : VIEW_TITLES[screen]
+        "
+        data-tooltip-align="start"
         class="flex h-10 w-full items-center justify-center border-l-2 text-gray-500 hover:text-gray-900"
         :class="screen === activeView ? 'border-blue-400 text-gray-900' : 'border-transparent'"
         @click="onRailClick(screen)"
@@ -228,6 +237,8 @@ onBeforeUnmount(() => {
         :aria-label="VIEW_TITLES.settings"
         :aria-selected="activeView === 'settings'"
         :title="VIEW_TITLES.settings"
+        :data-tooltip="VIEW_TITLES.settings"
+        data-tooltip-align="start"
         class="flex h-10 w-full items-center justify-center border-l-2 border-transparent text-gray-500 hover:text-gray-900"
         :class="activeView === 'settings' ? 'border-blue-400 text-gray-900' : ''"
         @click="onRailClick('settings')"

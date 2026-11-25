@@ -35,6 +35,7 @@ const EditorLoading = defineComponent({
           class: 'flex h-full w-full flex-col gap-2 overflow-hidden bg-white p-3',
           role: 'status',
           'aria-live': 'polite',
+          'data-testid': 'editor-loading-skeleton',
         },
         [
           h('span', { class: 'text-sm text-gray-500' }, EDITOR_TEXT.loadingEditor),
@@ -169,11 +170,13 @@ defineExpose({ revealLine })
 
 <template>
   <section
+    data-testid="editor-pane"
     class="editor-pane relative h-full w-full overflow-hidden"
     :aria-label="EDITOR_TEXT.ariaLabel"
   >
     <div
       v-if="phase === 'loading'"
+      data-testid="editor-loading-skeleton"
       class="flex h-full w-full items-center justify-center text-sm text-gray-500"
       role="status"
     >

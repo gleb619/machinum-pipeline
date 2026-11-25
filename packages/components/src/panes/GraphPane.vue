@@ -20,6 +20,7 @@ import {
 } from '../graph/layout'
 import { type StepLocation, type StepNodeData, nodeTypes, toStepNodeData } from '../graph/nodes'
 import { TEXT } from '../lib/contract'
+import type { GraphPaneHandle } from './types'
 
 /**
  * Read-only Studio graph pane (layout.md §10.5).
@@ -214,12 +215,13 @@ onBeforeUnmount(() => {
   if (resizeTimer) clearTimeout(resizeTimer)
 })
 
-defineExpose({ autoLayout, reload: () => reload(props.declared ?? null) })
+defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared ?? null) })
 </script>
 
 <template>
   <div
     ref="paneRoot"
+    data-testid="graph-pane"
     class="graph-surface relative flex h-full min-h-[320px] w-full flex-col overflow-hidden rounded-md border border-gray-300 bg-gray-50"
     style="height: 100%"
   >
@@ -232,7 +234,7 @@ defineExpose({ autoLayout, reload: () => reload(props.declared ?? null) })
       <button type="button" class="shrink-0 underline" @click="retry">Retry</button>
     </div>
 
-    <div v-if="hasGraph" class="relative min-h-0 flex-1">
+    <div v-if="hasGraph" data-testid="graph-canvas" class="relative min-h-0 flex-1">
       <VueFlow
         :nodes="nodes"
         :edges="edges"
@@ -278,7 +280,31 @@ defineExpose({ autoLayout, reload: () => reload(props.declared ?? null) })
       v-else
       class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 text-center text-sm"
     >
-      <p v-if="loading" class="text-gray-500">{{ TEXT.loadingPipelines }}</p>
+      <div
+        v-if="loading"
+        data-testid="graph-loading-skeleton"
+        role="status"
+        aria-busy="true"
+        class="flex w-full max-w-sm flex-col gap-3 px-2"
+      >
+        <span class="sr-only">{{ TEXT.loadingPipelines }}</span>
+        <div
+          v-for="(width, index) in [64, 48, 56, 40]"
+          :key="index"
+          aria-hidden="true"
+          class="flex items-center gap-2"
+        >
+          <span
+            class="h-8 shrink-0 animate-pulse rounded-md border border-gray-300 bg-gray-200"
+            :style="{ width: `${width}%`, animationDelay: `${index * 120}ms` }"
+          />
+          <span
+            v-if="index < 3"
+            class="h-px min-w-[24px] flex-1 animate-pulse bg-gray-300"
+            :style="{ animationDelay: `${index * 120}ms` }"
+          />
+        </div>
+      </div>
       <template v-else-if="error">
         <p role="alert" class="max-w-full break-words text-red-600">{{ error }}</p>
         <button type="button" class="text-red-600 underline" @click="retry">Retry</button>

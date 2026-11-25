@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Pane, Splitpanes } from 'splitpanes'
 import type { SplitpanesResizedPayload } from 'splitpanes'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import type { Component } from 'vue'
 import ToastRow from './components/ToastRow.vue'
 import {
@@ -10,17 +10,30 @@ import {
   fetchRouterCost,
   listPipelines,
   listRuns,
+  pauseRun,
+  resumeRun,
+  startRun,
 } from './lib/api'
 import { ROUTER_TOKEN_KEY } from './lib/contract'
 import EditorPane from './panes/EditorPane.vue'
 import GraphPane from './panes/GraphPane.vue'
-import type { EditorPaneHandle } from './panes/types'
+import type { EditorPaneHandle, GraphPaneHandle } from './panes/types'
+import HotkeyHost from './shell/HotkeyHost.vue'
 import PlaceholderPane from './shell/PlaceholderPane.vue'
 import Sidebar from './shell/Sidebar.vue'
 import StatusBar from './shell/StatusBar.vue'
 import TabStrip from './shell/TabStrip.vue'
 import Toolbar from './shell/Toolbar.vue'
-import { DEFAULT_SPLIT, loadSidebar, loadSplit, saveSidebar, saveSplit } from './shell/persist'
+import type { CommandId } from './shell/keymap'
+import {
+  DEFAULT_GRAPH_SPLIT,
+  loadGraphVisible,
+  loadSidebar,
+  loadSplit,
+  saveGraphVisible,
+  saveSidebar,
+  saveSplit,
+} from './shell/persist'
 import type { ToolbarTarget } from './shell/types'
 import PipelinesView from './views/PipelinesView.vue'
 import RouterView from './views/RouterView.vue'
@@ -102,7 +115,10 @@ const activeTab = computed<TabRef | null>(
 const toast = ref<string | null>(null)
 
 const sidebar = ref(loadSidebar())
-const splitSize = ref(loadSplit() ?? DEFAULT_SPLIT)
+const storedSplit = loadSplit()
+/** The flow panel is opt-in; its first open keeps the editor at a compact 60 % (user drags win). */
+const splitSize = ref(storedSplit ?? DEFAULT_GRAPH_SPLIT)
+const graphVisible = ref(loadGraphVisible())
 
 const pipelines = ref<PipelineInfo[]>([])
 const runs = ref<RunInfo[]>([])
@@ -143,6 +159,7 @@ const activePipeline = computed<string | null>(() => {
 })
 
 const editorRef = ref<EditorPaneHandle | null>(null)
+const graphRef = ref<GraphPaneHandle | null>(null)
 
 function onSelectStep(loc: { line: number }): void {
   editorRef.value?.revealLine(loc.line)
@@ -166,7 +183,6 @@ const statusRun = computed<{ id: string; state?: string } | null>(() => {
  * §10.3 target rule: the toolbar acts on the **active tab's** pipeline or run — never on a row
  * in another panel. A `view:` tab has no pipeline until it carries a breadcrumb.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const toolbarTarget = computed<ToolbarTarget | null>(() => {
   const tab = activeTab.value
   if (!tab) return null
@@ -183,6 +199,118 @@ const toolbarTarget = computed<ToolbarTarget | null>(() => {
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onToast(message: string): void {
   toast.value = message
+}
+
+function errorText(failure: unknown): string {
+  return failure instanceof Error ? failure.message : String(failure)
+}
+
+async function onRun(): Promise<void> {
+  const target = toolbarTarget.value
+  if (target?.kind !== 'pipeline') return
+  try {
+    const { runId } = await startRun(target.ref)
+    toast.value = `Run started: ${runId}`
+    void loadDocuments()
+  } catch (failure) {
+    toast.value = `Run failed: ${errorText(failure)}`
+  }
+}
+
+async function onPause(): Promise<void> {
+  const target = toolbarTarget.value
+  if (target?.kind !== 'run') return
+  try {
+    await pauseRun(target.ref)
+    toast.value = `Run paused: ${target.ref}`
+    void loadDocuments()
+  } catch (failure) {
+    toast.value = `Pause failed: ${errorText(failure)}`
+  }
+}
+
+async function onResume(): Promise<void> {
+  const target = toolbarTarget.value
+  if (target?.kind !== 'run') return
+  try {
+    await resumeRun(target.ref)
+    toast.value = `Run resumed: ${target.ref}`
+    void loadDocuments()
+  } catch (failure) {
+    toast.value = `Resume failed: ${errorText(failure)}`
+  }
+}
+
+async function onAutoLayout(): Promise<void> {
+  if (!activePipeline.value || !graphVisible.value) return
+  await graphRef.value?.autoLayout()
+}
+
+function onToggleGraph(): void {
+  graphVisible.value = !graphVisible.value
+  saveGraphVisible(graphVisible.value)
+  if (graphVisible.value && loadSplit() === null) splitSize.value = DEFAULT_GRAPH_SPLIT
+}
+
+/** Alt+F: the filter lives in the Pipelines sidebar panel, so reveal that panel first. */
+async function onFocusPipelineFilter(): Promise<void> {
+  sidebar.value = { ...sidebar.value, panel: 'pipelines', collapsed: false }
+  saveSidebar(sidebar.value)
+  await nextTick()
+  const input = document.querySelector<HTMLInputElement>('[data-testid="sidebar-pipelines-filter"]')
+  input?.focus()
+}
+
+function stepTab(delta: 1 | -1): void {
+  const list = tabs.value
+  if (list.length === 0) return
+  const index = list.findIndex((tab) => tab.id === activeId.value)
+  const next = list[(index + delta + list.length) % list.length]
+  if (next) workspace.activate(next.id)
+}
+
+function onCloseActiveTab(): void {
+  const tab = activeTab.value
+  if (tab) workspace.closeTab(tab.id)
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onCommand(command: CommandId): void {
+  switch (command) {
+    case 'run':
+      void onRun()
+      break
+    case 'pause':
+      void onPause()
+      break
+    case 'resume':
+      void onResume()
+      break
+    case 'auto-layout':
+      void onAutoLayout()
+      break
+    case 'toggle-graph':
+      onToggleGraph()
+      break
+    case 'toggle-sidebar':
+      onToggleSidebar(!sidebar.value.collapsed)
+      break
+    case 'focus-pipeline-filter':
+      void onFocusPipelineFilter()
+      break
+    case 'next-tab':
+      stepTab(1)
+      break
+    case 'prev-tab':
+      stepTab(-1)
+      break
+    case 'close-tab':
+      onCloseActiveTab()
+      break
+    default:
+      // `stop` and `save` have no endpoint yet; their buttons stay disabled.
+      break
+  }
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -222,7 +350,6 @@ function onSelectPanel(name: ViewName): void {
   saveSidebar(sidebar.value)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onToggleSidebar(collapsed: boolean): void {
   sidebar.value = { ...sidebar.value, collapsed }
   saveSidebar(sidebar.value)
@@ -230,6 +357,8 @@ function onToggleSidebar(collapsed: boolean): void {
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onResized(payload: SplitpanesResizedPayload): void {
+  // With the flow panel hidden there is a single pane at 100 %; that is not a user-chosen split.
+  if (!graphVisible.value || payload.panes.length < 2) return
   const size = payload.panes[0]?.size
   if (size === undefined) return
   splitSize.value = size
@@ -315,8 +444,22 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex h-screen flex-col overflow-hidden bg-gray-50 text-gray-900">
-    <Toolbar :title="activeTitle" :target="toolbarTarget" />
+  <div
+    data-testid="app-shell"
+    class="flex h-screen flex-col overflow-hidden bg-gray-50 text-gray-900"
+  >
+    <HotkeyHost @command="onCommand" />
+
+    <Toolbar
+      :title="activeTitle"
+      :target="toolbarTarget"
+      :graph-visible="graphVisible"
+      @run="onRun"
+      @pause="onPause"
+      @resume="onResume"
+      @auto-layout="onAutoLayout"
+      @toggle-graph="onToggleGraph"
+    />
 
     <TabStrip
       :tabs="tabs"
@@ -345,9 +488,14 @@ onBeforeUnmount(() => {
 
       <div class="flex min-w-0 flex-1 flex-col">
         <div class="min-h-0 flex-1">
-          <Splitpanes class="h-full w-full" :keyboard-step="2" @resized="onResized">
-            <Pane :size="splitSize" :min-size="25">
-              <div class="h-full overflow-hidden">
+          <Splitpanes
+            data-testid="workspace-panes"
+            class="h-full w-full"
+            :keyboard-step="2"
+            @resized="onResized"
+          >
+            <Pane :size="graphVisible ? splitSize : 100" :min-size="25">
+              <div data-testid="main-pane" class="h-full overflow-hidden">
                 <EditorPane
                   v-if="activePipeline"
                   ref="editorRef"
@@ -370,15 +518,18 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </Pane>
-            <Pane :size="100 - splitSize" :min-size="25">
-              <GraphPane
-                v-if="activePipeline"
-                :key="`graph:${activePipeline}`"
-                :declared="activePipeline"
-                @select-step="onSelectStep"
-              />
-              <div v-else class="h-full overflow-auto p-4 text-sm text-gray-500">
-                Open a pipeline to see its step graph.
+            <Pane v-if="graphVisible" :size="100 - splitSize" :min-size="25">
+              <div data-testid="graph-pane-slot" class="h-full overflow-hidden">
+                <GraphPane
+                  v-if="activePipeline"
+                  ref="graphRef"
+                  :key="`graph:${activePipeline}`"
+                  :declared="activePipeline"
+                  @select-step="onSelectStep"
+                />
+                <div v-else class="h-full overflow-auto p-4 text-sm text-gray-500">
+                  Open a pipeline to see its step graph.
+                </div>
               </div>
             </Pane>
           </Splitpanes>

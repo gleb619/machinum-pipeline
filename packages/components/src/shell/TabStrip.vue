@@ -143,6 +143,8 @@ function activateFromMenu(id: string): void {
         type="button"
         aria-label="All tabs"
         aria-haspopup="menu"
+        data-tooltip="All tabs"
+        data-tooltip-align="end"
         :aria-expanded="menuOpen"
         data-testid="tabstrip-menu-button"
         class="flex h-8 w-7 items-center justify-center text-gray-600 hover:text-gray-900"

@@ -33,10 +33,15 @@ const stateDot = computed(() => (props.state ? stateGlyph(props.state) : ''))
 
 <template>
   <footer
+    data-testid="status-bar"
     class="flex h-6 shrink-0 items-center gap-3 border-t border-gray-300 bg-gray-100 px-2 text-xs text-gray-600"
   >
     <template v-if="state">
-      <span class="flex items-center gap-1 font-medium uppercase" :class="stateClass">
+      <span
+        data-testid="status-run"
+        class="flex items-center gap-1 font-medium uppercase"
+        :class="stateClass"
+      >
         <span aria-hidden="true">{{ stateDot }}</span>
         {{ stateText }}
       </span>
@@ -50,7 +55,7 @@ const stateDot = computed(() => (props.state ? stateGlyph(props.state) : ''))
 
     <span class="flex-1" />
 
-    <span class="font-mono">SSE {{ sse ? '●' : '○' }}</span>
+    <span data-testid="status-sse" class="font-mono">SSE {{ sse ? '●' : '○' }}</span>
     <span v-if="cursor" class="font-mono">Ln {{ cursor.line }}, Col {{ cursor.col }}</span>
   </footer>
 </template>

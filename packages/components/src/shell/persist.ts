@@ -10,6 +10,7 @@ import { VIEW_TITLES, type ViewName } from '../workspace/routes'
 
 export const SIDEBAR_STORAGE_KEY = 'mt-sidebar'
 export const SPLIT_STORAGE_KEY = 'mt-split'
+export const GRAPH_VISIBLE_STORAGE_KEY = 'mt-graph-visible'
 
 /** §10.2: the sidebar is a 48 px rail that expands into a 240 px document panel. */
 export interface SidebarState {
@@ -21,11 +22,17 @@ export interface SidebarState {
 /** §10.6: the editor pane gets 45 % on a cold load. */
 export const DEFAULT_SPLIT = 45
 
+/** §10.6: the flow panel is opt-in; its first open uses a compact 60 / 40 split. */
+export const DEFAULT_GRAPH_SPLIT = 60
+
 /** §10.6: neither side may shrink below 25 %. */
 export const MIN_SPLIT = 25
 export const MAX_SPLIT = 100 - MIN_SPLIT
 
 export const DEFAULT_SIDEBAR: SidebarState = { collapsed: false, panel: 'pipelines' }
+
+/** The flow panel is hidden until the user asks for it; the preference survives reloads. */
+export const DEFAULT_GRAPH_VISIBLE = false
 
 function resolveStorage(storage?: WorkspaceStorage | null): WorkspaceStorage | null {
   if (storage !== undefined) return storage
@@ -101,4 +108,26 @@ export function saveSplit(size: number, storage?: WorkspaceStorage | null): void
 export function clampSplit(size: number): number {
   if (!Number.isFinite(size)) return DEFAULT_SPLIT
   return Math.min(MAX_SPLIT, Math.max(MIN_SPLIT, size))
+}
+
+/** Read `mt-graph-visible`; a missing, corrupt or denied value means "hidden". */
+export function loadGraphVisible(storage?: WorkspaceStorage | null): boolean {
+  const target = resolveStorage(storage)
+  if (!target) return DEFAULT_GRAPH_VISIBLE
+  try {
+    return target.getItem(GRAPH_VISIBLE_STORAGE_KEY) === 'true'
+  } catch {
+    return DEFAULT_GRAPH_VISIBLE
+  }
+}
+
+/** Persist the flow-panel visibility; a storage failure is swallowed (best-effort). */
+export function saveGraphVisible(visible: boolean, storage?: WorkspaceStorage | null): void {
+  const target = resolveStorage(storage)
+  if (!target) return
+  try {
+    target.setItem(GRAPH_VISIBLE_STORAGE_KEY, String(visible))
+  } catch {
+    // Private mode / quota: persistence is best-effort, never fatal.
+  }
 }

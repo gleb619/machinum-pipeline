@@ -129,7 +129,9 @@ Every list row has the same anatomy: **identity block on the left, actions on th
 
 Button labels are literal words: `Run`, `Pause`, `Resume` (and `Stop`). The glyph is a decorative 16×16 inline
 SVG from `shell/icons.ts`, never text; hotkeys live in `HOTKEYS` and reach the button as
-`title`/`aria-keyshortcuts`. Do not rename, reorder or move them to the left. Buttons stay at the row's right edge.
+`title`/`aria-keyshortcuts`/`data-tooltip`. `shell/keymap.ts` matches `event.code`; holding Alt sets
+`html.show-hotkeys` so every `[data-tooltip]` control shows its bubble. Do not rename, reorder or move them to the
+left. Buttons stay at the row's right edge.
 
 ## 5. State colours
 

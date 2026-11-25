@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DEFAULT_GRAPH_SPLIT,
+  DEFAULT_GRAPH_VISIBLE,
   DEFAULT_SIDEBAR,
   DEFAULT_SPLIT,
+  GRAPH_VISIBLE_STORAGE_KEY,
   SIDEBAR_STORAGE_KEY,
   SPLIT_STORAGE_KEY,
   clampSplit,
+  loadGraphVisible,
   loadSidebar,
   loadSplit,
+  saveGraphVisible,
   saveSidebar,
   saveSplit,
 } from './persist'
@@ -25,10 +30,28 @@ function memoryStorage(): {
 }
 
 describe('shell persistence', () => {
-  it('defaults to the expanded sidebar and the default split', () => {
+  it('defaults to the expanded sidebar, the default split and a hidden flow panel', () => {
     expect(loadSidebar(memoryStorage())).toEqual(DEFAULT_SIDEBAR)
     expect(loadSplit(memoryStorage())).toBeNull()
     expect(DEFAULT_SPLIT).toBe(45)
+    expect(DEFAULT_GRAPH_SPLIT).toBe(60)
+    expect(loadGraphVisible(memoryStorage())).toBe(DEFAULT_GRAPH_VISIBLE)
+    expect(DEFAULT_GRAPH_VISIBLE).toBe(false)
+  })
+
+  it('round-trips the flow-panel visibility under mt-graph-visible', () => {
+    const storage = memoryStorage()
+    saveGraphVisible(true, storage)
+    expect(storage.getItem(GRAPH_VISIBLE_STORAGE_KEY)).toBe('true')
+    expect(loadGraphVisible(storage)).toBe(true)
+    saveGraphVisible(false, storage)
+    expect(loadGraphVisible(storage)).toBe(false)
+  })
+
+  it('treats any non-true flow-panel value as hidden', () => {
+    const storage = memoryStorage()
+    storage.setItem(GRAPH_VISIBLE_STORAGE_KEY, 'yes')
+    expect(loadGraphVisible(storage)).toBe(false)
   })
 
   it('round-trips the sidebar state under mt-sidebar', () => {
@@ -77,7 +100,9 @@ describe('shell persistence', () => {
     }
     expect(loadSidebar(denied)).toEqual(DEFAULT_SIDEBAR)
     expect(loadSplit(denied)).toBeNull()
+    expect(loadGraphVisible(denied)).toBe(false)
     expect(() => saveSidebar(DEFAULT_SIDEBAR, denied)).not.toThrow()
     expect(() => saveSplit(50, denied)).not.toThrow()
+    expect(() => saveGraphVisible(true, denied)).not.toThrow()
   })
 })

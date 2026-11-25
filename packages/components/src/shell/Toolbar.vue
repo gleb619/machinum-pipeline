@@ -10,14 +10,17 @@ import type { ToolbarTarget } from './types'
  * All six buttons render; a button is `disabled` (never hidden) when the active tab cannot act.
  * The buttons read the **active tab's** pipeline/run only — the target rule.
  *
- * Labels are word-only from `BUTTONS`; the glyph is a 16×16 inline SVG (`shell/icons.ts`). The
- * hotkey is metadata (`title` + `aria-keyshortcuts`) — no listener is installed here.
+ * Labels are word-only from `BUTTONS`; the glyph is a 16×16 inline SVG (`shell/icons.ts`).
+ * `aria-keyshortcuts`/`title`/`data-tooltip` come from `HOTKEYS`; `HotkeyHost` installs the
+ * window listener and `html.show-hotkeys` reveals the bubbles while Alt is held.
  */
 const props = defineProps<{
   /** Active tab title / breadcrumb. */
   title: string
   /** The active tab's pipeline or run; `null` when the active tab has no target. */
   target: ToolbarTarget | null
+  /** Flow panel visibility; Auto-layout only makes sense while it is on screen. */
+  graphVisible?: boolean
 }>()
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -28,27 +31,23 @@ const emit = defineEmits<{
   stop: []
   'auto-layout': []
   save: []
+  'toggle-graph': []
 }>()
 
-// T266 renders the toolbar only. Run/Pause/Resume wiring is T270, Stop needs
-// `POST /api/runs/:id/stop`, Auto-layout needs the graph pane (T269) and Save needs a write API
-// (v1.1). The buttons ship disabled, not hidden.
-const V1_ACTIONS_WIRED: boolean = false
-
+// Run/Pause/Resume call the existing API from App. Stop needs `POST /api/runs/:id/stop`, Save
+// needs a write API (v1.1) and Auto-layout needs the flow panel on screen. Disabled, not hidden.
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const canRun = computed(() => V1_ACTIONS_WIRED && props.target?.kind === 'pipeline')
+const canRun = computed(() => props.target?.kind === 'pipeline')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const canPause = computed(
-  () => V1_ACTIONS_WIRED && props.target?.kind === 'run' && props.target.state === 'running',
-)
+const canPause = computed(() => props.target?.kind === 'run' && props.target.state === 'running')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const canResume = computed(
-  () => V1_ACTIONS_WIRED && props.target?.kind === 'run' && props.target.state === 'paused',
-)
+const canResume = computed(() => props.target?.kind === 'run' && props.target.state === 'paused')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const canStop = computed(() => false)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const canAutoLayout = computed(() => false)
+const canAutoLayout = computed(
+  () => props.graphVisible === true && props.target?.kind === 'pipeline',
+)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const canSave = computed(() => false)
 
@@ -87,6 +86,7 @@ function hint(label: string, shortcut: string): string {
         :disabled="!canRun"
         :class="[BASE, GREEN]"
         :title="hint(BUTTONS.run, HOTKEYS.run)"
+        :data-tooltip="hint(BUTTONS.run, HOTKEYS.run)"
         :aria-keyshortcuts="HOTKEYS.run"
         @click="emit('run')"
       >
@@ -110,6 +110,7 @@ function hint(label: string, shortcut: string): string {
         :disabled="!canPause"
         :class="[BASE, YELLOW]"
         :title="hint(BUTTONS.pause, HOTKEYS.pause)"
+        :data-tooltip="hint(BUTTONS.pause, HOTKEYS.pause)"
         :aria-keyshortcuts="HOTKEYS.pause"
         @click="emit('pause')"
       >
@@ -133,6 +134,7 @@ function hint(label: string, shortcut: string): string {
         :disabled="!canResume"
         :class="[BASE, GREEN]"
         :title="hint(BUTTONS.resume, HOTKEYS.resume)"
+        :data-tooltip="hint(BUTTONS.resume, HOTKEYS.resume)"
         :aria-keyshortcuts="HOTKEYS.resume"
         @click="emit('resume')"
       >
@@ -156,6 +158,7 @@ function hint(label: string, shortcut: string): string {
         :disabled="!canStop"
         :class="[BASE, RED]"
         :title="hint(BUTTONS.stop, HOTKEYS.stop)"
+        :data-tooltip="hint(BUTTONS.stop, HOTKEYS.stop)"
         :aria-keyshortcuts="HOTKEYS.stop"
         @click="emit('stop')"
       >
@@ -178,10 +181,40 @@ function hint(label: string, shortcut: string): string {
     <div class="flex shrink-0 items-center gap-2">
       <button
         type="button"
+        data-testid="toolbar-toggle-graph"
+        :aria-pressed="graphVisible === true"
+        aria-label="Toggle flow panel"
+        :title="hint('Flow', HOTKEYS.toggleGraph)"
+        :data-tooltip="hint('Flow', HOTKEYS.toggleGraph)"
+        :aria-keyshortcuts="HOTKEYS.toggleGraph"
+        class="inline-flex h-7 w-7 items-center justify-center rounded-md border"
+        :class="
+          graphVisible === true
+            ? 'border-blue-400 bg-blue-400/10 text-blue-600'
+            : 'border-gray-300 bg-gray-100 text-gray-600 hover:opacity-80'
+        "
+        @click="emit('toggle-graph')"
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-3.5 w-3.5"
+        >
+          <path v-for="d in ICONS.layout" :key="d" :d="d" />
+        </svg>
+      </button>
+      <button
+        type="button"
         data-testid="toolbar-auto-layout"
         :disabled="!canAutoLayout"
         :class="[BASE, NEUTRAL]"
         :title="hint(BUTTONS.autoLayout, HOTKEYS.autoLayout)"
+        :data-tooltip="hint(BUTTONS.autoLayout, HOTKEYS.autoLayout)"
         :aria-keyshortcuts="HOTKEYS.autoLayout"
         @click="emit('auto-layout')"
       >
@@ -205,6 +238,7 @@ function hint(label: string, shortcut: string): string {
         :disabled="!canSave"
         :class="[BASE, NEUTRAL]"
         :title="hint(BUTTONS.save, HOTKEYS.save)"
+        :data-tooltip="hint(BUTTONS.save, HOTKEYS.save)"
         :aria-keyshortcuts="HOTKEYS.save"
         @click="emit('save')"
       >

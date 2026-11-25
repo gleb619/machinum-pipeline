@@ -20,3 +20,11 @@ export interface EditorPaneHandle {
   /** Reveal a 1-based line (node-select, T269). Queued while Monaco is still loading. */
   revealLine(line: number): void
 }
+
+/** Imperative methods exposed by the read-only graph pane. */
+export interface GraphPaneHandle {
+  /** Re-run dagre from scratch and fit the view (toolbar Auto-layout / Alt+L). */
+  autoLayout(): Promise<void>
+  /** Refetch the graph for the current `declared` pipeline. */
+  reload(): Promise<void>
+}
