@@ -248,6 +248,10 @@ function boot(): void {
 function onHashChange(): void {
   const route = parseHash(window.location.hash)
   if (!route) return
+  // `#/p/a%2Fb.ts` and `#/p/a/b.ts` are the same tab; always settle on the canonical spelling so
+  // copied links, back/forward and hand-edited fragments all show the literal path.
+  const canonical = tabToHash(route)
+  if (canonical !== window.location.hash) browserHistory.replace(canonical)
   const current = state.value
   const existing = current.tabs.find((tab) => tab.id === route.id)
   if (existing) {

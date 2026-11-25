@@ -27,7 +27,8 @@ describe('hash routes', () => {
     ['#/router', 'view:router', 'Router'],
     ['#/workers', 'view:workers', 'Workers'],
     ['#/settings', 'view:settings', 'Settings'],
-    ['#/p/pipelines%2Fbooks.ts', 'pipeline:pipelines/books.ts', 'books.ts'],
+    ['#/p/pipelines/books.ts', 'pipeline:pipelines/books.ts', 'books.ts'],
+    ['#/p/pipelines/normalization.ts', 'pipeline:pipelines/normalization.ts', 'normalization.ts'],
     ['#/p/books', 'pipeline:books', 'books.ts'],
     ['#/runs/8f3a', 'run:8f3a', 'run 8f3a'],
   ])('round-trips %s', (hash, id, title) => {
@@ -37,6 +38,23 @@ describe('hash routes', () => {
     expect(tab.id).toBe(id)
     expect(tab.title).toBe(title)
     expect(tabToHash(tab)).toBe(hash)
+  })
+
+  it('accepts the legacy single-segment %2F spelling and canonicalises it', () => {
+    const legacy = parseHash('#/p/pipelines%2Fnormalization.ts')
+    expect(legacy?.id).toBe('pipeline:pipelines/normalization.ts')
+    expect(legacy && tabToHash(legacy)).toBe('#/p/pipelines/normalization.ts')
+
+    // `%2F` still works in the middle of a multi-segment path.
+    const mixed = parseHash('#/p/pipelines%2Fsub/books.ts')
+    expect(mixed?.id).toBe('pipeline:pipelines/sub/books.ts')
+    expect(mixed && tabToHash(mixed)).toBe('#/p/pipelines/sub/books.ts')
+  })
+
+  it('round-trips a literal slash path without escaping it', () => {
+    const tab = parseHash('#/p/pipelines/normalization.ts')
+    expect(tab?.id).toBe('pipeline:pipelines/normalization.ts')
+    expect(tab && tabToHash(tab)).toBe('#/p/pipelines/normalization.ts')
   })
 
   it('rejects unknown fragments, malformed ids and broken escapes', () => {
@@ -100,6 +118,22 @@ describe('resolveRoute precedence: URL > restore > default', () => {
 
     expect(ids(result.state)).toEqual(['view:pipelines', 'view:runs'])
     expect(result.state.activeId).toBe('view:runs')
+  })
+
+  it('rewrites the legacy %2F spelling to the canonical literal-slash fragment', () => {
+    const result = resolved({ hash: '#/p/pipelines%2Fnormalization.ts', restored: null })
+
+    expect(result.state.activeId).toBe('pipeline:pipelines/normalization.ts')
+    expect(result.hash).toBe('#/p/pipelines/normalization.ts')
+    expect(result.rewrite).toBe(true)
+  })
+
+  it('does not rewrite a fragment that is already canonical', () => {
+    const result = resolved({ hash: '#/p/pipelines/normalization.ts', restored: null })
+
+    expect(result.state.activeId).toBe('pipeline:pipelines/normalization.ts')
+    expect(result.hash).toBe('#/p/pipelines/normalization.ts')
+    expect(result.rewrite).toBe(false)
   })
 
   it('a deep link on a cold load works without sidebar state or a restore payload', () => {

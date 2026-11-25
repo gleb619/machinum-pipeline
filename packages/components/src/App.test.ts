@@ -202,12 +202,36 @@ describe('App shell', () => {
   })
 
   it('opens a pipeline tab from a cold #/p/<declared> load', async () => {
-    window.history.replaceState(null, '', '/#/p/samples%2Fdemo.ts')
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
     const wrapper = mount(App)
     await flushPromises()
 
     expect(tabTitles(wrapper)).toContain('≡demo.ts')
     expect(activeTitle(wrapper)).toBe('≡demo.ts')
+    expect(window.location.hash).toBe('#/p/samples/demo.ts')
+    wrapper.unmount()
+  })
+
+  it('rewrites a legacy %2F pipeline deep link to the canonical literal path', async () => {
+    window.history.replaceState(null, '', '/#/p/samples%2Fdemo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    expect(activeTitle(wrapper)).toBe('≡demo.ts')
+    expect(window.location.hash).toBe('#/p/samples/demo.ts')
+    wrapper.unmount()
+  })
+
+  it('canonicalises an in-page hash change without opening a duplicate tab', async () => {
+    const wrapper = mount(App)
+    await flushPromises()
+
+    window.history.replaceState(null, '', '/#/p/samples%2Fdemo.ts')
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    await flushPromises()
+
+    expect(window.location.hash).toBe('#/p/samples/demo.ts')
+    expect(tabTitles(wrapper).filter((title) => title === '≡demo.ts')).toHaveLength(1)
     wrapper.unmount()
   })
 })

@@ -117,11 +117,13 @@ is open-or-focus, never a second copy:
 | `#/router` | `view:router` |
 | `#/workers` | `view:workers` |
 | `#/settings` | `view:settings` |
-| `#/p/<encodeURIComponent(declared)>` | `pipeline:<declared>` |
+| `#/p/<declared>` (literal `/`, e.g. `#/p/pipelines/books.ts`) | `pipeline:<declared>` |
 | `#/runs/<id>` | `run:<id>` |
 
 - Browser back/forward walks **workspace history** (open, focus, close, preview replacement), not document reloads.
   Push history on open/activate/pin; use `replaceState` when a preview is replaced in place.
+- Pipeline routes keep `/` literal and percent-encode only each path segment. The legacy single-segment spelling
+  (`#/p/pipelines%2Fbooks.ts`) still parses, but boot and `hashchange` rewrite it to the canonical form.
 - Load precedence: **URL > `mt-workspace` restore > default**. A valid URL wins over persisted state; a route that
   cannot be resolved (unknown `:declared`, pruned run) drops that tab, rewrites the hash to `#/pipelines`, and opens
   `view:pipelines` if nothing else remains. Unknown ids loaded from restore are dropped silently (§10.9 rule 8).

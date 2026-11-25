@@ -108,7 +108,14 @@ export function tabToHash(tab: TabRef): string {
     return isViewName(name) ? `#/${name}` : DEFAULT_HASH
   }
   if (tab.id.startsWith('pipeline:')) {
-    return `#/p/${encodeURIComponent(tab.id.slice('pipeline:'.length))}`
+    // Pipeline ids are paths: keep `/` literal so the fragment reads like the file path, and
+    // encode only the characters that cannot appear raw in a URL segment.
+    const declared = tab.id.slice('pipeline:'.length)
+    const encoded = declared
+      .split('/')
+      .map((segment) => encodeURIComponent(segment))
+      .join('/')
+    return `#/p/${encoded}`
   }
   if (tab.id.startsWith('run:')) {
     return `#/runs/${tab.id.slice('run:'.length)}`
@@ -124,7 +131,14 @@ function safeDecode(value: string): string | null {
   }
 }
 
-/** Parse `#/pipelines`, `#/runs/<id>`, `#/p/<encoded>` …; anything else is not a route. */
+/**
+ * Parse `#/pipelines`, `#/runs/<id>`, `#/p/<declared>` …
+ *
+ * Pipeline ids are paths, so every segment after `p` belongs to the id. Both the canonical
+ * spelling (`#/p/pipelines/books.ts`) and the legacy single-segment spelling
+ * (`#/p/pipelines%2Fbooks.ts`) parse to the same tab; callers rewrite to the canonical form.
+ * Anything else is not a route.
+ */
 export function parseHash(hash: string): TabRef | null {
   if (!hash) return null
   const fragment = hash.startsWith('#') ? hash.slice(1) : hash
@@ -137,15 +151,19 @@ export function parseHash(hash: string): TabRef | null {
     const name = segments[0]
     return name !== undefined && isViewName(name) ? viewTab(name) : null
   }
-  if (segments.length === 2) {
-    const head = segments[0]
-    const tail = segments[1]
-    if (head === undefined || tail === undefined || tail.length === 0) return null
-    if (head === 'p') {
-      const declared = safeDecode(tail)
-      return declared ? pipelineTab(declared) : null
+  const head = segments[0]
+  if (head === 'p') {
+    const declared: string[] = []
+    for (const segment of segments.slice(1)) {
+      const value = safeDecode(segment)
+      if (value === null || value.length === 0) return null
+      declared.push(value)
     }
-    if (head === 'runs') return runTab(tail)
+    return declared.length > 0 ? pipelineTab(declared.join('/')) : null
+  }
+  if (head === 'runs' && segments.length === 2) {
+    const tail = segments[1]
+    return tail !== undefined && tail.length > 0 ? runTab(tail) : null
   }
   return null
 }
