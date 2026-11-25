@@ -86,6 +86,12 @@ export async function main(): Promise<void> {
       await skillCommand(args.slice(1))
       break
     }
+    case 'agent': {
+      // Lazy-load: the agent runtime pulls Pi (optional dependency) only when used
+      const { agentCommand } = await import('./commands/agent.js')
+      await agentCommand(args.slice(1))
+      break
+    }
     case 'mcp':
       console.error('mt mcp — not yet implemented')
       process.exit(1)
@@ -114,6 +120,7 @@ Commands:
   router [opts]          Start LLM router proxy (--help)
   vault <sub>            Manage the vault: list|show|add|rm|path|init|vlt-install|vlt-status (--help)
   skill [opts]           Print/install the agent skill (SKILL.md): --out|--install|--target|--path (--help)
+  agent [opts]           Run the mt agent (one-shot -p or REPL): --mode|--model|--cwd|--json (--help)
   mcp                    Start MCP server over stdio
 
 Options:

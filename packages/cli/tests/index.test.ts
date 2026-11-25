@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { agentCommand } from '../src/commands/agent.js'
 import { explainCommand } from '../src/commands/explain.js'
 import { infoCommand } from '../src/commands/info.js'
 import { initCommand } from '../src/commands/init.js'
@@ -44,6 +45,10 @@ vi.mock('../src/commands/vault.js', () => ({
 
 vi.mock('../src/commands/skill.js', () => ({
   skillCommand: vi.fn(),
+}))
+
+vi.mock('../src/commands/agent.js', () => ({
+  agentCommand: vi.fn(),
 }))
 
 describe('CLI entry point', () => {
@@ -124,6 +129,12 @@ describe('CLI entry point', () => {
     process.argv = ['node', 'mt', 'skill', '--path']
     await main()
     expect(skillCommand).toHaveBeenCalledWith(['--path'])
+  })
+
+  it('calls agent command', async () => {
+    process.argv = ['node', 'mt', 'agent', '-p', 'hi', '--mode', 'book']
+    await main()
+    expect(agentCommand).toHaveBeenCalledWith(['-p', 'hi', '--mode', 'book'])
   })
 
   it('shows help for --help', async () => {
