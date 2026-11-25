@@ -1,6 +1,6 @@
 # machinum-pipeline
 
-**machinum-pipeline** (`mt`) is a text-processing engine built for long-form content — primarily books.
+**machinum-pipeline** (`mt`) — **mt** stands for **machinima translate**, a similar to telegram group that do book translations. It is a text-processing engine built for long-form content — primarily books.
 It takes a manuscript from a source (a file, an HTTP endpoint, a git worktree), pushes it through a chain of
 processing tools (validation, splitting, translation, formatting…), and writes the result to a target —
 reliably, resumably, and observable.

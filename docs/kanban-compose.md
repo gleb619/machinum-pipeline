@@ -84,7 +84,7 @@ at compose jobs | logs <name> | stop <name>                  # manage background
 
 ### Follow flow (poll → take → work → repeat)
 
-```
+```text
 at kanban next [--json]        POLL   first unblocked task: In Progress wins, else Backlog by priority then ID
         │                              (read-only, free; exit 0 + "no executable task" when drained)
         ▼

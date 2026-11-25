@@ -31,7 +31,7 @@ Invoke before any work:
 
 ## State machine
 
-```
+```text
 CHECK ─► INVESTIGATE ─► PICK ─► REGISTER ─► REPORT ─► ⏸
   │ invalid board        │ no good idea
   ▼ ⏸ one line           ▼ ⏸ one line
