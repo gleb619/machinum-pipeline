@@ -26,6 +26,7 @@ export {
   setLogFormat,
 } from './logging.js'
 export type { LogFormat, LogSeverity } from './logging.js'
+export * from './agent/index.js'
 export { acquireListener, hostsShareListener } from './http-listener.js'
 export type { ListenerFactory } from './http-listener.js'
 export { Store } from './store.js'
