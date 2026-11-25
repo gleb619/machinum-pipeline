@@ -66,6 +66,8 @@ export interface WorkspaceStore {
   openTab(ref: TabRef): WorkspaceState
   pinTab(id: string): WorkspaceState
   closeTab(id: string): WorkspaceState
+  closeTabs(ids: string[]): WorkspaceState
+  reorderTabs(ids: string[]): WorkspaceState
   activate(id: string): WorkspaceState
 }
 
@@ -77,6 +79,19 @@ function normalizeTab(ref: TabRef): TabRef {
   return ref.preview === true
     ? { id: ref.id, kind: ref.kind, title: ref.title, preview: true }
     : pinnedCopy(ref)
+}
+
+/** True when `ids` is a permutation of the tab ids in `tabs`. */
+function isPermutation(ids: string[], tabs: TabRef[]): boolean {
+  if (ids.length !== tabs.length) return false
+  const current = new Set(tabs.map((tab) => tab.id))
+  if (current.size !== tabs.length) return false
+  const seen = new Set<string>()
+  for (const id of ids) {
+    if (!current.has(id) || seen.has(id)) return false
+    seen.add(id)
+  }
+  return true
 }
 
 export function useWorkspace(options: WorkspaceOptions = {}): WorkspaceStore {
@@ -174,6 +189,49 @@ export function useWorkspace(options: WorkspaceOptions = {}): WorkspaceStore {
         activeId = (right ?? left)?.id ?? DEFAULT_TAB_ID
       }
       return commit({ tabs: remaining, activeId }, 'push')
+    },
+
+    /**
+     * Close a set of tabs in one history step. A closed active tab falls to the nearest survivor
+     * right of the leftmost closed position, then left, then the pipelines floor.
+     */
+    closeTabs(ids) {
+      const state = holder.get()
+      if (ids.length === 0) return state
+      const requested = new Set(ids)
+      const closed = new Set(state.tabs.filter((tab) => requested.has(tab.id)).map((tab) => tab.id))
+      if (closed.size === 0) return state
+
+      const tabs = state.tabs.filter((tab) => !closed.has(tab.id))
+      if (tabs.length === 0) return commit(defaultWorkspaceState(), 'push')
+
+      let activeId = state.activeId
+      if (closed.has(state.activeId)) {
+        const leftmost = state.tabs.findIndex((tab) => closed.has(tab.id))
+        const right = state.tabs.slice(leftmost + 1).find((tab) => !closed.has(tab.id))
+        const left = state.tabs
+          .slice(0, leftmost)
+          .reverse()
+          .find((tab) => !closed.has(tab.id))
+        const neighbour = right ?? left
+        if (!neighbour) return commit(defaultWorkspaceState(), 'push')
+        activeId = neighbour.id
+      }
+      return commit({ tabs, activeId }, 'push')
+    },
+
+    /** Reorder tabs to a permutation of the current ids; invalid input is a no-op. */
+    reorderTabs(ids) {
+      const state = holder.get()
+      if (!isPermutation(ids, state.tabs)) return state
+      const byId = new Map(state.tabs.map((tab) => [tab.id, tab]))
+      const tabs: TabRef[] = []
+      for (const id of ids) {
+        const tab = byId.get(id)
+        if (!tab) return state
+        tabs.push(tab)
+      }
+      return commit({ tabs, activeId: state.activeId }, 'replace')
     },
 
     /** Rule 1: focussing the active tab is a no-op (no remount, refetch or scroll reset). */

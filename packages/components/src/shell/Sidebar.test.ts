@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PipelineInfo, RunInfo } from '../lib/api'
+import type { ViewName } from '../workspace/routes'
 import Sidebar from './Sidebar.vue'
 
 const PIPELINES = [
@@ -16,8 +17,8 @@ const mounted: { unmount(): void }[] = []
 function mountSidebar(
   overrides: Partial<{
     collapsed: boolean
-    panel: 'info' | 'pipelines' | 'runs' | 'router' | 'workers' | 'settings' | null
-    activeView: 'info' | 'pipelines' | 'runs' | 'router' | 'workers' | 'settings' | null
+    panel: ViewName | null
+    activeView: ViewName | null
     pipelines: PipelineInfo[]
     runs: RunInfo[]
   }> = {},
@@ -56,7 +57,20 @@ describe('Sidebar', () => {
     const labels = wrapper
       .findAll('[role="tablist"] [role="tab"]')
       .map((tab) => tab.attributes('aria-label'))
-    expect(labels).toEqual(['Info', 'Pipelines', 'Runs', 'Router', 'Workers', 'Settings'])
+    expect(labels).toEqual([
+      'Info',
+      'Pipelines',
+      'Runs',
+      'Router',
+      'Workers',
+      'Tools',
+      'Waypoints',
+      'Filters',
+      'Vault',
+      'Skill',
+      'MCP',
+      'Settings',
+    ])
   })
 
   it('gives the toggle button the expanded and controls attributes', () => {
@@ -103,6 +117,41 @@ describe('Sidebar', () => {
     expect(panel.text()).not.toContain('No documents.')
     await wrapper.get('[data-testid="sidebar-info-open"]').trigger('click')
     expect(wrapper.emitted('open-screen')).toEqual([['info']])
+  })
+
+  it('separates workers and filters with thin rules', () => {
+    const wrapper = mountSidebar()
+    const separators = wrapper.findAll('[role="separator"]')
+    expect(separators).toHaveLength(2)
+    for (const separator of separators) {
+      expect(separator.classes()).toEqual(
+        expect.arrayContaining(['my-1', 'h-px', 'w-6', 'bg-gray-300']),
+      )
+    }
+  })
+
+  it('exposes stable rail ids for the registry stubs', () => {
+    const wrapper = mountSidebar()
+    for (const name of ['tools', 'waypoints', 'filters', 'vault', 'skill', 'mcp']) {
+      expect(wrapper.find(`[data-testid="sidebar-${name}"]`).exists()).toBe(true)
+    }
+  })
+
+  it('renders a registry stub panel and opens its screen', async () => {
+    const wrapper = mountSidebar({ panel: 'tools' })
+    const panel = wrapper.get('[data-testid="sidebar-tools-panel"]')
+    expect(panel.text()).toContain('Tool catalogue')
+    expect(panel.text()).toContain('Tracked as T376')
+    expect(panel.text()).not.toContain('No documents.')
+
+    await wrapper.get('[data-testid="sidebar-tools-open"]').trigger('click')
+    expect(wrapper.emitted('open-screen')).toEqual([['tools']])
+  })
+
+  it('labels the registry open button after its view', () => {
+    const wrapper = mountSidebar({ panel: 'mcp' })
+    expect(wrapper.get('[data-testid="sidebar-mcp-open"]').text()).toBe('Open MCP')
+    expect(wrapper.get('[data-testid="sidebar-mcp-panel"]').text()).toContain('Tracked as T381')
   })
 
   it('opens a screen from the rail', async () => {

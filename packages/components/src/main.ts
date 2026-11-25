@@ -1,10 +1,16 @@
 import { createApp } from 'vue'
 import App from './App.vue'
+import { installProjectHeader, projectFromPath, setActiveProject } from './lib/project'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 import './styles/tokens.scss'
 import './style.css'
 import 'splitpanes/dist/splitpanes.css'
 import './shell/shell.css'
+
+// `/mt/p/<project>/#/...` selects a sibling project before the app boots; every API request
+// carries the id as a header while the fragment stays the workspace route.
+setActiveProject(projectFromPath(window.location.pathname))
+installProjectHeader()
 
 createApp(App).mount('#app')

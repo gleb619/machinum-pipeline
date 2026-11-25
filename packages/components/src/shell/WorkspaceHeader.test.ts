@@ -53,15 +53,51 @@ describe('WorkspaceHeader', () => {
     expect(split.attributes('title')).toBe(`Split (${HOTKEYS.toggleGraph})`)
   })
 
-  it('places the Explain button immediately before the layout group', () => {
+  it('places Inspect, Install and Explain before the layout group', () => {
     const wrapper = mount(WorkspaceHeader, { props: { mode: 'editor' } })
-    const explain = wrapper.get('[data-testid="explain-button"]')
+    const order = wrapper
+      .findAll('header > button')
+      .map((button) => button.attributes('data-testid'))
+    expect(order).toEqual(['inspect-button', 'install-button', 'explain-button'])
+
     const group = wrapper.get('[role="group"][aria-label="Workspace layout"]')
-    expect(
-      explain.element.compareDocumentPosition(group.element) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    expect(explain.text()).toBe('Explain')
-    expect(explain.find('svg').exists()).toBe(true)
+    for (const id of ['inspect-button', 'install-button', 'explain-button']) {
+      const button = wrapper.get(`[data-testid="${id}"]`)
+      expect(
+        button.element.compareDocumentPosition(group.element) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+      expect(button.find('svg').exists()).toBe(true)
+    }
+
+    expect(wrapper.get('[data-testid="inspect-button"]').text()).toBe('Inspect')
+    expect(wrapper.get('[data-testid="install-button"]').text()).toBe('Install')
+    expect(wrapper.get('[data-testid="explain-button"]').text()).toBe('Explain')
+    expect(wrapper.get('[data-testid="inspect-button"]').attributes('title')).toBe(
+      'Inspect the active run (mt inspect)',
+    )
+    expect(wrapper.get('[data-testid="install-button"]').attributes('title')).toBe(
+      'Run the project install script (mt install)',
+    )
+  })
+
+  it('disables Inspect and Install until their capability is available', async () => {
+    const disabled = mount(WorkspaceHeader, { props: { mode: 'editor', canExplain: false } })
+    for (const id of ['inspect-button', 'install-button', 'explain-button']) {
+      expect(disabled.get(`[data-testid="${id}"]`).attributes('disabled')).toBeDefined()
+    }
+
+    const enabled = mount(WorkspaceHeader, {
+      props: { mode: 'editor', canInspect: true, canInstall: true, canExplain: true },
+    })
+    for (const id of ['inspect-button', 'install-button', 'explain-button']) {
+      expect(enabled.get(`[data-testid="${id}"]`).attributes('disabled')).toBeUndefined()
+    }
+    await enabled.get('[data-testid="inspect-button"]').trigger('click')
+    await enabled.get('[data-testid="install-button"]').trigger('click')
+    await enabled.get('[data-testid="explain-button"]').trigger('click')
+    expect(enabled.emitted('inspect')).toHaveLength(1)
+    expect(enabled.emitted('install')).toHaveLength(1)
+    expect(enabled.emitted('explain')).toHaveLength(1)
   })
 
   it('emits explain and disables the button without an active pipeline', async () => {

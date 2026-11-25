@@ -1,0 +1,125 @@
+import { mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+import { AUTOSAVE_MODES, type UiSettings } from '../lib/ui-settings'
+import SettingsView from './SettingsView.vue'
+
+function settings(overrides: Partial<UiSettings> = {}): UiSettings {
+  return {
+    mode: 'editor',
+    split: 60,
+    sidebar: { collapsed: false, panel: 'pipelines' },
+    editor: { autosave: 'manual' },
+    ...overrides,
+  }
+}
+
+function mountSettings(overrides: Partial<UiSettings> = {}) {
+  return mount(SettingsView, { props: { settings: settings(overrides) } })
+}
+
+function select(wrapper: ReturnType<typeof mountSettings>, testId: string): HTMLSelectElement {
+  return wrapper.get(`[data-testid="${testId}"]`).element as HTMLSelectElement
+}
+
+function input(wrapper: ReturnType<typeof mountSettings>, testId: string): HTMLInputElement {
+  return wrapper.get(`[data-testid="${testId}"]`).element as HTMLInputElement
+}
+
+describe('SettingsView', () => {
+  it('renders the current settings document in every control', () => {
+    const wrapper = mountSettings({
+      mode: 'split',
+      split: 42,
+      sidebar: { collapsed: true, panel: 'tools' },
+      editor: { autosave: 'on-blur' },
+    })
+
+    expect(wrapper.find('[data-testid="settings-view"]').exists()).toBe(true)
+    expect(select(wrapper, 'settings-mode').value).toBe('split')
+    expect(input(wrapper, 'settings-split').value).toBe('42')
+    expect(select(wrapper, 'settings-autosave').value).toBe('on-blur')
+    expect(select(wrapper, 'settings-sidebar-panel').value).toBe('tools')
+    expect(input(wrapper, 'settings-sidebar-collapsed').checked).toBe(true)
+  })
+
+  it('lists the mode, autosave and panel options', () => {
+    const wrapper = mountSettings()
+
+    expect(
+      Array.from(select(wrapper, 'settings-mode').options).map((option) => option.value),
+    ).toEqual(['editor', 'split', 'flow'])
+    expect(
+      Array.from(select(wrapper, 'settings-autosave').options).map((option) => option.value),
+    ).toEqual([...AUTOSAVE_MODES])
+    const panelOptions = Array.from(select(wrapper, 'settings-sidebar-panel').options)
+    expect(panelOptions).toHaveLength(13)
+    expect(panelOptions[0]?.textContent?.trim()).toBe('(none)')
+    expect(panelOptions.map((option) => option.value)).toContain('settings')
+  })
+
+  it('emits a mode patch', async () => {
+    const wrapper = mountSettings()
+    await wrapper.get('[data-testid="settings-mode"]').setValue('flow')
+    expect(wrapper.emitted('change')).toEqual([[{ mode: 'flow' }]])
+  })
+
+  it('emits a split patch from the range input', async () => {
+    const wrapper = mountSettings()
+    await wrapper.get('[data-testid="settings-split"]').setValue('40')
+    expect(wrapper.emitted('change')).toEqual([[{ split: 40 }]])
+  })
+
+  it('emits an editor autosave patch', async () => {
+    const wrapper = mountSettings()
+    await wrapper.get('[data-testid="settings-autosave"]').setValue('on-success-run')
+    expect(wrapper.emitted('change')).toEqual([[{ editor: { autosave: 'on-success-run' } }]])
+  })
+
+  it('emits a sidebar panel patch, including (none)', async () => {
+    const wrapper = mountSettings()
+    const panel = wrapper.get('[data-testid="settings-sidebar-panel"]')
+    await panel.setValue('tools')
+    await panel.setValue('')
+    expect(wrapper.emitted('change')).toEqual([
+      [{ sidebar: { panel: 'tools' } }],
+      [{ sidebar: { panel: null } }],
+    ])
+  })
+
+  it('emits a sidebar collapsed patch', async () => {
+    const wrapper = mountSettings()
+    await wrapper.get('[data-testid="settings-sidebar-collapsed"]').setValue(true)
+    expect(wrapper.emitted('change')).toEqual([[{ sidebar: { collapsed: true } }]])
+  })
+
+  it('emits reset from the reset button', async () => {
+    const wrapper = mountSettings()
+    await wrapper.get('[data-testid="settings-reset"]').trigger('click')
+    expect(wrapper.emitted('reset')).toEqual([[]])
+  })
+
+  it('updates the displayed values when the settings prop changes', async () => {
+    const wrapper = mountSettings()
+    await wrapper.setProps({
+      settings: settings({
+        mode: 'flow',
+        split: 30,
+        sidebar: { collapsed: false, panel: null },
+        editor: { autosave: 'delay-5s' },
+      }),
+    })
+
+    expect(select(wrapper, 'settings-mode').value).toBe('flow')
+    expect(input(wrapper, 'settings-split').value).toBe('30')
+    expect(select(wrapper, 'settings-autosave').value).toBe('delay-5s')
+    expect(select(wrapper, 'settings-sidebar-panel').value).toBe('')
+  })
+
+  it('names where the settings live', () => {
+    const wrapper = mountSettings()
+    const storage = wrapper.get('[data-testid="settings-storage"]').text()
+    expect(storage).toContain('mt.json')
+    expect(storage).toContain('settings.ui')
+    expect(storage).toContain("localStorage['mt-ui-settings']")
+  })
+})

@@ -35,6 +35,12 @@ export const VIEW_TITLES = {
   runs: 'Runs',
   router: 'Router',
   workers: 'Workers',
+  tools: 'Tools',
+  waypoints: 'Waypoints',
+  filters: 'Filters',
+  vault: 'Vault',
+  skill: 'Skill',
+  mcp: 'MCP',
   settings: 'Settings',
 } as const
 

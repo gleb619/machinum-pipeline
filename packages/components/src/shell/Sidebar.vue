@@ -2,7 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { PipelineInfo, RunInfo } from '../lib/api'
 import { HOTKEYS } from '../lib/contract'
+import { REGISTRY_STUBS, type RegistryName } from '../views/registry-content'
 import { type TabRef, VIEW_TITLES, type ViewName, pipelineTab, runTab } from '../workspace/routes'
+import { ICONS } from './icons'
+import { VIEW_ICONS } from './view-icons'
 
 /**
  * Studio sidebar (layout.md §10.2).
@@ -29,17 +32,42 @@ const emit = defineEmits<{
 }>()
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const RAIL_SCREENS: ViewName[] = ['info', 'pipelines', 'runs', 'router', 'workers']
+const RAIL_SCREENS: ViewName[] = [
+  'info',
+  'pipelines',
+  'runs',
+  'router',
+  'workers',
+  'tools',
+  'waypoints',
+  'filters',
+  'vault',
+  'skill',
+  'mcp',
+]
+
+/** Stable hooks for tests; only the info screen and the registry stubs carry ids. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const RAIL_TEST_IDS: Readonly<Partial<Record<ViewName, string>>> = {
+  info: 'sidebar-info',
+  tools: 'sidebar-tools',
+  waypoints: 'sidebar-waypoints',
+  filters: 'sidebar-filters',
+  vault: 'sidebar-vault',
+  skill: 'sidebar-skill',
+  mcp: 'sidebar-mcp',
+}
+
+function isRegistry(value: ViewName): value is RegistryName {
+  return Object.prototype.hasOwnProperty.call(REGISTRY_STUBS, value)
+}
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const ICON: Record<ViewName, string> = {
-  info: 'ⓘ',
-  pipelines: '≡',
-  runs: '▷',
-  router: '⇄',
-  workers: '◉',
-  settings: '⚙',
-}
+const registryPanel = computed(() => {
+  const name = props.panel
+  if (!name || !isRegistry(name)) return null
+  return { name, stub: REGISTRY_STUBS[name] }
+})
 
 const NARROW_QUERY = '(max-width: 767px)'
 
@@ -209,27 +237,43 @@ onBeforeUnmount(() => {
         <span aria-hidden="true">&#9776;</span>
       </button>
 
-      <button
-        v-for="screen in RAIL_SCREENS"
-        :key="screen"
-        type="button"
-        role="tab"
-        :aria-label="VIEW_TITLES[screen]"
-        :aria-selected="screen === activeView"
-        :data-testid="screen === 'info' ? 'sidebar-info' : undefined"
-        :title="VIEW_TITLES[screen]"
-        :data-tooltip="
-          screen === 'pipelines'
-            ? `${VIEW_TITLES[screen]} (${HOTKEYS.focusPipelineFilter})`
-            : VIEW_TITLES[screen]
-        "
-        data-tooltip-align="start"
-        class="flex h-10 w-full items-center justify-center border-l-2 text-gray-500 hover:text-gray-900"
-        :class="screen === activeView ? 'border-blue-400 text-gray-900' : 'border-transparent'"
-        @click="onRailClick(screen)"
-      >
-        <span aria-hidden="true">{{ ICON[screen] }}</span>
-      </button>
+      <template v-for="screen in RAIL_SCREENS" :key="screen">
+        <button
+          type="button"
+          role="tab"
+          :aria-label="VIEW_TITLES[screen]"
+          :aria-selected="screen === activeView"
+          :data-testid="RAIL_TEST_IDS[screen]"
+          :title="VIEW_TITLES[screen]"
+          :data-tooltip="
+            screen === 'pipelines'
+              ? `${VIEW_TITLES[screen]} (${HOTKEYS.focusPipelineFilter})`
+              : VIEW_TITLES[screen]
+          "
+          data-tooltip-align="start"
+          class="flex h-10 w-full items-center justify-center border-l-2 text-gray-500 hover:text-gray-900"
+          :class="screen === activeView ? 'border-blue-400 text-gray-900' : 'border-transparent'"
+          @click="onRailClick(screen)"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="h-4 w-4"
+          >
+            <path v-for="d in ICONS[VIEW_ICONS[screen]]" :key="d" :d="d" />
+          </svg>
+        </button>
+        <div
+          v-if="screen === 'workers' || screen === 'filters'"
+          role="separator"
+          class="my-1 h-px w-6 bg-gray-300"
+        />
+      </template>
 
       <div class="flex-1" />
 
@@ -245,7 +289,18 @@ onBeforeUnmount(() => {
         :class="activeView === 'settings' ? 'border-blue-400 text-gray-900' : ''"
         @click="onRailClick('settings')"
       >
-        <span aria-hidden="true">{{ ICON.settings }}</span>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-4 w-4"
+        >
+          <path v-for="d in ICONS[VIEW_ICONS.settings]" :key="d" :d="d" />
+        </svg>
       </button>
     </div>
 
@@ -347,6 +402,26 @@ onBeforeUnmount(() => {
         </li>
         <li v-if="runs.length === 0" class="px-3 py-1 text-xs text-gray-500">No runs yet.</li>
       </ul>
+
+      <section
+        v-else-if="registryPanel"
+        :data-testid="`sidebar-${registryPanel.name}-panel`"
+        class="space-y-2 px-3 py-2"
+      >
+        <p class="text-xs text-gray-500">{{ registryPanel.stub.summary }}</p>
+        <ul class="list-disc space-y-0.5 pl-4 text-[11px] text-gray-500">
+          <li v-for="bullet in registryPanel.stub.bullets" :key="bullet">{{ bullet }}</li>
+        </ul>
+        <p class="text-[11px] text-gray-400">Tracked as {{ registryPanel.stub.taskId }}</p>
+        <button
+          type="button"
+          :data-testid="`sidebar-${registryPanel.name}-open`"
+          class="rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"
+          @click="emit('open-screen', registryPanel.name)"
+        >
+          Open {{ VIEW_TITLES[registryPanel.name] }}
+        </button>
+      </section>
 
       <p v-else class="px-3 py-1 text-xs text-gray-500">No documents.</p>
     </div>

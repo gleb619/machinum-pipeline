@@ -3,7 +3,9 @@ import { Pane } from 'splitpanes'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.vue'
 import { listPipelines, startRun } from './lib/api'
+import { fetchInspect, runInstall } from './lib/chrome-api'
 import { BUTTONS } from './lib/contract'
+import EditorPane from './panes/EditorPane.vue'
 import GraphPane from './panes/GraphPane.vue'
 
 vi.mock('./graph/api', () => ({
@@ -15,6 +17,38 @@ vi.mock('./graph/api', () => ({
         nodes: [{ id: 'source', kind: 'source', name: 'source', step: '', loc: { line: 1 } }],
         edges: [],
       },
+    ],
+  }),
+}))
+
+vi.mock('./lib/chrome-api', () => ({
+  fetchInspect: vi.fn().mockResolvedValue({
+    runId: 'abcdef12-3456',
+    pipelineId: 'demo',
+    state: 'done',
+    startedAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:05.000Z',
+    checkpoint: { stepId: 'source', state: 'done' },
+    logTail: ['[INFO] start'],
+    deadLetters: [],
+    files: ['state.json'],
+  }),
+  runInstall: vi.fn().mockResolvedValue({ ok: true, message: 'Install script completed' }),
+}))
+
+vi.mock('./lib/info-api', () => ({
+  fetchInfo: vi.fn().mockResolvedValue({
+    config: { scripts: { install: 'scripts/install.ts' } },
+  }),
+}))
+
+vi.mock('./lib/projects-api', () => ({
+  PROJECT_HEADER: 'x-mt-project',
+  fetchProjects: vi.fn().mockResolvedValue({
+    current: { id: 'sample2', name: 'sample2', root: '/samples/sample2', current: true },
+    projects: [
+      { id: 'sample1', name: 'sample1', root: '/samples/sample1' },
+      { id: 'sample2', name: 'sample2', root: '/samples/sample2', current: true },
     ],
   }),
 }))
@@ -551,6 +585,90 @@ describe('App shell', () => {
 
     expect(window.location.hash).toBe('#/p/samples/demo.ts')
     expect(tabTitles(wrapper).filter((title) => title === 'demo.ts')).toHaveLength(1)
+    wrapper.unmount()
+  })
+  it('renders the mt wordmark and an optional project selector', async () => {
+    const wrapper = mount(App)
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="toolbar-logo"]').text()).toBe('mt')
+    const select = wrapper.get('[data-testid="project-select"]')
+    expect(select.findAll('option')).toHaveLength(2)
+    expect((select.element as HTMLSelectElement).value).toBe('sample2')
+    wrapper.unmount()
+  })
+
+  it('opens the Settings tab and applies a mode change to the toolbar', async () => {
+    window.history.replaceState(null, '', '/#/settings')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="settings-view"]').exists()).toBe(true)
+    const select = wrapper.get('[data-testid="settings-mode"]')
+    await select.setValue('flow')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="mode-flow"]').attributes('aria-pressed')).toBe('true')
+    const stored = JSON.parse(window.localStorage.getItem('mt-ui-settings') ?? '{}')
+    expect(stored.mode).toBe('flow')
+    wrapper.unmount()
+  })
+
+  it('inspects the active run from the header', async () => {
+    window.history.replaceState(null, '', '/#/runs/abcdef12-3456')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    const inspect = wrapper.get('[data-testid="inspect-button"]')
+    expect(inspect.attributes('disabled')).toBeUndefined()
+    await inspect.trigger('click')
+    await flushPromises()
+
+    expect(vi.mocked(fetchInspect)).toHaveBeenCalledWith('abcdef12-3456')
+    expect(wrapper.find('[data-testid="inspect-panel"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('runs the install script from the header when the project declares one', async () => {
+    const wrapper = mount(App)
+    await flushPromises()
+
+    const install = wrapper.get('[data-testid="install-button"]')
+    expect(install.attributes('disabled')).toBeUndefined()
+    await install.trigger('click')
+    await flushPromises()
+
+    expect(vi.mocked(runInstall)).toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="toast-row"]').text()).toContain('Install script completed')
+    wrapper.unmount()
+  })
+
+  it('marks a dirty editor tab and guards unload', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    wrapper.findComponent(EditorPane).vm.$emit('dirty-change', true)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="tabstrip-dirty-pipeline-samples-demo-ts"]').exists()).toBe(
+      true,
+    )
+
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('closes other tabs from the tab menu', async () => {
+    window.history.replaceState(null, '', '/#/runs')
+    const wrapper = mount(App)
+    await flushPromises()
+    await wrapper.get('[data-testid="tabstrip-menu-button"]').trigger('click')
+    await wrapper.get('[data-testid="tabstrip-menu-close-others"]').trigger('click')
+    await flushPromises()
+
+    expect(tabTitles(wrapper)).toEqual(['Runs'])
     wrapper.unmount()
   })
 })

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { BUTTONS, HOTKEYS } from '../lib/contract'
+import type { ProjectOption } from '../lib/projects-api'
 import { AUTOSAVE_LABELS, AUTOSAVE_MODES, type AutosaveMode } from '../lib/ui-settings'
 import { ICONS } from './icons'
 import type { ToolbarTarget } from './types'
@@ -12,14 +13,18 @@ import type { ToolbarTarget } from './types'
  * The buttons read the **active tab's** pipeline/run only — the target rule.
  *
  * Labels are word-only from `BUTTONS`; the glyph is a 16×16 inline SVG (`shell/icons.ts`).
- * `aria-keyshortcuts`/`title`/`data-tooltip` come from `HOTKEYS`; `HotkeyHost` installs the
- * window listener and `html.show-hotkeys` reveals the bubbles while Alt is held.
+ * Playback controls use the solid glyphs; save/layout stay outline so the bar keeps one visual
+ * weight. `aria-keyshortcuts`/`title`/`data-tooltip` come from `HOTKEYS`; `HotkeyHost` installs
+ * the window listener and `html.show-hotkeys` reveals the bubbles while Alt is held.
  *
  * The layout switch lives in `WorkspaceHeader`; this bar no longer owns a flow toggle.
  *
  * Save is a split control: the primary button writes the buffer, the caret opens the autosave
  * policy menu (`settings.ui.editor.autosave`). The policy is durable UI state owned by App, so
  * this component only mirrors `autosave` and emits `select-autosave`.
+ *
+ * The project selector only renders when `/api/projects` finds more than one sibling project;
+ * selecting one emits `select-project` and App reloads the SPA under that project.
  */
 const props = withDefaults(
   defineProps<{
@@ -29,8 +34,12 @@ const props = withDefaults(
     target: ToolbarTarget | null
     /** Current editor autosave policy. */
     autosave?: AutosaveMode
+    /** Sibling projects discovered through `/api/projects`. */
+    projects?: ProjectOption[]
+    /** Selected project id; falls back to the `current` entry. */
+    project?: string | null
   }>(),
-  { autosave: 'manual' },
+  { autosave: 'manual', projects: () => [], project: null },
 )
 
 const emit = defineEmits<{
@@ -41,6 +50,7 @@ const emit = defineEmits<{
   'auto-layout': []
   save: []
   'select-autosave': [mode: AutosaveMode]
+  'select-project': [id: string]
 }>()
 
 // Run/Pause/Resume call the existing API from App. Stop needs `POST /api/runs/:id/stop`.
@@ -60,8 +70,20 @@ const canSave = computed(() => props.target?.kind === 'pipeline')
 
 const saveMenuOpen = ref(false)
 const saveGroup = ref<HTMLElement | null>(null)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const autosaveLabel = computed(() => AUTOSAVE_LABELS[props.autosave])
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const selectedProject = computed(
+  () => props.project ?? props.projects.find((entry) => entry.current)?.id ?? '',
+)
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onProjectChange(event: Event): void {
+  if (!(event.target instanceof HTMLSelectElement)) return
+  emit('select-project', event.target.value)
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function chooseAutosave(mode: AutosaveMode): void {
   emit('select-autosave', mode)
   saveMenuOpen.value = false
@@ -112,8 +134,29 @@ function hint(label: string, shortcut: string): string {
     class="flex h-10 shrink-0 items-center gap-3 border-b border-gray-300 bg-gray-100 px-2"
   >
     <div class="flex min-w-0 shrink items-center gap-2">
-      <span class="font-serif text-lg font-semibold text-gray-900">Mt</span>
+      <span
+        data-testid="toolbar-logo"
+        class="font-serif text-lg font-semibold text-gray-900"
+        >mt</span
+      >
       <span v-if="title" class="truncate text-sm text-gray-600">&#9656; {{ title }}</span>
+      <select
+        v-if="projects.length > 1"
+        data-testid="project-select"
+        aria-label="Project"
+        :value="selectedProject"
+        class="h-6 max-w-[180px] rounded border border-gray-300 bg-white px-1 text-[11px] text-gray-700"
+        @change="onProjectChange"
+      >
+        <option
+          v-for="entry in projects"
+          :key="entry.id"
+          :value="entry.id"
+          :selected="entry.id === selectedProject"
+        >
+          {{ entry.name }}
+        </option>
+      </select>
     </div>
 
     <div class="flex flex-1 items-center justify-center gap-2">
@@ -130,14 +173,11 @@ function hint(label: string, shortcut: string): string {
         <svg
           aria-hidden="true"
           viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
+          fill="currentColor"
+          stroke="none"
           class="h-3.5 w-3.5"
         >
-          <path v-for="d in ICONS.play" :key="d" :d="d" />
+          <path v-for="d in ICONS.playSolid" :key="d" :d="d" />
         </svg>
         <span>{{ BUTTONS.run }}</span>
       </button>
@@ -154,14 +194,11 @@ function hint(label: string, shortcut: string): string {
         <svg
           aria-hidden="true"
           viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
+          fill="currentColor"
+          stroke="none"
           class="h-3.5 w-3.5"
         >
-          <path v-for="d in ICONS.pause" :key="d" :d="d" />
+          <path v-for="d in ICONS.pauseSolid" :key="d" :d="d" />
         </svg>
         <span>{{ BUTTONS.pause }}</span>
       </button>
@@ -178,14 +215,11 @@ function hint(label: string, shortcut: string): string {
         <svg
           aria-hidden="true"
           viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
+          fill="currentColor"
+          stroke="none"
           class="h-3.5 w-3.5"
         >
-          <path v-for="d in ICONS.play" :key="d" :d="d" />
+          <path v-for="d in ICONS.playSolid" :key="d" :d="d" />
         </svg>
         <span>{{ BUTTONS.resume }}</span>
       </button>
@@ -202,14 +236,11 @@ function hint(label: string, shortcut: string): string {
         <svg
           aria-hidden="true"
           viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
+          fill="currentColor"
+          stroke="none"
           class="h-3.5 w-3.5"
         >
-          <path v-for="d in ICONS.stop" :key="d" :d="d" />
+          <path v-for="d in ICONS.stopSolid" :key="d" :d="d" />
         </svg>
         <span>{{ BUTTONS.stop }}</span>
       </button>
@@ -287,7 +318,7 @@ function hint(label: string, shortcut: string): string {
             stroke-linejoin="round"
             class="h-3 w-3"
           >
-            <path d="M4.5 6.5 8 10l3.5-3.5" />
+            <path v-for="d in ICONS.chevronDown" :key="d" :d="d" />
           </svg>
         </button>
 

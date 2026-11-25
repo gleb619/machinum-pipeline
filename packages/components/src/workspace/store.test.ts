@@ -178,4 +178,109 @@ describe('workspace store', () => {
     expect(push).not.toHaveBeenCalled()
     expect(replace).not.toHaveBeenCalled()
   })
+
+  it('reorderTabs applies a permutation and replaces history without moving the active tab', () => {
+    const { history, push, replace } = historySpy()
+    const workspace = useWorkspace({ history })
+    workspace.openTab(tab('view:runs'))
+    workspace.openTab(tab('pipeline:a'))
+    workspace.activate('view:runs')
+    push.mockClear()
+    replace.mockClear()
+
+    const state = workspace.reorderTabs(['pipeline:a', 'view:pipelines', 'view:runs'])
+
+    expect(ids(state)).toEqual(['pipeline:a', 'view:pipelines', 'view:runs'])
+    expect(state.activeId).toBe('view:runs')
+    expect(push).not.toHaveBeenCalled()
+    expect(replace).toHaveBeenCalledTimes(1)
+    expect(replace).toHaveBeenCalledWith('#/runs')
+  })
+
+  it('reorderTabs ignores non-permutations without touching history', () => {
+    const { history, push, replace } = historySpy()
+    const workspace = useWorkspace({ history })
+    workspace.openTab(tab('view:runs'))
+    push.mockClear()
+    replace.mockClear()
+    const before = workspace.getState()
+
+    const invalid: string[][] = [
+      [],
+      ['view:pipelines'],
+      ['view:pipelines', 'view:pipelines'],
+      ['view:pipelines', 'view:missing'],
+      ['view:pipelines', 'view:runs', 'view:router'],
+    ]
+    for (const candidate of invalid) {
+      expect(workspace.reorderTabs(candidate)).toBe(before)
+    }
+
+    expect(workspace.getState()).toBe(before)
+    expect(push).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('closeTabs uses the right survivor of the leftmost closed position in original order', () => {
+    const { history, push } = historySpy()
+    const workspace = useWorkspace({ history })
+    workspace.openTab(tab('view:runs'))
+    workspace.openTab(tab('view:router'))
+    workspace.openTab(tab('view:workers'))
+    workspace.activate('view:runs')
+    push.mockClear()
+
+    const state = workspace.closeTabs(['view:router', 'view:runs'])
+
+    expect(ids(state)).toEqual(['view:pipelines', 'view:workers'])
+    expect(state.activeId).toBe('view:workers')
+    expect(push).toHaveBeenCalledTimes(1)
+    expect(push).toHaveBeenCalledWith('#/workers')
+  })
+
+  it('closeTabs falls back to the left neighbour and ignores unknown ids', () => {
+    const workspace = useWorkspace()
+    workspace.openTab(tab('view:runs'))
+    workspace.openTab(tab('view:router'))
+    workspace.activate('view:router')
+
+    const state = workspace.closeTabs(['view:router', 'run:missing'])
+
+    expect(ids(state)).toEqual(['view:pipelines', 'view:runs'])
+    expect(state.activeId).toBe('view:runs')
+  })
+
+  it('closeTabs keeps a surviving active tab and treats empty/unknown-only input as a no-op', () => {
+    const { history, push } = historySpy()
+    const workspace = useWorkspace({ history })
+    workspace.openTab(tab('view:runs'))
+    workspace.activate('view:pipelines')
+    push.mockClear()
+    const before = workspace.getState()
+
+    expect(workspace.closeTabs([])).toBe(before)
+    expect(workspace.closeTabs(['run:missing'])).toBe(before)
+    expect(push).not.toHaveBeenCalled()
+
+    const state = workspace.closeTabs(['view:runs'])
+
+    expect(ids(state)).toEqual(['view:pipelines'])
+    expect(state.activeId).toBe('view:pipelines')
+    expect(push).toHaveBeenCalledTimes(1)
+    expect(push).toHaveBeenCalledWith('#/pipelines')
+  })
+
+  it('closeTabs closes every tab and falls back to the pipelines floor in one push', () => {
+    const { history, push } = historySpy()
+    const workspace = useWorkspace({ history })
+    workspace.openTab(tab('view:runs'))
+    push.mockClear()
+
+    const state = workspace.closeTabs(['view:pipelines', 'view:runs'])
+
+    expect(ids(state)).toEqual(['view:pipelines'])
+    expect(state.activeId).toBe('view:pipelines')
+    expect(push).toHaveBeenCalledTimes(1)
+    expect(push).toHaveBeenCalledWith('#/pipelines')
+  })
 })

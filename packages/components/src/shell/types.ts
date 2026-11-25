@@ -11,3 +11,6 @@ export interface ToolbarTarget {
   /** Run state; decides Pause vs Resume (§5). */
   state?: string
 }
+
+/** Tab-strip overflow menu actions (layout.md §10.9). */
+export type TabMenuAction = 'close-others' | 'close-left' | 'close-right' | 'close-all'

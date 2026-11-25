@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import { BUTTONS, HOTKEYS } from '../lib/contract'
+import type { ProjectOption } from '../lib/projects-api'
 import { AUTOSAVE_LABELS, AUTOSAVE_MODES, type AutosaveMode } from '../lib/ui-settings'
 import Toolbar from './Toolbar.vue'
 import type { ToolbarTarget } from './types'
@@ -8,6 +9,9 @@ import type { ToolbarTarget } from './types'
 function mountToolbar(target: ToolbarTarget | null, title = '', autosave: AutosaveMode = 'manual') {
   return mount(Toolbar, { props: { title, target, autosave } })
 }
+
+const CURRENT: ProjectOption = { id: 'demo', name: 'Demo', root: '/tmp/demo', current: true }
+const OTHER: ProjectOption = { id: 'other', name: 'Other', root: '/tmp/other' }
 
 function labels(wrapper: ReturnType<typeof mountToolbar>): string[] {
   return wrapper
@@ -49,10 +53,31 @@ describe('Toolbar', () => {
     }
   })
 
+  it('renders the lowercase serif wordmark', () => {
+    const wrapper = mountToolbar(null)
+    const logo = wrapper.get('[data-testid="toolbar-logo"]')
+    expect(logo.text()).toBe('mt')
+    expect(logo.classes()).toContain('font-serif')
+  })
+
   it('renders one inline SVG icon per button', () => {
     const wrapper = mountToolbar(null)
     for (const id of TEST_IDS) {
       expect(wrapper.find(`button[data-testid="${id}"] svg`).exists()).toBe(true)
+    }
+  })
+
+  it('uses solid playback glyphs and keeps outline icons for layout and save', () => {
+    const wrapper = mountToolbar({ kind: 'run', ref: 'r1', state: 'running' })
+    for (const id of ['toolbar-run', 'toolbar-pause', 'toolbar-resume', 'toolbar-stop']) {
+      const svg = wrapper.get(`button[data-testid="${id}"] svg`)
+      expect(svg.attributes('fill')).toBe('currentColor')
+      expect(svg.attributes('stroke')).toBe('none')
+    }
+    for (const id of ['toolbar-auto-layout', 'toolbar-save']) {
+      const svg = wrapper.get(`button[data-testid="${id}"] svg`)
+      expect(svg.attributes('fill')).toBe('none')
+      expect(svg.attributes('stroke')).toBe('currentColor')
     }
   })
 
@@ -116,8 +141,47 @@ describe('Toolbar', () => {
 
   it('shows the active tab title next to the wordmark', () => {
     const wrapper = mountToolbar(null, 'demo.ts')
-    expect(wrapper.text()).toContain('Mt')
+    expect(wrapper.text()).toContain('mt')
     expect(wrapper.text()).toContain('demo.ts')
+  })
+
+  it('hides the project selector with zero or one project', () => {
+    const none = mount(Toolbar, { props: { title: '', target: null, projects: [] } })
+    expect(none.find('[data-testid="project-select"]').exists()).toBe(false)
+
+    const single = mount(Toolbar, { props: { title: '', target: null, projects: [CURRENT] } })
+    expect(single.find('[data-testid="project-select"]').exists()).toBe(false)
+  })
+
+  it('lists every project and selects the current one', () => {
+    const wrapper = mount(Toolbar, {
+      props: { title: '', target: null, projects: [CURRENT, OTHER] },
+    })
+    const select = wrapper.get('select[data-testid="project-select"]')
+    expect(select.attributes('aria-label')).toBe('Project')
+    expect(
+      select.findAll('option').map((option) => [option.attributes('value'), option.text()]),
+    ).toEqual([
+      ['demo', 'Demo'],
+      ['other', 'Other'],
+    ])
+    expect((select.element as HTMLSelectElement).value).toBe('demo')
+  })
+
+  it('prefers the project prop over the current flag', () => {
+    const wrapper = mount(Toolbar, {
+      props: { title: '', target: null, projects: [CURRENT, OTHER], project: 'other' },
+    })
+    const select = wrapper.get('select[data-testid="project-select"]')
+    expect((select.element as HTMLSelectElement).value).toBe('other')
+  })
+
+  it('emits select-project on change', async () => {
+    const wrapper = mount(Toolbar, {
+      props: { title: '', target: null, projects: [CURRENT, OTHER] },
+    })
+    await wrapper.get('select[data-testid="project-select"]').setValue('other')
+    expect(wrapper.emitted('select-project')).toEqual([['other']])
   })
 
   it('emits run and auto-layout when enabled', async () => {

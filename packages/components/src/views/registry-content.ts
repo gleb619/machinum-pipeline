@@ -1,0 +1,71 @@
+/**
+ * Copy for the registry stub screens (layout.md §10.2 follow-up).
+ *
+ * Each stub names the kanban task that will replace it, so the sidebar panel and the view both
+ * point at the same source of truth instead of drifting apart.
+ */
+
+export type RegistryName = 'tools' | 'waypoints' | 'filters' | 'vault' | 'skill' | 'mcp'
+
+export interface RegistryStub {
+  taskId: string
+  summary: string
+  bullets: string[]
+}
+
+export const REGISTRY_STUBS: Record<RegistryName, RegistryStub> = {
+  tools: {
+    taskId: 'T376',
+    summary: 'Tool catalogue: searchable list of registered tools, categories and details.',
+    bullets: [
+      'Search by name, category and description.',
+      'Category filters from category() annotations.',
+      'Detail panel with parameters, examples and source path.',
+    ],
+  },
+  waypoints: {
+    taskId: 'T377',
+    summary: 'URI-scheme registry covering sources, targets and their capabilities.',
+    bullets: [
+      'Scheme, lifestyle and source/target capability.',
+      'Parameters and example URIs.',
+      'Links to docs/steering/waypoint.md and samples.',
+    ],
+  },
+  filters: {
+    taskId: 'T378',
+    summary: 'Catalogue of filter:// names with parameters and examples.',
+    bullets: [
+      'Name, category and one-line description.',
+      'Parameters and accepted values.',
+      'Example URI for each filter.',
+    ],
+  },
+  vault: {
+    taskId: 'T379',
+    summary: 'Read-only secret inventory: backends, key names and presence.',
+    bullets: [
+      'Registered backends: vlt:, keepass: and embed:.',
+      'Key names only; values stay masked.',
+      'Presence check without reading secrets.',
+    ],
+  },
+  skill: {
+    taskId: 'T380',
+    summary: 'Rendered docs/SKILL.md, install targets and drift status.',
+    bullets: [
+      'Current skill version and date.',
+      'Install targets for Codex and Claude.',
+      'Drift test status against the CLI.',
+    ],
+  },
+  mcp: {
+    taskId: 'T381',
+    summary: 'MCP transports, exposed tools/resources/prompts and a client snippet.',
+    bullets: [
+      'stdio and HTTP transports.',
+      'Exposed tools, resources and prompts.',
+      'Copyable client configuration snippet.',
+    ],
+  },
+}

@@ -23,10 +23,17 @@ import {
   resumeRun,
   startRun,
 } from './lib/api'
+import { runInstall } from './lib/chrome-api'
 import { ROUTER_TOKEN_KEY } from './lib/contract'
+import { installDirtyGuard } from './lib/dirty-guard'
+import { fetchInfo } from './lib/info-api'
+import { activeProjectId, navigateToProject } from './lib/project'
+import { type ProjectOption, fetchProjects } from './lib/projects-api'
+import type { UiSettingsPatch } from './lib/ui-settings'
 import { type AutosaveMode, type UiMode, createUiSettingsStore } from './lib/ui-settings'
 import EditorPane from './panes/EditorPane.vue'
 import GraphPane from './panes/GraphPane.vue'
+import InspectPanel from './panes/InspectPanel.vue'
 import type { EditorPaneHandle, GraphPaneHandle } from './panes/types'
 import HotkeyHost from './shell/HotkeyHost.vue'
 import PlaceholderPane from './shell/PlaceholderPane.vue'
@@ -36,14 +43,18 @@ import TabStrip from './shell/TabStrip.vue'
 import Toolbar from './shell/Toolbar.vue'
 import WorkspaceHeader from './shell/WorkspaceHeader.vue'
 import type { CommandId } from './shell/keymap'
-import type { ToolbarTarget } from './shell/types'
+import type { TabMenuAction, ToolbarTarget } from './shell/types'
 import PipelinesView from './views/PipelinesView.vue'
+import RegistryStubView from './views/RegistryStubView.vue'
 import RouterView from './views/RouterView.vue'
 import RunsView from './views/RunsView.vue'
+import SettingsView from './views/SettingsView.vue'
 import WorkersView from './views/WorkersView.vue'
+import { REGISTRY_STUBS, type RegistryName } from './views/registry-content'
 import { loadWorkspace, saveWorkspace } from './workspace/persist'
 import {
   type TabRef,
+  VIEW_TITLES,
   type ViewName,
   type WorkspaceState,
   defaultWorkspaceState,
@@ -88,6 +99,7 @@ function lazyComponent(
 }
 
 const InfoView = lazyComponent(viewModules, './views/InfoView.vue')
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const ExplainPanel = lazyComponent(paneModules, './panes/ExplainPanel.vue')
 
 const VIEW_COMPONENTS: Record<string, Component> = {
@@ -95,13 +107,18 @@ const VIEW_COMPONENTS: Record<string, Component> = {
   'view:runs': RunsView,
   'view:router': RouterView,
   'view:workers': WorkersView,
+  'view:settings': SettingsView,
+  'view:tools': RegistryStubView,
+  'view:waypoints': RegistryStubView,
+  'view:filters': RegistryStubView,
+  'view:vault': RegistryStubView,
+  'view:skill': RegistryStubView,
+  'view:mcp': RegistryStubView,
   ...(InfoView ? { 'view:info': InfoView } : {}),
 }
 
-/** Rail screens that have no view yet: Settings ships in T308, the tab id is reserved for it. */
-const VIEW_PLACEHOLDERS: Record<string, string> = {
-  'view:settings': 'Settings view loads in T308.',
-}
+/** Rail screens that have no view yet (run detail is T309). */
+const VIEW_PLACEHOLDERS: Record<string, string> = {}
 
 const state = shallowRef<WorkspaceState>(defaultWorkspaceState())
 
@@ -166,13 +183,20 @@ const activeProps = computed<Record<string, unknown>>(() => {
   if (!tab) return {}
   if (tab.id.startsWith('pipeline:')) return { label: 'Editor pane loads in T267.' }
   if (tab.id.startsWith('run:')) return { label: 'Run detail loads in T309.' }
+  if (tab.kind === 'view') {
+    const name = viewNameFromId(tab.id)
+    if (name && name in REGISTRY_STUBS) {
+      const stub = REGISTRY_STUBS[name as RegistryName]
+      return { title: VIEW_TITLES[name], ...stub }
+    }
+    if (name === 'settings') return { settings: ui }
+  }
   const placeholder = VIEW_PLACEHOLDERS[tab.id]
   return placeholder ? { label: placeholder } : {}
 })
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const activeTitle = computed(() => activeTab.value?.title ?? '')
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const activeView = computed<ViewName | null>(() =>
   activeTab.value ? viewNameFromId(activeTab.value.id) : null,
 )
@@ -183,7 +207,35 @@ const activePipeline = computed<string | null>(() => {
   return id?.startsWith('pipeline:') ? id.slice('pipeline:'.length) : null
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in the template event binding
+/** Active run tab's id, or `null`: Inspect is only meaningful for a `run:` tab. */
+const activeRunId = computed<string | null>(() => {
+  const id = activeTab.value?.id
+  return id?.startsWith('run:') ? id.slice('run:'.length) : null
+})
+
+/** Projects next to the serve root; the selector is hidden unless there are two. */
+const projects = ref<ProjectOption[]>([])
+const currentProject = computed<string | null>(
+  () => activeProjectId() ?? projects.value.find((entry) => entry.current)?.id ?? null,
+)
+
+/**
+ * Dirty editor buffers by `declared`. `EditorPane` stays alive across tab switches (KeepAlive),
+ * so the marker and the `beforeunload` guard survive navigation inside the workspace.
+ */
+const dirtyPipelines = ref<Record<string, boolean>>({})
+const dirtyIds = computed(() => {
+  const ids: string[] = []
+  for (const [declared, dirty] of Object.entries(dirtyPipelines.value)) {
+    if (dirty) ids.push(`pipeline:${declared}`)
+  }
+  return ids
+})
+
+const inspectOpen = ref(false)
+/** `POST /api/install` is offered when the project declares `scripts.install`. */
+const canInstall = ref(false)
+
 const editorRef = ref<EditorPaneHandle | null>(null)
 const graphRef = ref<GraphPaneHandle | null>(null)
 
@@ -265,6 +317,7 @@ function onGraphRun(payload: { pipelineName?: string } = {}): void {
 }
 
 /** Graph node menu: replay starts a fresh run with the same pipeline selection. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onGraphReplay(payload: { pipelineName?: string } = {}): void {
   onGraphRun(payload)
 }
@@ -310,14 +363,17 @@ function onSelectMode(mode: UiMode): void {
   uiStore.set({ mode })
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onSelectAutosave(mode: AutosaveMode): void {
   uiStore.set({ editor: { autosave: mode } })
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onSaveEditor(): void {
   void editorRef.value?.save()
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onExplain(): void {
   if (!activePipeline.value) return
   explainOpen.value = !explainOpen.value
@@ -327,6 +383,116 @@ function onExplain(): void {
 watch(activePipeline, () => {
   explainOpen.value = false
 })
+
+/** Inspect is bound to one run; switching run tabs closes a stale report. */
+watch(activeRunId, () => {
+  inspectOpen.value = false
+})
+
+/** Header **Inspect** — the drawer renders `GET /api/runs/:id/inspect`. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onInspect(): void {
+  if (activeRunId.value === null) return
+  inspectOpen.value = !inspectOpen.value
+}
+
+/** Header **Install** — runs `mt.json scripts.install` on the server. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+async function onInstall(): Promise<void> {
+  toast.value = 'Install script running...'
+  try {
+    const result = await runInstall()
+    toast.value = result.message
+  } catch (failure) {
+    toast.value = `Install failed: ${errorText(failure)}`
+  }
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onSelectProject(id: string): void {
+  if (id === currentProject.value) return
+  navigateToProject(id)
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onSettingsChange(patch: UiSettingsPatch): void {
+  if (activeView.value !== 'settings') return
+  uiStore.set(patch)
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onSettingsReset(): void {
+  if (activeView.value !== 'settings') return
+  uiStore.set({
+    mode: 'editor',
+    split: 60,
+    sidebar: { collapsed: false, panel: 'pipelines' },
+    editor: { autosave: 'manual' },
+  })
+  toast.value = 'Workspace settings reset'
+}
+
+/** `EditorPane` reports the active buffer; the map keeps markers for cached tabs. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onPipelineDirty(declared: string | null, dirty: boolean): void {
+  if (declared === null || declared.length === 0) return
+  const next = { ...dirtyPipelines.value }
+  if (dirty) next[declared] = true
+  else delete next[declared]
+  dirtyPipelines.value = next
+}
+
+function clearDirty(ids: string[]): void {
+  if (ids.length === 0) return
+  const next = { ...dirtyPipelines.value }
+  for (const id of ids) {
+    if (id.startsWith('pipeline:')) delete next[id.slice('pipeline:'.length)]
+  }
+  dirtyPipelines.value = next
+}
+
+/** Unsaved buffers make close/reload destructive, so ask first. */
+function confirmDiscard(ids: string[]): boolean {
+  const dirty = ids.filter((id) => dirtyIds.value.includes(id))
+  if (dirty.length === 0) return true
+  return window.confirm(
+    `Discard unsaved changes in ${dirty.length} tab${dirty.length === 1 ? '' : 's'}?`,
+  )
+}
+
+function closeTabs(ids: string[]): void {
+  if (ids.length === 0) return
+  if (!confirmDiscard(ids)) return
+  clearDirty(ids)
+  workspace.closeTabs(ids)
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onTabMenu(action: TabMenuAction): void {
+  const list = tabs.value
+  const activeIndex = list.findIndex((tab) => tab.id === activeId.value)
+  const active = list[activeIndex]
+  if (!active) return
+  switch (action) {
+    case 'close-others':
+      closeTabs(list.filter((tab) => tab.id !== active.id).map((tab) => tab.id))
+      break
+    case 'close-left':
+      closeTabs(list.slice(0, Math.max(0, activeIndex)).map((tab) => tab.id))
+      break
+    case 'close-right':
+      closeTabs(list.slice(activeIndex + 1).map((tab) => tab.id))
+      break
+    case 'close-all':
+      closeTabs(list.map((tab) => tab.id))
+      break
+  }
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onTabReorder(ids: string[]): void {
+  workspace.reorderTabs(ids)
+}
 
 /** Alt+F: the filter lives in the Pipelines sidebar panel, so reveal that panel first. */
 async function onFocusPipelineFilter(): Promise<void> {
@@ -346,7 +512,7 @@ function stepTab(delta: 1 | -1): void {
 
 function onCloseActiveTab(): void {
   const tab = activeTab.value
-  if (tab) workspace.closeTab(tab.id)
+  if (tab) closeTabs([tab.id])
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -416,7 +582,7 @@ function onTabActivate(id: string): void {
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onTabClose(id: string): void {
-  workspace.closeTab(id)
+  closeTabs([id])
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -492,6 +658,26 @@ async function loadDocuments(): Promise<void> {
   pruneUnknown()
 }
 
+/** Optional project selector: hidden unless the server finds more than the current project. */
+async function loadProjects(): Promise<void> {
+  const document = await fetchProjects()
+  if (document) projects.value = document.projects
+}
+
+/** Install is a project capability; `/api/info` already reads and masks the effective config. */
+async function loadInstallCapability(): Promise<void> {
+  try {
+    const info = await fetchInfo()
+    const scripts = info.config.scripts
+    canInstall.value =
+      typeof scripts === 'object' &&
+      scripts !== null &&
+      typeof (scripts as Record<string, unknown>).install === 'string'
+  } catch {
+    canInstall.value = false
+  }
+}
+
 async function loadRouterCost(): Promise<void> {
   let token = ''
   try {
@@ -503,16 +689,22 @@ async function loadRouterCost(): Promise<void> {
   if (cost !== null) routerCost.value = cost
 }
 
+let disposeDirtyGuard: (() => void) | undefined
+
 onMounted(() => {
   boot()
   window.addEventListener('hashchange', onHashChange)
   void uiStore.hydrate()
   void loadDocuments()
   void loadRouterCost()
+  void loadProjects()
+  void loadInstallCapability()
+  disposeDirtyGuard = installDirtyGuard(() => dirtyIds.value.length > 0)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('hashchange', onHashChange)
+  disposeDirtyGuard?.()
   uiStore.dispose()
 })
 </script>
@@ -528,20 +720,26 @@ onBeforeUnmount(() => {
       :title="activeTitle"
       :target="toolbarTarget"
       :autosave="ui.editor.autosave"
+      :projects="projects"
+      :project="currentProject"
       @run="onRun"
       @pause="onPause"
       @resume="onResume"
       @auto-layout="onAutoLayout"
       @save="onSaveEditor"
       @select-autosave="onSelectAutosave"
+      @select-project="onSelectProject"
     />
 
     <TabStrip
       :tabs="tabs"
       :active-id="activeId"
       :run-states="runStates"
+      :dirty-ids="dirtyIds"
       @activate="onTabActivate"
       @close="onTabClose"
+      @reorder="onTabReorder"
+      @menu-action="onTabMenu"
     />
 
     <div class="px-2 pt-2" data-testid="toast-row">
@@ -565,8 +763,12 @@ onBeforeUnmount(() => {
         <WorkspaceHeader
           :mode="ui.mode"
           :can-explain="activePipeline !== null"
+          :can-inspect="activeRunId !== null"
+          :can-install="canInstall"
           @select-mode="onSelectMode"
           @explain="onExplain"
+          @inspect="onInspect"
+          @install="onInstall"
         />
 
         <div class="min-h-0 flex-1">
@@ -582,15 +784,18 @@ onBeforeUnmount(() => {
               :min-size="25"
             >
               <div data-testid="main-pane" class="h-full overflow-hidden">
-                <EditorPane
-                  v-if="activePipeline"
-                  ref="editorRef"
-                  :key="activeTab?.id"
-                  :declared="activePipeline"
-                  :active="true"
-                  :autosave="ui.editor.autosave"
-                />
-                <div v-else class="h-full overflow-auto p-4">
+                <KeepAlive :max="KEEP_ALIVE_MAX">
+                  <EditorPane
+                    v-if="activePipeline"
+                    ref="editorRef"
+                    :key="activeTab?.id"
+                    :declared="activePipeline"
+                    :active="true"
+                    :autosave="ui.editor.autosave"
+                    @dirty-change="(dirty) => onPipelineDirty(activePipeline, dirty)"
+                  />
+                </KeepAlive>
+                <div v-if="!activePipeline" class="h-full overflow-auto p-4">
                   <KeepAlive :max="KEEP_ALIVE_MAX">
                     <component
                       :is="activeComponent"
@@ -600,6 +805,8 @@ onBeforeUnmount(() => {
                       @open-pipeline="onOpenPipeline"
                       @open-run="onOpenRun"
                       @open-pipelines="onOpenPipelines"
+                      @change="onSettingsChange"
+                      @reset="onSettingsReset"
                     />
                   </KeepAlive>
                 </div>
@@ -636,6 +843,12 @@ onBeforeUnmount(() => {
         />
       </div>
     </div>
+
+    <InspectPanel
+      v-if="activeRunId"
+      :run-id="activeRunId"
+      v-model:open="inspectOpen"
+    />
 
     <component
       :is="ExplainPanel"

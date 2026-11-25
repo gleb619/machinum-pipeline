@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { HOTKEYS } from '../lib/contract'
 import type { UiMode } from '../lib/ui-settings'
+import { ICONS } from './icons'
 
 /**
  * Compact workspace header (layout.md §10.6).
@@ -10,15 +11,27 @@ import type { UiMode } from '../lib/ui-settings'
  * `data-testid="toolbar-toggle-graph"` on its `<button>`; its visible label carries the new
  * `data-testid="mode-split"` alias so both automation vocabularies resolve to one click.
  *
- * The compact **Explain** button sits immediately before the layout group: it opens the
- * JSON explanation drawer for the active pipeline.
+ * **Inspect**, **Install** and **Explain** sit immediately before the layout group, in that
+ * order. They are disabled (never hidden) when the active tab or config cannot support the
+ * action: Inspect needs a run tab, Install needs `scripts.install`, Explain needs a pipeline.
  */
-const props = withDefaults(defineProps<{ mode: UiMode; canExplain?: boolean }>(), {
-  canExplain: true,
-})
+const props = withDefaults(
+  defineProps<{
+    mode: UiMode
+    canExplain?: boolean
+    canInspect?: boolean
+    canInstall?: boolean
+  }>(),
+  { canExplain: true, canInspect: false, canInstall: false },
+)
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const emit = defineEmits<{ 'select-mode': [mode: UiMode]; explain: [] }>()
+const emit = defineEmits<{
+  'select-mode': [mode: UiMode]
+  explain: []
+  inspect: []
+  install: []
+}>()
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const MODES: ReadonlyArray<{ id: UiMode; label: string }> = [
@@ -40,6 +53,52 @@ function isActive(mode: UiMode): boolean {
   >
     <span class="text-[11px] font-medium uppercase tracking-wide text-gray-500">Workspace</span>
     <span class="flex-1" />
+
+    <button
+      type="button"
+      data-testid="inspect-button"
+      :disabled="!props.canInspect"
+      class="inline-flex items-center gap-1 rounded border border-gray-300 bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
+      title="Inspect the active run (mt inspect)"
+      @click="emit('inspect')"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        class="h-3 w-3"
+      >
+        <path v-for="d in ICONS.inspect" :key="d" :d="d" />
+      </svg>
+      <span>Inspect</span>
+    </button>
+
+    <button
+      type="button"
+      data-testid="install-button"
+      :disabled="!props.canInstall"
+      class="inline-flex items-center gap-1 rounded border border-gray-300 bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
+      title="Run the project install script (mt install)"
+      @click="emit('install')"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        class="h-3 w-3"
+      >
+        <path v-for="d in ICONS.install" :key="d" :d="d" />
+      </svg>
+      <span>Install</span>
+    </button>
 
     <button
       type="button"

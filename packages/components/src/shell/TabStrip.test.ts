@@ -2,6 +2,8 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import { pipelineTab, runTab, viewTab } from '../workspace/routes'
 import TabStrip from './TabStrip.vue'
+import { ICONS } from './icons'
+import { VIEW_ICONS } from './view-icons'
 
 const TABS = [viewTab('pipelines'), pipelineTab('samples/demo.ts'), runTab('abcdef12-3456')]
 
@@ -11,15 +13,27 @@ function labels(tabs: { text(): string }[]): string[] {
 }
 
 function mountStrip(
-  overrides: Partial<{ activeId: string; runStates: Record<string, string> }> = {},
+  overrides: Partial<{
+    activeId: string
+    runStates: Record<string, string>
+    dirtyIds: string[]
+  }> = {},
 ) {
   return mount(TabStrip, {
     props: {
       tabs: TABS,
       activeId: overrides.activeId ?? 'view:pipelines',
       runStates: overrides.runStates,
+      dirtyIds: overrides.dirtyIds,
     },
   })
+}
+
+function pathData(wrapper: ReturnType<typeof mountStrip>, selector: string): string[] {
+  return wrapper
+    .get(selector)
+    .findAll('path')
+    .map((path) => path.attributes('d') ?? '')
 }
 
 describe('TabStrip', () => {
@@ -58,6 +72,25 @@ describe('TabStrip', () => {
     }
   })
 
+  it('uses the sidebar view icon, document icon and run icon for each tab kind', () => {
+    const wrapper = mount(TabStrip, {
+      props: {
+        tabs: [viewTab('settings'), pipelineTab('samples/demo.ts'), runTab('abcdef12-3456')],
+        activeId: 'view:settings',
+      },
+    })
+
+    expect(pathData(wrapper, '[data-testid="tabstrip-tab-view-settings"]')).toEqual([
+      ...ICONS[VIEW_ICONS.settings],
+    ])
+    expect(pathData(wrapper, '[data-testid="tabstrip-tab-pipeline-samples-demo-ts"]')).toEqual([
+      ...ICONS.document,
+    ])
+    expect(pathData(wrapper, '[data-testid="tabstrip-tab-run-abcdef12-3456"]')).toEqual([
+      ...ICONS.run,
+    ])
+  })
+
   it('exposes stable test ids for the strip, tabs, close buttons and menu', async () => {
     const wrapper = mountStrip()
     expect(wrapper.find('[data-testid="tabstrip"]').exists()).toBe(true)
@@ -71,7 +104,7 @@ describe('TabStrip', () => {
     )
     await wrapper.get('[data-testid="tabstrip-menu-button"]').trigger('click')
     expect(wrapper.find('[data-testid="tabstrip-menu"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="tabstrip-menu-button"] svg').exists()).toBe(true)
+    expect(pathData(wrapper, '[data-testid="tabstrip-menu-button"]')).toEqual([...ICONS.tabs])
   })
 
   it('closes a tab from its close button', async () => {
@@ -114,7 +147,73 @@ describe('TabStrip', () => {
     const wrapper = mountStrip()
     expect(wrapper.find('[role="menu"]').exists()).toBe(false)
     await wrapper.get('[data-testid="tabstrip-menu-button"]').trigger('click')
-    const items = wrapper.findAll('[role="menuitem"]')
+    const items = wrapper.findAll('[role="menuitem"]').slice(0, TABS.length)
     expect(items.map((item) => item.text())).toEqual(['Pipelines', 'demo.ts', 'run abcd'])
+  })
+
+  it('shows menu actions after a separator and emits them before closing', async () => {
+    const wrapper = mountStrip()
+    await wrapper.get('[data-testid="tabstrip-menu-button"]').trigger('click')
+
+    expect(wrapper.findAll('[role="separator"]')).toHaveLength(1)
+    const actions = [
+      ['close-others', 'Close others'],
+      ['close-left', 'Close to the left'],
+      ['close-right', 'Close to the right'],
+      ['close-all', 'Close all'],
+    ] as const
+
+    for (const [action, label] of actions) {
+      expect(wrapper.get(`[data-testid="tabstrip-menu-${action}"]`).text()).toBe(label)
+    }
+
+    const emitted: string[][] = []
+    for (const [action] of actions) {
+      if (!wrapper.find('[data-testid="tabstrip-menu"]').exists()) {
+        await wrapper.get('[data-testid="tabstrip-menu-button"]').trigger('click')
+      }
+      await wrapper.get(`[data-testid="tabstrip-menu-${action}"]`).trigger('click')
+      emitted.push([action])
+      expect(wrapper.find('[data-testid="tabstrip-menu"]').exists()).toBe(false)
+    }
+
+    expect(wrapper.emitted('menu-action')).toEqual(emitted)
+  })
+
+  it('reorders tabs on drag and drop and emits the full id order', async () => {
+    const wrapper = mountStrip()
+    const tabs = wrapper.findAll('[role="tab"]')
+    for (const tab of tabs) expect(tab.attributes('draggable')).toBe('true')
+
+    await tabs[0]?.trigger('dragstart')
+    expect(tabs[0]?.classes()).toContain('opacity-60')
+    await tabs[2]?.trigger('dragover')
+    expect(tabs[2]?.classes()).toContain('ring-1')
+    await tabs[2]?.trigger('drop')
+
+    expect(wrapper.emitted('reorder')).toEqual([
+      [['pipeline:samples/demo.ts', 'run:abcdef12-3456', 'view:pipelines']],
+    ])
+  })
+
+  it('marks dirty tabs with a prop-driven dot, replacing the close on inactive tabs', () => {
+    const wrapper = mountStrip({
+      dirtyIds: ['view:pipelines', 'pipeline:samples/demo.ts'],
+    })
+
+    const activeDot = wrapper.get('[data-testid="tabstrip-dirty-view-pipelines"]')
+    expect(activeDot.text()).toBe('●')
+    expect(activeDot.attributes('aria-label')).toBe('Unsaved changes')
+    expect(activeDot.classes()).toContain('text-amber-500')
+    expect(wrapper.get('[data-testid="tabstrip-close-view-pipelines"]').classes()).not.toContain(
+      'hidden',
+    )
+
+    const inactiveDot = wrapper.get('[data-testid="tabstrip-dirty-pipeline-samples-demo-ts"]')
+    expect(inactiveDot.classes()).toContain('group-hover:hidden')
+    const inactiveClose = wrapper.get('[data-testid="tabstrip-close-pipeline-samples-demo-ts"]')
+    expect(inactiveClose.classes()).toContain('hidden')
+    expect(inactiveClose.classes()).toContain('group-hover:block')
+    expect(wrapper.find('[data-testid="tabstrip-dirty-run-abcdef12-3456"]').exists()).toBe(false)
   })
 })

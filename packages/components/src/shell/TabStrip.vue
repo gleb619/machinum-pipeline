@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { stateColor, stateLabel } from '../lib/contract'
-import type { TabRef } from '../workspace/routes'
+import { type TabRef, viewNameFromId } from '../workspace/routes'
 import { ICONS, type IconName } from './icons'
+import type { TabMenuAction } from './types'
+import { VIEW_ICONS } from './view-icons'
 
 /**
  * Workspace tab strip (layout.md §10.9 "Web: tab strip").
@@ -15,14 +17,28 @@ const props = defineProps<{
   activeId: string
   /** Run id → state, for the §5 badge on `run:` tabs. */
   runStates?: Record<string, string>
+  /** Tab ids with unsaved changes; the strip never owns that state. */
+  dirtyIds?: string[]
 }>()
 
 const emit = defineEmits<{
   activate: [id: string]
   close: [id: string]
+  'menu-action': [action: TabMenuAction]
+  reorder: [ids: string[]]
 }>()
 
 const menuOpen = ref(false)
+const draggingId = ref<string | null>(null)
+const dropTargetId = ref<string | null>(null)
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const MENU_ACTIONS: ReadonlyArray<{ action: TabMenuAction; label: string }> = [
+  { action: 'close-others', label: 'Close others' },
+  { action: 'close-left', label: 'Close to the left' },
+  { action: 'close-right', label: 'Close to the right' },
+  { action: 'close-all', label: 'Close all' },
+]
 
 const badges = computed<Record<string, string>>(() => {
   const map: Record<string, string> = {}
@@ -44,11 +60,16 @@ function testId(id: string): string {
 function iconOf(tab: TabRef): IconName {
   if (tab.id.startsWith('pipeline:')) return 'document'
   if (tab.id.startsWith('run:')) return 'run'
-  return 'list'
+  const view = viewNameFromId(tab.id)
+  return view ? VIEW_ICONS[view] : 'list'
 }
 
 function isActive(tab: TabRef): boolean {
   return tab.id === props.activeId
+}
+
+function isDirty(tab: TabRef): boolean {
+  return props.dirtyIds?.includes(tab.id) ?? false
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -59,13 +80,46 @@ function badgeState(tab: TabRef): string {
 /** The close `×` shows on hover, except on the active tab where it is always visible. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function closeClass(tab: TabRef): string {
-  return isActive(tab) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+  if (isActive(tab)) return 'opacity-100'
+  if (isDirty(tab)) return 'hidden opacity-0 group-hover:block group-hover:opacity-100'
+  return 'opacity-0 group-hover:opacity-100'
+}
+
+/** Inactive dirty tabs show the dot instead of the close glyph until hover. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function dirtyDotClass(tab: TabRef): string {
+  return isActive(tab) ? '' : 'group-hover:hidden'
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function activateFromMenu(id: string): void {
   menuOpen.value = false
   emit('activate', id)
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function chooseMenuAction(action: TabMenuAction): void {
+  menuOpen.value = false
+  emit('menu-action', action)
+}
+
+/** Drop moves the dragged tab to the target's original index. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function dropOn(targetId: string): void {
+  const sourceId = draggingId.value
+  draggingId.value = null
+  dropTargetId.value = null
+  if (!sourceId || sourceId === targetId) return
+
+  const ids = props.tabs.map((tab) => tab.id)
+  const from = ids.indexOf(sourceId)
+  const to = ids.indexOf(targetId)
+  if (from === -1 || to === -1) return
+
+  const [moved] = ids.splice(from, 1)
+  if (!moved) return
+  ids.splice(to, 0, moved)
+  emit('reorder', ids)
 }
 </script>
 
@@ -88,16 +142,27 @@ function activateFromMenu(id: string): void {
         :aria-selected="isActive(tab)"
         :tabindex="isActive(tab) ? 0 : -1"
         :title="tab.title"
+        draggable="true"
+        :data-tab-id="tab.id"
         class="group relative flex min-w-[80px] max-w-[200px] shrink-0 cursor-pointer items-center gap-1.5 border-r border-gray-300 px-2 text-xs"
-        :class="
+        :class="[
           isActive(tab)
             ? 'bg-gray-100 text-gray-900'
-            : 'text-gray-600 hover:text-gray-800'
-        "
+            : 'text-gray-600 hover:text-gray-800',
+          draggingId === tab.id ? 'opacity-60' : '',
+          dropTargetId === tab.id && draggingId !== null && draggingId !== tab.id
+            ? 'ring-1 ring-inset ring-blue-400'
+            : '',
+        ]"
         @click="emit('activate', tab.id)"
         @keydown.enter.prevent="emit('activate', tab.id)"
         @keydown.space.prevent="emit('activate', tab.id)"
         @mousedown.middle.prevent="emit('close', tab.id)"
+        @dragstart="draggingId = tab.id"
+        @dragover.prevent="dropTargetId = tab.id"
+        @dragleave="dropTargetId = null"
+        @drop.stop.prevent="dropOn(tab.id)"
+        @dragend="draggingId = null"
       >
         <span
           v-if="isActive(tab)"
@@ -125,6 +190,15 @@ function activateFromMenu(id: string): void {
           {{ stateLabel(badgeState(tab)) }}
         </span>
         <slot name="dirty" :tab="tab" />
+        <span
+          v-if="isDirty(tab)"
+          :data-testid="`tabstrip-dirty-${testId(tab.id)}`"
+          aria-label="Unsaved changes"
+          class="ml-auto shrink-0 text-[10px] leading-none text-amber-500"
+          :class="dirtyDotClass(tab)"
+        >
+          &#9679;
+        </span>
         <button
           type="button"
           :data-testid="`tabstrip-close-${testId(tab.id)}`"
@@ -160,7 +234,7 @@ function activateFromMenu(id: string): void {
           stroke-linejoin="round"
           class="h-4 w-4"
         >
-          <path v-for="d in ICONS.list" :key="d" :d="d" />
+          <path v-for="d in ICONS.tabs" :key="d" :d="d" />
         </svg>
       </button>
       <ul
@@ -178,6 +252,18 @@ function activateFromMenu(id: string): void {
             @click="activateFromMenu(tab.id)"
           >
             {{ tab.title }}
+          </button>
+        </li>
+        <li role="separator" class="my-1 border-t border-gray-300" />
+        <li v-for="entry in MENU_ACTIONS" :key="entry.action" role="none">
+          <button
+            type="button"
+            role="menuitem"
+            :data-testid="`tabstrip-menu-${entry.action}`"
+            class="block w-full px-3 py-1 text-left text-gray-700 hover:bg-gray-100"
+            @click="chooseMenuAction(entry.action)"
+          >
+            {{ entry.label }}
           </button>
         </li>
       </ul>
