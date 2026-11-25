@@ -82,4 +82,11 @@ describe('UC-27 - Admin API Routes & Config (architectural)', () => {
     expect(await fileExists('../server/routes/api/sync/manifest.ts')).toBe(true)
     expect(await fileExists('../server/routes/api/sync/files.ts')).toBe(true)
   })
+
+  it('agent session routes exist', async () => {
+    expect(await fileExists('../server/routes/api/agent/sessions/index.ts')).toBe(true)
+    expect(await fileExists('../server/routes/api/agent/sessions/[id]/prompt.ts')).toBe(true)
+    expect(await fileExists('../server/routes/api/agent/sessions/[id]/events.ts')).toBe(true)
+    expect(await fileExists('../server/routes/api/agent/sessions/[id]/abort.ts')).toBe(true)
+  })
 })

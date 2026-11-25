@@ -11,6 +11,13 @@ Admin server (h3 handlers; Nitro file-routing for dev, plain h3 + `node:http` fo
 ```text
 packages/webui/server/routes/api/
 ├── health.ts                         # GET /api/health
+├── agent/
+│   └── sessions/
+│       ├── index.ts                  # POST /api/agent/sessions — start an agent session
+│       └── [id]/
+│           ├── prompt.ts             # POST /api/agent/sessions/:id/prompt — one turn
+│           ├── events.ts             # GET /api/agent/sessions/:id/events — SSE of AgentEvent
+│           └── abort.ts              # POST /api/agent/sessions/:id/abort
 ├── info.ts                           # GET /api/info — `mt info` document (secrets masked)
 ├── install.ts                        # POST /api/install — run mt.json scripts.install
 ├── projects.ts                       # GET /api/projects — sibling projects for the selector
@@ -43,6 +50,22 @@ packages/webui/server/routes/api/
     ├── manifest.ts                   # GET /api/sync/manifest?projectId&scope&runId
     └── files.ts                      # GET/PUT /api/sync/files (length-prefixed frames)
 ```
+
+## Agent API (T394)
+
+`/api/agent/*` bridges the browser to an `AgentRuntime` (contract:
+[plans/pi-agent-integration.md](../plans/pi-agent-integration.md)). Off by default: every route answers
+403 unless `MT_AGENT_WEB=1`. Sessions live in memory (`server/utils/agent-sessions.ts`), are disposed on
+idle (`MT_AGENT_IDLE_MS`, 10 min default) or `startBackend` close, and a prompt while one is running is a 409.
+
+- `POST /api/agent/sessions` `{ cwd?, mode?: assist|book, model?, vaultName? }` → `{ id, mode, status }`.
+- `POST /api/agent/sessions/:id/prompt` `{ text }` → session view; the turn runs in the background.
+- `GET /api/agent/sessions/:id/events` — SSE of `AgentEvent` (`id:`, `event:`, `data:`), `Last-Event-ID` /
+  `?lastEventId=` replay, `event: end` after `agent_end`, `: heartbeat` every 25 s (`MT_AGENT_SSE_HEARTBEAT_MS`).
+- `POST /api/agent/sessions/:id/abort` — the stream then gets `agent_end` with `error: "aborted"`.
+
+`setAgentRuntimeFactory()` injects a fake in tests; the default lazily calls `@mt/core`'s
+`createAgentRuntime` (T391) and answers 503 while that export is missing.
 
 ## Project selection and run actions
 

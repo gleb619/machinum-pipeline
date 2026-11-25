@@ -19,6 +19,10 @@ import {
   setResponseStatus,
   toNodeListener,
 } from 'h3'
+import agentAbortRoute from './routes/api/agent/sessions/[id]/abort.js'
+import agentEventsRoute from './routes/api/agent/sessions/[id]/events.js'
+import agentPromptRoute from './routes/api/agent/sessions/[id]/prompt.js'
+import agentSessionsRoute from './routes/api/agent/sessions/index.js'
 import { createHealthRoute } from './routes/api/health.js'
 import infoRoute from './routes/api/info.js'
 import registerIngestRoute from './routes/api/ingest/register.js'
@@ -43,6 +47,7 @@ import uiSettingsRoute from './routes/api/ui/settings.js'
 import workerHeartbeatRoute from './routes/api/workers/[id]/heartbeat.js'
 import workerSignalsRoute from './routes/api/workers/[id]/signals.js'
 import workersRoute from './routes/api/workers/index.js'
+import { resetAgentSessions } from './utils/agent-sessions.js'
 import { attachIngestMount, detachIngestMount } from './utils/ingest-forwarder.js'
 import { assertSafeServeBind, checkBearer, resolveServeToken } from './utils/serve-auth.js'
 import { closeSqlite, initSqlite } from './utils/sqlite.js'
@@ -182,6 +187,10 @@ export function createBackendApp(
   if (options.token) app.use(serveAuthHandler(options.token))
   const adminRouter = createRouter()
   adminRouter.use('/api/health', createHealthRoute({ token: options.token }))
+  adminRouter.use('/api/agent/sessions', agentSessionsRoute)
+  adminRouter.use('/api/agent/sessions/:id/prompt', agentPromptRoute)
+  adminRouter.use('/api/agent/sessions/:id/events', agentEventsRoute)
+  adminRouter.use('/api/agent/sessions/:id/abort', agentAbortRoute)
   adminRouter.use('/api/info', infoRoute)
   adminRouter.use('/api/pipelines', pipelinesRoute)
   adminRouter.use('/api/pipelines/graph', pipelinesGraphRoute)
@@ -246,6 +255,7 @@ export async function startBackend(options: StartBackendOptions = {}): Promise<B
     url: `http://${host}:${listener.port}`,
     close: async () => {
       detachIngestMount()
+      resetAgentSessions()
       try {
         await listener.release()
       } finally {
