@@ -20,9 +20,8 @@ services:
       # pnpm store/cache must live in a writable home for the non-root container user.
       HOME: /home/node
       NODE_OPTIONS: --dns-result-order=ipv4first
-      # No MT_SERVE_TOKEN on purpose: the browser UI has no serve-token prompt, and both
-      # services publish on 127.0.0.1 only. MT_ROUTER_TOKEN still gates the router panel.
-      MT_ROUTER_TOKEN: ${MT_ROUTER_TOKEN:-}
+      # No MT_SERVE_TOKEN / MT_ROUTER_TOKEN on purpose: the pipeline UI has no serve-token
+      # prompt and both services publish on 127.0.0.1 only. Add them explicitly for a shared host.
     working_dir: /app
     # Keep files written by Vite/Nitro owned by the host user.
     user: "${MT_DEV_UID:-1000}:${MT_DEV_GID:-1000}"
@@ -107,9 +106,7 @@ services:
     ports:
       - "127.0.0.1:${MT_PROD_PORT:-7821}:3000"
     command: ["serve", "--host", "0.0.0.0", "--port", "3000"]
-    environment:
-      # See mt-web: no serve token (loopback only, the UI cannot send one); router token kept.
-      - MT_ROUTER_TOKEN=${MT_ROUTER_TOKEN:-}
+    # See mt-web: no tokens (loopback only, the pipeline UI cannot send a serve token).
     volumes:
       - ./samples/sample2-practical:/work
       - mt-home:/home/mt/.mt
