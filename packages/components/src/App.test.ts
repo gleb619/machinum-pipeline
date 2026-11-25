@@ -234,6 +234,26 @@ describe('App shell', () => {
 
     expect(vi.mocked(startRun)).toHaveBeenCalledWith('samples/demo.ts', {})
     expect(wrapper.get('[data-testid="toast-row"]').text()).toContain('Run started: run-1')
+    const toast = wrapper.get('[data-testid="toast"]')
+    expect(toast.attributes('data-severity')).toBe('success')
+    expect(toast.classes()).toContain('text-green-700')
+    wrapper.unmount()
+  })
+
+  it('colours a failed run toast red instead of success green', async () => {
+    vi.mocked(startRun).mockRejectedValueOnce(new Error('Server Error'))
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR', altKey: true }))
+    await flushPromises()
+
+    const toast = wrapper.get('[data-testid="toast"]')
+    expect(toast.attributes('data-severity')).toBe('error')
+    expect(toast.classes()).toContain('text-red-700')
+    expect(toast.classes()).not.toContain('text-green-700')
+    expect(toast.text()).toContain('Run failed: Server Error')
     wrapper.unmount()
   })
 

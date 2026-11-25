@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { NOTIFICATION_TTL_MS, severityClass, useNotifications } from './notifications'
+import { NOTIFICATION_TTL_MS, copyText, severityClass, useNotifications } from './notifications'
 
 describe('notifications store', () => {
   const store = useNotifications()
@@ -95,6 +95,22 @@ describe('notifications store', () => {
     expect(store.unreadCount).toBe(4)
   })
 
+  it('defaults the notification TTL to eight seconds', () => {
+    expect(NOTIFICATION_TTL_MS).toBe(8000)
+  })
+
+  it('expires explicitly transient errors and keeps unflagged ones', () => {
+    vi.useFakeTimers()
+    store.push({ severity: 'error', title: 'Transient error', transient: true })
+    store.push({ severity: 'error', title: 'Permanent error' })
+
+    vi.advanceTimersByTime(NOTIFICATION_TTL_MS - 1)
+    expect(store.notifications).toHaveLength(2)
+
+    vi.advanceTimersByTime(1)
+    expect(store.notifications.map((entry) => entry.title)).toEqual(['Permanent error'])
+  })
+
   it('maps every severity to its own colour family', () => {
     expect(severityClass('error')).toContain('border-red-400')
     expect(severityClass('error')).toContain('bg-red-50')
@@ -103,5 +119,30 @@ describe('notifications store', () => {
     expect(severityClass('warning')).toContain('amber')
     expect(severityClass('success')).toContain('green')
     expect(severityClass('info')).toContain('blue')
+  })
+})
+
+describe('copyText', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'clipboard')
+  })
+
+  it('writes through the async clipboard API', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+
+    await expect(copyText('Run failed: Server Error')).resolves.toBe(true)
+    expect(writeText).toHaveBeenCalledWith('Run failed: Server Error')
+  })
+
+  it('returns false when the clipboard API is unavailable', async () => {
+    await expect(copyText('anything')).resolves.toBe(false)
+  })
+
+  it('returns false when the browser rejects the write', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'))
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+
+    await expect(copyText('anything')).resolves.toBe(false)
   })
 })

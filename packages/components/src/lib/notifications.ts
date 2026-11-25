@@ -22,7 +22,22 @@ export interface NotificationEntry extends NotificationInput {
   read: boolean
 }
 
-export const NOTIFICATION_TTL_MS = 5000
+export const NOTIFICATION_TTL_MS = 8000
+
+/**
+ * Copy `text` through the async clipboard API. Returns `false` when the API is missing
+ * (non-secure context, jsdom) or the browser rejects the write, so callers can stay silent.
+ */
+export async function copyText(text: string): Promise<boolean> {
+  const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard
+  if (!clipboard || typeof clipboard.writeText !== 'function') return false
+  try {
+    await clipboard.writeText(text)
+    return true
+  } catch {
+    return false
+  }
+}
 
 const SEVERITY_CLASSES: Readonly<Record<NotificationSeverity, string>> = {
   error: 'border-red-400 bg-red-50 text-red-700',
@@ -46,11 +61,17 @@ export function severityDotClass(severity: NotificationSeverity): string {
   return SEVERITY_DOT_CLASSES[severity]
 }
 
-/** `null` means the notification stays until the user dismisses it. */
+/**
+ * `null` means the notification stays until the user dismisses it. Explicit `transient: true`
+ * expires any severity (errors included) once the user has had time to read it; explicit
+ * `transient: false` pins it. Without a flag only info/success are ephemeral (toast semantics),
+ * while warnings and errors are kept in the center for the user to act on.
+ */
 export function autoDismissDelay(input: NotificationInput): number | null {
   if (input.action) return null
-  if (input.severity !== 'info' && input.severity !== 'success') return null
-  return input.transient === false ? null : NOTIFICATION_TTL_MS
+  if (input.transient === false) return null
+  if (input.transient === true) return NOTIFICATION_TTL_MS
+  return input.severity === 'info' || input.severity === 'success' ? NOTIFICATION_TTL_MS : null
 }
 
 interface NotificationState {

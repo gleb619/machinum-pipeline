@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { type NotificationEntry, severityDotClass, useNotifications } from '../lib/notifications'
+import {
+  type NotificationEntry,
+  copyText,
+  severityDotClass,
+  useNotifications,
+} from '../lib/notifications'
 
 const notifications = useNotifications()
 const open = ref(false)
@@ -26,6 +31,12 @@ function markAllRead(): void {
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function clear(): void {
   notifications.clear()
+}
+
+/** `message` carries the error detail; the title alone is rarely enough to paste into a ticket. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+async function copy(entry: NotificationEntry): Promise<void> {
+  await copyText(entry.message ? `${entry.title}\n${entry.message}` : entry.title)
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -103,16 +114,17 @@ onBeforeUnmount(() => {
         No notifications
       </p>
 
-      <button
+      <div
         v-for="entry in notifications.notifications"
         :key="entry.id"
-        type="button"
         role="menuitem"
+        tabindex="0"
         :data-testid="`notification-item-${entry.id}`"
         :data-severity="entry.severity"
-        class="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-gray-50"
+        class="flex w-full cursor-pointer items-start gap-2 px-3 py-2 text-left hover:bg-gray-50"
         :class="entry.read ? 'opacity-60' : ''"
         @click="select(entry)"
+        @keydown.enter="select(entry)"
       >
         <span
           aria-hidden="true"
@@ -134,7 +146,29 @@ onBeforeUnmount(() => {
         >
           {{ formatTime(entry.at) }}
         </time>
-      </button>
+        <button
+          type="button"
+          :data-testid="`notification-copy-${entry.id}`"
+          aria-label="Copy notification"
+          title="Copy notification"
+          class="shrink-0 rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+          @click.stop="copy(entry)"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="h-3.5 w-3.5"
+          >
+            <rect x="5.5" y="5.5" width="7.5" height="8.5" rx="1.2" />
+            <path d="M3 10.5V3.2A1.2 1.2 0 0 1 4.2 2h6.3" />
+          </svg>
+        </button>
+      </div>
 
       <div class="mt-1 flex items-center justify-between border-t border-gray-200 px-2 pt-1">
         <button

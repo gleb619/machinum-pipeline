@@ -28,6 +28,13 @@ export interface FlattenedCheckpointStep {
   error?: string
 }
 
+/** Aggregate counts for the checkpoint tree header. */
+export interface CheckpointSummary {
+  total: number
+  done: number
+  failed: number
+}
+
 async function readError(res: Response): Promise<string> {
   try {
     const body = (await res.json()) as { error?: unknown; message?: unknown }
@@ -61,6 +68,30 @@ export function flattenCheckpoint(
   })
   for (const child of node.children ?? []) flattenCheckpoint(child, depth + 1, out)
   return out
+}
+
+/** Count every checkpoint node once, plus how many finished or failed. */
+export function checkpointSummary(
+  node: InspectCheckpointNode | null | undefined,
+): CheckpointSummary {
+  const steps = flattenCheckpoint(node)
+  return {
+    total: steps.length,
+    done: steps.filter((step) => step.state === 'done').length,
+    failed: steps.filter((step) => step.state === 'failed').length,
+  }
+}
+
+/** A step counts as reached once the engine recorded a non-pending state for it. */
+export function isReachedState(state: string): boolean {
+  return state !== 'pending'
+}
+
+/** Keep log lines containing `query` (case-insensitive); an empty query returns every line. */
+export function filterLogLines(lines: readonly string[], query: string): string[] {
+  const needle = query.trim().toLowerCase()
+  if (needle.length === 0) return [...lines]
+  return lines.filter((line) => line.toLowerCase().includes(needle))
 }
 
 /**
@@ -141,24 +172,37 @@ export function prettyJson(value: unknown): string {
   }
 }
 
-/** Human elapsed time: `12s`, `1m 04s`, `1h 02m 03s`; unparsable input is an em dash. */
+/**
+ * Human elapsed time: `50ms`, `12s`, `2m 05s`, `2h 40m`, `3d 4h`.
+ *
+ * Trailing zero units are dropped (`2h` instead of `2h 00m`) and sub-second runs keep
+ * millisecond precision. Unparsable input is an em dash.
+ */
 export function formatElapsed(startIso: string, now = Date.now()): string {
   const start = new Date(startIso).getTime()
   if (!Number.isFinite(start) || !Number.isFinite(now)) return '—'
 
-  const totalSeconds = Math.max(0, Math.floor((now - start) / 1000))
+  const elapsedMs = Math.max(0, Math.floor(now - start))
+  if (elapsedMs < 1000) return `${elapsedMs}ms`
+
+  const totalSeconds = Math.floor(elapsedMs / 1000)
   if (totalSeconds < 60) return `${totalSeconds}s`
 
   const seconds = totalSeconds % 60
   const totalMinutes = Math.floor(totalSeconds / 60)
-  if (totalMinutes < 60) return `${totalMinutes}m ${pad(seconds)}s`
+  if (totalMinutes < 60) {
+    return seconds === 0 ? `${totalMinutes}m` : `${totalMinutes}m ${pad(seconds)}s`
+  }
 
   const minutes = totalMinutes % 60
   const totalHours = Math.floor(totalMinutes / 60)
-  if (totalHours < 24) return `${totalHours}h ${pad(minutes)}m ${pad(seconds)}s`
+  if (totalHours < 24) {
+    return minutes === 0 ? `${totalHours}h` : `${totalHours}h ${pad(minutes)}m`
+  }
 
+  const days = Math.floor(totalHours / 24)
   const hours = totalHours % 24
-  return `${Math.floor(totalHours / 24)}d ${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s`
+  return hours === 0 ? `${days}d` : `${days}d ${hours}h`
 }
 
 function oneLine(value: string): string {

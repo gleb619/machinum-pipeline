@@ -1,5 +1,5 @@
-import { mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useNotifications } from '../lib/notifications'
 import NotificationCenter from './NotificationCenter.vue'
 
@@ -86,6 +86,25 @@ describe('NotificationCenter', () => {
     expect(wrapper.get('[data-testid="notifications-badge"]').text()).toBe('1')
 
     wrapper.unmount()
+  })
+
+  it('copies an entry from its own button without marking it read', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const wrapper = mount(NotificationCenter)
+    const id = store.push({ severity: 'error', title: 'Run failed', message: 'Server Error' })
+    await wrapper.vm.$nextTick()
+
+    await wrapper.get('[data-testid="notifications-button"]').trigger('click')
+    await wrapper.get(`[data-testid="notification-copy-${id}"]`).trigger('click')
+    await flushPromises()
+
+    expect(writeText).toHaveBeenCalledWith('Run failed\nServer Error')
+    expect(store.unreadCount).toBe(1)
+    expect(store.notifications.find((entry) => entry.id === id)?.read).toBe(false)
+
+    wrapper.unmount()
+    Reflect.deleteProperty(navigator, 'clipboard')
   })
 
   it('marks all read, clears the list and returns to the empty state', async () => {

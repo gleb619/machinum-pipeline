@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { InspectDocument } from './chrome-api'
-import { fetchRunInfo, formatElapsed, inspectToMarkdown, prettyJson } from './run-detail'
+import {
+  checkpointSummary,
+  fetchRunInfo,
+  filterLogLines,
+  formatElapsed,
+  inspectToMarkdown,
+  isReachedState,
+  prettyJson,
+} from './run-detail'
 
 const DOCUMENT: InspectDocument = {
   runId: 'abcdef12-3456',
@@ -109,9 +117,14 @@ describe('formatElapsed', () => {
   const start = '2026-01-01T00:00:00.000Z'
 
   it.each([
-    ['2026-01-01T00:00:12.000Z', '12s'],
-    ['2026-01-01T00:01:04.000Z', '1m 04s'],
-    ['2026-01-01T01:02:03.000Z', '1h 02m 03s'],
+    ['2026-01-01T00:00:00.050Z', '50ms'],
+    ['2026-01-01T00:00:02.000Z', '2s'],
+    ['2026-01-01T00:02:05.000Z', '2m 05s'],
+    ['2026-01-01T00:02:00.000Z', '2m'],
+    ['2026-01-01T02:40:00.000Z', '2h 40m'],
+    ['2026-01-01T02:00:00.000Z', '2h'],
+    ['2026-01-04T04:00:00.000Z', '3d 4h'],
+    ['2026-01-04T00:00:00.000Z', '3d'],
   ])('formats %s as %s', (now, expected) => {
     expect(formatElapsed(start, Date.parse(now))).toBe(expected)
   })
@@ -120,7 +133,43 @@ describe('formatElapsed', () => {
     expect(formatElapsed('not-a-date')).toBe('—')
   })
 
-  it('clamps a future start to zero seconds', () => {
-    expect(formatElapsed(start, Date.parse('2025-12-31T23:59:59.000Z'))).toBe('0s')
+  it('clamps a future start to zero milliseconds', () => {
+    expect(formatElapsed(start, Date.parse('2025-12-31T23:59:59.000Z'))).toBe('0ms')
+  })
+})
+
+describe('checkpointSummary', () => {
+  it('counts every node once, including nested children', () => {
+    expect(checkpointSummary(DOCUMENT.checkpoint)).toEqual({ total: 2, done: 1, failed: 1 })
+  })
+
+  it('returns zeroes for a missing checkpoint', () => {
+    expect(checkpointSummary(null)).toEqual({ total: 0, done: 0, failed: 0 })
+  })
+})
+
+describe('isReachedState', () => {
+  it('treats pending as not reached and everything else as reached', () => {
+    expect(isReachedState('pending')).toBe(false)
+    expect(isReachedState('done')).toBe(true)
+    expect(isReachedState('failed')).toBe(true)
+    expect(isReachedState('running')).toBe(true)
+  })
+})
+
+describe('filterLogLines', () => {
+  const lines = ['[INFO] start', '[INFO] done', '[ERROR] Boom']
+
+  it('matches case-insensitively and keeps document order', () => {
+    expect(filterLogLines(lines, 'INFO')).toEqual(['[INFO] start', '[INFO] done'])
+    expect(filterLogLines(lines, 'boom')).toEqual(['[ERROR] Boom'])
+  })
+
+  it('returns every line for an empty or whitespace query', () => {
+    expect(filterLogLines(lines, '   ')).toEqual(lines)
+  })
+
+  it('returns no lines when nothing matches', () => {
+    expect(filterLogLines(lines, 'missing')).toEqual([])
   })
 })

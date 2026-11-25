@@ -26,7 +26,7 @@ import {
 } from './lib/api'
 import { ROUTER_TOKEN_KEY } from './lib/contract'
 import { installDirtyGuard } from './lib/dirty-guard'
-import { useNotifications } from './lib/notifications'
+import { type NotificationSeverity, useNotifications } from './lib/notifications'
 import { activeProjectId, navigateToProject } from './lib/project'
 import { type ProjectOption, fetchProjects } from './lib/projects-api'
 import type { UiSettingsPatch } from './lib/ui-settings'
@@ -45,6 +45,7 @@ import WorkspaceHeader from './shell/WorkspaceHeader.vue'
 import type { CommandId } from './shell/keymap'
 import type { TabMenuAction, ToolbarTarget } from './shell/types'
 import AnnotationRegistryView from './views/AnnotationRegistryView.vue'
+import LabView from './views/LabView.vue'
 import PipelinesView from './views/PipelinesView.vue'
 import RegistryStubView from './views/RegistryStubView.vue'
 import RouterView from './views/RouterView.vue'
@@ -114,6 +115,7 @@ const VIEW_COMPONENTS: Record<string, Component> = {
   'view:waypoints': RegistryStubView,
   'view:filters': RegistryStubView,
   'view:annotations': AnnotationRegistryView,
+  'view:lab': LabView,
   'view:vault': RegistryStubView,
   'view:skill': RegistryStubView,
   'view:mcp': RegistryStubView,
@@ -155,7 +157,14 @@ const activeTab = computed<TabRef | null>(
   () => tabs.value.find((tab) => tab.id === activeId.value) ?? tabs.value[0] ?? null,
 )
 
+/** The toast row and the notification center share one severity vocabulary. */
 const toast = ref<string | null>(null)
+const toastSeverity = ref<NotificationSeverity>('info')
+
+function showToast(message: string, severity: NotificationSeverity = 'info'): void {
+  toast.value = message
+  toastSeverity.value = severity
+}
 const explainOpen = ref(false)
 const notifications = useNotifications()
 
@@ -272,8 +281,8 @@ const toolbarTarget = computed<ToolbarTarget | null>(() => {
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onToast(message: string): void {
-  toast.value = message
-  const severity = /error|fail|invalid/i.test(message) ? 'error' : 'info'
+  const severity: NotificationSeverity = /error|fail|invalid/i.test(message) ? 'error' : 'info'
+  showToast(message, severity)
   notifications.push({ severity, title: message, source: 'ui', transient: true })
 }
 
@@ -289,7 +298,7 @@ function notifyFailure(
   action?: { label: string; run: () => void },
 ): void {
   const message = errorText(failure)
-  toast.value = `${title}: ${message}`
+  showToast(`${title}: ${message}`, 'error')
   notifications.push({
     severity: 'error',
     title,
@@ -327,7 +336,7 @@ async function startPipeline(
   try {
     const { runId } = await startRun(declared, options)
     const suffix = pipelineName ? ` (${pipelineName})` : ''
-    toast.value = `Run started${suffix}: ${runId}`
+    showToast(`Run started${suffix}: ${runId}`, 'success')
     notifications.push({
       severity: 'success',
       title: pipelineName ? `Run started: ${pipelineName}` : 'Run started',
@@ -413,7 +422,7 @@ async function onPause(): Promise<void> {
   if (target?.kind !== 'run') return
   try {
     await pauseRun(target.ref)
-    toast.value = `Run paused: ${target.ref}`
+    showToast(`Run paused: ${target.ref}`, 'info')
     void loadDocuments()
   } catch (failure) {
     notifyFailure('Pause failed', failure, 'run')
@@ -425,7 +434,7 @@ async function onResume(): Promise<void> {
   if (target?.kind !== 'run') return
   try {
     await resumeRun(target.ref)
-    toast.value = `Run resumed: ${target.ref}`
+    showToast(`Run resumed: ${target.ref}`, 'info')
     void loadDocuments()
   } catch (failure) {
     notifyFailure('Resume failed', failure, 'run')
@@ -498,7 +507,7 @@ function onSettingsReset(): void {
     sidebar: { collapsed: false, panel: 'pipelines' },
     editor: { autosave: 'manual' },
   })
-  toast.value = 'Workspace settings reset'
+  showToast('Workspace settings reset', 'success')
 }
 
 /** `EditorPane` reports the active buffer; the map keeps markers for cached tabs. */
@@ -796,7 +805,11 @@ onBeforeUnmount(() => {
     />
 
     <div class="px-2 pt-2" data-testid="toast-row">
-      <ToastRow :message="toast" @dismiss="toast = null" />
+      <ToastRow
+        :message="toast"
+        :severity="toastSeverity"
+        @dismiss="toast = null"
+      />
     </div>
 
     <div class="flex min-h-0 flex-1">
@@ -815,7 +828,7 @@ onBeforeUnmount(() => {
 
       <div class="flex min-w-0 flex-1 flex-col">
         <WorkspaceHeader
-          v-if="activeTab?.kind === 'doc'"
+          v-if="activeTab?.kind === 'doc' && activePipeline"
           :mode="ui.mode"
           :can-explain="activePipeline !== null"
           @select-mode="onSelectMode"

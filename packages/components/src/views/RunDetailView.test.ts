@@ -215,6 +215,82 @@ describe('RunDetailView', () => {
     wrapper.unmount()
   })
 
+  it('shows the elapsed duration with the raw range in the title', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    const duration = wrapper.get('[data-testid="run-detail-duration"]')
+    expect(duration.text()).toBe('1m 04s')
+    expect(duration.attributes('title')).toBe('2026-01-01T00:00:00.000Z → 2026-01-01T00:01:04.000Z')
+    wrapper.unmount()
+  })
+
+  it('filters the log lines and reports an empty match', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-testid="run-detail-inspect"]').trigger('click')
+
+    const filter = wrapper.get('[data-testid="run-detail-log-filter"]')
+    await filter.setValue('done')
+
+    let log = wrapper.get('[data-testid="run-detail-inspect-log"]')
+    expect(log.get('pre').text()).toBe('[INFO] done')
+    expect(log.find('[data-testid="run-detail-log-empty"]').exists()).toBe(false)
+
+    await filter.setValue('zzz')
+    log = wrapper.get('[data-testid="run-detail-inspect-log"]')
+    expect(log.find('pre').exists()).toBe(false)
+    expect(log.get('[data-testid="run-detail-log-empty"]').text()).toContain('No matching')
+    wrapper.unmount()
+  })
+
+  it('renders the checkpoint tree with a summary and not-reached markers', async () => {
+    fetchInspectMock.mockResolvedValue({
+      ...DOCUMENT,
+      checkpoint: {
+        stepId: 'source',
+        state: 'done',
+        children: [
+          { stepId: 'tool', state: 'pending' },
+          { stepId: 'bad', state: 'failed', error: 'boom' },
+        ],
+      },
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-testid="run-detail-inspect"]').trigger('click')
+
+    const summary = wrapper.get('[data-testid="run-detail-checkpoint-summary"]').text()
+    expect(summary).toContain('1 / 3')
+    expect(summary).toContain('1 failed')
+
+    const reached = wrapper.get('[data-testid="run-detail-step-source"]')
+    expect(reached.attributes('title')).toBeUndefined()
+
+    const pending = wrapper.get('[data-testid="run-detail-step-tool"]')
+    expect(pending.attributes('title')).toBe('Not reached')
+    expect(pending.classes()).toContain('text-gray-400')
+    expect(pending.attributes('style')).toContain('padding-left: 12px')
+
+    const failed = wrapper.get('[data-testid="run-detail-step-bad"]')
+    expect(failed.attributes('title')).toBeUndefined()
+    expect(failed.text()).toContain('boom')
+    wrapper.unmount()
+  })
+
+  it('shows a checkpoint empty state when no tree was persisted', async () => {
+    fetchInspectMock.mockResolvedValue({ ...DOCUMENT, checkpoint: null })
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-testid="run-detail-inspect"]').trigger('click')
+
+    expect(wrapper.find('[data-testid="run-detail-checkpoint-summary"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="run-detail-checkpoint-empty"]').text()).toContain(
+      'No checkpoint',
+    )
+    wrapper.unmount()
+  })
+
   it('closes the inspect panel when the run id changes', async () => {
     const wrapper = mountView()
     await flushPromises()
