@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   BUTTONS,
+  HOTKEYS,
   TEXT,
   clock,
   money,
@@ -63,12 +64,37 @@ describe('workerStatusColor', () => {
 describe('BUTTONS', () => {
   it('keeps the literal labels from layout.md §4/§10.3', () => {
     expect(BUTTONS).toEqual({
-      run: '▶ Run',
-      pause: '⏸ Pause',
-      resume: '▶ Resume',
-      stop: '■ Stop',
+      run: 'Run',
+      pause: 'Pause',
+      resume: 'Resume',
+      stop: 'Stop',
       autoLayout: 'Auto-layout',
       save: 'Save',
+    })
+  })
+
+  it('keeps labels word-only so the SVG icon carries the glyph', () => {
+    for (const label of Object.values(BUTTONS)) {
+      expect(label).not.toMatch(/[▶⏸■]/)
+    }
+  })
+})
+
+describe('HOTKEYS', () => {
+  it('keeps the shortcut metadata in ARIA syntax', () => {
+    expect(HOTKEYS).toEqual({
+      run: 'Alt+R',
+      pause: 'Alt+P',
+      resume: 'Alt+Shift+R',
+      stop: 'Alt+S',
+      autoLayout: 'Alt+L',
+      save: 'Alt+Shift+S',
+      toggleGraph: 'Alt+G',
+      toggleSidebar: 'Alt+B',
+      focusPipelineFilter: 'Alt+F',
+      nextTab: 'Alt+]',
+      prevTab: 'Alt+[',
+      closeTab: 'Alt+W',
     })
   })
 })

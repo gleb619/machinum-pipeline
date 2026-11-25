@@ -27,7 +27,7 @@ describe('TabStrip', () => {
     const wrapper = mountStrip()
     const rendered = wrapper.findAll('[role="tab"]')
     expect(rendered).toHaveLength(3)
-    expect(labels(rendered)).toEqual(['▤Pipelines', '≡demo.ts', '▷run abcd'])
+    expect(labels(rendered)).toEqual(['Pipelines', 'demo.ts', 'run abcd'])
   })
 
   it('marks the active tab selected and gives it the accent bar', () => {
@@ -47,6 +47,31 @@ describe('TabStrip', () => {
       expect(tab.classes()).toContain('min-w-[80px]')
     }
     expect(rendered[0]?.find('.truncate').exists()).toBe(true)
+  })
+
+  it('renders an inline SVG kind icon per tab instead of a Unicode glyph', () => {
+    const wrapper = mountStrip()
+    const rendered = wrapper.findAll('[role="tab"]')
+    for (const tab of rendered) {
+      expect(tab.find('svg').exists()).toBe(true)
+      expect(tab.text()).not.toMatch(/[▤≡▷]/)
+    }
+  })
+
+  it('exposes stable test ids for the strip, tabs, close buttons and menu', async () => {
+    const wrapper = mountStrip()
+    expect(wrapper.find('[data-testid="tabstrip"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="tabstrip-tabs"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="tabstrip-tab-view-pipelines"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="tabstrip-tab-pipeline-samples-demo-ts"]').exists()).toBe(
+      true,
+    )
+    expect(wrapper.find('[data-testid="tabstrip-close-pipeline-samples-demo-ts"]').exists()).toBe(
+      true,
+    )
+    await wrapper.get('[data-testid="tabstrip-menu-button"]').trigger('click')
+    expect(wrapper.find('[data-testid="tabstrip-menu"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="tabstrip-menu-button"] svg').exists()).toBe(true)
   })
 
   it('closes a tab from its close button', async () => {
@@ -88,7 +113,7 @@ describe('TabStrip', () => {
   it('lists every tab in the overflow menu', async () => {
     const wrapper = mountStrip()
     expect(wrapper.find('[role="menu"]').exists()).toBe(false)
-    await wrapper.find('button[aria-label="All tabs"]').trigger('click')
+    await wrapper.get('[data-testid="tabstrip-menu-button"]').trigger('click')
     const items = wrapper.findAll('[role="menuitem"]')
     expect(items.map((item) => item.text())).toEqual(['Pipelines', 'demo.ts', 'run abcd'])
   })

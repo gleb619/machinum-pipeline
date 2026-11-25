@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { PipelineInfo, RunInfo } from '../lib/api'
 import Sidebar from './Sidebar.vue'
 
 const PIPELINES = [
@@ -17,6 +18,8 @@ function mountSidebar(
     collapsed: boolean
     panel: 'pipelines' | 'runs' | 'router' | 'workers' | 'settings' | null
     activeView: 'pipelines' | 'runs' | 'router' | 'workers' | 'settings' | null
+    pipelines: PipelineInfo[]
+    runs: RunInfo[]
   }> = {},
 ) {
   const wrapper = mount(Sidebar, {
@@ -27,8 +30,8 @@ function mountSidebar(
       collapsed: overrides.collapsed ?? false,
       panel: overrides.panel ?? 'pipelines',
       activeView: overrides.activeView ?? 'pipelines',
-      pipelines: PIPELINES,
-      runs: RUNS,
+      pipelines: overrides.pipelines ?? PIPELINES,
+      runs: overrides.runs ?? RUNS,
     },
   })
   mounted.push(wrapper)
@@ -101,6 +104,118 @@ describe('Sidebar', () => {
     const wrapper = mountSidebar({ panel: 'pipelines' })
     expect(wrapper.get('#mt-sidebar-panel').text()).toContain('samples/demo.ts')
     expect(wrapper.get('#mt-sidebar-panel').text()).not.toContain('abcdef12-3456')
+  })
+
+  it('exposes stable test ids for the shell, rail, panel and pipeline list', () => {
+    const wrapper = mountSidebar({ panel: 'pipelines' })
+    expect(wrapper.find('[data-testid="sidebar"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="sidebar-rail"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="sidebar-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="sidebar-pipelines"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="sidebar-pipelines-list"]').exists()).toBe(true)
+  })
+
+  it('renders a filter and an unfiltered count above/below the pipeline list', () => {
+    const wrapper = mountSidebar({ panel: 'pipelines' })
+    const filter = wrapper.get('[data-testid="sidebar-pipelines-filter"]')
+    expect(filter.attributes('placeholder')).toBe('Filter pipelines…')
+    expect(filter.attributes('aria-label')).toBe('Filter pipelines')
+    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe('2 pipelines')
+    expect(wrapper.find('[data-testid="sidebar-pipelines-clear"]').exists()).toBe(false)
+  })
+
+  it('filters pipeline rows case-insensitively and reports M of N', async () => {
+    const wrapper = mountSidebar({ panel: 'pipelines' })
+    await wrapper.get('[data-testid="sidebar-pipelines-filter"]').setValue('DEMO')
+
+    const list = wrapper.get('[data-testid="sidebar-pipelines-list"]')
+    expect(list.text()).toContain('samples/demo.ts')
+    expect(list.text()).not.toContain('samples/other.ts')
+    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe('1 of 2 pipelines')
+    expect(wrapper.find('[data-testid="sidebar-pipelines-clear"]').exists()).toBe(true)
+  })
+
+  it('filters by basename as well as the declared path', async () => {
+    const wrapper = mountSidebar({ panel: 'pipelines' })
+    await wrapper.get('[data-testid="sidebar-pipelines-filter"]').setValue('other')
+    expect(wrapper.get('[data-testid="sidebar-pipelines-list"]').text()).toContain(
+      'samples/other.ts',
+    )
+  })
+
+  it('clears the filter with the clear button', async () => {
+    const wrapper = mountSidebar({ panel: 'pipelines' })
+    const filter = wrapper.get('[data-testid="sidebar-pipelines-filter"]')
+    await filter.setValue('demo')
+    await wrapper.get('[data-testid="sidebar-pipelines-clear"]').trigger('click')
+
+    expect((filter.element as HTMLInputElement).value).toBe('')
+    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe('2 pipelines')
+    expect(wrapper.get('[data-testid="sidebar-pipelines-list"]').text()).toContain(
+      'samples/other.ts',
+    )
+  })
+
+  it('clears the filter with Escape', async () => {
+    const wrapper = mountSidebar({ panel: 'pipelines' })
+    const filter = wrapper.get('[data-testid="sidebar-pipelines-filter"]')
+    await filter.setValue('demo')
+    await filter.trigger('keydown', { key: 'Escape' })
+
+    expect((filter.element as HTMLInputElement).value).toBe('')
+    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe('2 pipelines')
+  })
+
+  it('opens the first match with Enter in the filter', async () => {
+    const wrapper = mountSidebar({ panel: 'pipelines' })
+    const filter = wrapper.get('[data-testid="sidebar-pipelines-filter"]')
+    await filter.setValue('other')
+    await filter.trigger('keydown', { key: 'Enter' })
+
+    expect(wrapper.emitted('open-doc')).toEqual([
+      [{ id: 'pipeline:samples/other.ts', kind: 'doc', title: 'other.ts', preview: true }],
+    ])
+  })
+
+  it('does not fire tab shortcuts while the filter has focus', async () => {
+    const wrapper = mountSidebar({ panel: 'pipelines' })
+    await wrapper
+      .get('[data-testid="sidebar-pipelines-filter"]')
+      .trigger('keydown', { key: 'b', ctrlKey: true })
+    expect(wrapper.emitted('toggle')).toBeUndefined()
+  })
+
+  it('shows a quiet no-match message when the filter yields nothing', async () => {
+    const wrapper = mountSidebar({ panel: 'pipelines' })
+    await wrapper.get('[data-testid="sidebar-pipelines-filter"]').setValue('zzz')
+
+    const list = wrapper.get('[data-testid="sidebar-pipelines-list"]')
+    expect(list.text()).toContain('No matching pipelines.')
+    expect(list.text()).not.toContain('No pipelines registered.')
+    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe('0 of 2 pipelines')
+  })
+
+  it('keeps the empty-registry message when there are no pipelines at all', () => {
+    const wrapper = mountSidebar({ panel: 'pipelines', pipelines: [] })
+    expect(wrapper.get('[data-testid="sidebar-pipelines-list"]').text()).toContain(
+      'No pipelines registered.',
+    )
+    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe('0 pipelines')
+  })
+
+  it('uses the singular noun for a single pipeline', () => {
+    const wrapper = mountSidebar({
+      panel: 'pipelines',
+      pipelines: [{ path: 'samples/demo.ts', declared: 'samples/demo.ts' }],
+    })
+    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe('1 pipeline')
+  })
+
+  it('leaves the runs panel free of the pipeline filter and count', () => {
+    const wrapper = mountSidebar({ panel: 'runs' })
+    expect(wrapper.find('[data-testid="sidebar-pipelines-filter"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="sidebar-pipelines-count"]').exists()).toBe(false)
+    expect(wrapper.get('#mt-sidebar-panel').text()).toContain('abcdef12-3456')
   })
 
   it('opens a pipeline as a preview tab', async () => {

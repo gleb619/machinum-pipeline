@@ -92,8 +92,8 @@ describe('App shell', () => {
     await flushPromises()
 
     // View tabs carry the generic view glyph; only doc tabs are typed by their target.
-    expect(tabTitles(wrapper)).toEqual(['▤Pipelines', '▤Runs'])
-    expect(activeTitle(wrapper)).toBe('▤Runs')
+    expect(tabTitles(wrapper)).toEqual(['Pipelines', 'Runs'])
+    expect(activeTitle(wrapper)).toBe('Runs')
     wrapper.unmount()
   })
 
@@ -135,19 +135,19 @@ describe('App shell', () => {
     await wrapper.find('button[aria-label="Runs"]').trigger('click')
     await wrapper.find('button[aria-label="Router"]').trigger('click')
     await flushPromises()
-    expect(tabTitles(wrapper)).toEqual(['▤Pipelines', '▤Runs', '▤Router'])
+    expect(tabTitles(wrapper)).toEqual(['Pipelines', 'Runs', 'Router'])
 
     const runsTab = wrapper
       .findAll('[aria-label="Workspace tabs"] [role="tab"]')
       .find((tab) => tab.text().includes('Runs'))
     await runsTab?.trigger('click')
-    expect(activeTitle(wrapper)).toBe('▤Runs')
+    expect(activeTitle(wrapper)).toBe('Runs')
 
     await wrapper.find('button[aria-label="Close Runs"]').trigger('click')
     await flushPromises()
 
-    expect(tabTitles(wrapper)).toEqual(['▤Pipelines', '▤Router'])
-    expect(activeTitle(wrapper)).toBe('▤Router')
+    expect(tabTitles(wrapper)).toEqual(['Pipelines', 'Router'])
+    expect(activeTitle(wrapper)).toBe('Router')
     wrapper.unmount()
   })
 
@@ -196,7 +196,7 @@ describe('App shell', () => {
     const wrapper = mount(App)
     await flushPromises()
 
-    expect(activeTitle(wrapper)).toBe('▤Runs')
+    expect(activeTitle(wrapper)).toBe('Runs')
     expect(window.location.hash).toBe('#/runs')
     wrapper.unmount()
   })
@@ -206,8 +206,8 @@ describe('App shell', () => {
     const wrapper = mount(App)
     await flushPromises()
 
-    expect(tabTitles(wrapper)).toContain('≡demo.ts')
-    expect(activeTitle(wrapper)).toBe('≡demo.ts')
+    expect(tabTitles(wrapper)).toContain('demo.ts')
+    expect(activeTitle(wrapper)).toBe('demo.ts')
     expect(window.location.hash).toBe('#/p/samples/demo.ts')
     wrapper.unmount()
   })
@@ -217,7 +217,7 @@ describe('App shell', () => {
     const wrapper = mount(App)
     await flushPromises()
 
-    expect(activeTitle(wrapper)).toBe('≡demo.ts')
+    expect(activeTitle(wrapper)).toBe('demo.ts')
     expect(window.location.hash).toBe('#/p/samples/demo.ts')
     wrapper.unmount()
   })
@@ -231,7 +231,7 @@ describe('App shell', () => {
     await flushPromises()
 
     expect(window.location.hash).toBe('#/p/samples/demo.ts')
-    expect(tabTitles(wrapper).filter((title) => title === '≡demo.ts')).toHaveLength(1)
+    expect(tabTitles(wrapper).filter((title) => title === 'demo.ts')).toHaveLength(1)
     wrapper.unmount()
   })
 })

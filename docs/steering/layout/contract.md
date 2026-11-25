@@ -123,12 +123,13 @@ Every list row has the same anatomy: **identity block on the left, actions on th
 
 - Left: `id` (monospace) + `STATE` badge (uppercase, state colour) on one line; `started` (dim) below if present.
 - Right (state-dependent, at most one button):
-  - `running` → `⏸ Pause` (yellow)
-  - `paused` → `▶ Resume` (green)
+  - `running` → `Pause` (yellow)
+  - `paused` → `Resume` (green)
   - `done` / `failed` / other → no button
 
-Button labels are literal: `▶ Run`, `⏸ Pause`, `▶ Resume`. Keep the glyph + word. Do not rename, reorder or move
-them to the left. Buttons stay at the row's right edge.
+Button labels are literal words: `Run`, `Pause`, `Resume` (and `Stop`). The glyph is a decorative 16×16 inline
+SVG from `shell/icons.ts`, never text; hotkeys live in `HOTKEYS` and reach the button as
+`title`/`aria-keyshortcuts`. Do not rename, reorder or move them to the left. Buttons stay at the row's right edge.
 
 ## 5. State colours
 

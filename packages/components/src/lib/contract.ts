@@ -55,14 +55,33 @@ export function workerStatusColor(status: string): string {
   }
 }
 
-/** Literal button labels (layout.md §4, §10.3). Keep glyph + word. */
+/** Literal button labels (layout.md §4, §10.3). Word only — the glyph is a decorative SVG. */
 export const BUTTONS = {
-  run: '▶ Run',
-  pause: '⏸ Pause',
-  resume: '▶ Resume',
-  stop: '■ Stop',
+  run: 'Run',
+  pause: 'Pause',
+  resume: 'Resume',
+  stop: 'Stop',
   autoLayout: 'Auto-layout',
   save: 'Save',
+} as const
+
+/**
+ * Keyboard shortcuts shown in button `title`/`aria-keyshortcuts` (metadata only: the shell does
+ * not install a key listener yet). ARIA syntax, so `Alt+Shift+R` is a single chord.
+ */
+export const HOTKEYS = {
+  run: 'Alt+R',
+  pause: 'Alt+P',
+  resume: 'Alt+Shift+R',
+  stop: 'Alt+S',
+  autoLayout: 'Alt+L',
+  save: 'Alt+Shift+S',
+  toggleGraph: 'Alt+G',
+  toggleSidebar: 'Alt+B',
+  focusPipelineFilter: 'Alt+F',
+  nextTab: 'Alt+]',
+  prevTab: 'Alt+[',
+  closeTab: 'Alt+W',
 } as const
 
 /** Literal empty/loading/error strings (layout.md §6, §10.7). Same text in both skins. */

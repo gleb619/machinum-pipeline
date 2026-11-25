@@ -48,6 +48,28 @@ let media: MediaQueryList | undefined
 
 const collapsed = computed(() => (narrow.value ? !drawerOpen.value : props.collapsed))
 
+/** Local only: the sidebar owns its filter, App never sees it. Sticky across panel switches. */
+const pipelineFilter = ref('')
+
+const filteredPipelines = computed(() => {
+  const query = pipelineFilter.value.trim().toLowerCase()
+  if (!query) return props.pipelines
+  return props.pipelines.filter((pipe) => {
+    const declared = pipe.declared.toLowerCase()
+    const base = declared.slice(declared.lastIndexOf('/') + 1)
+    return declared.includes(query) || base.includes(query)
+  })
+})
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const pipelineCountLabel = computed(() => {
+  const total = props.pipelines.length
+  const shown = filteredPipelines.value.length
+  const noun = (count: number) => `pipeline${count === 1 ? '' : 's'}`
+  if (!pipelineFilter.value.trim()) return `${total} ${noun(total)}`
+  return `${shown} of ${total} ${noun(total)}`
+})
+
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const panelTitle = computed(() => (props.panel ? VIEW_TITLES[props.panel] : 'Documents'))
 
@@ -76,7 +98,6 @@ function onRailClick(name: ViewName): void {
   if (props.collapsed) emit('toggle', false)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function openPipeline(declared: string): void {
   emit('open-doc', { ...pipelineTab(declared), preview: true })
 }
@@ -86,7 +107,27 @@ function openRun(runId: string): void {
   emit('open-doc', { ...runTab(runId), preview: true })
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function clearPipelineFilter(): void {
+  pipelineFilter.value = ''
+}
+
+/** Enter in the filter opens the first visible row; Escape clears the query. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onPipelineFilterEnter(): void {
+  const first = filteredPipelines.value[0]
+  if (first) openPipeline(first.declared)
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return true
+  return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'
+}
+
 function onKeydown(event: KeyboardEvent): void {
+  // Typing in the filter (or any field) must never fire global shell shortcuts such as Ctrl+B.
+  if (isEditableTarget(event.target)) return
   if (event.key === 'Escape' && narrow.value && drawerOpen.value) {
     drawerOpen.value = false
     return
@@ -141,10 +182,12 @@ onBeforeUnmount(() => {
   />
 
   <aside
+    data-testid="sidebar"
     class="flex h-full shrink-0 overflow-hidden border-r border-gray-300 bg-gray-50 transition-[width] duration-200 motion-reduce:transition-none"
     :class="asideClass"
   >
     <div
+      data-testid="sidebar-rail"
       role="tablist"
       aria-orientation="vertical"
       aria-label="Screens"
@@ -196,28 +239,74 @@ onBeforeUnmount(() => {
     <div
       v-if="!collapsed"
       id="mt-sidebar-panel"
-      class="w-60 shrink-0 overflow-y-auto border-r border-gray-300 bg-gray-50"
+      data-testid="sidebar-panel"
+      class="w-60 shrink-0 border-r border-gray-300 bg-gray-50"
+      :class="panel === 'pipelines' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'"
     >
-      <div class="px-3 py-2 text-xs font-medium uppercase tracking-wide text-gray-500">
+      <div class="shrink-0 px-3 py-2 text-xs font-medium uppercase tracking-wide text-gray-500">
         {{ panelTitle }}
       </div>
 
-      <ul v-if="panel === 'pipelines'" class="pb-2">
-        <li v-for="pipe in pipelines" :key="pipe.declared">
-          <button
-            type="button"
-            class="block w-full truncate px-3 py-1 text-left font-mono text-xs text-gray-700 hover:bg-gray-100"
-            @click="openPipeline(pipe.declared)"
-          >
-            {{ pipe.declared }}
-          </button>
-        </li>
-        <li v-if="pipelines.length === 0" class="px-3 py-1 text-xs text-gray-500">
-          No pipelines registered.
-        </li>
-      </ul>
+      <section
+        v-if="panel === 'pipelines'"
+        data-testid="sidebar-pipelines"
+        class="flex min-h-0 flex-1 flex-col"
+      >
+        <div class="shrink-0 border-b border-gray-300 px-3 py-2">
+          <div class="relative">
+            <input
+              v-model="pipelineFilter"
+              type="text"
+              placeholder="Filter pipelines…"
+              aria-label="Filter pipelines"
+              data-testid="sidebar-pipelines-filter"
+              class="h-7 w-full rounded border border-gray-300 bg-white px-2 pr-7 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-400"
+              @keydown.enter.prevent="onPipelineFilterEnter"
+              @keydown.esc.stop.prevent="clearPipelineFilter"
+            />
+            <button
+              v-if="pipelineFilter"
+              type="button"
+              aria-label="Clear filter"
+              data-testid="sidebar-pipelines-clear"
+              class="absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+              @click="clearPipelineFilter"
+            >
+              <span aria-hidden="true">&times;</span>
+            </button>
+          </div>
+        </div>
 
-      <ul v-else-if="panel === 'runs'" class="pb-2">
+        <ul data-testid="sidebar-pipelines-list" class="min-h-0 flex-1 overflow-y-auto pb-2">
+          <li v-for="pipe in filteredPipelines" :key="pipe.declared">
+            <button
+              type="button"
+              class="block w-full truncate px-3 py-1 text-left font-mono text-xs text-gray-700 hover:bg-gray-100"
+              @click="openPipeline(pipe.declared)"
+            >
+              {{ pipe.declared }}
+            </button>
+          </li>
+          <li v-if="pipelines.length === 0" class="px-3 py-1 text-xs text-gray-500">
+            No pipelines registered.
+          </li>
+          <li
+            v-else-if="filteredPipelines.length === 0"
+            class="px-3 py-1 text-xs text-gray-500"
+          >
+            No matching pipelines.
+          </li>
+        </ul>
+
+        <div
+          data-testid="sidebar-pipelines-count"
+          class="shrink-0 border-t border-gray-300 px-3 py-1.5 text-[11px] text-gray-500"
+        >
+          {{ pipelineCountLabel }}
+        </div>
+      </section>
+
+      <ul v-else-if="panel === 'runs'" class="overflow-y-auto pb-2">
         <li v-for="run in runs" :key="run.id">
           <button
             type="button"

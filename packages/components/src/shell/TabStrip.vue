@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { stateColor, stateLabel } from '../lib/contract'
 import type { TabRef } from '../workspace/routes'
+import { ICONS, type IconName } from './icons'
 
 /**
  * Workspace tab strip (layout.md §10.9 "Web: tab strip").
@@ -23,10 +24,6 @@ const emit = defineEmits<{
 
 const menuOpen = ref(false)
 
-const ICON_VIEW = '▤'
-const ICON_PIPELINE = '≡'
-const ICON_RUN = '▷'
-
 const badges = computed<Record<string, string>>(() => {
   const map: Record<string, string> = {}
   for (const tab of props.tabs) {
@@ -37,11 +34,17 @@ const badges = computed<Record<string, string>>(() => {
   return map
 })
 
+/** Stable `data-testid` fragment: `view:pipelines` → `view-pipelines`. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-function iconOf(tab: TabRef): string {
-  if (tab.id.startsWith('pipeline:')) return ICON_PIPELINE
-  if (tab.id.startsWith('run:')) return ICON_RUN
-  return ICON_VIEW
+function testId(id: string): string {
+  return id.replace(/[^a-zA-Z0-9_-]+/g, '-')
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function iconOf(tab: TabRef): IconName {
+  if (tab.id.startsWith('pipeline:')) return 'document'
+  if (tab.id.startsWith('run:')) return 'run'
+  return 'list'
 }
 
 function isActive(tab: TabRef): boolean {
@@ -67,16 +70,21 @@ function activateFromMenu(id: string): void {
 </script>
 
 <template>
-  <div class="flex h-8 shrink-0 items-stretch border-b border-gray-300 bg-gray-100">
+  <div
+    data-testid="tabstrip"
+    class="flex h-8 shrink-0 items-stretch border-b border-gray-300 bg-gray-100"
+  >
     <div
       role="tablist"
       aria-label="Workspace tabs"
+      data-testid="tabstrip-tabs"
       class="flex min-w-0 flex-1 items-stretch overflow-x-auto"
     >
       <div
         v-for="tab in tabs"
         :key="tab.id"
         role="tab"
+        :data-testid="`tabstrip-tab-${testId(tab.id)}`"
         :aria-selected="isActive(tab)"
         :tabindex="isActive(tab) ? 0 : -1"
         :title="tab.title"
@@ -96,7 +104,18 @@ function activateFromMenu(id: string): void {
           aria-hidden="true"
           class="absolute inset-x-0 top-0 h-0.5 bg-blue-400"
         />
-        <span aria-hidden="true" class="shrink-0">{{ iconOf(tab) }}</span>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-3 w-3 shrink-0"
+        >
+          <path v-for="d in ICONS[iconOf(tab)]" :key="d" :d="d" />
+        </svg>
         <span class="min-w-0 truncate" :class="tab.preview ? 'italic' : ''">{{ tab.title }}</span>
         <span
           v-if="badgeState(tab)"
@@ -108,6 +127,7 @@ function activateFromMenu(id: string): void {
         <slot name="dirty" :tab="tab" />
         <button
           type="button"
+          :data-testid="`tabstrip-close-${testId(tab.id)}`"
           class="ml-auto shrink-0 px-1 leading-none transition-opacity"
           :class="closeClass(tab)"
           :aria-label="`Close ${tab.title}`"
@@ -124,15 +144,28 @@ function activateFromMenu(id: string): void {
         aria-label="All tabs"
         aria-haspopup="menu"
         :aria-expanded="menuOpen"
+        data-testid="tabstrip-menu-button"
         class="flex h-8 w-7 items-center justify-center text-gray-600 hover:text-gray-900"
         @click="menuOpen = !menuOpen"
       >
-        &#8964;
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-4 w-4"
+        >
+          <path v-for="d in ICONS.list" :key="d" :d="d" />
+        </svg>
       </button>
       <ul
         v-if="menuOpen"
         role="menu"
         aria-label="All tabs"
+        data-testid="tabstrip-menu"
         class="absolute right-0 top-8 z-20 min-w-[180px] rounded-md border border-gray-300 bg-gray-50 py-1 text-xs shadow-md"
       >
         <li v-for="tab in tabs" :key="tab.id" role="none">

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { BUTTONS } from '../lib/contract'
+import { BUTTONS, HOTKEYS } from '../lib/contract'
+import { ICONS } from './icons'
 import type { ToolbarTarget } from './types'
 
 /**
@@ -8,6 +9,9 @@ import type { ToolbarTarget } from './types'
  *
  * All six buttons render; a button is `disabled` (never hidden) when the active tab cannot act.
  * The buttons read the **active tab's** pipeline/run only — the target rule.
+ *
+ * Labels are word-only from `BUTTONS`; the glyph is a 16×16 inline SVG (`shell/icons.ts`). The
+ * hotkey is metadata (`title` + `aria-keyshortcuts`) — no listener is installed here.
  */
 const props = defineProps<{
   /** Active tab title / breadcrumb. */
@@ -50,7 +54,7 @@ const canSave = computed(() => false)
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const BASE =
-  'rounded-md px-3 py-1 text-xs font-medium transition-opacity disabled:cursor-not-allowed disabled:opacity-40'
+  'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-opacity disabled:cursor-not-allowed disabled:opacity-40'
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const GREEN = 'bg-green-400 text-gray-50 hover:opacity-90'
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -59,10 +63,18 @@ const YELLOW = 'bg-yellow-400 text-gray-50 hover:opacity-90'
 const RED = 'bg-red-400 text-gray-50 hover:opacity-90'
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const NEUTRAL = 'border border-gray-300 bg-gray-100 text-gray-700 hover:opacity-80'
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function hint(label: string, shortcut: string): string {
+  return `${label} (${shortcut})`
+}
 </script>
 
 <template>
-  <header class="flex h-10 shrink-0 items-center gap-3 border-b border-gray-300 bg-gray-100 px-2">
+  <header
+    data-testid="toolbar"
+    class="flex h-10 shrink-0 items-center gap-3 border-b border-gray-300 bg-gray-100 px-2"
+  >
     <div class="flex min-w-0 shrink items-center gap-2">
       <span class="font-serif text-lg font-semibold text-gray-900">Mt</span>
       <span v-if="title" class="truncate text-sm text-gray-600">&#9656; {{ title }}</span>
@@ -71,54 +83,144 @@ const NEUTRAL = 'border border-gray-300 bg-gray-100 text-gray-700 hover:opacity-
     <div class="flex flex-1 items-center justify-center gap-2">
       <button
         type="button"
+        data-testid="toolbar-run"
         :disabled="!canRun"
         :class="[BASE, GREEN]"
+        :title="hint(BUTTONS.run, HOTKEYS.run)"
+        :aria-keyshortcuts="HOTKEYS.run"
         @click="emit('run')"
       >
-        {{ BUTTONS.run }}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-3.5 w-3.5"
+        >
+          <path v-for="d in ICONS.play" :key="d" :d="d" />
+        </svg>
+        <span>{{ BUTTONS.run }}</span>
       </button>
       <button
         type="button"
+        data-testid="toolbar-pause"
         :disabled="!canPause"
         :class="[BASE, YELLOW]"
+        :title="hint(BUTTONS.pause, HOTKEYS.pause)"
+        :aria-keyshortcuts="HOTKEYS.pause"
         @click="emit('pause')"
       >
-        {{ BUTTONS.pause }}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-3.5 w-3.5"
+        >
+          <path v-for="d in ICONS.pause" :key="d" :d="d" />
+        </svg>
+        <span>{{ BUTTONS.pause }}</span>
       </button>
       <button
         type="button"
+        data-testid="toolbar-resume"
         :disabled="!canResume"
         :class="[BASE, GREEN]"
+        :title="hint(BUTTONS.resume, HOTKEYS.resume)"
+        :aria-keyshortcuts="HOTKEYS.resume"
         @click="emit('resume')"
       >
-        {{ BUTTONS.resume }}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-3.5 w-3.5"
+        >
+          <path v-for="d in ICONS.play" :key="d" :d="d" />
+        </svg>
+        <span>{{ BUTTONS.resume }}</span>
       </button>
       <button
         type="button"
+        data-testid="toolbar-stop"
         :disabled="!canStop"
         :class="[BASE, RED]"
+        :title="hint(BUTTONS.stop, HOTKEYS.stop)"
+        :aria-keyshortcuts="HOTKEYS.stop"
         @click="emit('stop')"
       >
-        {{ BUTTONS.stop }}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-3.5 w-3.5"
+        >
+          <path v-for="d in ICONS.stop" :key="d" :d="d" />
+        </svg>
+        <span>{{ BUTTONS.stop }}</span>
       </button>
     </div>
 
     <div class="flex shrink-0 items-center gap-2">
       <button
         type="button"
+        data-testid="toolbar-auto-layout"
         :disabled="!canAutoLayout"
         :class="[BASE, NEUTRAL]"
+        :title="hint(BUTTONS.autoLayout, HOTKEYS.autoLayout)"
+        :aria-keyshortcuts="HOTKEYS.autoLayout"
         @click="emit('auto-layout')"
       >
-        {{ BUTTONS.autoLayout }}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-3.5 w-3.5"
+        >
+          <path v-for="d in ICONS.layout" :key="d" :d="d" />
+        </svg>
+        <span>{{ BUTTONS.autoLayout }}</span>
       </button>
       <button
         type="button"
+        data-testid="toolbar-save"
         :disabled="!canSave"
         :class="[BASE, NEUTRAL]"
+        :title="hint(BUTTONS.save, HOTKEYS.save)"
+        :aria-keyshortcuts="HOTKEYS.save"
         @click="emit('save')"
       >
-        {{ BUTTONS.save }}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-3.5 w-3.5"
+        >
+          <path v-for="d in ICONS.save" :key="d" :d="d" />
+        </svg>
+        <span>{{ BUTTONS.save }}</span>
       </button>
     </div>
   </header>
