@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { BUTTONS, HOTKEYS } from '../lib/contract'
+import { AUTOSAVE_LABELS, AUTOSAVE_MODES, type AutosaveMode } from '../lib/ui-settings'
 import { ICONS } from './icons'
 import type { ToolbarTarget } from './types'
 
@@ -15,15 +16,23 @@ import type { ToolbarTarget } from './types'
  * window listener and `html.show-hotkeys` reveals the bubbles while Alt is held.
  *
  * The layout switch lives in `WorkspaceHeader`; this bar no longer owns a flow toggle.
+ *
+ * Save is a split control: the primary button writes the buffer, the caret opens the autosave
+ * policy menu (`settings.ui.editor.autosave`). The policy is durable UI state owned by App, so
+ * this component only mirrors `autosave` and emits `select-autosave`.
  */
-const props = defineProps<{
-  /** Active tab title / breadcrumb. */
-  title: string
-  /** The active tab's pipeline or run; `null` when the active tab has no target. */
-  target: ToolbarTarget | null
-}>()
+const props = withDefaults(
+  defineProps<{
+    /** Active tab title / breadcrumb. */
+    title: string
+    /** The active tab's pipeline or run; `null` when the active tab has no target. */
+    target: ToolbarTarget | null
+    /** Current editor autosave policy. */
+    autosave?: AutosaveMode
+  }>(),
+  { autosave: 'manual' },
+)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const emit = defineEmits<{
   run: []
   pause: []
@@ -31,10 +40,11 @@ const emit = defineEmits<{
   stop: []
   'auto-layout': []
   save: []
+  'select-autosave': [mode: AutosaveMode]
 }>()
 
-// Run/Pause/Resume call the existing API from App. Stop needs `POST /api/runs/:id/stop`, Save
-// needs a write API (v1.1). Disabled, not hidden.
+// Run/Pause/Resume call the existing API from App. Stop needs `POST /api/runs/:id/stop`.
+// Save writes the active pipeline tab through the editor pane. Disabled, not hidden.
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const canRun = computed(() => props.target?.kind === 'pipeline')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -46,7 +56,37 @@ const canStop = computed(() => false)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const canAutoLayout = computed(() => props.target?.kind === 'pipeline')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const canSave = computed(() => false)
+const canSave = computed(() => props.target?.kind === 'pipeline')
+
+const saveMenuOpen = ref(false)
+const saveGroup = ref<HTMLElement | null>(null)
+const autosaveLabel = computed(() => AUTOSAVE_LABELS[props.autosave])
+
+function chooseAutosave(mode: AutosaveMode): void {
+  emit('select-autosave', mode)
+  saveMenuOpen.value = false
+}
+
+function onDocumentPointerDown(event: Event): void {
+  if (!saveMenuOpen.value) return
+  const root = saveGroup.value
+  if (root && event.target instanceof Node && root.contains(event.target)) return
+  saveMenuOpen.value = false
+}
+
+function onDocumentKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && saveMenuOpen.value) saveMenuOpen.value = false
+}
+
+onMounted(() => {
+  document.addEventListener('pointerdown', onDocumentPointerDown)
+  document.addEventListener('keydown', onDocumentKeydown)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onDocumentPointerDown)
+  document.removeEventListener('keydown', onDocumentKeydown)
+})
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const BASE =
@@ -200,30 +240,79 @@ function hint(label: string, shortcut: string): string {
         </svg>
         <span>{{ BUTTONS.autoLayout }}</span>
       </button>
-      <button
-        type="button"
-        data-testid="toolbar-save"
-        :disabled="!canSave"
-        :class="[BASE, NEUTRAL]"
-        :title="hint(BUTTONS.save, HOTKEYS.save)"
-        :data-tooltip="hint(BUTTONS.save, HOTKEYS.save)"
-        :aria-keyshortcuts="HOTKEYS.save"
-        @click="emit('save')"
-      >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="h-3.5 w-3.5"
+
+      <div ref="saveGroup" class="relative inline-flex items-stretch">
+        <button
+          type="button"
+          data-testid="toolbar-save"
+          :disabled="!canSave"
+          class="inline-flex items-center gap-1.5 rounded-l-md border border-r-0 border-gray-300 bg-gray-100 px-3 py-1 text-xs font-medium text-gray-700 transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
+          :title="hint(BUTTONS.save, HOTKEYS.save)"
+          :data-tooltip="hint(BUTTONS.save, HOTKEYS.save)"
+          :aria-keyshortcuts="HOTKEYS.save"
+          @click="emit('save')"
         >
-          <path v-for="d in ICONS.save" :key="d" :d="d" />
-        </svg>
-        <span>{{ BUTTONS.save }}</span>
-      </button>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="h-3.5 w-3.5"
+          >
+            <path v-for="d in ICONS.save" :key="d" :d="d" />
+          </svg>
+          <span>{{ BUTTONS.save }}</span>
+        </button>
+        <button
+          type="button"
+          data-testid="toolbar-save-menu-toggle"
+          :data-autosave="autosave"
+          class="inline-flex items-center rounded-r-md border border-gray-300 bg-gray-100 px-1.5 py-1 text-gray-600 transition-opacity hover:opacity-80"
+          :aria-expanded="saveMenuOpen"
+          aria-haspopup="menu"
+          :title="`Save mode: ${autosaveLabel}`"
+          :aria-label="`Save mode: ${autosaveLabel}`"
+          @click="saveMenuOpen = !saveMenuOpen"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="h-3 w-3"
+          >
+            <path d="M4.5 6.5 8 10l3.5-3.5" />
+          </svg>
+        </button>
+
+        <div
+          v-if="saveMenuOpen"
+          data-testid="toolbar-save-menu"
+          role="menu"
+          aria-label="Autosave"
+          class="absolute right-0 top-full z-50 mt-1 w-40 overflow-hidden rounded-md border border-gray-300 bg-white py-0.5 shadow-md"
+        >
+          <button
+            v-for="mode in AUTOSAVE_MODES"
+            :key="mode"
+            type="button"
+            role="menuitemradio"
+            :aria-checked="autosave === mode"
+            :data-testid="`toolbar-save-mode-${mode}`"
+            class="flex w-full items-center justify-between gap-2 px-2.5 py-1 text-left text-[11px] text-gray-700 hover:bg-gray-100"
+            @click="chooseAutosave(mode)"
+          >
+            <span>{{ AUTOSAVE_LABELS[mode] }}</span>
+            <span v-if="autosave === mode" aria-hidden="true" class="text-green-500">&#10003;</span>
+          </button>
+        </div>
+      </div>
     </div>
   </header>
 </template>

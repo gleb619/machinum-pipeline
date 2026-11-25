@@ -2,8 +2,11 @@
  * Public surface of the Studio editor pane (layout.md §10.4).
  *
  * T266 mounts one pane per `pipeline:` tab; T269 uses {@link EditorPaneHandle} to reveal a step's
- * call site. The pane owns the editable buffer and its saved/dirty state.
+ * call site. The pane owns the editable buffer and its saved/dirty state, including the
+ * `settings.ui.editor.autosave` policy.
  */
+
+import type { AutosaveMode } from '../lib/ui-settings'
 
 export interface EditorPaneProps {
   /** Pipeline `declared` name (the canonical `mt.json` spelling). */
@@ -13,12 +16,20 @@ export interface EditorPaneProps {
    * pane first becomes active; an inactive pane never touches the network.
    */
   active?: boolean
+  /**
+   * Autosave policy: `manual` writes only on Save; `delay-5s`/`delay-60s` debounce a save after
+   * edits; `on-blur` saves when the window loses focus; `on-success-run` is driven by App after a
+   * run request succeeds.
+   */
+  autosave?: AutosaveMode
 }
 
 /** Imperative methods exposed through a template `ref`. */
 export interface EditorPaneHandle {
   /** Reveal a 1-based line (node-select, T269). Queued while Monaco is still loading. */
   revealLine(line: number): void
+  /** Write the dirty buffer through `PUT /api/pipelines/source`; no-op when clean or saving. */
+  save(): Promise<void>
 }
 
 /** Imperative methods exposed by the Monaco host to the editor footer. */

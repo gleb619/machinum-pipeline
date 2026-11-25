@@ -66,7 +66,7 @@ const PipelineCodeEditor = defineAsyncComponent({
   timeout: 30_000,
 })
 
-const props = withDefaults(defineProps<EditorPaneProps>(), { active: true })
+const props = withDefaults(defineProps<EditorPaneProps>(), { active: true, autosave: 'manual' })
 const emit = defineEmits<{
   change: [text: string]
   'dirty-change': [dirty: boolean]
@@ -89,6 +89,7 @@ const editor = ref<PipelineCodeEditorHandle | null>(null)
 const dirty = computed(() => phase.value === 'ready' && text.value !== savedText.value)
 
 let timer: ReturnType<typeof setTimeout> | undefined
+let autosaveTimer: ReturnType<typeof setTimeout> | undefined
 let generation = 0
 let loadedFor: string | null = null
 let pendingLine: number | null = null
@@ -98,6 +99,29 @@ function cancelTimer(): void {
   if (timer === undefined) return
   clearTimeout(timer)
   timer = undefined
+}
+
+function cancelAutosave(): void {
+  if (autosaveTimer === undefined) return
+  clearTimeout(autosaveTimer)
+  autosaveTimer = undefined
+}
+
+/** `delay-5s`/`delay-60s`: one save per quiet period; manual/on-blur/on-success-run never arm. */
+function scheduleAutosave(): void {
+  cancelAutosave()
+  if (!dirty.value) return
+  if (props.autosave !== 'delay-5s' && props.autosave !== 'delay-60s') return
+  const delay = props.autosave === 'delay-5s' ? 5_000 : 60_000
+  autosaveTimer = setTimeout(() => {
+    autosaveTimer = undefined
+    void save()
+  }, delay)
+}
+
+/** `on-blur`: leaving the window (Monaco included) writes a dirty buffer once. */
+function onWindowBlur(): void {
+  if (props.autosave === 'on-blur') void save()
 }
 
 function messageOf(failure: unknown): string {
@@ -162,6 +186,16 @@ watch(
 
 watch(dirty, (next) => emit('dirty-change', next))
 
+watch(text, () => scheduleAutosave())
+
+watch(
+  () => props.autosave,
+  (next) => {
+    if (next === 'manual' || next === 'on-success-run' || next === 'on-blur') cancelAutosave()
+    else scheduleAutosave()
+  },
+)
+
 watch(editor, (instance) => {
   // With a `loadingComponent` the template ref is briefly bound to the placeholder, which has no
   // imperative handle; keep the line queued until the real Monaco host exposes `revealLine`.
@@ -196,6 +230,7 @@ function onEditorChange(next: string): void {
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 async function save(): Promise<void> {
   if (phase.value !== 'ready' || saving.value) return
+  cancelAutosave()
   const declared = props.declared
   const current = text.value
   if (loadedFor !== declared || current === savedText.value) return
@@ -233,6 +268,7 @@ function runEditorAction(action: 'format' | 'find' | 'problems'): void {
 }
 
 onMounted(() => {
+  window.addEventListener('blur', onWindowBlur)
   theme.value = editorTheme(documentTheme())
   disconnectTheme = observeDocumentTheme((next) => {
     theme.value = next
@@ -240,13 +276,15 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('blur', onWindowBlur)
   cancelTimer()
+  cancelAutosave()
   generation++
   disconnectTheme?.()
   disconnectTheme = undefined
 })
 
-defineExpose({ revealLine })
+defineExpose({ revealLine, save })
 </script>
 
 <template>

@@ -68,20 +68,20 @@ onMounted(fetchPipelines)
       {{ TEXT.noPipelines }}
     </div>
 
-    <ul v-else class="space-y-2" data-testid="pipelines-list">
+    <ul v-else class="space-y-1" data-testid="pipelines-list">
       <li
         v-for="pipe in pipelines"
         :key="pipe.declared"
-        class="flex items-center justify-between rounded-lg border border-gray-300 bg-gray-100/70 px-4 py-3 hover:border-gray-400 transition-colors"
+        class="flex h-9 items-center justify-between gap-2 rounded-md border border-gray-300 bg-gray-100/70 px-2.5 py-1.5 hover:border-gray-400 transition-colors"
         :data-testid="`pipeline-row-${slug(pipe.declared)}`"
         @click="emit('open-pipeline', pipe.declared)"
       >
-        <div class="min-w-0 flex-1">
-          <code class="text-sm text-gray-800 font-mono truncate block">{{ pipe.declared }}</code>
-          <span class="text-xs text-gray-500 mt-0.5 block truncate">{{ pipe.path }}</span>
+        <div class="flex min-w-0 flex-1 flex-col justify-center">
+          <code class="block truncate font-mono text-xs leading-[1.1] text-gray-800">{{ pipe.declared }}</code>
+          <span class="block truncate text-[10px] leading-none text-gray-500">{{ pipe.path }}</span>
         </div>
         <button
-          class="ml-4 shrink-0 rounded-md bg-green-400 px-4 py-1.5 text-sm font-medium text-gray-50 hover:opacity-90 active:opacity-80 transition-opacity"
+          class="shrink-0 rounded-md bg-green-400 px-2 py-1 text-xs font-medium text-gray-50 hover:opacity-90 active:opacity-80 transition-opacity"
           :data-testid="`pipeline-run-${slug(pipe.declared)}`"
           @click.stop="run(pipe.declared)"
         >

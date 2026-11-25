@@ -24,6 +24,7 @@ interface WorkspaceState { tabs: TabRef[]; activeId: string }
 
 | kind | `id` | title | instances |
 |---|---|---|---|
+| view | `view:info` | `Info` | 1 |
 | view | `view:pipelines` | `Pipelines` | 1 |
 | view | `view:runs` | `Runs` | 1 |
 | view | `view:router` | `Router` | 1 |
@@ -38,8 +39,9 @@ Rules:
    `openTab(ref)`. If the id is already open it becomes active *in place*: never appended twice, never reordered.
    Clicking the active tab is a no-op (no remount, refetch or scroll reset).
 2. **The sidebar is navigation, not a tab.** Rail icons map to the singleton `view:` ids; the expanded panel lists
-   documents and opens `doc` tabs. No screen exists *only* under the sidebar — the TUI has none and deep links must
-   work.
+   documents and opens `doc` tabs. `Info` is the first rail position (`#/info`, the `mt info` cards); its panel shows
+   a short project-overview action, never a fake document list. No screen exists *only* under the sidebar — the TUI
+   has none and deep links must work.
 3. **Stable order.** Tab order = open order. Closing a tab does not reorder the rest; the rail order (§2) is fixed and
    independent of it.
 4. **Preview tab.** A single click on a pipeline or run row opens/replaces one *preview* tab (italic title; `*` prefix
@@ -112,6 +114,7 @@ is open-or-focus, never a second copy:
 
 | Route | Tab |
 |---|---|
+| `#/info` | `view:info` |
 | `#/pipelines` | `view:pipelines` |
 | `#/runs` | `view:runs` |
 | `#/router` | `view:router` |
@@ -131,9 +134,17 @@ is open-or-focus, never a second copy:
 - The workspace has three layout modes: `editor` (main only), `split` (main + flow at 60/40) and `flow` (flow only).
   The compact `WorkspaceHeader` above the panes owns the segmented control; `Alt+G` cycles
   editor → split → flow → editor. The split mode remembers `settings.ui.split` (minimum 25 % per pane).
+- Flow/graph modes exist only for `pipeline:` tabs. Non-pipeline tabs (`run:`, `router`, `workers`, `info`) always render
+  the main pane at full width — including while `mode === 'flow'` — so the last pipeline's editor never leaks into
+  another screen.
+- The header places the compact **Explain** button immediately before the layout group; it is disabled unless a
+  `pipeline:` tab is active and toggles the right-hand explanation drawer.
 - Shell preferences live in `mt.json -> settings.ui` (`mode`, `split`, `sidebar`, `editor`) and are mirrored to
   `localStorage['mt-ui-settings']`. Precedence: local > server > built-in. The old `mt-sidebar`, `mt-split` and
   `mt-graph-visible` keys migrate once and are removed.
+- The Explain drawer is a right-hand overlay for the active `pipeline:` tab, fed by
+  `GET /api/pipelines/explain?declared=`. It renders the pure explanation model (per-pipeline steps,
+  descriptions, cardinality, retry/onError, warnings); it never imports pipeline code.
 - Web shortcuts use `Alt` + `event.code` (`shell/keymap.ts`) and are ignored while an input, textarea, select or
   contenteditable element owns the keystroke. Holding `Alt` reveals `data-tooltip` hotkey bubbles.
 - TUI equivalent (planned): startup flags `--view <pipelines|runs|router|workers>`, `--run <id>`,

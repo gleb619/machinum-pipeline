@@ -133,6 +133,30 @@ describe('run actions', () => {
     })
   })
 
+  it('selects one process child through pipelineName', async () => {
+    const fetchMock = stubFetch(response({ runId: 'r8' }))
+
+    await expect(startRun('pipeline.ts', { pipelineName: 'stats' })).resolves.toEqual({
+      runId: 'r8',
+    })
+    expect(fetchMock).toHaveBeenCalledWith('/api/runs/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pipeline: 'pipeline.ts', pipelineName: 'stats' }),
+    })
+  })
+
+  it('omits an empty pipelineName so the body keeps its original shape', async () => {
+    const fetchMock = stubFetch(response({ runId: 'r9' }))
+
+    await startRun('pipeline.ts', { pipelineName: '  ' })
+    expect(fetchMock).toHaveBeenCalledWith('/api/runs/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pipeline: 'pipeline.ts' }),
+    })
+  })
+
   it('surfaces the server error text', async () => {
     stubFetch(response(null, { ok: false, status: 409, text: 'run already active' }))
 

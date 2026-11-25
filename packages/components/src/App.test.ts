@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.vue'
 import { listPipelines, startRun } from './lib/api'
 import { BUTTONS } from './lib/contract'
+import GraphPane from './panes/GraphPane.vue'
 
 vi.mock('./graph/api', () => ({
   fetchPipelineGraph: vi.fn().mockResolvedValue({
@@ -25,6 +26,11 @@ vi.mock('./lib/api', () => ({
   listRuns: vi.fn().mockResolvedValue([{ id: 'abcdef12-3456', state: 'running' }]),
   listWorkers: vi.fn().mockResolvedValue([]),
   startRun: vi.fn().mockResolvedValue({ runId: 'run-1' }),
+  savePipelineSource: vi.fn().mockResolvedValue({
+    declared: 'samples/demo.ts',
+    path: '/p/samples/demo.ts',
+    text: '',
+  }),
   pauseRun: vi.fn().mockResolvedValue(undefined),
   resumeRun: vi.fn().mockResolvedValue(undefined),
   fetchRouterCost: vi.fn().mockResolvedValue(null),
@@ -321,9 +327,20 @@ describe('App shell', () => {
     const wrapper = mount(App)
     await flushPromises()
 
-    const buttons = wrapper.findAll('[data-testid="toolbar"] button')
-    expect(buttons).toHaveLength(6)
-    for (const button of buttons) expect(button.attributes('disabled')).toBeDefined()
+    for (const id of [
+      'toolbar-run',
+      'toolbar-pause',
+      'toolbar-resume',
+      'toolbar-stop',
+      'toolbar-auto-layout',
+      'toolbar-save',
+    ]) {
+      expect(wrapper.get(`[data-testid="${id}"]`).attributes('disabled')).toBeDefined()
+    }
+    // Choosing a save policy is not an action on the active tab: the menu stays available.
+    expect(
+      wrapper.get('[data-testid="toolbar-save-menu-toggle"]').attributes('disabled'),
+    ).toBeUndefined()
     wrapper.unmount()
   })
 
@@ -370,6 +387,7 @@ describe('App shell', () => {
   })
 
   it('restores the sidebar and splitter sizes from localStorage', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
     window.localStorage.setItem('mt-sidebar', JSON.stringify({ collapsed: true, panel: 'runs' }))
     window.localStorage.setItem('mt-graph-visible', 'true')
     window.localStorage.setItem('mt-split', '60')
@@ -410,6 +428,85 @@ describe('App shell', () => {
     expect(
       tabStrip.element.compareDocumentPosition(toastRow.element) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+    wrapper.unmount()
+  })
+
+  it('stores the autosave policy in the shared ui settings document', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="toolbar-save-menu-toggle"]').trigger('click')
+    await wrapper.get('[data-testid="toolbar-save-mode-delay-5s"]').trigger('click')
+    await flushPromises()
+
+    const toggle = wrapper.get('[data-testid="toolbar-save-menu-toggle"]')
+    expect(toggle.attributes('data-autosave')).toBe('delay-5s')
+    expect(toggle.attributes('title')).toBe('Save mode: 5s delay')
+    const stored = JSON.parse(window.localStorage.getItem('mt-ui-settings') ?? '{}')
+    expect(stored.editor.autosave).toBe('delay-5s')
+    wrapper.unmount()
+  })
+
+  it('keeps non-pipeline tabs full width in flow mode', async () => {
+    window.localStorage.setItem('mt-ui-settings', JSON.stringify({ mode: 'flow' }))
+    window.history.replaceState(null, '', '/#/runs')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    expect(wrapper.get('button[data-testid="mode-flow"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[data-testid="main-pane"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="graph-pane-slot"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="runs-view"]').exists()).toBe(true)
+    const panes = wrapper.findAllComponents(Pane)
+    expect(panes).toHaveLength(1)
+    expect(panes[0]?.props('size')).toBe(100)
+    wrapper.unmount()
+  })
+
+  it('places Explain before the layout group and only enables it on a pipeline', async () => {
+    const wrapper = mount(App)
+    await flushPromises()
+    const explain = wrapper.get('[data-testid="explain-button"]')
+    const group = wrapper.get('[role="group"][aria-label="Workspace layout"]')
+    expect(
+      explain.element.compareDocumentPosition(group.element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(explain.attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const pipeline = mount(App)
+    await flushPromises()
+    expect(pipeline.get('[data-testid="explain-button"]').attributes('disabled')).toBeUndefined()
+    pipeline.unmount()
+  })
+
+  it('opens the Info route as a tab with the main pane', async () => {
+    window.history.replaceState(null, '', '/#/info')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    expect(activeTitle(wrapper)).toBe('Info')
+    expect(window.location.hash).toBe('#/info')
+    expect(wrapper.find('[data-testid="main-pane"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('runs a selected process pipeline from the graph node menu', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.get('button[data-testid="toolbar-toggle-graph"]').trigger('click')
+    await flushPromises()
+
+    const graph = wrapper.findComponent(GraphPane)
+    graph.vm.$emit('run-pipeline', { pipelineName: 'stats' })
+    await flushPromises()
+
+    expect(vi.mocked(startRun)).toHaveBeenCalledWith('samples/demo.ts', { pipelineName: 'stats' })
+    expect(wrapper.get('[data-testid="toast-row"]').text()).toContain('Run started (stats): run-1')
     wrapper.unmount()
   })
 

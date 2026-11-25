@@ -110,11 +110,22 @@ export async function savePipelineSource(declared: string, text: string): Promis
   return (await res.json()) as PipelineSource
 }
 
-export async function startRun(declared: string): Promise<{ runId: string }> {
+export interface StartRunOptions {
+  /** Child pipeline inside a `defineProcess` runnable (graph node "Run" action). */
+  pipelineName?: string
+}
+
+export async function startRun(
+  declared: string,
+  options: StartRunOptions = {},
+): Promise<{ runId: string }> {
+  const body: { pipeline: string; pipelineName?: string } = { pipeline: declared }
+  const pipelineName = options.pipelineName?.trim()
+  if (pipelineName) body.pipelineName = pipelineName
   const res = await fetch('/api/runs/start', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ pipeline: declared }),
+    body: JSON.stringify(body),
   })
   if (!res.ok) throw new Error((await res.text()) || `HTTP ${res.status}`)
   return (await res.json()) as { runId: string }

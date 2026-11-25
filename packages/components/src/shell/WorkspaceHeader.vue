@@ -9,11 +9,16 @@ import type { UiMode } from '../lib/ui-settings'
  * `Alt+G` cycles the same three modes. The split control keeps the legacy
  * `data-testid="toolbar-toggle-graph"` on its `<button>`; its visible label carries the new
  * `data-testid="mode-split"` alias so both automation vocabularies resolve to one click.
+ *
+ * The compact **Explain** button sits immediately before the layout group: it opens the
+ * JSON explanation drawer for the active pipeline.
  */
-const props = defineProps<{ mode: UiMode }>()
+const props = withDefaults(defineProps<{ mode: UiMode; canExplain?: boolean }>(), {
+  canExplain: true,
+})
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const emit = defineEmits<{ 'select-mode': [mode: UiMode] }>()
+const emit = defineEmits<{ 'select-mode': [mode: UiMode]; explain: [] }>()
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const MODES: ReadonlyArray<{ id: UiMode; label: string }> = [
@@ -35,6 +40,31 @@ function isActive(mode: UiMode): boolean {
   >
     <span class="text-[11px] font-medium uppercase tracking-wide text-gray-500">Workspace</span>
     <span class="flex-1" />
+
+    <button
+      type="button"
+      data-testid="explain-button"
+      :disabled="!props.canExplain"
+      class="inline-flex items-center gap-1 rounded border border-gray-300 bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
+      title="Explain the pipeline as JSON"
+      @click="emit('explain')"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        class="h-3 w-3"
+      >
+        <circle cx="8" cy="8" r="5.5" />
+        <path d="M8 7.25v3.25" />
+        <path d="M8 5.25h.01" />
+      </svg>
+      <span>Explain</span>
+    </button>
 
     <div
       role="group"

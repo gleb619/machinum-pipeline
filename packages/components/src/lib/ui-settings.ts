@@ -13,16 +13,46 @@ import { VIEW_TITLES, type ViewName } from '../workspace/routes'
 
 export type UiMode = 'editor' | 'split' | 'flow'
 
+/**
+ * When the editor writes a dirty buffer to disk (`settings.ui.editor.autosave`).
+ *
+ * `manual` is the default: only an explicit Save (button, footer or `Ctrl/Cmd+S`) writes.
+ */
+export type AutosaveMode = 'manual' | 'delay-5s' | 'delay-60s' | 'on-blur' | 'on-success-run'
+
+export const AUTOSAVE_MODES: readonly AutosaveMode[] = [
+  'manual',
+  'delay-5s',
+  'delay-60s',
+  'on-blur',
+  'on-success-run',
+]
+
+/** Human labels for the toolbar Save menu. */
+export const AUTOSAVE_LABELS: Readonly<Record<AutosaveMode, string>> = {
+  manual: 'Manual',
+  'delay-5s': '5s delay',
+  'delay-60s': '60s delay',
+  'on-blur': 'On Blur',
+  'on-success-run': 'On Success Run',
+}
+
 export interface UiSidebar {
   collapsed: boolean
   panel: ViewName | null
+}
+
+/** Editor preferences; unknown keys round-trip so newer shells do not lose them. */
+export interface UiEditorSettings {
+  autosave: AutosaveMode
+  [key: string]: unknown
 }
 
 export interface UiSettings {
   mode: UiMode
   split: number
   sidebar: UiSidebar
-  editor: Record<string, unknown>
+  editor: UiEditorSettings
 }
 
 export interface UiSettingsPatch {
@@ -41,7 +71,7 @@ export const UI_DEFAULTS: Readonly<UiSettings> = Object.freeze({
   mode: 'editor',
   split: DEFAULT_SPLIT,
   sidebar: Object.freeze({ collapsed: false, panel: 'pipelines' as const }),
-  editor: Object.freeze({}),
+  editor: Object.freeze({ autosave: 'manual' as AutosaveMode }),
 })
 
 export const UI_SETTINGS_STORAGE_KEY = 'mt-ui-settings'
@@ -71,6 +101,10 @@ function isMode(value: unknown): value is UiMode {
   return typeof value === 'string' && (MODES as readonly string[]).includes(value)
 }
 
+export function isAutosaveMode(value: unknown): value is AutosaveMode {
+  return typeof value === 'string' && (AUTOSAVE_MODES as readonly string[]).includes(value)
+}
+
 export function clampSplit(size: number): number {
   if (!Number.isFinite(size)) return DEFAULT_SPLIT
   return Math.min(MAX_SPLIT, Math.max(MIN_SPLIT, size))
@@ -82,6 +116,15 @@ function cloneUi(source: UiSettings): UiSettings {
     split: source.split,
     sidebar: { ...source.sidebar },
     editor: { ...source.editor },
+  }
+}
+
+function applyEditor(value: unknown, fallback: UiEditorSettings): UiEditorSettings {
+  const candidate = isPlainObject(value) ? value : {}
+  return {
+    ...fallback,
+    ...candidate,
+    autosave: isAutosaveMode(candidate.autosave) ? candidate.autosave : fallback.autosave,
   }
 }
 
@@ -106,9 +149,7 @@ function applyUi(value: unknown, fallback: UiSettings): UiSettings {
     mode: isMode(value.mode) ? value.mode : fallback.mode,
     split: typeof value.split === 'number' ? clampSplit(value.split) : fallback.split,
     sidebar,
-    editor: isPlainObject(value.editor)
-      ? { ...fallback.editor, ...value.editor }
-      : { ...fallback.editor },
+    editor: applyEditor(value.editor, fallback.editor),
   }
 }
 

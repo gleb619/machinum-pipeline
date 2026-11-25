@@ -66,9 +66,9 @@ async function settle(): Promise<void> {
   await flushPromises()
 }
 
-async function loaded(text = 'definePipeline()') {
+async function loaded(text = 'definePipeline()', props: Record<string, unknown> = {}) {
   fetchMock.mockResolvedValue(sourceText(text))
-  const wrapper = mount(EditorPane, { props: { declared: 'pipelines/a.ts' } })
+  const wrapper = mount(EditorPane, { props: { declared: 'pipelines/a.ts', ...props } })
   await vi.advanceTimersByTimeAsync(500)
   await settle()
   return wrapper
@@ -297,6 +297,83 @@ describe('EditorPane', () => {
     expect(mocks.format).toHaveBeenCalledTimes(1)
     expect(mocks.find).toHaveBeenCalledTimes(1)
     expect(mocks.nextMarker).toHaveBeenCalledTimes(1)
+  })
+
+  it('autosaves 5 s after the last edit when delay-5s is selected', async () => {
+    const wrapper = await loaded('before', { autosave: 'delay-5s' })
+    mocks.savePipelineSource.mockResolvedValue(sourceText('after'))
+    await edit(wrapper, 'after')
+
+    await vi.advanceTimersByTimeAsync(4_999)
+    expect(mocks.savePipelineSource).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(1)
+    await settle()
+    expect(mocks.savePipelineSource).toHaveBeenCalledWith('pipelines/a.ts', 'after')
+    expect(wrapper.get('[data-testid="editor-status"]').text()).toBe(EDITOR_TEXT.saved)
+  })
+
+  it('restarts the 5 s debounce on every edit', async () => {
+    const wrapper = await loaded('before', { autosave: 'delay-5s' })
+    mocks.savePipelineSource.mockResolvedValue(sourceText('second'))
+    await edit(wrapper, 'first')
+    await vi.advanceTimersByTimeAsync(4_000)
+    await edit(wrapper, 'second')
+    await vi.advanceTimersByTimeAsync(4_999)
+    expect(mocks.savePipelineSource).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(1)
+    await settle()
+    expect(mocks.savePipelineSource).toHaveBeenCalledTimes(1)
+    expect(mocks.savePipelineSource).toHaveBeenCalledWith('pipelines/a.ts', 'second')
+  })
+
+  it('waits 60 s for delay-60s and never autosaves in manual mode', async () => {
+    const slow = await loaded('before', { autosave: 'delay-60s' })
+    mocks.savePipelineSource.mockResolvedValue(sourceText('after'))
+    await edit(slow, 'after')
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(mocks.savePipelineSource).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await settle()
+    expect(mocks.savePipelineSource).toHaveBeenCalledTimes(1)
+    slow.unmount()
+
+    mocks.savePipelineSource.mockClear()
+    const manual = await loaded('before', { autosave: 'manual' })
+    await edit(manual, 'after')
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(mocks.savePipelineSource).not.toHaveBeenCalled()
+  })
+
+  it('saves on window blur only when on-blur is selected', async () => {
+    const wrapper = await loaded('before', { autosave: 'on-blur' })
+    mocks.savePipelineSource.mockResolvedValue(sourceText('after'))
+    await edit(wrapper, 'after')
+
+    window.dispatchEvent(new Event('blur'))
+    await settle()
+    expect(mocks.savePipelineSource).toHaveBeenCalledWith('pipelines/a.ts', 'after')
+    wrapper.unmount()
+
+    mocks.savePipelineSource.mockClear()
+    const manual = await loaded('before', { autosave: 'manual' })
+    await edit(manual, 'after')
+    window.dispatchEvent(new Event('blur'))
+    await settle()
+    expect(mocks.savePipelineSource).not.toHaveBeenCalled()
+    manual.unmount()
+  })
+
+  it('exposes save() for the on-success-run policy', async () => {
+    const wrapper = await loaded('before', { autosave: 'on-success-run' })
+    mocks.savePipelineSource.mockResolvedValue(sourceText('after'))
+    await edit(wrapper, 'after')
+
+    await (wrapper.vm as unknown as EditorPaneHandle).save()
+    await settle()
+
+    expect(mocks.savePipelineSource).toHaveBeenCalledWith('pipelines/a.ts', 'after')
   })
 
   it('keeps the footer at the status-bar height below the editor', async () => {

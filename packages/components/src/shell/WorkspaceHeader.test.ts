@@ -52,4 +52,26 @@ describe('WorkspaceHeader', () => {
     expect(split.attributes('aria-keyshortcuts')).toBe(HOTKEYS.toggleGraph)
     expect(split.attributes('title')).toBe(`Split (${HOTKEYS.toggleGraph})`)
   })
+
+  it('places the Explain button immediately before the layout group', () => {
+    const wrapper = mount(WorkspaceHeader, { props: { mode: 'editor' } })
+    const explain = wrapper.get('[data-testid="explain-button"]')
+    const group = wrapper.get('[role="group"][aria-label="Workspace layout"]')
+    expect(
+      explain.element.compareDocumentPosition(group.element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(explain.text()).toBe('Explain')
+    expect(explain.find('svg').exists()).toBe(true)
+  })
+
+  it('emits explain and disables the button without an active pipeline', async () => {
+    const enabled = mount(WorkspaceHeader, { props: { mode: 'editor' } })
+    await enabled.get('[data-testid="explain-button"]').trigger('click')
+    expect(enabled.emitted('explain')).toHaveLength(1)
+
+    const disabled = mount(WorkspaceHeader, {
+      props: { mode: 'editor', canExplain: false },
+    })
+    expect(disabled.get('[data-testid="explain-button"]').attributes('disabled')).toBeDefined()
+  })
 })

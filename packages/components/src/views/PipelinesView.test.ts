@@ -57,6 +57,26 @@ describe('PipelinesView', () => {
     wrapper.unmount()
   })
 
+  it('renders dense single-line rows with a compact Run button', async () => {
+    const wrapper = mount(PipelinesView)
+    await flushPromises()
+
+    const list = wrapper.get('[data-testid="pipelines-list"]')
+    expect(list.classes()).toContain('space-y-1')
+
+    const row = wrapper.get('[data-testid="pipeline-row-book-translate"]')
+    expect(row.classes()).toEqual(expect.arrayContaining(['h-9', 'px-2.5', 'py-1.5', 'rounded-md']))
+    expect(row.classes()).not.toContain('py-3')
+
+    expect(row.get('code').classes()).toEqual(expect.arrayContaining(['text-xs', 'truncate']))
+    expect(row.get('span').classes()).toEqual(expect.arrayContaining(['text-[10px]', 'truncate']))
+
+    const button = wrapper.get('[data-testid="pipeline-run-book-translate"]')
+    expect(button.classes()).toEqual(expect.arrayContaining(['px-2', 'py-1', 'text-xs']))
+    expect(button.classes()).not.toContain('px-4')
+    wrapper.unmount()
+  })
+
   it('shows the error with a Retry link that refetches', async () => {
     listPipelinesMock.mockRejectedValueOnce(new Error('HTTP 500'))
     const wrapper = mount(PipelinesView)

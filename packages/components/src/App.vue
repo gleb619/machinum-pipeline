@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import { Pane, Splitpanes } from 'splitpanes'
 import type { SplitpanesResizedPayload } from 'splitpanes'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
 import type { Component } from 'vue'
 import ToastRow from './components/ToastRow.vue'
 import {
@@ -15,7 +24,7 @@ import {
   startRun,
 } from './lib/api'
 import { ROUTER_TOKEN_KEY } from './lib/contract'
-import { type UiMode, createUiSettingsStore } from './lib/ui-settings'
+import { type AutosaveMode, type UiMode, createUiSettingsStore } from './lib/ui-settings'
 import EditorPane from './panes/EditorPane.vue'
 import GraphPane from './panes/GraphPane.vue'
 import type { EditorPaneHandle, GraphPaneHandle } from './panes/types'
@@ -61,11 +70,32 @@ import { type WorkspaceHistory, type WorkspaceHolder, useWorkspace } from './wor
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const KEEP_ALIVE_MAX = 10
 
+/**
+ * Feature views land in parallel slices. `import.meta.glob` keeps this shell compiling while a
+ * view is still being written (`InfoView`, the Explain drawer) and picks it up as soon as the
+ * file exists, without a hand-wired static import that would fail the build.
+ */
+const viewModules = import.meta.glob('./views/*.vue')
+const paneModules = import.meta.glob('./panes/*.vue')
+
+function lazyComponent(
+  modules: Record<string, () => Promise<unknown>>,
+  path: string,
+): Component | null {
+  const loader = modules[path]
+  if (!loader) return null
+  return defineAsyncComponent(loader as () => Promise<{ default: Component }>)
+}
+
+const InfoView = lazyComponent(viewModules, './views/InfoView.vue')
+const ExplainPanel = lazyComponent(paneModules, './panes/ExplainPanel.vue')
+
 const VIEW_COMPONENTS: Record<string, Component> = {
   'view:pipelines': PipelinesView,
   'view:runs': RunsView,
   'view:router': RouterView,
   'view:workers': WorkersView,
+  ...(InfoView ? { 'view:info': InfoView } : {}),
 }
 
 /** Rail screens that have no view yet: Settings ships in T308, the tab id is reserved for it. */
@@ -106,6 +136,7 @@ const activeTab = computed<TabRef | null>(
 )
 
 const toast = ref<string | null>(null)
+const explainOpen = ref(false)
 
 /**
  * One durable settings document for every shell preference: `mt.json -> settings.ui`, mirrored
@@ -196,16 +227,46 @@ function errorText(failure: unknown): string {
   return failure instanceof Error ? failure.message : String(failure)
 }
 
+/**
+ * One start path for the toolbar and the graph node menu. `pipelineName` selects a child of a
+ * `defineProcess` runnable; omitted, the server runs the whole declared pipeline.
+ *
+ * `on-success-run` autosave deliberately writes **after** the accepted POST: the policy means
+ * "keep the file on disk in sync once a run has consumed it".
+ */
+async function startPipeline(
+  declared: string,
+  pipelineName?: string,
+): Promise<{ runId: string } | null> {
+  try {
+    const { runId } = pipelineName
+      ? await startRun(declared, { pipelineName })
+      : await startRun(declared)
+    toast.value = pipelineName ? `Run started (${pipelineName}): ${runId}` : `Run started: ${runId}`
+    if (ui.editor.autosave === 'on-success-run') void editorRef.value?.save()
+    void loadDocuments()
+    return { runId }
+  } catch (failure) {
+    toast.value = `Run failed: ${errorText(failure)}`
+    return null
+  }
+}
+
 async function onRun(): Promise<void> {
   const target = toolbarTarget.value
   if (target?.kind !== 'pipeline') return
-  try {
-    const { runId } = await startRun(target.ref)
-    toast.value = `Run started: ${runId}`
-    void loadDocuments()
-  } catch (failure) {
-    toast.value = `Run failed: ${errorText(failure)}`
-  }
+  await startPipeline(target.ref)
+}
+
+/** Graph node menu: run one child pipeline of a process. */
+function onGraphRun(payload: { pipelineName?: string } = {}): void {
+  if (!activePipeline.value) return
+  void startPipeline(activePipeline.value, payload.pipelineName)
+}
+
+/** Graph node menu: replay starts a fresh run with the same pipeline selection. */
+function onGraphReplay(payload: { pipelineName?: string } = {}): void {
+  onGraphRun(payload)
 }
 
 async function onPause(): Promise<void> {
@@ -248,6 +309,24 @@ function onCycleMode(): void {
 function onSelectMode(mode: UiMode): void {
   uiStore.set({ mode })
 }
+
+function onSelectAutosave(mode: AutosaveMode): void {
+  uiStore.set({ editor: { autosave: mode } })
+}
+
+function onSaveEditor(): void {
+  void editorRef.value?.save()
+}
+
+function onExplain(): void {
+  if (!activePipeline.value) return
+  explainOpen.value = !explainOpen.value
+}
+
+/** The drawer explains one pipeline; leaving its tab closes it rather than leaking a stale JSON. */
+watch(activePipeline, () => {
+  explainOpen.value = false
+})
 
 /** Alt+F: the filter lives in the Pipelines sidebar panel, so reveal that panel first. */
 async function onFocusPipelineFilter(): Promise<void> {
@@ -448,10 +527,13 @@ onBeforeUnmount(() => {
     <Toolbar
       :title="activeTitle"
       :target="toolbarTarget"
+      :autosave="ui.editor.autosave"
       @run="onRun"
       @pause="onPause"
       @resume="onResume"
       @auto-layout="onAutoLayout"
+      @save="onSaveEditor"
+      @select-autosave="onSelectAutosave"
     />
 
     <TabStrip
@@ -480,7 +562,12 @@ onBeforeUnmount(() => {
       />
 
       <div class="flex min-w-0 flex-1 flex-col">
-        <WorkspaceHeader :mode="ui.mode" @select-mode="onSelectMode" />
+        <WorkspaceHeader
+          :mode="ui.mode"
+          :can-explain="activePipeline !== null"
+          @select-mode="onSelectMode"
+          @explain="onExplain"
+        />
 
         <div class="min-h-0 flex-1">
           <Splitpanes
@@ -489,7 +576,11 @@ onBeforeUnmount(() => {
             :keyboard-step="2"
             @resized="onResized"
           >
-            <Pane v-if="ui.mode !== 'flow'" :size="ui.mode === 'split' ? ui.split : 100" :min-size="25">
+            <Pane
+              v-if="ui.mode !== 'flow' || !activePipeline"
+              :size="ui.mode === 'split' && activePipeline ? ui.split : 100"
+              :min-size="25"
+            >
               <div data-testid="main-pane" class="h-full overflow-hidden">
                 <EditorPane
                   v-if="activePipeline"
@@ -497,6 +588,7 @@ onBeforeUnmount(() => {
                   :key="activeTab?.id"
                   :declared="activePipeline"
                   :active="true"
+                  :autosave="ui.editor.autosave"
                 />
                 <div v-else class="h-full overflow-auto p-4">
                   <KeepAlive :max="KEEP_ALIVE_MAX">
@@ -514,7 +606,7 @@ onBeforeUnmount(() => {
               </div>
             </Pane>
             <Pane
-              v-if="ui.mode !== 'editor'"
+              v-if="ui.mode !== 'editor' && activePipeline"
               :size="ui.mode === 'split' ? 100 - ui.split : 100"
               :min-size="25"
             >
@@ -525,6 +617,8 @@ onBeforeUnmount(() => {
                   :key="`graph:${activePipeline}`"
                   :declared="activePipeline"
                   @select-step="(loc) => editorRef?.revealLine(loc.line)"
+                  @run-pipeline="onGraphRun"
+                  @replay-pipeline="onGraphReplay"
                 />
                 <div v-else class="h-full overflow-auto p-4 text-sm text-gray-500">
                   Open a pipeline to see its step graph.
@@ -542,5 +636,12 @@ onBeforeUnmount(() => {
         />
       </div>
     </div>
+
+    <component
+      :is="ExplainPanel"
+      v-if="ExplainPanel && activePipeline"
+      :declared="activePipeline"
+      v-model:open="explainOpen"
+    />
   </div>
 </template>

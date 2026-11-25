@@ -52,13 +52,13 @@ describe('normalizeUiSettings', () => {
         mode: 'flow',
         split: 90,
         sidebar: { collapsed: true, panel: 'runs' },
-        editor: { wordWrap: true },
+        editor: { autosave: 'manual', wordWrap: true },
       }),
     ).toEqual({
       mode: 'flow',
       split: 75,
       sidebar: { collapsed: true, panel: 'runs' },
-      editor: { wordWrap: true },
+      editor: { autosave: 'manual', wordWrap: true },
     })
     expect(clampSplit(10)).toBe(25)
     expect(clampSplit(Number.NaN)).toBe(60)
@@ -75,6 +75,20 @@ describe('normalizeUiSettings', () => {
     ).toEqual(UI_DEFAULTS)
   })
 
+  it('defaults autosave to manual and accepts every known policy', () => {
+    expect(normalizeUiSettings({}).editor.autosave).toBe('manual')
+    for (const autosave of [
+      'manual',
+      'delay-5s',
+      'delay-60s',
+      'on-blur',
+      'on-success-run',
+    ] as const) {
+      expect(normalizeUiSettings({ editor: { autosave } }).editor.autosave).toBe(autosave)
+    }
+    expect(normalizeUiSettings({ editor: { autosave: 'always' } }).editor.autosave).toBe('manual')
+  })
+
   it('merges a partial document over an explicit base', () => {
     expect(
       normalizeUiSettings(
@@ -85,7 +99,7 @@ describe('normalizeUiSettings', () => {
       mode: 'split',
       split: 35,
       sidebar: { collapsed: true, panel: 'runs' },
-      editor: {},
+      editor: { autosave: 'manual' },
     })
   })
 })
@@ -103,7 +117,7 @@ describe('loadUiSettings', () => {
       mode: 'split',
       split: 35,
       sidebar: { collapsed: true, panel: 'runs' },
-      editor: {},
+      editor: { autosave: 'manual' },
     })
     expect(storage.has('mt-sidebar')).toBe(false)
     expect(storage.has('mt-split')).toBe(false)
@@ -178,7 +192,7 @@ describe('createUiSettingsStore', () => {
       mode: 'split',
       split: 30,
       sidebar: { collapsed: true, panel: 'runs' },
-      editor: {},
+      editor: { autosave: 'manual' },
     })
     store.dispose()
   })
@@ -235,7 +249,7 @@ describe('createUiSettingsStore', () => {
       mode: 'split',
       split: 35,
       sidebar: { collapsed: false, panel: 'pipelines' },
-      editor: {},
+      editor: { autosave: 'manual' },
     })
     expect(fetchImpl).not.toHaveBeenCalled()
 
@@ -252,7 +266,7 @@ describe('createUiSettingsStore', () => {
         mode: 'split',
         split: 35,
         sidebar: { collapsed: false, panel: 'pipelines' },
-        editor: {},
+        editor: { autosave: 'manual' },
       },
     })
     store.dispose()
@@ -294,7 +308,7 @@ describe('createUiSettingsStore', () => {
         mode: 'flow',
         split: 60,
         sidebar: { collapsed: false, panel: 'pipelines' },
-        editor: {},
+        editor: { autosave: 'manual' },
       },
     })
     store.dispose()
