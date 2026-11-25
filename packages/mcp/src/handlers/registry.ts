@@ -1,3 +1,4 @@
+import { agentPrompt, initAgent } from './agent.js'
 import { invokeTool } from './invoke.js'
 import { listPipelines, runPipeline } from './pipelines.js'
 import { readBook, readChapter } from './resources.js'
@@ -145,5 +146,46 @@ export const TOOLS: Record<string, ToolEntry> = {
       },
     },
     handler: readChapter,
+  },
+  agent_init: {
+    definition: {
+      name: 'agent_init',
+      description:
+        'Initialize the mt agent session for this project (book mode by default) and return its status.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          mode: {
+            type: 'string',
+            description: "Agent mode: 'book' (default, mt tools only) or 'assist'",
+          },
+          model: {
+            type: 'string',
+            description: 'Model override (default: the vault entry model)',
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+    handler: initAgent,
+  },
+  agent_prompt: {
+    definition: {
+      name: 'agent_prompt',
+      description:
+        'Run one agent turn over the project and return the assistant text plus the tool-call trace.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          prompt: {
+            type: 'string',
+            description: 'Prompt text for the turn',
+          },
+        },
+        required: ['prompt'],
+        additionalProperties: false,
+      },
+    },
+    handler: agentPrompt,
   },
 }

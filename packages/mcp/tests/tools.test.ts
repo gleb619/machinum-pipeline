@@ -119,9 +119,11 @@ async function waitFor(predicate: () => Promise<boolean>, timeoutMs = 5000): Pro
 }
 
 describe('MCP tools/list', () => {
-  it('lists exactly the seven supported tools', () => {
+  it('lists exactly the nine supported tools', () => {
     const { tools } = handleToolsList()
     expect(tools.map((tool) => tool.name).sort()).toEqual([
+      'agent_init',
+      'agent_prompt',
       'book.read',
       'chapter.read',
       'pipelines.list',
