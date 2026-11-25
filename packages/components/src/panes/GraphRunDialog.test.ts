@@ -98,6 +98,78 @@ describe('GraphRunDialog', () => {
     expect(cancel.emitted('update:open')).toEqual([[false]])
   })
 
+  it('places the Generate button left of Cancel and fills every arg with varying test values', async () => {
+    const wrapper = dialog({ name: 'translate', args: ARGS })
+    const footer = wrapper.get('[data-testid="graph-run-dialog"] footer')
+    const order = (footer.element as HTMLElement).children
+    expect(order[0]?.getAttribute('data-testid')).toBe('graph-run-generate')
+    expect(order[1]?.getAttribute('data-testid')).toBe('graph-run-dialog-cancel')
+
+    const generate = wrapper.get('[data-testid="graph-run-generate"]')
+    await generate.trigger('click')
+    const first = {
+      lang: (wrapper.get('[data-testid="graph-run-arg-lang"]').element as HTMLInputElement).value,
+      strict: (wrapper.get('[data-testid="graph-run-arg-strict"]').element as HTMLInputElement)
+        .value,
+    }
+    expect(first.lang.length).toBeGreaterThan(0)
+    expect(first.lang).not.toBe('en')
+    expect(['true', 'false']).toContain(first.strict)
+
+    await generate.trigger('click')
+    const second = {
+      lang: (wrapper.get('[data-testid="graph-run-arg-lang"]').element as HTMLInputElement).value,
+      strict: (wrapper.get('[data-testid="graph-run-arg-strict"]').element as HTMLInputElement)
+        .value,
+    }
+    expect(second.lang).not.toBe(first.lang)
+    expect(second.strict).not.toBe(first.strict)
+  })
+
+  it('generates type-shaped values for numbers, urls, json, arrays and id-like fields', async () => {
+    const typed: GraphToolArg[] = [
+      { name: 'count', target: 'meta', type: 'integer', description: 'Count' },
+      { name: 'endpoint', target: 'meta', type: 'url', description: 'URL' },
+      { name: 'options', target: 'meta', type: 'json', description: 'Options' },
+      { name: 'tags', target: 'meta', type: 'array', description: 'Tags' },
+      { name: 'chapterId', target: 'variable', type: 'string', description: 'Chapter id' },
+      { name: 'notes', target: 'item', type: 'markdown', description: 'Notes' },
+    ]
+    const wrapper = dialog({ name: 'typed', args: typed })
+    await wrapper.get('[data-testid="graph-run-generate"]').trigger('click')
+
+    const value = (name: string) =>
+      (wrapper.get(`[data-testid="graph-run-arg-${name}"]`).element as HTMLInputElement).value
+
+    expect(Number.isInteger(Number(value('count')))).toBe(true)
+    expect(value('endpoint')).toMatch(/^https:\/\/example\.com\//)
+    expect(() => JSON.parse(value('options'))).not.toThrow()
+    expect(Array.isArray(JSON.parse(value('tags')))).toBe(true)
+    expect(value('chapterId')).toMatch(/^chapter-id-[a-z]+-\d+$/)
+    expect(value('notes').split(' ').length).toBeGreaterThan(2)
+  })
+
+  it('fills the JSON editor with a distinct, parseable sample exchange when there are no args', async () => {
+    const wrapper = dialog({ name: 'translate', args: [] })
+    const generate = wrapper.get('[data-testid="graph-run-generate"]')
+    const textarea = () => wrapper.get('[data-testid="json-input-editor-textarea"]')
+
+    await generate.trigger('click')
+    const first = (textarea().element as HTMLTextAreaElement).value
+    const parsed = JSON.parse(first) as { item: string; meta: { chapterId: string } }
+    expect(parsed.meta.chapterId).toBe('gen-1')
+    expect(parsed.item.length).toBeGreaterThan(0)
+
+    await generate.trigger('click')
+    const second = (textarea().element as HTMLTextAreaElement).value
+    expect(second).not.toBe(first)
+    expect((JSON.parse(second) as { meta: { chapterId: string } }).meta.chapterId).toBe('gen-2')
+    expect(wrapper.find('[data-testid="json-input-error"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="graph-run-dialog-submit"]').trigger('click')
+    expect(wrapper.emitted('run')).toEqual([[{ json: second }]])
+  })
+
   it('stays closed when the open prop is false', () => {
     const wrapper = dialog({ name: 'translate', args: [] }, false)
     expect(wrapper.find('[data-testid="graph-run-dialog"]').exists()).toBe(false)

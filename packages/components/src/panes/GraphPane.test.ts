@@ -315,8 +315,28 @@ describe('GraphPane node details and actions', () => {
     expect(wrapper.emitted('replay-pipeline')).toEqual([[{}]])
   })
 
+  it('collapses the policy section until toggled and re-collapses on selection change', async () => {
+    const wrapper = await openDetails()
+
+    const toggle = wrapper.get('[data-testid="graph-policy-toggle"]')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('[data-testid="graph-policy-body"]').exists()).toBe(false)
+
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.find('[data-testid="graph-policy-body"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="graph-policy-toggle"]').trigger('click')
+    expect(wrapper.find('[data-testid="graph-policy-body"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="graph-policy-toggle"]').trigger('click')
+    expect(wrapper.find('[data-testid="graph-policy-body"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="node-practical-stats#3"]').trigger('click')
+    expect(wrapper.find('[data-testid="graph-policy-body"]').exists()).toBe(false)
+  })
   it('shows the effective policy disabled until the per-node override is enabled', async () => {
     const wrapper = await openDetails()
+    await wrapper.get('[data-testid="graph-policy-toggle"]').trigger('click')
 
     const override = wrapper.get('[data-testid="graph-policy-override"]')
     const max = wrapper.get('[data-testid="graph-policy-retry-max"]')
@@ -346,7 +366,6 @@ describe('GraphPane node details and actions', () => {
       policy: { retry: { max: 5 }, override: true },
     })
   })
-
   it('keeps details until another node or the close button clears it', async () => {
     const wrapper = await openDetails()
     expect(wrapper.find('[data-testid="graph-details"]').exists()).toBe(true)

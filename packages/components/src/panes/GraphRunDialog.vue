@@ -23,6 +23,26 @@ const emit = defineEmits<{
 
 const args = computed(() => props.node?.args ?? [])
 const values = ref<Record<string, string>>({})
+/** Rotation counter so every Generate click yields a different batch of test values. */
+const genCount = ref(0)
+const GEN_WORDS = [
+  'lorem',
+  'ipsum',
+  'dolor',
+  'sit',
+  'amet',
+  'consectetur',
+  'adipiscing',
+  'elit',
+  'eiusmod',
+  'tempor',
+  'incididunt',
+  'labore',
+  'magna',
+  'aliqua',
+  'veniam',
+  'nostrud',
+] as const
 const json = ref(DEFAULT_INPUT)
 const editor = ref<InstanceType<typeof JsonInputEditor> | null>(null)
 
@@ -34,6 +54,7 @@ const title = computed(() => {
 })
 
 function reset(): void {
+  genCount.value = 0
   const next: Record<string, string> = {}
   for (const arg of args.value) next[arg.name] = arg.default ?? ''
   values.value = next
@@ -42,6 +63,77 @@ function reset(): void {
 
 function close(): void {
   emit('update:open', false)
+}
+
+function genWord(offset: number): string {
+  const index = (genCount.value + offset) % GEN_WORDS.length
+  return GEN_WORDS[index] ?? 'lorem'
+}
+
+function slug(name: string, counter: number): string {
+  const cleaned = name
+    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  return `${cleaned || 'gen'}-${genWord(0)}-${counter}`
+}
+
+function loremSentence(counter: number): string {
+  return `Lorem ipsum ${genWord(1)} ${genWord(3)} ${genWord(5)}, ${genWord(7)} ${genWord(9)} (${counter}).`
+}
+
+/** Plausible throwaway value for one tool argument, derived from its declared type/target. */
+function argValue(arg: GraphToolArg, counter: number, index: number): string {
+  const type = (arg.type ?? '').toLowerCase()
+  const name = arg.name.toLowerCase()
+  const idLike =
+    /(^|[^a-z])(id|name|slug|key|title)([^a-z]|$)/.test(name) ||
+    /(id|name|slug|key|title)$/.test(name)
+  if (type.includes('bool')) return counter % 2 === 1 ? 'true' : 'false'
+  if (/^(u?int|number|float|double|decimal)/.test(type)) return String(counter + index * 100)
+  if (type === 'json' || type === 'object' || type === 'record') {
+    return JSON.stringify({ sample: genWord(2), counter })
+  }
+  if (type === 'array' || type.endsWith('[]')) return JSON.stringify([genWord(4), genWord(6)])
+  if (type === 'url' || type === 'uri' || /(url|uri|endpoint)/.test(name)) {
+    return `https://example.com/${slug(arg.name, counter)}`
+  }
+  if (idLike) return slug(arg.name, counter)
+  return loremSentence(counter)
+}
+
+/** Full exchange template for the no-args JSON editor, distinct on every click. */
+function sampleExchange(counter: number): string {
+  return JSON.stringify(
+    {
+      item: `${loremSentence(counter)} Chapter ${counter} is about ${genWord(1)} and ${genWord(8)}.`,
+      meta: { chapterId: `gen-${counter}`, title: `Generated chapter ${counter}` },
+      variables: [
+        { name: 'language', value: 'en' },
+        { name: 'audience', value: genWord(10) },
+      ],
+    },
+    null,
+    2,
+  )
+}
+
+/** Fill the dialog with lorem-ipsum test values (args form) or a sample exchange (JSON). */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function generate(): void {
+  genCount.value += 1
+  const counter = genCount.value
+  if (args.value.length > 0) {
+    const next: Record<string, string> = { ...values.value }
+    args.value.forEach((arg, index) => {
+      next[arg.name] = argValue(arg, counter, index)
+    })
+    values.value = next
+    return
+  }
+  json.value = sampleExchange(counter)
+  editor.value?.validate()
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -141,6 +233,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </div>
 
       <footer class="mt-3 flex justify-end gap-1.5">
+        <button
+          type="button"
+          data-testid="graph-run-generate"
+          class="mr-auto rounded border border-gray-300 bg-white px-2 py-1 text-[11px] text-gray-600 hover:bg-gray-100"
+          title="Fill with lorem-ipsum test values"
+          @click="generate"
+        >
+          Generate
+        </button>
         <button
           type="button"
           data-testid="graph-run-dialog-cancel"

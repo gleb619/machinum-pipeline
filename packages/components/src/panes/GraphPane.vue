@@ -202,6 +202,8 @@ const policy = ref({
   onError: 'fail-run' as GraphErrorPolicy,
   concurrency: 1,
 })
+/** Per-session disclosure state of the policy section; collapses whenever the selection moves. */
+const policyOpen = ref(false)
 // Evaluated only while the dialog is open, so a pane that never runs does not resolve the
 // pipeline payload (and stays compatible with minimal graph-api mocks).
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -222,6 +224,7 @@ function annotationClass(kind: string): string {
 }
 
 function resetPolicy(node: PipelineGraphNode | null): void {
+  policyOpen.value = false
   policy.value = {
     override: false,
     strategy: selectedRetryStrategy.value,
@@ -952,9 +955,20 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
           data-testid="graph-details-policy"
           class="mt-2 border-t border-gray-200 pt-1.5"
         >
-          <div class="flex items-center justify-between gap-1">
-            <span class="text-[10px] uppercase tracking-wide text-gray-400">Policy</span>
-            <label class="flex items-center gap-1 text-[10px] text-gray-500">
+          <button
+            type="button"
+            data-testid="graph-policy-toggle"
+            :aria-expanded="policyOpen"
+            class="flex w-full items-center justify-between gap-1 text-[10px] uppercase tracking-wide text-gray-400 hover:text-gray-600"
+            @click="policyOpen = !policyOpen"
+          >
+            <span>Policy</span>
+            <span class="font-mono text-[9px] normal-case" aria-hidden="true">
+              {{ policyOpen ? '▾' : '▸' }}
+            </span>
+          </button>
+          <div v-if="policyOpen" data-testid="graph-policy-body" class="mt-1">
+            <label class="mb-1 flex items-center justify-end gap-1 text-[10px] text-gray-500">
               <input
                 v-model="policy.override"
                 type="checkbox"
@@ -964,72 +978,72 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
               />
               per-node override
             </label>
-          </div>
-          <div class="mt-1 grid grid-cols-2 gap-1">
-            <label class="flex flex-col gap-0.5">
-              <span class="text-[10px] text-gray-400">strategy</span>
-              <select
-                v-model="policy.strategy"
-                data-testid="graph-policy-retry-strategy"
-                :disabled="!policy.override"
-                class="rounded border border-gray-300 bg-white px-1 py-0.5 text-[11px] disabled:bg-gray-100 disabled:text-gray-400"
-                @change="emitPolicy"
-              >
-                <option v-for="strategy in RETRY_STRATEGIES" :key="strategy" :value="strategy">
-                  {{ strategy }}
-                </option>
-              </select>
-            </label>
-            <label class="flex flex-col gap-0.5">
-              <span class="text-[10px] text-gray-400">retry max</span>
-              <input
-                v-model.number="policy.max"
-                type="number"
-                min="0"
-                data-testid="graph-policy-retry-max"
-                :disabled="!policy.override"
-                class="rounded border border-gray-300 px-1 py-0.5 text-[11px] tabular-nums disabled:bg-gray-100 disabled:text-gray-400"
-                @change="emitPolicy"
-              />
-            </label>
-            <label class="flex flex-col gap-0.5">
-              <span class="text-[10px] text-gray-400">backoff ms</span>
-              <input
-                v-model.number="policy.backoffMs"
-                type="number"
-                min="0"
-                data-testid="graph-policy-backoff-ms"
-                :disabled="!policy.override"
-                class="rounded border border-gray-300 px-1 py-0.5 text-[11px] tabular-nums disabled:bg-gray-100 disabled:text-gray-400"
-                @change="emitPolicy"
-              />
-            </label>
-            <label class="flex flex-col gap-0.5">
-              <span class="text-[10px] text-gray-400">on error</span>
-              <select
-                v-model="policy.onError"
-                data-testid="graph-policy-on-error"
-                :disabled="!policy.override"
-                class="rounded border border-gray-300 bg-white px-1 py-0.5 text-[11px] disabled:bg-gray-100 disabled:text-gray-400"
-                @change="emitPolicy"
-              >
-                <option v-for="value in ERROR_POLICIES" :key="value" :value="value">
-                  {{ value }}
-                </option>
-              </select>
-            </label>
-            <label class="flex flex-col gap-0.5">
-              <span class="text-[10px] text-gray-400">concurrency</span>
-              <input
-                v-model.number="policy.concurrency"
-                type="number"
-                min="1"
-                data-testid="graph-policy-concurrency"
-                :disabled="!policy.override"
-                class="rounded border border-gray-300 px-1 py-0.5 text-[11px] tabular-nums disabled:bg-gray-100 disabled:text-gray-400"
-                @change="emitPolicy"
-              />
-            </label>
+            <div class="grid grid-cols-2 gap-1">
+              <label class="flex flex-col gap-0.5">
+                <span class="text-[10px] text-gray-400">strategy</span>
+                <select
+                  v-model="policy.strategy"
+                  data-testid="graph-policy-retry-strategy"
+                  :disabled="!policy.override"
+                  class="rounded border border-gray-300 bg-white px-1 py-0.5 text-[11px] disabled:bg-gray-100 disabled:text-gray-400"
+                  @change="emitPolicy"
+                >
+                  <option v-for="strategy in RETRY_STRATEGIES" :key="strategy" :value="strategy">
+                    {{ strategy }}
+                  </option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-0.5">
+                <span class="text-[10px] text-gray-400">retry max</span>
+                <input
+                  v-model.number="policy.max"
+                  type="number"
+                  min="0"
+                  data-testid="graph-policy-retry-max"
+                  :disabled="!policy.override"
+                  class="rounded border border-gray-300 px-1 py-0.5 text-[11px] tabular-nums disabled:bg-gray-100 disabled:text-gray-400"
+                  @change="emitPolicy"
+                />
+              </label>
+              <label class="flex flex-col gap-0.5">
+                <span class="text-[10px] text-gray-400">backoff ms</span>
+                <input
+                  v-model.number="policy.backoffMs"
+                  type="number"
+                  min="0"
+                  data-testid="graph-policy-backoff-ms"
+                  :disabled="!policy.override"
+                  class="rounded border border-gray-300 px-1 py-0.5 text-[11px] tabular-nums disabled:bg-gray-100 disabled:text-gray-400"
+                  @change="emitPolicy"
+                />
+              </label>
+              <label class="flex flex-col gap-0.5">
+                <span class="text-[10px] text-gray-400">on error</span>
+                <select
+                  v-model="policy.onError"
+                  data-testid="graph-policy-on-error"
+                  :disabled="!policy.override"
+                  class="rounded border border-gray-300 bg-white px-1 py-0.5 text-[11px] disabled:bg-gray-100 disabled:text-gray-400"
+                  @change="emitPolicy"
+                >
+                  <option v-for="value in ERROR_POLICIES" :key="value" :value="value">
+                    {{ value }}
+                  </option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-0.5">
+                <span class="text-[10px] text-gray-400">concurrency</span>
+                <input
+                  v-model.number="policy.concurrency"
+                  type="number"
+                  min="1"
+                  data-testid="graph-policy-concurrency"
+                  :disabled="!policy.override"
+                  class="rounded border border-gray-300 px-1 py-0.5 text-[11px] tabular-nums disabled:bg-gray-100 disabled:text-gray-400"
+                  @change="emitPolicy"
+                />
+              </label>
+            </div>
           </div>
         </section>
 
