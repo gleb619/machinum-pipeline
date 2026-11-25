@@ -4,7 +4,7 @@
  */
 
 import type { ViewName } from '../workspace/routes'
-import type { IconName } from './icons'
+import { ICONS, type IconName } from './icons'
 
 export const VIEW_ICONS: Readonly<Record<ViewName, IconName>> = {
   info: 'info',
@@ -16,8 +16,25 @@ export const VIEW_ICONS: Readonly<Record<ViewName, IconName>> = {
   waypoints: 'waypoints',
   filters: 'filters',
   annotations: 'skill',
+  // Lab is a local outline (below); the shared set has no beaker yet, so `VIEW_ICONS` keeps a
+  // valid fallback for consumers that index this map directly (TabStrip).
+  lab: 'tools',
   vault: 'vault',
   skill: 'skill',
   mcp: 'mcp',
   settings: 'settings',
+}
+
+/** Local view icons that are not part of the shared shell set yet. */
+export const LOCAL_VIEW_ICONS: Readonly<Partial<Record<ViewName, readonly string[]>>> = {
+  lab: [
+    'M6.5 2.5h3',
+    'M7 2.5v3.4L3.85 11.6a1.1 1.1 0 0 0 .92 1.7h6.46a1.1 1.1 0 0 0 .92-1.7L9 5.9V2.5',
+    'M5.6 9.5h4.8',
+  ],
+}
+
+/** Path data for a rail/tab icon, preferring a local icon over the shared set. */
+export function viewIconPaths(name: ViewName): readonly string[] {
+  return LOCAL_VIEW_ICONS[name] ?? ICONS[VIEW_ICONS[name]]
 }

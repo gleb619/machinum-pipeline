@@ -11,6 +11,12 @@ const PIPELINES = [
 
 const RUNS = [{ id: 'abcdef12-3456', state: 'running' }]
 
+const MANY_RUNS = [
+  { id: 'abcdef12-3456', state: 'running' },
+  { id: 'beef9999-0001', state: 'done' },
+  { id: 'cafe0000-0002', state: 'failed' },
+]
+
 /** Attached wrappers must be unmounted or their window keydown listeners outlive the test. */
 const mounted: { unmount(): void }[] = []
 
@@ -65,6 +71,7 @@ describe('Sidebar', () => {
       'Runs',
       'Router',
       'Workers',
+      'Lab',
       'Tools',
       'Waypoints',
       'Filters',
@@ -418,5 +425,84 @@ describe('Sidebar', () => {
     await wrapper.find('button[aria-label="Open sidebar"]').trigger('click')
     await wrapper.trigger('keydown', { key: 'Escape' })
     expect(wrapper.get('aside').classes()).toContain('hidden')
+  })
+
+  it('places the Lab rail entry before Tools, right after a separator', () => {
+    const wrapper = mountSidebar()
+    const children = Array.from(wrapper.get('[data-testid="sidebar-rail"]').element.children)
+    const labIndex = children.findIndex((el) => el.getAttribute('data-testid') === 'sidebar-lab')
+    const toolsIndex = children.findIndex(
+      (el) => el.getAttribute('data-testid') === 'sidebar-tools',
+    )
+    expect(labIndex).toBeGreaterThan(-1)
+    expect(labIndex).toBeLessThan(toolsIndex)
+    expect(children[labIndex - 1]?.getAttribute('role')).toBe('separator')
+    expect(wrapper.find('[data-testid="sidebar-lab"] svg').exists()).toBe(true)
+  })
+
+  it('renders the Lab stub panel with a search and sample tools', async () => {
+    const wrapper = mountSidebar({ panel: 'lab' })
+    const panel = wrapper.get('[data-testid="sidebar-lab-panel"]')
+    expect(panel.text()).toContain('Tool arena')
+    expect(wrapper.get('[data-testid="lab-tool-search"]').attributes('aria-label')).toBe(
+      'Find a tool',
+    )
+    expect(panel.text()).toContain('word-counter')
+    expect(panel.text()).toContain('T412')
+    expect(panel.text()).not.toContain('No documents.')
+
+    await wrapper.get('[data-testid="lab-tool-search"]').setValue('grammar')
+    const list = wrapper.get('[data-testid="lab-tool-list"]')
+    expect(list.text()).toContain('ru-grammar')
+    expect(list.text()).not.toContain('word-counter')
+  })
+
+  it('renders a compact runs filter and an unfiltered footer count', () => {
+    const wrapper = mountSidebar({ panel: 'runs' })
+    const filter = wrapper.get('[data-testid="sidebar-runs-filter"]')
+    expect(filter.attributes('placeholder')).toBe('Filter runs…')
+    expect(filter.attributes('aria-label')).toBe('Filter runs')
+    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('1 run')
+    expect(wrapper.get('[data-testid="sidebar-runs-count"]').classes()).toContain('h-6')
+    expect(wrapper.find('[data-testid="sidebar-runs-clear"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="sidebar-runs-list"] button').classes()).toContain('py-0.5')
+  })
+
+  it('filters runs by id or state and reports M of N', async () => {
+    const wrapper = mountSidebar({ panel: 'runs', runs: MANY_RUNS })
+    await wrapper.get('[data-testid="sidebar-runs-filter"]').setValue('BEEF')
+
+    const list = wrapper.get('[data-testid="sidebar-runs-list"]')
+    expect(list.text()).toContain('beef9999-0001')
+    expect(list.text()).not.toContain('abcdef12-3456')
+    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('1 of 3 runs')
+
+    await wrapper.get('[data-testid="sidebar-runs-filter"]').setValue('failed')
+    expect(wrapper.get('[data-testid="sidebar-runs-list"]').text()).toContain('cafe0000-0002')
+    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('1 of 3 runs')
+  })
+
+  it('shows the runs empty state and zero count when nothing matches', async () => {
+    const wrapper = mountSidebar({ panel: 'runs', runs: MANY_RUNS })
+    await wrapper.get('[data-testid="sidebar-runs-filter"]').setValue('zzz')
+
+    expect(wrapper.get('[data-testid="sidebar-runs-empty"]').text()).toBe('No matching runs.')
+    expect(wrapper.get('[data-testid="sidebar-runs-list"]').text()).not.toContain('No runs yet.')
+    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('0 of 3 runs')
+  })
+
+  it('clears the runs filter and opens the first match with Enter', async () => {
+    const wrapper = mountSidebar({ panel: 'runs', runs: MANY_RUNS })
+    const filter = wrapper.get('[data-testid="sidebar-runs-filter"]')
+
+    await filter.setValue('beef')
+    await filter.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('open-doc')).toEqual([
+      [{ id: 'run:beef9999-0001', kind: 'doc', title: 'run beef', preview: true }],
+    ])
+
+    await wrapper.get('[data-testid="sidebar-runs-clear"]').trigger('click')
+    expect((filter.element as HTMLInputElement).value).toBe('')
+    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('3 runs')
   })
 })

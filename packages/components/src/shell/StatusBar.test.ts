@@ -31,6 +31,25 @@ describe('StatusBar', () => {
     expect(wrapper.get('footer span').classes()).toContain('text-red-400')
   })
 
+  it('draws the run state as an inline svg instead of a text glyph', () => {
+    const paused = mount(StatusBar, { props: { state: 'paused' } })
+    const icon = paused.get('[data-testid="status-run"] [data-testid="status-run-icon"]')
+    expect(icon.element.tagName.toLowerCase()).toBe('svg')
+    expect(icon.attributes('aria-hidden')).toBe('true')
+    expect(icon.attributes('fill')).toBe('currentColor')
+    expect(icon.classes()).toContain('h-2.5')
+    expect(icon.findAll('path').length).toBeGreaterThan(0)
+    expect(paused.get('[data-testid="status-run"]').text()).toBe('PAUSED')
+    expect(paused.get('[data-testid="status-run"]').text()).not.toContain('⏸')
+
+    const running = mount(StatusBar, { props: { state: 'running' } })
+    expect(running.find('[data-testid="status-run"] svg').exists()).toBe(true)
+    expect(running.get('[data-testid="status-run"]').text()).not.toContain('●')
+
+    const done = mount(StatusBar, { props: { state: 'done' } })
+    expect(done.find('[data-testid="status-run"] svg path').exists()).toBe(true)
+  })
+
   it('shows the router cost of today', () => {
     const wrapper = mount(StatusBar, { props: { routerCost: 1.5 } })
     expect(wrapper.text()).toContain('router $1.5000')

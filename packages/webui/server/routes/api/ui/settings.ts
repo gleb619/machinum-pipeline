@@ -24,6 +24,7 @@ const VIEWS = [
   'waypoints',
   'filters',
   'annotations',
+  'lab',
   'vault',
   'skill',
   'mcp',

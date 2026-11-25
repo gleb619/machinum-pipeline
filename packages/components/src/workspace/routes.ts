@@ -35,6 +35,7 @@ export const VIEW_TITLES = {
   runs: 'Runs',
   router: 'Router',
   workers: 'Workers',
+  lab: 'Lab',
   tools: 'Tools',
   waypoints: 'Waypoints',
   filters: 'Filters',
@@ -47,7 +48,11 @@ export const VIEW_TITLES = {
 
 export type ViewName = keyof typeof VIEW_TITLES
 
-export const VIEW_NAMES = Object.keys(VIEW_TITLES) as ViewName[]
+/**
+ * Screens offered as sidebar-panel defaults in Settings. `lab` is a rail screen and a valid
+ * route/persisted panel, but it is not a settings picker option (T412 owns its panel UX).
+ */
+export const VIEW_NAMES = (Object.keys(VIEW_TITLES) as ViewName[]).filter((name) => name !== 'lab')
 
 export const DEFAULT_TAB_ID = 'view:pipelines'
 

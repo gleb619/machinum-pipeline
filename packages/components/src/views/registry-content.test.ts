@@ -1,4 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import {
+  VIEW_NAMES,
+  VIEW_TITLES,
+  parseHash,
+  tabFromId,
+  tabToHash,
+  viewNameFromId,
+  viewTab,
+} from '../workspace/routes'
 import { REGISTRY_STUBS } from './registry-content'
 
 describe('REGISTRY_STUBS', () => {
@@ -29,5 +38,19 @@ describe('REGISTRY_STUBS', () => {
       expect(stub.summary.length).toBeGreaterThan(0)
       expect(stub.bullets.length).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('Lab view', () => {
+  it('is a title, a parsable route and a persisted tab', () => {
+    expect(VIEW_TITLES.lab).toBe('Lab')
+    expect(parseHash('#/lab')).toEqual(viewTab('lab'))
+    expect(viewNameFromId('view:lab')).toBe('lab')
+    expect(tabToHash(viewTab('lab'))).toBe('#/lab')
+    expect(tabFromId('view:lab')).toEqual(viewTab('lab'))
+  })
+
+  it('stays out of the settings sidebar-panel picker', () => {
+    expect(VIEW_NAMES).not.toContain('lab')
   })
 })

@@ -4,8 +4,7 @@ import type { PipelineInfo, RunInfo } from '../lib/api'
 import { HOTKEYS } from '../lib/contract'
 import { REGISTRY_STUBS, type RegistryName } from '../views/registry-content'
 import { type TabRef, VIEW_TITLES, type ViewName, pipelineTab, runTab } from '../workspace/routes'
-import { ICONS } from './icons'
-import { VIEW_ICONS } from './view-icons'
+import { viewIconPaths } from './view-icons'
 
 /**
  * Studio sidebar (layout.md §10.2).
@@ -40,6 +39,7 @@ const RAIL_SCREENS: ViewName[] = [
   'runs',
   'router',
   'workers',
+  'lab',
   'tools',
   'waypoints',
   'filters',
@@ -53,6 +53,7 @@ const RAIL_SCREENS: ViewName[] = [
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const RAIL_TEST_IDS: Readonly<Partial<Record<ViewName, string>>> = {
   info: 'sidebar-info',
+  lab: 'sidebar-lab',
   tools: 'sidebar-tools',
   waypoints: 'sidebar-waypoints',
   filters: 'sidebar-filters',
@@ -104,6 +105,44 @@ const pipelineCountLabel = computed(() => {
   return `${shown} of ${total} ${noun(total)}`
 })
 
+/** Runs panel filter: local like the pipeline one, sticky across panel switches. */
+const runFilter = ref('')
+
+const filteredRuns = computed(() => {
+  const query = runFilter.value.trim().toLowerCase()
+  if (!query) return props.runs
+  return props.runs.filter(
+    (run) => run.id.toLowerCase().includes(query) || run.state.toLowerCase().includes(query),
+  )
+})
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const runCountLabel = computed(() => {
+  const total = props.runs.length
+  const shown = filteredRuns.value.length
+  const noun = (count: number) => `run${count === 1 ? '' : 's'}`
+  if (!runFilter.value.trim()) return `${total} ${noun(total)}`
+  return `${shown} of ${total} ${noun(total)}`
+})
+
+/** Lab stub (T412): sample tool names only; the arena runner is not implemented yet. */
+const LAB_TOOLS = [
+  'word-counter',
+  'heuristic-summary',
+  'chapter-split',
+  'markdown-tool',
+  'ru-grammar',
+] as const
+
+const labFilter = ref('')
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const filteredLabTools = computed(() => {
+  const query = labFilter.value.trim().toLowerCase()
+  if (!query) return LAB_TOOLS
+  return LAB_TOOLS.filter((tool) => tool.includes(query))
+})
+
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const panelTitle = computed(() => (props.panel ? VIEW_TITLES[props.panel] : 'Documents'))
 
@@ -136,7 +175,6 @@ function openPipeline(declared: string): void {
   emit('open-doc', { ...pipelineTab(declared), preview: true })
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function openRun(runId: string): void {
   emit('open-doc', { ...runTab(runId), preview: true })
 }
@@ -144,6 +182,18 @@ function openRun(runId: string): void {
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function clearPipelineFilter(): void {
   pipelineFilter.value = ''
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function clearRunFilter(): void {
+  runFilter.value = ''
+}
+
+/** Enter in the runs filter opens the first visible row; Escape clears the query. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onRunFilterEnter(): void {
+  const first = filteredRuns.value[0]
+  if (first) openRun(first.id)
 }
 
 /** Enter in the filter opens the first visible row; Escape clears the query. */
@@ -273,7 +323,7 @@ onBeforeUnmount(() => {
             stroke-linejoin="round"
             class="h-4 w-4"
           >
-            <path v-for="d in ICONS[VIEW_ICONS[screen]]" :key="d" :d="d" />
+            <path v-for="d in viewIconPaths(screen)" :key="d" :d="d" />
           </svg>
         </button>
         <div
@@ -311,7 +361,7 @@ onBeforeUnmount(() => {
           stroke-linejoin="round"
           class="h-4 w-4"
         >
-          <path v-for="d in ICONS[VIEW_ICONS.settings]" :key="d" :d="d" />
+          <path v-for="d in viewIconPaths('settings')" :key="d" :d="d" />
         </svg>
       </button>
     </div>
@@ -321,7 +371,9 @@ onBeforeUnmount(() => {
       id="mt-sidebar-panel"
       data-testid="sidebar-panel"
       class="w-60 shrink-0 border-r border-gray-300 bg-gray-50"
-      :class="panel === 'pipelines' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'"
+      :class="
+        panel === 'pipelines' || panel === 'runs' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'
+      "
     >
       <div class="shrink-0 px-3 py-2 text-xs font-medium uppercase tracking-wide text-gray-500">
         {{ panelTitle }}
@@ -408,18 +460,92 @@ onBeforeUnmount(() => {
         </button>
       </section>
 
-      <ul v-else-if="panel === 'runs'" class="overflow-y-auto pb-2">
-        <li v-for="run in runs" :key="run.id">
-          <button
-            type="button"
-            class="block w-full truncate px-3 py-1 text-left font-mono text-xs text-gray-700 hover:bg-gray-100"
-            @click="openRun(run.id)"
+      <section
+        v-else-if="panel === 'runs'"
+        data-testid="sidebar-runs"
+        class="flex min-h-0 flex-1 flex-col"
+      >
+        <div class="shrink-0 border-b border-gray-300 px-3 py-2">
+          <div class="relative">
+            <input
+              v-model="runFilter"
+              type="text"
+              placeholder="Filter runs…"
+              aria-label="Filter runs"
+              data-testid="sidebar-runs-filter"
+              class="h-7 w-full rounded border border-gray-300 bg-white px-2 pr-7 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-400"
+              @keydown.enter.prevent="onRunFilterEnter"
+              @keydown.esc.stop.prevent="clearRunFilter"
+            />
+            <button
+              v-if="runFilter"
+              type="button"
+              aria-label="Clear run filter"
+              data-testid="sidebar-runs-clear"
+              class="absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+              @click="clearRunFilter"
+            >
+              <span aria-hidden="true">&times;</span>
+            </button>
+          </div>
+        </div>
+
+        <ul data-testid="sidebar-runs-list" class="min-h-0 flex-1 overflow-y-auto pb-2">
+          <li v-for="run in filteredRuns" :key="run.id">
+            <button
+              type="button"
+              class="block w-full truncate border-l-2 border-transparent py-0.5 pl-[10px] pr-3 text-left font-mono text-[11px] leading-tight text-gray-700 hover:bg-gray-100"
+              @click="openRun(run.id)"
+            >
+              {{ run.id }}
+            </button>
+          </li>
+          <li v-if="runs.length === 0" class="px-3 py-1 text-xs text-gray-500">No runs yet.</li>
+          <li
+            v-else-if="filteredRuns.length === 0"
+            data-testid="sidebar-runs-empty"
+            class="px-3 py-1 text-xs text-gray-500"
           >
-            {{ run.id }}
-          </button>
-        </li>
-        <li v-if="runs.length === 0" class="px-3 py-1 text-xs text-gray-500">No runs yet.</li>
-      </ul>
+            No matching runs.
+          </li>
+        </ul>
+
+        <div
+          data-testid="sidebar-runs-count"
+          class="flex h-6 shrink-0 items-center border-t border-gray-300 px-3 text-[11px] text-gray-500"
+        >
+          {{ runCountLabel }}
+        </div>
+      </section>
+
+      <section
+        v-else-if="panel === 'lab'"
+        data-testid="sidebar-lab-panel"
+        class="space-y-2 px-3 py-2"
+      >
+        <p class="text-xs text-gray-500">
+          Tool arena: try a tool with different inputs and settings.
+        </p>
+        <input
+          v-model="labFilter"
+          type="search"
+          placeholder="Find a tool…"
+          aria-label="Find a tool"
+          data-testid="lab-tool-search"
+          class="h-7 w-full rounded border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-400"
+        />
+        <ul data-testid="lab-tool-list" class="space-y-0.5">
+          <li v-for="tool in filteredLabTools" :key="tool" class="truncate font-mono text-[11px] text-gray-700">
+            {{ tool }}
+          </li>
+          <li v-if="filteredLabTools.length === 0" class="text-[11px] text-gray-500">
+            No matching tools.
+          </li>
+        </ul>
+        <p data-testid="lab-stub" class="text-[11px] text-gray-400">
+          Runs, inputs and settings arrive with the arena runner (T412).
+        </p>
+      </section>
 
       <section
         v-else-if="registryPanel"
