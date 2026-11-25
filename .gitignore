@@ -116,3 +116,6 @@ build
 /docs/locks/*
 coverage/
 /samples/depricated/
+
+# Container pnpm store (mounted by docker compose dev)
+.pnpm-store/
