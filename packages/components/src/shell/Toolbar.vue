@@ -18,7 +18,7 @@ import type { ToolbarTarget } from './types'
  * weight. `aria-keyshortcuts`/`title`/`data-tooltip` come from `HOTKEYS`; `HotkeyHost` installs
  * the window listener and `html.show-hotkeys` reveals the bubbles while Alt is held.
  *
- * The layout switch lives in `WorkspaceHeader`; this bar no longer owns a flow toggle.
+ * The layout switch and flow auto-layout live in `WorkspaceHeader`; this bar owns neither.
  *
  * Save is a split control: the primary button writes the buffer, the caret opens the autosave
  * policy menu (`settings.ui.editor.autosave`). The policy is durable UI state owned by App, so
@@ -48,7 +48,6 @@ const emit = defineEmits<{
   pause: []
   resume: []
   stop: []
-  'auto-layout': []
   save: []
   'select-autosave': [mode: AutosaveMode]
   'select-project': [id: string]
@@ -64,8 +63,6 @@ const canPause = computed(() => props.target?.kind === 'run' && props.target.sta
 const canResume = computed(() => props.target?.kind === 'run' && props.target.state === 'paused')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const canStop = computed(() => false)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-const canAutoLayout = computed(() => props.target?.kind === 'pipeline')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const canSave = computed(() => props.target?.kind === 'pipeline')
 
@@ -120,8 +117,6 @@ const GREEN = 'bg-green-400 text-gray-50 hover:opacity-90'
 const YELLOW = 'bg-yellow-400 text-gray-50 hover:opacity-90'
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const RED = 'bg-red-400 text-gray-50 hover:opacity-90'
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-const NEUTRAL = 'border border-gray-300 bg-gray-100 text-gray-700 hover:opacity-80'
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function hint(label: string, shortcut: string): string {
@@ -268,31 +263,6 @@ function hint(label: string, shortcut: string): string {
 
     <div class="flex shrink-0 items-center gap-2">
       <NotificationCenter />
-      <button
-        type="button"
-        data-testid="toolbar-auto-layout"
-        :disabled="!canAutoLayout"
-        :class="[BASE, NEUTRAL]"
-        :title="hint(BUTTONS.autoLayout, HOTKEYS.autoLayout)"
-        :data-tooltip="hint(BUTTONS.autoLayout, HOTKEYS.autoLayout)"
-        :aria-keyshortcuts="HOTKEYS.autoLayout"
-        @click="emit('auto-layout')"
-      >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="h-3.5 w-3.5"
-        >
-          <path v-for="d in ICONS.layout" :key="d" :d="d" />
-        </svg>
-        <span>{{ BUTTONS.autoLayout }}</span>
-      </button>
-
       <div ref="saveGroup" class="relative inline-flex items-stretch">
         <button
           type="button"

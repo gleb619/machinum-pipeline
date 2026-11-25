@@ -38,6 +38,7 @@ export const VIEW_TITLES = {
   tools: 'Tools',
   waypoints: 'Waypoints',
   filters: 'Filters',
+  annotations: 'Annotations',
   vault: 'Vault',
   skill: 'Skill',
   mcp: 'MCP',

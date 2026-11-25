@@ -5,7 +5,14 @@
  * point at the same source of truth instead of drifting apart.
  */
 
-export type RegistryName = 'tools' | 'waypoints' | 'filters' | 'vault' | 'skill' | 'mcp'
+export type RegistryName =
+  | 'tools'
+  | 'waypoints'
+  | 'filters'
+  | 'annotations'
+  | 'vault'
+  | 'skill'
+  | 'mcp'
 
 export interface RegistryStub {
   taskId: string
@@ -39,6 +46,16 @@ export const REGISTRY_STUBS: Record<RegistryName, RegistryStub> = {
       'Name, category and one-line description.',
       'Parameters and accepted values.',
       'Example URI for each filter.',
+    ],
+  },
+  annotations: {
+    taskId: 'T404',
+    summary:
+      'Cross-object annotation registry: searchable tools, waypoints, use cases and filters.',
+    bullets: [
+      'One search field across every annotated object.',
+      'Tag chips narrow the registry by object kind.',
+      'Annotation details open from the shared stub card.',
     ],
   },
   vault: {

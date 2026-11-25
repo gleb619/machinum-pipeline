@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { tool, useCase } from '../src/annotation.js'
+import { defineTool } from '../src/dsl.js'
 import type { ExplainedPipeline, ExplainedStep } from '../src/pipeline-explanation.js'
+import type { EffectiveDefaults } from '../src/pipeline-explanation/settings.js'
+import { explainPipeline } from '../src/pipeline-explanation/steps.js'
 import { buildPipelineGraph } from '../src/pipeline-graph.js'
+import type { Pipeline, Settings } from '../src/types.js'
 
 function step(
   partial: Partial<ExplainedStep> & Pick<ExplainedStep, 'index' | 'type'>,
@@ -308,5 +313,149 @@ describe('buildPipelineGraph event endpoints', () => {
       ]),
     )
     expect(graph.nodes.map((node) => node.kind)).toEqual(['source', 'target', 'tool'])
+  })
+})
+
+describe('buildPipelineGraph tool metadata', () => {
+  it('copies version, args and runtime annotations from an annotated defineTool', () => {
+    const translate = defineTool({
+      name: 'translate',
+      version: '2.1.0',
+      description: 'Translates one chapter.\nKeeps the exchange.',
+      args: [
+        {
+          name: 'item',
+          target: 'item',
+          direction: 'in',
+          type: 'string',
+          required: true,
+          description: 'Chapter text to translate.',
+        },
+        {
+          name: 'variables.translated',
+          target: 'variable',
+          direction: 'out',
+          description: 'Translated chapter text.',
+          default: 'empty string',
+        },
+      ],
+      annotations: [
+        tool('TL900', { name: 'Translate chapter', description: 'Translate one chapter.' }),
+        useCase('UC900', {
+          name: 'Translate a book',
+          description: 'Chapter-by-chapter translation.',
+        }),
+      ],
+      invoke: async (ex) => ex,
+    })
+    const defaults: EffectiveDefaults = {
+      retry: { strategy: 'exp', max: 3, backoffMs: 100 },
+      onError: 'fail-run',
+      concurrency: 1,
+    }
+    const settings: Settings = {}
+    const explained = explainPipeline(
+      {
+        id: 'books',
+        retry: defaults.retry,
+        onError: defaults.onError,
+        steps: [{ type: 'tool', config: { tool: translate } }],
+      },
+      settings,
+      defaults,
+      [],
+    )
+
+    const node = buildPipelineGraph(explained).nodes[0]
+    expect(node?.version).toBe('2.1.0')
+    expect(node?.args).toEqual([
+      {
+        name: 'item',
+        target: 'item',
+        direction: 'in',
+        type: 'string',
+        required: true,
+        description: 'Chapter text to translate.',
+      },
+      {
+        name: 'variables.translated',
+        target: 'variable',
+        direction: 'out',
+        description: 'Translated chapter text.',
+        default: 'empty string',
+      },
+    ])
+    expect(node?.annotations).toEqual([
+      {
+        kind: 'tool',
+        id: 'TL900',
+        name: 'Translate chapter',
+        description: 'Translate one chapter.',
+      },
+      {
+        kind: 'useCase',
+        id: 'UC900',
+        name: 'Translate a book',
+        description: 'Chapter-by-chapter translation.',
+      },
+    ])
+  })
+})
+
+describe('buildPipelineGraph nested containers', () => {
+  function nestedPipeline(id: string, steps: Pipeline['steps']): Pipeline {
+    return {
+      id,
+      retry: { strategy: 'exp', max: 3, backoffMs: 100 },
+      onError: 'fail-run',
+      steps,
+    }
+  }
+
+  it('keeps subflow and batch children as recursive containers with prefixed ids', () => {
+    const translate = defineTool({
+      name: 'translate',
+      version: '1.0.0',
+      description: 'Translates one chapter.',
+      invoke: async (ex) => ex,
+    })
+    const grandchild = nestedPipeline('grandchild', [{ type: 'tool', config: { tool: translate } }])
+    const child = nestedPipeline('child', [
+      { type: 'tool', config: { tool: translate } },
+      { type: 'subflow', config: { pipeline: grandchild } },
+    ])
+    const defaults: EffectiveDefaults = {
+      retry: { strategy: 'exp', max: 3, backoffMs: 100 },
+      onError: 'fail-run',
+      concurrency: 1,
+    }
+    const explained = explainPipeline(
+      nestedPipeline('books', [
+        { type: 'subflow', config: { pipeline: child } },
+        { type: 'batch', config: { size: 7, pipeline: grandchild } },
+      ]),
+      {},
+      defaults,
+      [],
+    )
+
+    const graph = buildPipelineGraph(explained)
+    const subflow = graph.nodes[0]?.container
+    expect(subflow?.name).toBe('child')
+    expect(subflow?.pipelineId).toBe('child')
+    expect(subflow?.mode).toBe('subflow')
+    expect(subflow).not.toHaveProperty('size')
+    expect(subflow?.entry).toBe('books#1::child#1')
+    expect(subflow?.exit).toBe('books#1::child#2')
+    expect(subflow?.nodes.map((node) => node.id)).toEqual(['books#1::child#1', 'books#1::child#2'])
+    expect(subflow?.edges).toEqual([{ source: 'books#1::child#1', target: 'books#1::child#2' }])
+    expect(subflow?.nodes[1]?.container?.mode).toBe('subflow')
+    expect(subflow?.nodes[1]?.container?.nodes[0]?.id).toBe('books#1::child#2::grandchild#1')
+
+    const batch = graph.nodes[1]?.container
+    expect(batch?.mode).toBe('batch')
+    expect(batch?.size).toBe(7)
+    expect(batch?.entry).toBe('books#2::grandchild#1')
+    expect(batch?.nodes[0]?.name).toBe('translate')
   })
 })

@@ -333,7 +333,6 @@ describe('App shell', () => {
       'toolbar-pause',
       'toolbar-resume',
       'toolbar-stop',
-      'toolbar-auto-layout',
       'toolbar-save',
     ]) {
       expect(wrapper.get(`[data-testid="${id}"]`).attributes('disabled')).toBeDefined()
@@ -476,6 +475,27 @@ describe('App shell', () => {
     ).toBeTruthy()
     expect(explain.attributes('disabled')).toBeUndefined()
     pipeline.unmount()
+  })
+
+  it('moves auto-layout to the header and marks the active pipeline in the sidebar', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="toolbar-auto-layout"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="workspace-header-auto-layout"]').exists()).toBe(false)
+
+    const rows = wrapper.findAll('[data-testid="sidebar-pipelines-list"] button')
+    const active = rows.find((row) => row.text() === 'samples/demo.ts')
+    expect(active?.classes()).toEqual(
+      expect.arrayContaining(['border-blue-400', 'bg-blue-50/70', 'text-blue-700', 'font-medium']),
+    )
+    expect(active?.attributes('aria-current')).toBe('page')
+
+    await wrapper.get('button[data-testid="mode-flow"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="workspace-header-auto-layout"]').exists()).toBe(true)
+    wrapper.unmount()
   })
 
   it('opens the Info route as a tab with the main pane', async () => {

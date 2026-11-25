@@ -15,6 +15,7 @@ export const VIEW_ICONS: Readonly<Record<ViewName, IconName>> = {
   tools: 'tools',
   waypoints: 'waypoints',
   filters: 'filters',
+  annotations: 'skill',
   vault: 'vault',
   skill: 'skill',
   mcp: 'mcp',

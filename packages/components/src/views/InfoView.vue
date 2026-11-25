@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { runInstall } from '../lib/chrome-api'
 import { clock } from '../lib/contract'
 import { type InfoDocument, fetchInfo } from '../lib/info-api'
+import { useNotifications } from '../lib/notifications'
 
 /**
  * `mt info` in the workspace (layout.md §10.2 follow-up).
@@ -12,6 +14,19 @@ import { type InfoDocument, fetchInfo } from '../lib/info-api'
 const info = ref<InfoDocument | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
+const installing = ref(false)
+const notifications = useNotifications()
+let warnedNotInstalled = false
+
+/** `mt.json -> scripts.install`; absent or non-string means the project is not installed. */
+function installScript(config: Record<string, unknown> | undefined): string | null {
+  const scripts = config?.scripts
+  if (typeof scripts !== 'object' || scripts === null) return null
+  const install = (scripts as Record<string, unknown>).install
+  return typeof install === 'string' && install.length > 0 ? install : null
+}
+
+const canInstall = computed(() => installScript(info.value?.config) !== null)
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const configJson = computed(() => (info.value ? JSON.stringify(info.value.config, null, 2) : ''))
@@ -20,11 +35,46 @@ async function load(): Promise<void> {
   loading.value = true
   error.value = null
   try {
-    info.value = await fetchInfo()
+    const document = await fetchInfo()
+    info.value = document
+    if (installScript(document.config) === null && !warnedNotInstalled) {
+      warnedNotInstalled = true
+      notifications.push({
+        severity: 'warning',
+        title: 'Project is not installed',
+        message: 'No scripts.install entry in mt.json.',
+        source: 'info',
+      })
+    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Failed to load project info'
   } finally {
     loading.value = false
+  }
+}
+
+/** Run `mt install`, report through the shared notification store, then refresh the document. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+async function install(): Promise<void> {
+  if (installing.value || !canInstall.value) return
+  installing.value = true
+  try {
+    const result = await runInstall()
+    notifications.push({
+      severity: 'success',
+      title: result.message || 'Install script completed',
+      source: 'install',
+    })
+  } catch (err) {
+    notifications.push({
+      severity: 'error',
+      title: 'Install failed',
+      message: err instanceof Error ? err.message : String(err),
+      source: 'install',
+    })
+  } finally {
+    installing.value = false
+    await load()
   }
 }
 
@@ -103,6 +153,21 @@ onMounted(load)
               </dd>
             </div>
           </dl>
+          <div class="mt-2 border-t border-gray-300 pt-2">
+            <button
+              v-if="canInstall"
+              type="button"
+              data-testid="info-install"
+              class="rounded border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
+              :disabled="installing"
+              @click="install"
+            >
+              {{ installing ? 'Installing…' : 'Install project' }}
+            </button>
+            <span v-else data-testid="info-install" class="text-xs text-gray-400">
+              No install script
+            </span>
+          </div>
         </section>
 
         <section

@@ -120,4 +120,49 @@ describe('RunDetailView', () => {
     expect(wrapper.text()).toContain('Copy failed')
     wrapper.unmount()
   })
+
+  it('expands the compact inspect panel with checkpoint, dead letters and log', async () => {
+    const withLetters: InspectDocument = {
+      ...DOCUMENT,
+      deadLetters: [
+        {
+          timestamp: '2026-01-01T00:00:30.000Z',
+          stepId: 'tool',
+          error: { name: 'Error', message: 'boom' },
+        },
+      ],
+    }
+    fetchInspectMock.mockResolvedValue(withLetters)
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="run-detail-inspect-panel"]').exists()).toBe(false)
+    const inspect = wrapper.get('[data-testid="run-detail-inspect"]')
+    expect(inspect.attributes('aria-expanded')).toBe('false')
+    await inspect.trigger('click')
+
+    expect(wrapper.find('[data-testid="run-detail-inspect-panel"]').exists()).toBe(true)
+    expect(inspect.attributes('aria-expanded')).toBe('true')
+    const checkpoint = wrapper.get('[data-testid="run-detail-inspect-checkpoint"]').text()
+    expect(checkpoint).toContain('source')
+    expect(checkpoint).toContain('tool')
+    expect(wrapper.get('[data-testid="run-detail-inspect-dead-letters"]').text()).toContain('boom')
+    expect(wrapper.get('[data-testid="run-detail-inspect-log"]').text()).toContain('[INFO] start')
+
+    await inspect.trigger('click')
+    expect(wrapper.find('[data-testid="run-detail-inspect-panel"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('closes the inspect panel when the run id changes', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-testid="run-detail-inspect"]').trigger('click')
+    expect(wrapper.find('[data-testid="run-detail-inspect-panel"]').exists()).toBe(true)
+
+    await wrapper.setProps({ runId: 'second-run' })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="run-detail-inspect-panel"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
 })

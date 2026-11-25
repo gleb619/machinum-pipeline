@@ -22,6 +22,8 @@ const props = defineProps<{
   activeView: ViewName | null
   pipelines: PipelineInfo[]
   runs: RunInfo[]
+  /** `declared` of the active pipeline tab; highlights its row in the Pipelines panel. */
+  activeDoc?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -41,6 +43,7 @@ const RAIL_SCREENS: ViewName[] = [
   'tools',
   'waypoints',
   'filters',
+  'annotations',
   'vault',
   'skill',
   'mcp',
@@ -53,6 +56,7 @@ const RAIL_TEST_IDS: Readonly<Partial<Record<ViewName, string>>> = {
   tools: 'sidebar-tools',
   waypoints: 'sidebar-waypoints',
   filters: 'sidebar-filters',
+  annotations: 'sidebar-annotations',
   vault: 'sidebar-vault',
   skill: 'sidebar-skill',
   mcp: 'sidebar-mcp',
@@ -273,7 +277,7 @@ onBeforeUnmount(() => {
           </svg>
         </button>
         <div
-          v-if="screen === 'workers' || screen === 'filters'"
+          v-if="screen === 'workers' || screen === 'annotations'"
           role="separator"
           class="my-1 h-px w-6 bg-gray-300"
         />
@@ -357,7 +361,13 @@ onBeforeUnmount(() => {
           <li v-for="pipe in filteredPipelines" :key="pipe.declared">
             <button
               type="button"
-              class="block w-full truncate px-3 py-1 text-left font-mono text-xs text-gray-700 hover:bg-gray-100"
+              class="block w-full truncate border-l-2 py-1 pl-[10px] pr-3 text-left font-mono text-xs hover:bg-gray-100"
+              :class="
+                pipe.declared === props.activeDoc
+                  ? 'border-blue-400 bg-blue-50/70 font-medium text-blue-700'
+                  : 'border-transparent text-gray-700'
+              "
+              :aria-current="pipe.declared === props.activeDoc ? 'page' : undefined"
               @click="openPipeline(pipe.declared)"
             >
               {{ pipe.declared }}

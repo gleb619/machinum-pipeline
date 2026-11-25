@@ -13,7 +13,9 @@ import { MiniMap } from '@vue-flow/minimap'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import {
   ALL_PIPELINES,
+  type GraphErrorPolicy,
   type PipelineGraph,
+  type PipelineGraphContainer,
   type PipelineGraphEdge,
   type PipelineGraphNode,
   aggregatePipelines,
@@ -21,9 +23,11 @@ import {
   pipelineSelector,
 } from '../graph/api'
 import { expandGraph, isForkWithBranches } from '../graph/expand'
+import { containerLabel, groupBounds, relativePosition } from '../graph/group-layout'
 import {
   DEFAULT_NODE_HEIGHT,
   DEFAULT_NODE_WIDTH,
+  computeDagreLayout,
   createPositionCache,
   layoutWithCache,
 } from '../graph/layout'
@@ -36,6 +40,7 @@ import {
   toStepNodeData,
 } from '../graph/nodes'
 import { TEXT } from '../lib/contract'
+import GraphRunDialog from './GraphRunDialog.vue'
 import type { GraphPaneHandle } from './types'
 
 /**
@@ -52,10 +57,26 @@ const props = defineProps<{
   declared?: string | null
 }>()
 
+type RetryStrategy = 'fixed' | 'linear' | 'exp'
+
+const RETRY_STRATEGIES: readonly RetryStrategy[] = ['fixed', 'linear', 'exp']
+const ERROR_POLICIES: readonly GraphErrorPolicy[] = ['fail-run', 'skip-item', 'dead-letter']
+
 const emit = defineEmits<{
   'select-step': [loc: StepLocation]
-  'run-pipeline': [payload: { pipelineName?: string }]
-  'replay-pipeline': [payload: { pipelineName?: string }]
+  'run-pipeline': [payload: { pipelineName?: string; args?: Record<string, string>; json?: string }]
+  'replay-pipeline': [payload: { pipelineName?: string; stopAfter?: { stepIndex: number } }]
+  'policy-change': [
+    payload: {
+      nodeId: string
+      policy: {
+        retry?: { strategy: RetryStrategy; max: number; backoffMs: number }
+        onError?: GraphErrorPolicy
+        concurrency?: number
+        override: boolean
+      }
+    },
+  ]
 }>()
 
 /** Gap between a lane label and its first node row. */
@@ -64,12 +85,15 @@ const LANE_HEADER = 32
 const LANE_FOOTER = 56
 const LANE_LABEL_WIDTH = 200
 const LANE_LABEL_HEIGHT = 28
+/** Space above a container's children reserved for its `<pipelineId> · <mode>` label. */
+const CONTAINER_HEADER = 34
+const CONTAINER_PADDING = 16
 
 const graphs = ref<PipelineGraph[]>([])
 const graph = ref<PipelineGraph | null>(null)
 const selectedName = ref<string | null>(null)
 const selectedNode = ref<PipelineGraphNode | null>(null)
-const copyState = ref<'idle' | 'copied' | 'failed'>('idle')
+const runDialogOpen = ref(false)
 const loading = ref(false)
 const error = ref<string | null>(null)
 const nodes = shallowRef<Node[]>([])
@@ -84,7 +108,6 @@ let currentDeclared: string | null = null
 let nodesReady = false
 let pendingFit = false
 let resizeTimer: ReturnType<typeof setTimeout> | undefined
-let copyTimer: ReturnType<typeof setTimeout> | undefined
 let observer: ResizeObserver | undefined
 /** Plain map so a click payload finds its node without scanning lanes. */
 let nodeIndex = new Map<string, PipelineGraphNode>()
@@ -93,7 +116,8 @@ let nodeIndex = new Map<string, PipelineGraphNode>()
 const hasGraph = computed(() => graph.value !== null && graph.value.nodes.length > 0)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const nodeCountLabel = computed(() => {
-  const count = graph.value ? expandGraph(graph.value).nodes.length : 0
+  // Group boxes and lane labels are chrome, not pipeline steps.
+  const count = nodes.value.filter((node) => node.type !== 'group' && node.type !== 'lane').length
   return count === 1 ? '1 node' : `${count} nodes`
 })
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -124,7 +148,11 @@ const selectedBranch = computed(() => {
 /** Pipeline named in the details panel: the branch pipeline id wins over the lane pipeline. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedPipelineName = computed(
-  () => selectedBranch.value?.pipelineId ?? selectedLane.value?.name ?? null,
+  () =>
+    selectedBranch.value?.pipelineId ??
+    selectedNode.value?.pipelineId ??
+    selectedLane.value?.name ??
+    null,
 )
 /** Summary line for a selected fork: how many parallel lanes it fans out into. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -150,15 +178,84 @@ const flagsLabel = computed(() => {
   return flags.join(' · ')
 })
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const copyLabel = computed(() => {
-  if (copyState.value === 'copied') return 'Copied'
-  if (copyState.value === 'failed') return 'Copy failed'
-  return 'Copy step'
+const selectedAnnotations = computed(() => selectedNode.value?.annotations ?? [])
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const selectedContainer = computed(() => {
+  const container = selectedNode.value?.container
+  if (!container) return null
+  return {
+    label: containerLabel(container.pipelineId, container.mode, container.size),
+    mode: container.mode,
+    size: container.size,
+    pipelineId: container.pipelineId,
+    steps: container.nodes.length,
+  }
 })
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const selectedRetryStrategy = computed<RetryStrategy>(() => {
+  const value = selectedNode.value?.retry?.strategy
+  return RETRY_STRATEGIES.find((strategy) => strategy === value) ?? 'fixed'
+})
+/** Effective node policy; the editable draft mirrors it until the override is enabled. */
+const policy = ref({
+  override: false,
+  strategy: 'fixed' as RetryStrategy,
+  max: 0,
+  backoffMs: 0,
+  onError: 'fail-run' as GraphErrorPolicy,
+  concurrency: 1,
+})
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+// Evaluated only while the dialog is open, so a pane that never runs does not resolve the
+// pipeline payload (and stays compatible with minimal graph-api mocks).
+const runPipelineName = computed(() =>
+  runDialogOpen.value ? actionPayload().pipelineName : undefined,
+)
+
+const ANNOTATION_BADGE: Readonly<Record<string, string>> = {
+  tool: 'border-green-300 bg-green-100 text-green-700',
+  filter: 'border-yellow-300 bg-yellow-100 text-yellow-700',
+  useCase: 'border-blue-300 bg-blue-100 text-blue-700',
+  category: 'border-purple-300 bg-purple-100 text-purple-700',
+}
+
+function annotationClass(kind: string): string {
+  return ANNOTATION_BADGE[kind] ?? 'border-gray-300 bg-gray-100 text-gray-600'
+}
+
+function resetPolicy(node: PipelineGraphNode | null): void {
+  policy.value = {
+    override: false,
+    strategy: selectedRetryStrategy.value,
+    max: node?.retry?.max ?? 0,
+    backoffMs: node?.retry?.backoffMs ?? 0,
+    onError: node?.onError ?? 'fail-run',
+    concurrency: node?.concurrency ?? 1,
+  }
+}
+
+function emitPolicy(): void {
+  const node = selectedNode.value
+  if (!node) return
+  const draft = policy.value
+  if (!draft.override) {
+    emit('policy-change', { nodeId: node.id, policy: { override: false } })
+    return
+  }
+  emit('policy-change', {
+    nodeId: node.id,
+    policy: {
+      retry: { strategy: draft.strategy, max: draft.max, backoffMs: draft.backoffMs },
+      onError: draft.onError,
+      concurrency: draft.concurrency,
+      override: true,
+    },
+  })
+}
 
 function clearDetails(): void {
   selectedNode.value = null
-  copyState.value = 'idle'
+  runDialogOpen.value = false
 }
 
 function clearGraph(): void {
@@ -201,21 +298,119 @@ function onSelectPipeline(event: Event): void {
   void nextTick().then(() => requestFit())
 }
 
-function layoutOne(
-  pipeline: PipelineGraph,
-  relayout: boolean,
-  offsetY: number,
-): { positioned: Map<string, { x: number; y: number }>; minX: number; height: number } {
-  const layout = layoutWithCache(
-    pipeline.nodes.map((node) => ({
-      id: node.id,
+interface ContainerPlan {
+  readonly ownerId: string
+  readonly descendants: ReadonlySet<string>
+  readonly width: number
+  readonly height: number
+  readonly relative: Map<string, { x: number; y: number }>
+}
+
+interface LaneLayout {
+  readonly positioned: Map<string, { x: number; y: number }>
+  readonly minX: number
+  readonly height: number
+  readonly plans: Map<string, ContainerPlan>
+  readonly childOwner: Map<string, string>
+}
+
+/** Every node nested inside a container, including containers nested in containers. */
+function descendantNodes(container: PipelineGraphContainer): PipelineGraphNode[] {
+  const out: PipelineGraphNode[] = []
+  for (const child of container.nodes) {
+    out.push(child)
+    if (child.container) out.push(...descendantNodes(child.container))
+  }
+  return out
+}
+
+/** Every edge drawn inside a container, including nested containers. */
+function containerEdges(container: PipelineGraphContainer): PipelineGraphEdge[] {
+  const out: PipelineGraphEdge[] = [...container.edges]
+  for (const child of container.nodes) {
+    if (child.container) out.push(...containerEdges(child.container))
+  }
+  return out
+}
+
+/** Lay out one container's children and turn them into a padded group box. */
+function planContainer(node: PipelineGraphNode): ContainerPlan | null {
+  const container = node.container
+  if (!container || container.nodes.length === 0) return null
+  const children = descendantNodes(container)
+  if (children.length === 0) return null
+  const ids = new Set(children.map((child) => child.id))
+  const edges = containerEdges(container).filter(
+    (edge) => ids.has(edge.source) && ids.has(edge.target),
+  )
+  const layout = computeDagreLayout(
+    children.map((child) => ({
+      id: child.id,
       width: DEFAULT_NODE_WIDTH,
       height: DEFAULT_NODE_HEIGHT,
     })),
-    pipeline.edges,
-    positions,
-    { relayout },
+    edges,
   )
+  const bounds = groupBounds(layout.nodes, {
+    padding: CONTAINER_PADDING,
+    header: CONTAINER_HEADER,
+  })
+  if (!bounds) return null
+  const relative = new Map<string, { x: number; y: number }>()
+  for (const child of layout.nodes) {
+    relative.set(child.id, relativePosition(child.position, bounds))
+  }
+  return {
+    ownerId: node.id,
+    descendants: ids,
+    width: Math.max(bounds.width, DEFAULT_NODE_WIDTH),
+    height: Math.max(bounds.height, DEFAULT_NODE_HEIGHT),
+    relative,
+  }
+}
+
+/** A nested container is flattened into its top-level group, not boxed twice. */
+function planContainers(nodes: readonly PipelineGraphNode[]): Map<string, ContainerPlan> {
+  const nested = new Set<string>()
+  for (const node of nodes) {
+    if (!node.container) continue
+    for (const child of descendantNodes(node.container)) nested.add(child.id)
+  }
+  const plans = new Map<string, ContainerPlan>()
+  for (const node of nodes) {
+    if (nested.has(node.id)) continue
+    const plan = planContainer(node)
+    if (plan) plans.set(node.id, plan)
+  }
+  return plans
+}
+
+function layoutOne(pipeline: PipelineGraph, relayout: boolean, offsetY: number): LaneLayout {
+  const plans = planContainers(pipeline.nodes)
+  const childOwner = new Map<string, string>()
+  for (const plan of plans.values()) {
+    for (const id of plan.descendants) childOwner.set(id, plan.ownerId)
+  }
+
+  const layoutNodes = pipeline.nodes
+    .filter((node) => !childOwner.has(node.id))
+    .map((node) => ({
+      id: node.id,
+      width: plans.get(node.id)?.width ?? DEFAULT_NODE_WIDTH,
+      height: plans.get(node.id)?.height ?? DEFAULT_NODE_HEIGHT,
+    }))
+  const known = new Set(layoutNodes.map((node) => node.id))
+  // Container children are positioned inside the group; the flow edges between groups collapse
+  // back to their owner so dagre still ranks the outer pipeline.
+  const layoutEdges: PipelineGraphEdge[] = []
+  for (const edge of pipeline.edges) {
+    const source = childOwner.get(edge.source) ?? edge.source
+    const target = childOwner.get(edge.target) ?? edge.target
+    if (source === target || !known.has(source) || !known.has(target)) continue
+    layoutEdges.push({ source, target })
+  }
+
+  const layout = layoutWithCache(layoutNodes, layoutEdges, positions, { relayout })
   const positioned = new Map<string, { x: number; y: number }>()
   let minX = Number.POSITIVE_INFINITY
   for (const node of layout.nodes) {
@@ -226,6 +421,8 @@ function layoutOne(
     positioned,
     minX: Number.isFinite(minX) ? minX : 0,
     height: Math.max(layout.height ?? 0, DEFAULT_NODE_HEIGHT),
+    plans,
+    childOwner,
   }
 }
 
@@ -233,31 +430,29 @@ function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
   const hadNodes = nodes.value.length > 0
   const nextNodes: Node[] = []
   const index = new Map<string, PipelineGraphNode>()
-  const positioned = new Map<string, { x: number; y: number }>()
-  // Fork branches are real nodes: fan-out fork → branch.entry, join branch.exit → downstream.
-  const expandedNodes: PipelineGraphNode[] = []
-  const expandedEdges: PipelineGraphEdge[] = []
-
+  // Fork branches and nested containers are real nodes.
+  const expanded = expandGraph(pipeline)
   const lanes = pipeline.lanes ?? []
+  const scopes: { nodes: PipelineGraphNode[]; layout: LaneLayout }[] = []
+  const laneLabels: Node[] = []
+
   if (lanes.length > 1) {
     let offsetY = 0
     for (const lane of lanes) {
-      const laneNodes = pipeline.nodes.filter((node) => node.lane === lane.index)
+      const laneNodes = expanded.nodes.filter((node) => node.lane === lane.index)
       const laneIds = new Set(laneNodes.map((node) => node.id))
-      const laneEdges = pipeline.edges.filter(
+      const laneEdges = expanded.edges.filter(
         (edge) => laneIds.has(edge.source) && laneIds.has(edge.target),
       )
-      const expanded = expandGraph({ nodes: laneNodes, edges: laneEdges })
-      const result = layoutOne(
-        { name: lane.name, nodes: expanded.nodes, edges: expanded.edges },
+      const layout = layoutOne(
+        { name: lane.name, nodes: laneNodes, edges: laneEdges },
         relayout,
         offsetY + LANE_HEADER,
       )
-      for (const [id, position] of result.positioned) positioned.set(id, position)
-      nextNodes.push({
+      laneLabels.push({
         id: `lane:${lane.index}:${lane.name}`,
         type: 'lane',
-        position: { x: result.minX, y: offsetY },
+        position: { x: layout.minX, y: offsetY },
         data: { lane: lane.name, count: lane.nodeCount } satisfies LaneNodeData,
         draggable: false,
         connectable: false,
@@ -266,43 +461,107 @@ function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
         width: LANE_LABEL_WIDTH,
         height: LANE_LABEL_HEIGHT,
       } as unknown as Node)
-      expandedNodes.push(...expanded.nodes)
-      expandedEdges.push(...expanded.edges)
-      offsetY += LANE_HEADER + result.height + LANE_FOOTER
+      scopes.push({ nodes: laneNodes, layout })
+      offsetY += LANE_HEADER + layout.height + LANE_FOOTER
     }
   } else {
-    const expanded = expandGraph(pipeline)
-    const result = layoutOne(
-      { name: pipeline.name, nodes: expanded.nodes, edges: expanded.edges },
-      relayout,
-      0,
-    )
-    for (const [id, position] of result.positioned) positioned.set(id, position)
-    expandedNodes.push(...expanded.nodes)
-    expandedEdges.push(...expanded.edges)
+    scopes.push({
+      nodes: expanded.nodes,
+      layout: layoutOne(
+        { name: pipeline.name, nodes: expanded.nodes, edges: expanded.edges },
+        relayout,
+        0,
+      ),
+    })
   }
 
-  for (const node of expandedNodes) {
-    index.set(node.id, node)
-    nextNodes.push({
-      id: node.id,
-      type: node.kind,
-      position: positioned.get(node.id) ?? { x: 0, y: 0 },
-      data: toStepNodeData(node),
-      draggable: true,
-      connectable: false,
-      selectable: true,
-      width: DEFAULT_NODE_WIDTH,
-      height: DEFAULT_NODE_HEIGHT,
-    } as unknown as Node)
+  nextNodes.push(...laneLabels)
+  const ownerToGroup = new Map<string, string>()
+  for (const scope of scopes) {
+    for (const ownerId of scope.layout.plans.keys()) {
+      ownerToGroup.set(ownerId, `group:${ownerId}`)
+    }
   }
+
+  for (const scope of scopes) {
+    for (const node of scope.nodes) {
+      const plan = scope.layout.plans.get(node.id)
+      if (plan) {
+        const container = node.container
+        const groupId = ownerToGroup.get(node.id) ?? `group:${node.id}`
+        index.set(groupId, node)
+        nextNodes.push({
+          id: groupId,
+          type: 'group',
+          position: scope.layout.positioned.get(node.id) ?? { x: 0, y: 0 },
+          label: container
+            ? containerLabel(container.pipelineId, container.mode, container.size)
+            : node.name,
+          data: {
+            container: container
+              ? {
+                  name: container.name,
+                  pipelineId: container.pipelineId,
+                  mode: container.mode,
+                  ...(container.size === undefined ? {} : { size: container.size }),
+                }
+              : undefined,
+            testid: `graph-container-${node.id}`,
+          },
+          style: { width: `${plan.width}px`, height: `${plan.height}px` },
+          draggable: false,
+          connectable: false,
+          selectable: true,
+          width: plan.width,
+          height: plan.height,
+        } as unknown as Node)
+        continue
+      }
+
+      const ownerId = scope.layout.childOwner.get(node.id)
+      if (ownerId) {
+        const planOfOwner = scope.layout.plans.get(ownerId)
+        const groupPosition = scope.layout.positioned.get(ownerId) ?? { x: 0, y: 0 }
+        const relative = planOfOwner?.relative.get(node.id) ?? { x: 0, y: 0 }
+        index.set(node.id, node)
+        nextNodes.push({
+          id: node.id,
+          type: node.kind,
+          position: { x: groupPosition.x + relative.x, y: groupPosition.y + relative.y },
+          data: toStepNodeData(node),
+          parentId: `group:${ownerId}`,
+          extent: 'parent',
+          draggable: true,
+          connectable: false,
+          selectable: true,
+          width: DEFAULT_NODE_WIDTH,
+          height: DEFAULT_NODE_HEIGHT,
+        } as unknown as Node)
+        continue
+      }
+
+      index.set(node.id, node)
+      nextNodes.push({
+        id: node.id,
+        type: node.kind,
+        position: scope.layout.positioned.get(node.id) ?? { x: 0, y: 0 },
+        data: toStepNodeData(node),
+        draggable: true,
+        connectable: false,
+        selectable: true,
+        width: DEFAULT_NODE_WIDTH,
+        height: DEFAULT_NODE_HEIGHT,
+      } as unknown as Node)
+    }
+  }
+
   // Both literals are structurally Vue Flow nodes/edges; the casts keep vue-tsc out of the
   // library's recursive generics (TS2589) without weakening the runtime shape.
   nodes.value = nextNodes
-  edges.value = expandedEdges.map((edge, edgeIndex) => ({
+  edges.value = expanded.edges.map((edge, edgeIndex) => ({
     id: `${edge.source}->${edge.target}:${edgeIndex}`,
-    source: edge.source,
-    target: edge.target,
+    source: ownerToGroup.get(edge.source) ?? edge.source,
+    target: ownerToGroup.get(edge.target) ?? edge.target,
     type: 'smoothstep',
     animated: false,
     selectable: false,
@@ -382,7 +641,7 @@ function onNodeClick(event: NodeMouseEvent): void {
   const node = nodeIndex.get(event.node.id)
   if (!node) return
   selectedNode.value = node
-  copyState.value = 'idle'
+  resetPolicy(node)
   const data = event.node.data as StepNodeData | undefined
   if (data?.loc) emit('select-step', data.loc)
 }
@@ -400,30 +659,34 @@ function actionPayload(): { pipelineName?: string } {
   return { pipelineName: selectedName.value }
 }
 
+/** 1-based step index from the node id suffix (`…#3`), including branch/container ids. */
+function stepIndexOf(nodeId: string): number | undefined {
+  const match = /#(\d+)$/.exec(nodeId)
+  const raw = match?.[1]
+  if (!raw) return undefined
+  const index = Number(raw)
+  return Number.isInteger(index) && index > 0 ? index : undefined
+}
+
 function runSelected(): void {
   if (!selectedNode.value) return
-  emit('run-pipeline', actionPayload())
+  runDialogOpen.value = true
+}
+
+function onRunSubmit(payload: { args?: Record<string, string>; json?: string }): void {
+  emit('run-pipeline', { ...actionPayload(), ...payload })
 }
 
 function replaySelected(): void {
-  if (!selectedNode.value) return
-  emit('replay-pipeline', actionPayload())
-}
-
-async function copySelected(): Promise<void> {
   const node = selectedNode.value
   if (!node) return
-  const text = node.uri ?? node.name
-  try {
-    await navigator.clipboard.writeText(text)
-    copyState.value = 'copied'
-  } catch {
-    copyState.value = 'failed'
+  const payload: { pipelineName?: string; stopAfter?: { stepIndex: number } } = actionPayload()
+  // The aggregate graph has no single runnable pipeline; keep the process-wide fallback.
+  if (!isAggregate.value) {
+    const stepIndex = stepIndexOf(node.id)
+    if (stepIndex !== undefined) payload.stopAfter = { stepIndex }
   }
-  if (copyTimer) clearTimeout(copyTimer)
-  copyTimer = setTimeout(() => {
-    copyState.value = 'idle'
-  }, 1500)
+  emit('replay-pipeline', payload)
 }
 
 function onResize(): void {
@@ -451,7 +714,6 @@ onBeforeUnmount(() => {
   loadSeq++
   observer?.disconnect()
   if (resizeTimer) clearTimeout(resizeTimer)
-  if (copyTimer) clearTimeout(copyTimer)
 })
 
 defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared ?? null) })
@@ -583,6 +845,23 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
           {{ selectedNode.description }}
         </p>
 
+        <div
+          v-if="selectedAnnotations.length > 0"
+          data-testid="graph-details-annotations"
+          class="mt-1.5 flex flex-wrap gap-1"
+        >
+          <span
+            v-for="annotation in selectedAnnotations"
+            :key="`${annotation.kind}:${annotation.id}`"
+            :data-testid="`graph-annotation-${annotation.kind}-${annotation.id}`"
+            class="rounded border px-1 py-0.5 text-[10px]"
+            :class="annotationClass(annotation.kind)"
+            :title="annotation.description ?? annotation.name ?? annotation.id"
+          >
+            {{ annotation.kind }}:{{ annotation.name ?? annotation.id }}
+          </span>
+        </div>
+
         <dl class="mt-1.5 space-y-0.5">
           <div v-if="selectedBranch" data-testid="graph-details-branch" class="flex items-baseline gap-1.5">
             <dt class="w-14 shrink-0 text-[10px] uppercase text-gray-400">branch</dt>
@@ -613,6 +892,26 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
               {{ selectedNode.step }}
             </dd>
           </div>
+          <div
+            v-if="selectedNode.version"
+            data-testid="graph-details-version"
+            class="flex items-baseline gap-1.5"
+          >
+            <dt class="w-14 shrink-0 text-[10px] uppercase text-gray-400">version</dt>
+            <dd class="min-w-0 break-all font-mono text-[11px] text-gray-700">
+              {{ selectedNode.version }}
+            </dd>
+          </div>
+          <div
+            v-if="selectedContainer"
+            data-testid="graph-details-container"
+            class="flex items-baseline gap-1.5"
+          >
+            <dt class="w-14 shrink-0 text-[10px] uppercase text-gray-400">container</dt>
+            <dd class="min-w-0 break-words text-[11px] text-gray-700">
+              {{ selectedContainer.label }} · {{ selectedContainer.steps }} steps
+            </dd>
+          </div>
           <div v-if="selectedNode.uri" class="flex items-baseline gap-1.5">
             <dt class="w-14 shrink-0 text-[10px] uppercase text-gray-400">uri</dt>
             <dd class="min-w-0 break-all font-mono text-[11px] text-gray-700">
@@ -639,6 +938,91 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
           </div>
         </dl>
 
+        <section
+          data-testid="graph-details-policy"
+          class="mt-2 border-t border-gray-200 pt-1.5"
+        >
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-[10px] uppercase tracking-wide text-gray-400">Policy</span>
+            <label class="flex items-center gap-1 text-[10px] text-gray-500">
+              <input
+                v-model="policy.override"
+                type="checkbox"
+                data-testid="graph-policy-override"
+                class="h-3 w-3"
+                @change="emitPolicy"
+              />
+              per-node override
+            </label>
+          </div>
+          <div class="mt-1 grid grid-cols-2 gap-1">
+            <label class="flex flex-col gap-0.5">
+              <span class="text-[10px] text-gray-400">strategy</span>
+              <select
+                v-model="policy.strategy"
+                data-testid="graph-policy-retry-strategy"
+                :disabled="!policy.override"
+                class="rounded border border-gray-300 bg-white px-1 py-0.5 text-[11px] disabled:bg-gray-100 disabled:text-gray-400"
+                @change="emitPolicy"
+              >
+                <option v-for="strategy in RETRY_STRATEGIES" :key="strategy" :value="strategy">
+                  {{ strategy }}
+                </option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-0.5">
+              <span class="text-[10px] text-gray-400">retry max</span>
+              <input
+                v-model.number="policy.max"
+                type="number"
+                min="0"
+                data-testid="graph-policy-retry-max"
+                :disabled="!policy.override"
+                class="rounded border border-gray-300 px-1 py-0.5 text-[11px] tabular-nums disabled:bg-gray-100 disabled:text-gray-400"
+                @change="emitPolicy"
+              />
+            </label>
+            <label class="flex flex-col gap-0.5">
+              <span class="text-[10px] text-gray-400">backoff ms</span>
+              <input
+                v-model.number="policy.backoffMs"
+                type="number"
+                min="0"
+                data-testid="graph-policy-backoff-ms"
+                :disabled="!policy.override"
+                class="rounded border border-gray-300 px-1 py-0.5 text-[11px] tabular-nums disabled:bg-gray-100 disabled:text-gray-400"
+                @change="emitPolicy"
+              />
+            </label>
+            <label class="flex flex-col gap-0.5">
+              <span class="text-[10px] text-gray-400">on error</span>
+              <select
+                v-model="policy.onError"
+                data-testid="graph-policy-on-error"
+                :disabled="!policy.override"
+                class="rounded border border-gray-300 bg-white px-1 py-0.5 text-[11px] disabled:bg-gray-100 disabled:text-gray-400"
+                @change="emitPolicy"
+              >
+                <option v-for="value in ERROR_POLICIES" :key="value" :value="value">
+                  {{ value }}
+                </option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-0.5">
+              <span class="text-[10px] text-gray-400">concurrency</span>
+              <input
+                v-model.number="policy.concurrency"
+                type="number"
+                min="1"
+                data-testid="graph-policy-concurrency"
+                :disabled="!policy.override"
+                class="rounded border border-gray-300 px-1 py-0.5 text-[11px] tabular-nums disabled:bg-gray-100 disabled:text-gray-400"
+                @change="emitPolicy"
+              />
+            </label>
+          </div>
+        </section>
+
         <div class="mt-2 grid grid-cols-2 gap-1">
           <button
             type="button"
@@ -661,14 +1045,6 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
             @click="replaySelected"
           >
             Replay
-          </button>
-          <button
-            type="button"
-            data-testid="graph-action-copy"
-            class="col-span-2 rounded border border-gray-300 bg-gray-50 px-2 py-1 text-[11px] text-gray-700 hover:bg-gray-100"
-            @click="copySelected"
-          >
-            {{ copyLabel }}
           </button>
         </div>
       </aside>
@@ -710,6 +1086,14 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
       <p v-else-if="!hasDeclared" class="text-gray-500">Open a pipeline to see its graph.</p>
       <p v-else-if="isEmpty" class="text-gray-500">{{ TEXT.noPipelines }}</p>
     </div>
+
+    <GraphRunDialog
+      :node="selectedNode"
+      :pipeline-name="runPipelineName"
+      :open="runDialogOpen"
+      @update:open="runDialogOpen = $event"
+      @run="onRunSubmit"
+    />
   </div>
 </template>
 
@@ -729,6 +1113,17 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
 
 .graph-surface :deep(.vue-flow__node) {
   font: inherit;
+}
+
+.graph-surface :deep(.vue-flow__node-group) {
+  border: 1px dashed rgb(var(--gray-400));
+  border-radius: 6px;
+  background-color: rgb(var(--gray-100) / 0.55);
+  color: rgb(var(--gray-600));
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .graph-surface :deep(.vue-flow__controls) {

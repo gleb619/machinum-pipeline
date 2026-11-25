@@ -21,6 +21,7 @@ function mountSidebar(
     activeView: ViewName | null
     pipelines: PipelineInfo[]
     runs: RunInfo[]
+    activeDoc: string | null
   }> = {},
 ) {
   const wrapper = mount(Sidebar, {
@@ -33,6 +34,7 @@ function mountSidebar(
       activeView: overrides.activeView ?? 'pipelines',
       pipelines: overrides.pipelines ?? PIPELINES,
       runs: overrides.runs ?? RUNS,
+      activeDoc: overrides.activeDoc ?? null,
     },
   })
   mounted.push(wrapper)
@@ -66,6 +68,7 @@ describe('Sidebar', () => {
       'Tools',
       'Waypoints',
       'Filters',
+      'Annotations',
       'Vault',
       'Skill',
       'MCP',
@@ -155,7 +158,7 @@ describe('Sidebar', () => {
 
   it('exposes stable rail ids for the registry stubs', () => {
     const wrapper = mountSidebar()
-    for (const name of ['tools', 'waypoints', 'filters', 'vault', 'skill', 'mcp']) {
+    for (const name of ['tools', 'waypoints', 'filters', 'annotations', 'vault', 'skill', 'mcp']) {
       expect(wrapper.find(`[data-testid="sidebar-${name}"]`).exists()).toBe(true)
     }
   })
@@ -312,6 +315,37 @@ describe('Sidebar', () => {
     expect(wrapper.find('[data-testid="sidebar-pipelines-filter"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="sidebar-pipelines-count"]').exists()).toBe(false)
     expect(wrapper.get('#mt-sidebar-panel').text()).toContain('abcdef12-3456')
+  })
+
+  it('highlights the active pipeline row and marks it aria-current', () => {
+    const wrapper = mountSidebar({ panel: 'pipelines', activeDoc: 'samples/other.ts' })
+    const rows = wrapper.findAll('[data-testid="sidebar-pipelines-list"] button')
+    const active = rows.find((row) => row.text() === 'samples/other.ts')
+    const inactive = rows.find((row) => row.text() === 'samples/demo.ts')
+
+    expect(active?.classes()).toEqual(
+      expect.arrayContaining([
+        'border-blue-400',
+        'bg-blue-50/70',
+        'text-blue-700',
+        'font-medium',
+        'border-l-2',
+        'hover:bg-gray-100',
+      ]),
+    )
+    expect(active?.attributes('aria-current')).toBe('page')
+    expect(inactive?.attributes('aria-current')).toBeUndefined()
+    expect(inactive?.classes()).not.toContain('bg-blue-50/70')
+  })
+
+  it('renders the annotation registry stub panel and opens its screen', async () => {
+    const wrapper = mountSidebar({ panel: 'annotations' })
+    const panel = wrapper.get('[data-testid="sidebar-annotations-panel"]')
+    expect(panel.text()).toContain('Cross-object annotation registry')
+    expect(panel.text()).toContain('Tracked as T404')
+
+    await wrapper.get('[data-testid="sidebar-annotations-open"]').trigger('click')
+    expect(wrapper.emitted('open-screen')).toEqual([['annotations']])
   })
 
   it('opens a pipeline as a preview tab', async () => {

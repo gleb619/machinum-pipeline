@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { type BackendHandle, startBackend } from '../../server/standalone.js'
 
 const MODULE = `const source = {
@@ -37,6 +37,26 @@ export const otherPipeline = {
     { type: 'target', config: { uri: 'mem://out', instance: sink } },
   ],
 }
+
+const tag = {
+  name: 'tag',
+  version: '1',
+  description: 'replaces the item',
+  async invoke(ex) {
+    return { ...ex, item: 'paused-value' }
+  },
+}
+
+export const stopAfterPipeline = {
+  id: 'pipe03-stop-after',
+  retry: { max: 0, backoffMs: 0, strategy: 'fixed' },
+  onError: 'fail-run',
+  steps: [
+    { type: 'source', config: { uri: 'mem://in', instance: source } },
+    { type: 'tool', config: { name: 'tag', tool: tag } },
+    { type: 'target', config: { uri: 'mem://out', instance: sink } },
+  ],
+}
 `
 
 /** The graph UI sends the pipeline id, not the export key; the start route accepts both. */
@@ -60,11 +80,15 @@ describe('POST /api/runs/start resolves pipelineName by export key or id', () =>
     await rm(dir, { recursive: true, force: true })
   })
 
-  async function postStart(pipelineName: string): Promise<Response> {
+  async function postStart(pipelineName: string, stopAfter?: unknown): Promise<Response> {
     return fetch(`${handle.url}/api/runs/start`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ pipeline: 'module.mjs', pipelineName }),
+      body: JSON.stringify({
+        pipeline: 'module.mjs',
+        pipelineName,
+        ...(stopAfter === undefined ? {} : { stopAfter }),
+      }),
     })
   }
 
@@ -94,5 +118,70 @@ describe('POST /api/runs/start resolves pipelineName by export key or id', () =>
     expect(response.status).toBe(400)
     const body = (await response.json()) as { statusMessage?: string; message?: string }
     expect(body.statusMessage ?? body.message ?? '').toContain('missing-pipeline-id')
+  })
+})
+
+describe('POST /api/runs/start replay-to-step (stopAfter)', () => {
+  let dir: string
+  let handle: BackendHandle
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(dirname(fileURLToPath(import.meta.url)), 'start-stop-after.ignore.'))
+    await writeFile(
+      join(dir, 'mt.json'),
+      JSON.stringify({ project: { name: 'stop-after-fixture' } }),
+    )
+    await writeFile(join(dir, 'module.mjs'), MODULE)
+    handle = await startBackend({ port: 0, host: '127.0.0.1', router: false, projectRoot: dir })
+  })
+
+  afterAll(async () => {
+    await handle?.close()
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  async function postStart(stopAfter: unknown): Promise<Response> {
+    return fetch(`${handle.url}/api/runs/start`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        pipeline: 'module.mjs',
+        pipelineName: 'pipe03-stop-after',
+        stopAfter,
+      }),
+    })
+  }
+
+  it.each([0, -1, 1.5])('rejects stopAfter.stepIndex %s with 400', async (stepIndex) => {
+    const response = await postStart({ stepIndex })
+    expect(response.status).toBe(400)
+  })
+
+  it('rejects a non-numeric stepIndex with 400', async () => {
+    const response = await postStart({ stepIndex: 'second' })
+    expect(response.status).toBe(400)
+  })
+
+  it('pauses after the selected step and inspect exposes the exchange', async () => {
+    const response = await postStart({ stepIndex: 2 })
+    expect(response.status).toBe(200)
+    const { runId } = (await response.json()) as { runId: string }
+
+    await vi.waitFor(
+      async () => {
+        const inspect = await fetch(`${handle.url}/api/runs/${runId}/inspect`)
+        expect(inspect.status).toBe(200)
+        const body = (await inspect.json()) as {
+          state: string
+          debug: { stepIndex: number; exchange: { item: unknown } } | null
+        }
+        expect(body.state).toBe('paused')
+        expect(body.debug).toMatchObject({
+          stepIndex: 2,
+          exchange: { item: 'paused-value' },
+        })
+      },
+      { timeout: 5000 },
+    )
   })
 })

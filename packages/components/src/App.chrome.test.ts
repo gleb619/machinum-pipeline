@@ -132,33 +132,42 @@ describe('App chrome', () => {
     wrapper.unmount()
   })
 
-  it('inspects the active run from the header', async () => {
+  it('inspects a run from the run detail view', async () => {
     window.history.replaceState(null, '', '/#/runs/abcdef12-3456')
     const wrapper = mount(App)
     await flushPromises()
 
-    const inspect = wrapper.get('[data-testid="inspect-button"]')
+    expect(wrapper.find('[data-testid="inspect-button"]').exists()).toBe(false)
+    const inspect = wrapper.get('[data-testid="run-detail-inspect"]')
     expect(inspect.attributes('disabled')).toBeUndefined()
     await inspect.trigger('click')
     await flushPromises()
 
     expect(vi.mocked(fetchInspect)).toHaveBeenCalledWith('abcdef12-3456')
-    expect(wrapper.find('[data-testid="inspect-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="run-detail-inspect-panel"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
-  it('runs the install script from the header when the project declares one', async () => {
+  it('drops the install action from the workspace header', async () => {
     window.history.replaceState(null, '', '/#/p/samples/demo.ts')
     const wrapper = mount(App)
     await flushPromises()
 
-    const install = wrapper.get('[data-testid="install-button"]')
-    expect(install.attributes('disabled')).toBeUndefined()
-    await install.trigger('click')
+    expect(wrapper.find('[data-testid="install-button"]').exists()).toBe(false)
+    expect(vi.mocked(runInstall)).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('opens the annotation registry view from the Annotations route', async () => {
+    window.history.replaceState(null, '', '/#/annotations')
+    const wrapper = mount(App)
     await flushPromises()
 
-    expect(vi.mocked(runInstall)).toHaveBeenCalled()
-    expect(wrapper.get('[data-testid="toast-row"]').text()).toContain('Install script completed')
+    expect(
+      wrapper.get('[aria-label="Workspace tabs"] [role="tab"][aria-selected="true"]').text(),
+    ).toContain('Annotations')
+    expect(window.location.hash).toBe('#/annotations')
+    expect(wrapper.find('[data-testid="annotation-registry"]').exists()).toBe(true)
     wrapper.unmount()
   })
 

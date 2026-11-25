@@ -187,4 +187,46 @@ describe('aggregate pipelines', () => {
       { source: 'forked::forked#2::a#1', target: 'forked::forked#2::a#2' },
     ])
   })
+
+  it('carries subflow/batch containers with prefixed nested ids, lane and tool metadata', () => {
+    const nestedTool = node('alpha#2::inner#1', 'tool', {
+      version: '2.1.0',
+      args: [
+        {
+          name: 'item',
+          target: 'item',
+          direction: 'in',
+          type: 'string',
+          required: true,
+          description: 'Chapter text.',
+        },
+      ],
+      annotations: [{ kind: 'tool', id: 'TL900', name: 'Translate' }],
+    })
+    const withContainer = node('alpha#2', 'subflow', {
+      container: {
+        name: 'inner',
+        pipelineId: 'inner',
+        mode: 'batch',
+        size: 5,
+        entry: 'alpha#2::inner#1',
+        exit: 'alpha#2::inner#1',
+        nodes: [nestedTool],
+        edges: [],
+      },
+    })
+
+    const all = aggregatePipelines([{ name: 'alpha', nodes: [withContainer], edges: [] }])
+    const container = all.nodes[0]?.container
+
+    expect(container?.entry).toBe('alpha::alpha#2::inner#1')
+    expect(container?.exit).toBe('alpha::alpha#2::inner#1')
+    expect(container?.mode).toBe('batch')
+    expect(container?.size).toBe(5)
+    expect(container?.nodes[0]?.id).toBe('alpha::alpha#2::inner#1')
+    expect(container?.nodes[0]?.lane).toBe(0)
+    expect(container?.nodes[0]?.version).toBe('2.1.0')
+    expect(container?.nodes[0]?.args?.[0]?.name).toBe('item')
+    expect(container?.nodes[0]?.annotations?.[0]?.id).toBe('TL900')
+  })
 })

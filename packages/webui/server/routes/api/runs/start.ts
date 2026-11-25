@@ -42,6 +42,8 @@ interface StartRunBody {
   worker?: string
   /** Route to the first online worker carrying every tag. */
   tags?: string[]
+  /** Replay-to-step: pause after this 1-based engine step and persist its exchange. */
+  stopAfter?: { stepIndex: number }
 }
 
 export default defineEventHandler(async (event) => {
@@ -49,6 +51,7 @@ export default defineEventHandler(async (event) => {
   if (!body?.pipeline) {
     throw createError({ statusCode: 400, statusMessage: 'Missing pipeline path' })
   }
+  const stopAfter = resolveStopAfter(body.stopAfter)
 
   const projectRoot = projectRootFor(event, body.projectId)
   const declaredPath = body.pipeline
@@ -117,6 +120,7 @@ export default defineEventHandler(async (event) => {
     const runner = new Runner(selected, globalContext, {
       pipelineFile: relative(projectRoot, resolvedPath),
       pipelineName: body.pipelineName,
+      ...(stopAfter ? { debug: { stopAfterStep: stopAfter.stepIndex } } : {}),
     })
 
     // Fire-and-forget: start the run in background
@@ -234,6 +238,28 @@ async function dispatchToWorker(
     ...(body.pipelineName === undefined ? {} : { pipelineName: body.pipelineName }),
   })
   return { runId, workerId: worker.id }
+}
+
+/**
+ * Validate the replay-to-step selector: a positive integer engine step index (1-based).
+ * `undefined`/`null` means "no stop"; anything else malformed is a 400.
+ */
+function resolveStopAfter(value: unknown): { stepIndex: number } | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'stopAfter must be an object like { stepIndex: number }',
+    })
+  }
+  const stepIndex = (value as { stepIndex?: unknown }).stepIndex
+  if (typeof stepIndex !== 'number' || !Number.isInteger(stepIndex) || stepIndex < 1) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'stopAfter.stepIndex must be a positive integer',
+    })
+  }
+  return { stepIndex }
 }
 
 function isPipelineLike(value: unknown): value is Pipeline {

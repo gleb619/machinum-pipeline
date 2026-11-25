@@ -60,15 +60,26 @@ export abstract class RunnerStreams extends RunnerState {
       cursorNode.cursor = sourceStart + ++envelopesWritten
     }
 
-    for (const step of pipeline.steps) {
-      // Pause if signaled
-      while (this.stateMachine.current === 'paused') {
+    for (const [index, step] of pipeline.steps.entries()) {
+      // Pause if signaled. A replay-to-step pause is terminal for this execution: stop
+      // configuring steps instead of waiting for an unpause that will not come.
+      while (this.stateMachine.current === 'paused' && !this.debugStopReached) {
         await new Promise((resolve) => setTimeout(resolve, 100))
       }
 
-      if (this.stateMachine.current !== 'running') break
+      if (this.debugStopReached || this.stateMachine.current !== 'running') break
 
       const stepId = this.nextStepId(step)
+      const stepIndex = index + 1
+      // Clone the chain plus one wrapper for the selected step — never mutate the
+      // exported pipeline. Only tool steps can be replayed (an around interceptor wraps
+      // a tool invoke); nested pipelines keep the plain inherited chain.
+      const stepInterceptors =
+        this.options.debug?.stopAfterStep === stepIndex &&
+        step.type === 'tool' &&
+        runContext.checkpoint.depth === 0
+          ? [...interceptors, this.debugInterceptor(stepIndex)]
+          : interceptors
 
       this.logger(stepId).debug(`Configuring pipeline stream for step: ${step.type} (${stepId})`)
 
@@ -116,7 +127,7 @@ export abstract class RunnerStreams extends RunnerState {
           if (!stream) {
             throw new Error('Tool step requires a preceding stream or source step')
           }
-          stream = this.runTool(step, stream, stepId, pipeline, runContext, interceptors)
+          stream = this.runTool(step, stream, stepId, pipeline, runContext, stepInterceptors)
           break
         }
         case 'target': {
@@ -239,6 +250,7 @@ export abstract class RunnerStreams extends RunnerState {
       // A stream-shaped step ends where its consumer stops pulling, so the boundary is
       // only observable on the stream itself — record it as the envelopes run out.
       if (stream && stream !== upstream) {
+        if (stepInterceptors !== interceptors) stream = this.haltAfterDebug(stream)
         stream = this.trackStep(stepId, stream, stepStats)
       }
     }

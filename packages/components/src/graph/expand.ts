@@ -1,10 +1,18 @@
-import type { PipelineGraph, PipelineGraphEdge, PipelineGraphNode } from './api'
+import type {
+  PipelineGraph,
+  PipelineGraphContainer,
+  PipelineGraphEdge,
+  PipelineGraphNode,
+} from './api'
 
 /**
- * Flatten the `branches` of every `fork` node into real nodes and edges, so the pane can lay out
- * one lane per branch. The parent edge `fork → downstream` is replaced by a fan-out
- * (`fork → branch.entry`), the branch's own edges, and a join (`branch.exit → downstream`). A
- * terminal fork fans out without a join. Node order stays: a fork's branch nodes follow it.
+ * Flatten every `fork` branch and every `subflow`/`batch` container into real nodes and edges.
+ *
+ * A fork's parent edge `fork → downstream` becomes a fan-out (`fork → branch.entry`), the
+ * branch's own edges, and a join (`branch.exit → downstream`). A container's incoming edge
+ * targets its entry child and its outgoing edge leaves from its exit child, so the pane can draw
+ * the owner as a Vue Flow group box. Node order stays: children follow their owner; terminal
+ * forks fan out without a join.
  */
 export interface ExpandedBranch {
   readonly forkId: string
@@ -15,10 +23,24 @@ export interface ExpandedBranch {
   readonly nodeIds: readonly string[]
 }
 
+/** A `subflow`/`batch` node whose nested pipeline was flattened into the graph. */
+export interface ExpandedContainer {
+  readonly ownerId: string
+  readonly name: string
+  readonly pipelineId: string
+  readonly mode: 'subflow' | 'batch'
+  readonly size?: number
+  readonly entry: string
+  readonly exit: string
+  /** Direct child ids; a nested container keeps its own entry. */
+  readonly nodeIds: readonly string[]
+}
+
 export interface ExpandedGraph {
   readonly nodes: PipelineGraphNode[]
   readonly edges: PipelineGraphEdge[]
   readonly branches: ExpandedBranch[]
+  readonly containers: ExpandedContainer[]
 }
 
 interface BranchContext {
@@ -30,6 +52,7 @@ interface ExpansionOutput {
   nodes: PipelineGraphNode[]
   edges: PipelineGraphEdge[]
   branches: ExpandedBranch[]
+  containers: ExpandedContainer[]
 }
 
 /** Expand every fork branch of one graph (single pipeline, aggregate lane, or branch scope). */
@@ -37,9 +60,21 @@ export function expandGraph(graph: {
   readonly nodes: readonly PipelineGraphNode[]
   readonly edges: readonly PipelineGraphEdge[]
 }): ExpandedGraph {
-  const out: ExpansionOutput = { nodes: [], edges: [], branches: [] }
+  const out: ExpansionOutput = { nodes: [], edges: [], branches: [], containers: [] }
   expandScope(graph.nodes, graph.edges, undefined, out)
   return out
+}
+
+/** A container is only flattened when it actually has steps to show. */
+function containerOf(node: PipelineGraphNode): PipelineGraphContainer | undefined {
+  const container = node.container
+  return container && container.nodes.length > 0 ? container : undefined
+}
+
+/** Flow enters/leaves a container through its first/last child, not through the group box. */
+function containerEndpoint(container: PipelineGraphContainer | undefined, entry: boolean): string {
+  if (!container) return ''
+  return entry ? container.entry : container.exit
 }
 
 function expandScope(
@@ -49,17 +84,38 @@ function expandScope(
   out: ExpansionOutput,
 ): void {
   const forks = new Map<string, PipelineGraphNode>()
+  const containers = new Map<string, PipelineGraphContainer>()
   for (const node of nodes) {
     if (node.branches && node.branches.length > 0) forks.set(node.id, node)
+    const container = containerOf(node)
+    if (container) containers.set(node.id, container)
   }
+  const mappedEdges = edges.map((edge) => ({
+    source: containerEndpoint(containers.get(edge.source), false) || edge.source,
+    target: containerEndpoint(containers.get(edge.target), true) || edge.target,
+  }))
   const downstream = new Map<string, string>()
-  for (const edge of edges) {
+  for (const edge of mappedEdges) {
     if (forks.has(edge.source)) downstream.set(edge.source, edge.target)
     else out.edges.push(edge)
   }
 
   for (const node of nodes) {
     out.nodes.push(context ? { ...node, ...context } : node)
+    const container = containers.get(node.id)
+    if (container) {
+      out.containers.push({
+        ownerId: node.id,
+        name: container.name,
+        pipelineId: container.pipelineId,
+        mode: container.mode,
+        ...(container.size === undefined ? {} : { size: container.size }),
+        entry: container.entry,
+        exit: container.exit,
+        nodeIds: container.nodes.map((child) => child.id),
+      })
+      expandScope(container.nodes, container.edges, context, out)
+    }
     const fork = forks.get(node.id)
     if (!fork?.branches) continue
     const joinTarget = downstream.get(fork.id)

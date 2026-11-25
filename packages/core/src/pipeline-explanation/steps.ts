@@ -1,11 +1,21 @@
+import { annotationsOf } from '../annotation.js'
 import { DEFAULT_BATCH_SIZE } from '../constants.js'
 import type { ErrorPolicy } from '../contexts.js'
 import { resolveRetryPolicy } from '../engine/retry.js'
 import type { PartialRetryPolicy } from '../engine/retry.js'
-import type { Pipeline, PipelineStep, Settings, Source, Splitter, Target, Tool } from '../types.js'
+import type {
+  Pipeline,
+  PipelineStep,
+  Settings,
+  Source,
+  Splitter,
+  Target,
+  Tool,
+  ToolArg,
+} from '../types.js'
 import { registry } from '../uri.js'
 import { type EffectiveDefaults, maskEnvDefaults } from './settings.js'
-import type { ExplainedPipeline, ExplainedStep } from './types.js'
+import type { AnnotationInfo, ExplainedPipeline, ExplainedStep } from './types.js'
 
 export function explainPipeline(
   pipeline: Pipeline,
@@ -113,6 +123,7 @@ function explainStep(
         concurrency,
         cacheable: tool?.cacheable === true,
         idempotent: tool?.idempotent === true,
+        ...runtimeMetadata(tool),
       }
     }
     case 'target': {
@@ -147,6 +158,7 @@ function explainStep(
       return {
         ...base,
         checkpointNode: nested ? `${stepIdPattern}/batch-<n>` : undefined,
+        ...(declaredSize !== undefined ? { size: declaredSize } : {}),
         cardinality: nested
           ? slide
             ? 'N → (N - size + 1) × size member emissions (N >= size; sliding windows repeat members; remainder dropped)'
@@ -263,9 +275,46 @@ function explainStep(
         nested: child ? [explainPipeline(child, settings, defaults, warnings)] : undefined,
       }
     }
+    case 'filter': {
+      const ref = step.config.ref as { kind?: unknown; filter?: unknown } | undefined
+      const runtime = ref?.kind === 'filter' ? ref.filter : step.config.predicate
+      return {
+        ...base,
+        ...runtimeMetadata(runtime),
+      }
+    }
     default:
       return base
   }
+}
+
+/** Declared tool/filter metadata copied onto the explanation; absent values stay absent. */
+function runtimeMetadata(target: unknown): Pick<ExplainedStep, 'version' | 'args' | 'annotations'> {
+  if (target === null || (typeof target !== 'object' && typeof target !== 'function')) return {}
+  const record = target as { version?: unknown; args?: unknown }
+  const version = typeof record.version === 'string' && record.version ? record.version : undefined
+  const args = Array.isArray(record.args) ? (record.args as readonly ToolArg[]) : undefined
+  const annotations = annotationsInfo(target)
+  return {
+    ...(version !== undefined ? { version } : {}),
+    ...(args !== undefined ? { args } : {}),
+    ...(annotations !== undefined ? { annotations } : {}),
+  }
+}
+
+/** Decode runtime annotations without filtering by kind; categories have no single id. */
+function annotationsInfo(target: object): readonly AnnotationInfo[] | undefined {
+  const annotations = annotationsOf(target)
+  if (annotations.length === 0) return undefined
+  return annotations.map((annotation) => {
+    const id = 'id' in annotation ? annotation.id : annotation.categories.join(',')
+    return {
+      kind: annotation.kind,
+      id,
+      ...(annotation.name !== undefined ? { name: annotation.name } : {}),
+      ...(annotation.description !== undefined ? { description: annotation.description } : {}),
+    }
+  })
 }
 
 /**

@@ -12,12 +12,15 @@ import { getSetting } from '../../settings.js'
 import { Store } from '../../store.js'
 import type {
   CheckpointNode,
+  DebugSnapshot,
   Envelope,
+  Exchange,
   FilterStepStats,
   GlobalContext,
   Logger,
   ParsedUri,
   Pipeline,
+  PipelineInterceptor,
   RunContext,
   RunEvent,
   RunEventListener,
@@ -87,6 +90,11 @@ export abstract class RunnerState {
   protected readonly persistEvery: number
   /** Active run lock handle, released on terminal states (done/failed). */
   protected runLock: RunLockHandle | null = null
+  /**
+   * Replay-to-step: set once the selected step finished. Suppresses run completion so the
+   * run stays `paused` and resumable instead of being finalized as `done`.
+   */
+  protected debugStopReached = false
   /** Per-run metrics recorder; `null` when disabled (`MT_METRICS=false`) or the DB failed to open. */
   protected metrics: MetricsRecorder | null = null
   /**
@@ -288,6 +296,89 @@ export abstract class RunnerState {
         this.logger().warn(`Final persist flush failed: ${error}`)
       }
     }
+  }
+
+  /**
+   * Build the around interceptor that stops the run after the selected step.
+   *
+   * The interceptor snapshots the exchange returned by `next(ex)` (the tool output), writes
+   * `.mt/runs/<runId>/debug.json`, then transitions the run to `paused` through the normal
+   * pause machinery. It never throws: a debug-write or pause failure is logged and the run
+   * still stops, so a replay problem can not fail the pipeline.
+   */
+  protected debugInterceptor(stepIndex: number): PipelineInterceptor {
+    const runner = this
+    return {
+      kind: 'around',
+      fn: async (ex, _ctx, next) => {
+        const output = await next(ex)
+        if (!runner.debugStopReached) {
+          // Claim the stop synchronously so concurrent envelopes do not double-record.
+          runner.debugStopReached = true
+          await runner.recordDebugSnapshot(stepIndex, output)
+          await runner.pauseForDebug()
+        }
+        return output
+      },
+    }
+  }
+
+  /**
+   * Persist the exchange that just left the selected step. A write failure is a warning,
+   * never a run failure.
+   */
+  private async recordDebugSnapshot(
+    stepIndex: number,
+    exchange: Exchange<unknown>,
+  ): Promise<void> {
+    if (!this.runId) return
+    const snapshot: DebugSnapshot = {
+      runId: this.runId,
+      pipelineId: this.pipeline.id,
+      stepIndex,
+      exchange: {
+        id: exchange.id,
+        item: exchange.item,
+        meta: exchange.meta,
+        variables: exchange.variables,
+      },
+      at: new Date().toISOString(),
+    }
+    try {
+      await this.store.ensureDir('runs', this.runId)
+      await this.store.writeJson(snapshot, 'runs', this.runId, 'debug.json')
+    } catch (error) {
+      this.logger().warn(`Failed to write debug snapshot, run continues: ${error}`)
+    }
+  }
+
+  /**
+   * Transition to `paused` from the replay-to-step interceptor using the same persistence
+   * and event path as `Runner.pause()`. Never throws into the stream.
+   */
+  protected async pauseForDebug(): Promise<void> {
+    try {
+      if (!this.stateMachine.canTransition('paused')) return
+      this.stateMachine.transition('paused')
+      await this.persistState()
+      await this.emitEvent('paused')
+    } catch (error) {
+      this.logger().warn(`Failed to pause after the selected step: ${error}`)
+    }
+  }
+
+  /**
+   * Stop the stream right after the selected step: once the interceptor claimed the stop,
+   * no further envelope may reach downstream steps or continue pulling the source.
+   */
+  protected haltAfterDebug(stream: EnvelopeStream): EnvelopeStream {
+    const runner = this
+    return (async function* () {
+      for await (const env of stream) {
+        if (runner.debugStopReached) return
+        yield env
+      }
+    })()
   }
 
   /**

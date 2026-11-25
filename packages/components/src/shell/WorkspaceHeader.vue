@@ -11,26 +11,23 @@ import { ICONS } from './icons'
  * `data-testid="toolbar-toggle-graph"` on its `<button>`; its visible label carries the new
  * `data-testid="mode-split"` alias so both automation vocabularies resolve to one click.
  *
- * **Inspect**, **Install** and **Explain** sit immediately before the layout group, in that
- * order. They are disabled (never hidden) when the active tab or config cannot support the
- * action: Inspect needs a run tab, Install needs `scripts.install`, Explain needs a pipeline.
+ * **Explain** and **Arrange** sit immediately before the layout group. Explain is disabled (never
+ * hidden) when there is no active pipeline. Arrange is only meaningful outside editor-only mode,
+ * so it is hidden there and emits `auto-layout` to the active graph pane.
  */
 const props = withDefaults(
   defineProps<{
     mode: UiMode
     canExplain?: boolean
-    canInspect?: boolean
-    canInstall?: boolean
   }>(),
-  { canExplain: true, canInspect: false, canInstall: false },
+  { canExplain: true },
 )
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const emit = defineEmits<{
   'select-mode': [mode: UiMode]
   explain: []
-  inspect: []
-  install: []
+  'auto-layout': []
 }>()
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -56,52 +53,6 @@ function isActive(mode: UiMode): boolean {
 
     <button
       type="button"
-      data-testid="inspect-button"
-      :disabled="!props.canInspect"
-      class="inline-flex items-center gap-1 rounded border border-gray-300 bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
-      title="Inspect the active run (mt inspect)"
-      @click="emit('inspect')"
-    >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 16 16"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        class="h-3 w-3"
-      >
-        <path v-for="d in ICONS.inspect" :key="d" :d="d" />
-      </svg>
-      <span>Inspect</span>
-    </button>
-
-    <button
-      type="button"
-      data-testid="install-button"
-      :disabled="!props.canInstall"
-      class="inline-flex items-center gap-1 rounded border border-gray-300 bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
-      title="Run the project install script (mt install)"
-      @click="emit('install')"
-    >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 16 16"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        class="h-3 w-3"
-      >
-        <path v-for="d in ICONS.install" :key="d" :d="d" />
-      </svg>
-      <span>Install</span>
-    </button>
-
-    <button
-      type="button"
       data-testid="explain-button"
       :disabled="!props.canExplain"
       class="inline-flex items-center gap-1 rounded border border-gray-300 bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
@@ -123,6 +74,29 @@ function isActive(mode: UiMode): boolean {
         <path d="M8 5.25h.01" />
       </svg>
       <span>Explain</span>
+    </button>
+
+    <button
+      v-if="props.mode !== 'editor'"
+      type="button"
+      data-testid="workspace-header-auto-layout"
+      class="inline-flex items-center gap-1 rounded border border-gray-300 bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 transition-opacity hover:opacity-80"
+      title="Auto-layout the flow"
+      @click="emit('auto-layout')"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        class="h-3 w-3"
+      >
+        <path v-for="d in ICONS.layout" :key="d" :d="d" />
+      </svg>
+      <span>Arrange</span>
     </button>
 
     <div

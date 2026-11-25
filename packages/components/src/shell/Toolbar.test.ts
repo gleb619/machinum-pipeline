@@ -30,19 +30,17 @@ const TEST_IDS = [
   'toolbar-pause',
   'toolbar-resume',
   'toolbar-stop',
-  'toolbar-auto-layout',
   'toolbar-save',
 ] as const
 
 describe('Toolbar', () => {
-  it('renders the six actions in order', () => {
+  it('renders the five actions in order', () => {
     const wrapper = mountToolbar(null)
     expect(labels(wrapper)).toEqual([
       BUTTONS.run,
       BUTTONS.pause,
       BUTTONS.resume,
       BUTTONS.stop,
-      BUTTONS.autoLayout,
       BUTTONS.save,
     ])
   })
@@ -68,18 +66,16 @@ describe('Toolbar', () => {
     }
   })
 
-  it('uses solid playback glyphs and keeps outline icons for layout and save', () => {
+  it('uses solid playback glyphs and keeps an outline icon for save', () => {
     const wrapper = mountToolbar({ kind: 'run', ref: 'r1', state: 'running' })
     for (const id of ['toolbar-run', 'toolbar-pause', 'toolbar-resume', 'toolbar-stop']) {
       const svg = wrapper.get(`button[data-testid="${id}"] svg`)
       expect(svg.attributes('fill')).toBe('currentColor')
       expect(svg.attributes('stroke')).toBe('none')
     }
-    for (const id of ['toolbar-auto-layout', 'toolbar-save']) {
-      const svg = wrapper.get(`button[data-testid="${id}"] svg`)
-      expect(svg.attributes('fill')).toBe('none')
-      expect(svg.attributes('stroke')).toBe('currentColor')
-    }
+    const save = wrapper.get('button[data-testid="toolbar-save"] svg')
+    expect(save.attributes('fill')).toBe('none')
+    expect(save.attributes('stroke')).toBe('currentColor')
   })
 
   it('exposes the toolbar and per-button test ids', () => {
@@ -97,7 +93,6 @@ describe('Toolbar', () => {
       ['toolbar-pause', BUTTONS.pause, HOTKEYS.pause],
       ['toolbar-resume', BUTTONS.resume, HOTKEYS.resume],
       ['toolbar-stop', BUTTONS.stop, HOTKEYS.stop],
-      ['toolbar-auto-layout', BUTTONS.autoLayout, HOTKEYS.autoLayout],
       ['toolbar-save', BUTTONS.save, HOTKEYS.save],
     ] as const
     for (const [id, label, shortcut] of expectations) {
@@ -132,12 +127,6 @@ describe('Toolbar', () => {
     const paused = mountToolbar({ kind: 'run', ref: 'r1', state: 'paused' })
     expect(isDisabled(paused, 'toolbar-pause')).toBe(true)
     expect(isDisabled(paused, 'toolbar-resume')).toBe(false)
-  })
-
-  it('enables Auto-layout for a pipeline target; the layout mode lives in the header', () => {
-    const wrapper = mountToolbar({ kind: 'pipeline', ref: 'samples/demo.ts' })
-    expect(isDisabled(wrapper, 'toolbar-auto-layout')).toBe(false)
-    expect(wrapper.find('button[data-testid="toolbar-toggle-graph"]').exists()).toBe(false)
   })
 
   it('shows the active tab title next to the wordmark', () => {
@@ -261,12 +250,10 @@ describe('Toolbar', () => {
     expect(wrapper.emitted('select-project')).toEqual([['other']])
   })
 
-  it('emits run and auto-layout when enabled', async () => {
+  it('emits run when enabled', async () => {
     const wrapper = mountToolbar({ kind: 'pipeline', ref: 'samples/demo.ts' })
     await wrapper.get('button[data-testid="toolbar-run"]').trigger('click')
-    await wrapper.get('button[data-testid="toolbar-auto-layout"]').trigger('click')
     expect(wrapper.emitted('run')).toHaveLength(1)
-    expect(wrapper.emitted('auto-layout')).toHaveLength(1)
   })
 
   it('does not emit an intent while the action is disabled', async () => {
@@ -318,19 +305,12 @@ describe('Toolbar', () => {
     expect(wrapper.find('[data-testid="toolbar-save-menu"]').exists()).toBe(false)
   })
 
-  it('renders the notification bell exactly once before the layout action', () => {
+  it('keeps the notification bell and removes the layout action', () => {
     const wrapper = mountToolbar(null)
     const bells = wrapper.findAll('[data-testid="notifications-button"]')
     expect(bells).toHaveLength(1)
     expect(bells[0]?.attributes('aria-haspopup')).toBe('menu')
-
-    const sequence = wrapper.findAll(
-      '[data-testid="notifications-button"], [data-testid="toolbar-auto-layout"]',
-    )
-    expect(sequence.map((node) => node.attributes('data-testid'))).toEqual([
-      'notifications-button',
-      'toolbar-auto-layout',
-    ])
+    expect(wrapper.find('[data-testid="toolbar-auto-layout"]').exists()).toBe(false)
   })
 
   it('closes the save menu on Escape and outside pointerdown', async () => {

@@ -1,6 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CheckpointNode } from '@mt/core'
+import type { DebugSnapshot } from '@mt/core/types.js'
 import { createError, defineEventHandler, getQuery, getRouterParam } from 'h3'
 import { projectRootFor, runDirOf } from '../../../../utils/run-dir.js'
 
@@ -63,6 +64,7 @@ export default defineEventHandler(async (event) => {
     startedAt,
     updatedAt,
     checkpoint,
+    debug: await readDebugSnapshot(join(runDir, 'debug.json')),
     logTail: await readLogTail(join(runDir, 'run.log')),
     deadLetters: await readDeadLetters(join(runDir, 'dead-letter.jsonl')),
     files: await listFiles(runDir),
@@ -71,6 +73,31 @@ export default defineEventHandler(async (event) => {
 
 function isCheckpoint(value: unknown): value is CheckpointNode {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Replay-to-step snapshot (`.mt/runs/<id>/debug.json`). Missing (a normal run) and malformed
+ * files both read as `null` — the field's presence is the UI's signal, not an error.
+ */
+async function readDebugSnapshot(path: string): Promise<DebugSnapshot | null> {
+  let content: string
+  try {
+    content = await readFile(path, 'utf-8')
+  } catch {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(content)
+    if (!isRecord(parsed)) return null
+    const exchange = parsed.exchange
+    if (!isRecord(exchange)) return null
+    if (typeof parsed.runId !== 'string' || typeof parsed.pipelineId !== 'string') return null
+    if (typeof parsed.stepIndex !== 'number') return null
+    if (typeof exchange.id !== 'string' || !Array.isArray(exchange.variables)) return null
+    return parsed as unknown as DebugSnapshot
+  } catch {
+    return null
+  }
 }
 
 async function readLogTail(path: string): Promise<string[]> {

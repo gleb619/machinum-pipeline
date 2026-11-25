@@ -91,6 +91,12 @@ vi.mock('../graph/layout', () => ({
     width: nodes.length * 120,
     height: 40,
   }),
+  computeDagreLayout: (nodes: Array<{ id: string }>) => ({
+    nodes: nodes.map((node, index) => ({ ...node, position: { x: index * 100, y: 0 } })),
+    edges: [],
+    width: nodes.length * 120,
+    height: 40,
+  }),
 }))
 
 vi.mock('../graph/api', async (importOriginal) => {
@@ -132,6 +138,11 @@ const STATS = graph('practical-stats', ['source', 'tool', 'subflow', 'target'], 
     concurrency: 2,
     cacheable: true,
     idempotent: true,
+    version: '1.4.0',
+    annotations: [
+      { kind: 'tool', id: 'chapter-validator', name: 'chapterValidator' },
+      { kind: 'useCase', id: 'UC12', description: 'Validate chapters' },
+    ],
   },
 })
 const SPLIT = graph('practical-split', ['source', 'subflow', 'subflow', 'target'])
@@ -232,7 +243,7 @@ describe('GraphPane node details and actions', () => {
     return wrapper
   }
 
-  it('shows description, config and emits the selected pipeline name', async () => {
+  it('shows description, config, version and annotations', async () => {
     const wrapper = await openDetails()
 
     const details = wrapper.get('[data-testid="graph-details"]')
@@ -242,12 +253,45 @@ describe('GraphPane node details and actions', () => {
     expect(details.text()).toContain('exp · max 3 · backoff 100ms')
     expect(details.text()).toContain('dead-letter')
     expect(details.text()).toContain('cacheable · idempotent')
+    expect(wrapper.get('[data-testid="graph-details-version"]').text()).toContain('1.4.0')
+
+    const annotations = wrapper.get('[data-testid="graph-details-annotations"]')
+    expect(annotations.text()).toContain('tool:chapterValidator')
+    expect(annotations.text()).toContain('useCase:UC12')
+    expect(wrapper.find('[data-testid="graph-annotation-tool-chapter-validator"]').exists()).toBe(
+      true,
+    )
+    expect(wrapper.find('[data-testid="graph-annotation-useCase-UC12"]').exists()).toBe(true)
+  })
+
+  it('opens the run dialog and emits the parsed payload on submit', async () => {
+    const wrapper = await openDetails()
+    expect(wrapper.find('[data-testid="graph-run-dialog"]').exists()).toBe(false)
 
     await wrapper.get('[data-testid="graph-action-run"]').trigger('click')
-    expect(wrapper.emitted('run-pipeline')).toEqual([[{ pipelineName: 'practical-stats' }]])
+    const dialog = wrapper.get('[data-testid="graph-run-dialog"]')
+    expect(dialog.text()).toContain('Run chapterValidator v1.4.0')
+    expect(wrapper.find('[data-testid="json-input-editor"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="graph-run-dialog-submit"]').trigger('click')
+    expect(wrapper.emitted('run-pipeline')).toEqual([
+      [
+        {
+          pipelineName: 'practical-stats',
+          json: '{\n  "item": null,\n  "meta": {},\n  "variables": {}\n}',
+        },
+      ],
+    ])
+    expect(wrapper.find('[data-testid="graph-run-dialog"]').exists()).toBe(false)
+  })
+
+  it('emits replay with the selected 1-based step index', async () => {
+    const wrapper = await openDetails()
 
     await wrapper.get('[data-testid="graph-action-replay"]').trigger('click')
-    expect(wrapper.emitted('replay-pipeline')).toEqual([[{ pipelineName: 'practical-stats' }]])
+    expect(wrapper.emitted('replay-pipeline')).toEqual([
+      [{ pipelineName: 'practical-stats', stopAfter: { stepIndex: 2 } }],
+    ])
   })
 
   it('emits an empty payload for the aggregate All view', async () => {
@@ -262,22 +306,45 @@ describe('GraphPane node details and actions', () => {
     expect(wrapper.get('[data-testid="graph-details"]').text()).toContain('practical-stats')
 
     await wrapper.get('[data-testid="graph-action-run"]').trigger('click')
-    expect(wrapper.emitted('run-pipeline')).toEqual([[{}]])
+    await wrapper.get('[data-testid="graph-run-dialog-submit"]').trigger('click')
+    const run = wrapper.emitted('run-pipeline')
+    expect(run).toHaveLength(1)
+    expect(run?.[0]?.[0]).not.toHaveProperty('pipelineName')
+
+    await wrapper.get('[data-testid="graph-action-replay"]').trigger('click')
+    expect(wrapper.emitted('replay-pipeline')).toEqual([[{}]])
   })
 
-  it('copies the URI and reports the copied state', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText },
-      configurable: true,
-    })
+  it('shows the effective policy disabled until the per-node override is enabled', async () => {
     const wrapper = await openDetails()
 
-    await wrapper.get('[data-testid="graph-action-copy"]').trigger('click')
-    await settle()
+    const override = wrapper.get('[data-testid="graph-policy-override"]')
+    const max = wrapper.get('[data-testid="graph-policy-retry-max"]')
+    const onError = wrapper.get('[data-testid="graph-policy-on-error"]')
+    expect((override.element as HTMLInputElement).checked).toBe(false)
+    expect((max.element as HTMLInputElement).disabled).toBe(true)
+    expect((max.element as HTMLInputElement).value).toBe('3')
+    expect((onError.element as HTMLSelectElement).value).toBe('dead-letter')
 
-    expect(writeText).toHaveBeenCalledWith('mock://in')
-    expect(wrapper.get('[data-testid="graph-action-copy"]').text()).toBe('Copied')
+    await override.setValue(true)
+    expect((max.element as HTMLInputElement).disabled).toBe(false)
+    const first = wrapper.emitted('policy-change')?.at(-1)
+    expect(first?.[0]).toEqual({
+      nodeId: 'practical-stats#2',
+      policy: {
+        retry: { strategy: 'exp', max: 3, backoffMs: 100 },
+        onError: 'dead-letter',
+        concurrency: 2,
+        override: true,
+      },
+    })
+
+    await wrapper.get('[data-testid="graph-policy-retry-max"]').setValue('5')
+    const latest = wrapper.emitted('policy-change')?.at(-1)
+    expect(latest?.[0]).toMatchObject({
+      nodeId: 'practical-stats#2',
+      policy: { retry: { max: 5 }, override: true },
+    })
   })
 
   it('keeps details until another node or the close button clears it', async () => {
@@ -301,6 +368,44 @@ describe('GraphPane node details and actions', () => {
 
     await wrapper.get('[data-testid="node-located#2"]').trigger('click')
     expect(wrapper.emitted('select-step')).toEqual([[{ line: 12, column: 3 }]])
+  })
+})
+
+describe('GraphPane run dialog arguments', () => {
+  it('renders one field per declared argument and emits string values', async () => {
+    const args = graph('arg-pipe', ['source', 'tool', 'target'], {
+      2: {
+        name: 'translate',
+        args: [
+          {
+            name: 'lang',
+            target: 'meta',
+            type: 'string',
+            required: true,
+            description: 'Language',
+            default: 'en',
+          },
+          { name: 'strict', target: 'variable', description: 'Fail on warnings' },
+        ],
+      },
+    })
+    fetchMock.mockResolvedValue({ declared: 'pipelines/args.ts', pipelines: [args] })
+    const wrapper = mount(GraphPane, { props: { declared: 'pipelines/args.ts' } })
+    await settle()
+
+    await wrapper.get('[data-testid="node-arg-pipe#2"]').trigger('click')
+    await wrapper.get('[data-testid="graph-action-run"]').trigger('click')
+    expect(wrapper.find('[data-testid="json-input-editor"]').exists()).toBe(false)
+    expect(
+      (wrapper.get('[data-testid="graph-run-arg-lang"]').element as HTMLInputElement).value,
+    ).toBe('en')
+
+    await wrapper.get('[data-testid="graph-run-arg-lang"]').setValue('de')
+    await wrapper.get('[data-testid="graph-run-dialog-submit"]').trigger('click')
+
+    expect(wrapper.emitted('run-pipeline')).toEqual([
+      [{ pipelineName: 'arg-pipe', args: { lang: 'de', strict: '' } }],
+    ])
   })
 })
 
@@ -400,5 +505,77 @@ describe('GraphPane fork branches', () => {
     expect(summary).toContain('3 parallel')
     expect(summary).toContain('translate')
     expect(summary).toContain('review')
+  })
+})
+
+const CONTAINER = graph('pipe-container', ['source', 'subflow', 'target'], {
+  2: {
+    name: 'chapters',
+    step: 'batch',
+    container: {
+      name: 'inner',
+      pipelineId: 'inner',
+      mode: 'batch',
+      size: 5,
+      entry: 'pipe-container#2::inner#1',
+      exit: 'pipe-container#2::inner#2',
+      nodes: [
+        { id: 'pipe-container#2::inner#1', kind: 'tool', name: 'load', step: 'tool' },
+        { id: 'pipe-container#2::inner#2', kind: 'tool', name: 'save', step: 'tool' },
+      ],
+      edges: [{ source: 'pipe-container#2::inner#1', target: 'pipe-container#2::inner#2' }],
+    },
+  },
+})
+
+describe('GraphPane subflow/batch containers', () => {
+  it('draws one selectable group box with parented children', async () => {
+    fetchMock.mockResolvedValue({ declared: 'pipelines/container.ts', pipelines: [CONTAINER] })
+    const wrapper = mount(GraphPane, { props: { declared: 'pipelines/container.ts' } })
+    await settle()
+
+    // The owner step is replaced by the group box; its two children are counted instead.
+    expect(wrapper.get('[data-testid="graph-node-count"]').text()).toBe('4 nodes')
+    expect(wrapper.find('[data-testid="node-group:pipe-container#2"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="node-pipe-container#2"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="node-pipe-container#2::inner#1"]').exists()).toBe(true)
+
+    const rendered = wrapper.getComponent({ name: 'VueFlow' }).props('nodes') as Array<
+      Record<string, unknown>
+    >
+    const group = rendered.find((node) => node.id === 'group:pipe-container#2')
+    expect(group?.type).toBe('group')
+    expect(group?.label).toBe('inner · batch size 5')
+    expect(group?.data).toMatchObject({ testid: 'graph-container-pipe-container#2' })
+    const child = rendered.find((node) => node.id === 'pipe-container#2::inner#1')
+    expect(child).toMatchObject({
+      parentId: 'group:pipe-container#2',
+      extent: 'parent',
+    })
+
+    const edges = wrapper.getComponent({ name: 'VueFlow' }).props('edges') as Array<
+      Record<string, unknown>
+    >
+    expect(edges.map((edge) => `${edge.source}->${edge.target}`).sort()).toEqual(
+      [
+        'pipe-container#1->pipe-container#2::inner#1',
+        'pipe-container#2::inner#1->pipe-container#2::inner#2',
+        'pipe-container#2::inner#2->pipe-container#3',
+      ].sort(),
+    )
+  })
+
+  it('shows the container details when the group box is selected', async () => {
+    fetchMock.mockResolvedValue({ declared: 'pipelines/container.ts', pipelines: [CONTAINER] })
+    const wrapper = mount(GraphPane, { props: { declared: 'pipelines/container.ts' } })
+    await settle()
+
+    await wrapper.get('[data-testid="node-group:pipe-container#2"]').trigger('click')
+    const details = wrapper.get('[data-testid="graph-details"]')
+    expect(details.text()).toContain('chapters')
+    expect(wrapper.get('[data-testid="graph-details-container"]').text()).toContain(
+      'inner · batch size 5',
+    )
+    expect(wrapper.get('[data-testid="graph-details-container"]').text()).toContain('2 steps')
   })
 })

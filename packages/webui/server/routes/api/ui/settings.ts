@@ -23,6 +23,7 @@ const VIEWS = [
   'tools',
   'waypoints',
   'filters',
+  'annotations',
   'vault',
   'skill',
   'mcp',
@@ -38,6 +39,7 @@ interface UiPatch {
   split?: number
   sidebar?: { collapsed?: boolean; panel?: View | null }
   editor?: Record<string, unknown>
+  policies?: Record<string, unknown>
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -93,6 +95,11 @@ function parsePatch(value: unknown): { patch: UiPatch } | { error: string } {
   if (value.editor !== undefined) {
     if (!isPlainObject(value.editor)) return { error: 'ui.editor must be an object' }
     patch.editor = value.editor
+  }
+
+  if (value.policies !== undefined) {
+    if (!isPlainObject(value.policies)) return { error: 'ui.policies must be an object' }
+    patch.policies = value.policies
   }
 
   return { patch }

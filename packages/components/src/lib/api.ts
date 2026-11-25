@@ -113,15 +113,30 @@ export async function savePipelineSource(declared: string, text: string): Promis
 export interface StartRunOptions {
   /** Child pipeline inside a `defineProcess` runnable (graph node "Run" action). */
   pipelineName?: string
+  /** Tool inputs from the graph run sheet (T405); the server may ignore unknown keys. */
+  args?: Record<string, string>
+  /** Whole-exchange JSON input when a tool declares no args (T405). */
+  input?: unknown
+  /** Replay: pause after this 1-based engine step (T406). */
+  stopAfter?: { stepIndex: number }
 }
 
 export async function startRun(
   declared: string,
   options: StartRunOptions = {},
 ): Promise<{ runId: string }> {
-  const body: { pipeline: string; pipelineName?: string } = { pipeline: declared }
+  const body: {
+    pipeline: string
+    pipelineName?: string
+    args?: Record<string, string>
+    input?: unknown
+    stopAfter?: { stepIndex: number }
+  } = { pipeline: declared }
   const pipelineName = options.pipelineName?.trim()
   if (pipelineName) body.pipelineName = pipelineName
+  if (options.args && Object.keys(options.args).length > 0) body.args = options.args
+  if (options.input !== undefined) body.input = options.input
+  if (options.stopAfter) body.stopAfter = options.stopAfter
   const res = await fetch('/api/runs/start', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

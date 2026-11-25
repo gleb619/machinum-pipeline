@@ -24,10 +24,8 @@ import {
   resumeRun,
   startRun,
 } from './lib/api'
-import { runInstall } from './lib/chrome-api'
 import { ROUTER_TOKEN_KEY } from './lib/contract'
 import { installDirtyGuard } from './lib/dirty-guard'
-import { fetchInfo } from './lib/info-api'
 import { useNotifications } from './lib/notifications'
 import { activeProjectId, navigateToProject } from './lib/project'
 import { type ProjectOption, fetchProjects } from './lib/projects-api'
@@ -35,7 +33,6 @@ import type { UiSettingsPatch } from './lib/ui-settings'
 import { type AutosaveMode, type UiMode, createUiSettingsStore } from './lib/ui-settings'
 import EditorPane from './panes/EditorPane.vue'
 import GraphPane from './panes/GraphPane.vue'
-import InspectPanel from './panes/InspectPanel.vue'
 import RunDrawer from './panes/RunDrawer.vue'
 import type { EditorPaneHandle, GraphPaneHandle } from './panes/types'
 import HotkeyHost from './shell/HotkeyHost.vue'
@@ -47,6 +44,7 @@ import Toolbar from './shell/Toolbar.vue'
 import WorkspaceHeader from './shell/WorkspaceHeader.vue'
 import type { CommandId } from './shell/keymap'
 import type { TabMenuAction, ToolbarTarget } from './shell/types'
+import AnnotationRegistryView from './views/AnnotationRegistryView.vue'
 import PipelinesView from './views/PipelinesView.vue'
 import RegistryStubView from './views/RegistryStubView.vue'
 import RouterView from './views/RouterView.vue'
@@ -115,6 +113,7 @@ const VIEW_COMPONENTS: Record<string, Component> = {
   'view:tools': RegistryStubView,
   'view:waypoints': RegistryStubView,
   'view:filters': RegistryStubView,
+  'view:annotations': AnnotationRegistryView,
   'view:vault': RegistryStubView,
   'view:skill': RegistryStubView,
   'view:mcp': RegistryStubView,
@@ -191,6 +190,7 @@ const activeProps = computed<Record<string, unknown>>(() => {
   if (tab.id.startsWith('run:')) return { runId: tab.id.slice('run:'.length) }
   if (tab.kind === 'view') {
     const name = viewNameFromId(tab.id)
+    if (name === 'annotations') return {}
     if (name && name in REGISTRY_STUBS) {
       const stub = REGISTRY_STUBS[name as RegistryName]
       return { title: VIEW_TITLES[name], ...stub }
@@ -213,12 +213,6 @@ const activePipeline = computed<string | null>(() => {
   return id?.startsWith('pipeline:') ? id.slice('pipeline:'.length) : null
 })
 
-/** Active run tab's id, or `null`: Inspect is only meaningful for a `run:` tab. */
-const activeRunId = computed<string | null>(() => {
-  const id = activeTab.value?.id
-  return id?.startsWith('run:') ? id.slice('run:'.length) : null
-})
-
 /** Projects next to the serve root; the selector is hidden unless there are two. */
 const projects = ref<ProjectOption[]>([])
 const currentProject = computed<string | null>(
@@ -238,12 +232,9 @@ const dirtyIds = computed(() => {
   return ids
 })
 
-const inspectOpen = ref(false)
 /** Run drawer: opens after a run starts, stays out of the way for plain tab browsing. */
 const runDrawerId = ref<string | null>(null)
 const runDrawerOpen = ref(false)
-/** `POST /api/install` is offered when the project declares `scripts.install`. */
-const canInstall = ref(false)
 
 const editorRef = ref<EditorPaneHandle | null>(null)
 const graphRef = ref<GraphPaneHandle | null>(null)
@@ -317,20 +308,26 @@ function onEditorToast(message: string): void {
 
 /**
  * One start path for the toolbar and the graph node menu. `pipelineName` selects a child of a
- * `defineProcess` runnable; omitted, the server runs the whole declared pipeline.
+ * `defineProcess` runnable; omitted, the server runs the whole declared pipeline. `args`/`input`
+ * come from the graph run sheet, `stopAfter` from a replay ("run until this node").
  *
  * `on-success-run` autosave deliberately writes **after** the accepted POST: the policy means
  * "keep the file on disk in sync once a run has consumed it".
  */
 async function startPipeline(
   declared: string,
-  pipelineName?: string,
+  options: {
+    pipelineName?: string
+    args?: Record<string, string>
+    input?: unknown
+    stopAfter?: { stepIndex: number }
+  } = {},
 ): Promise<{ runId: string } | null> {
+  const pipelineName = options.pipelineName
   try {
-    const { runId } = pipelineName
-      ? await startRun(declared, { pipelineName })
-      : await startRun(declared)
-    toast.value = pipelineName ? `Run started (${pipelineName}): ${runId}` : `Run started: ${runId}`
+    const { runId } = await startRun(declared, options)
+    const suffix = pipelineName ? ` (${pipelineName})` : ''
+    toast.value = `Run started${suffix}: ${runId}`
     notifications.push({
       severity: 'success',
       title: pipelineName ? `Run started: ${pipelineName}` : 'Run started',
@@ -345,7 +342,7 @@ async function startPipeline(
   } catch (failure) {
     notifyFailure('Run failed', failure, 'run', {
       label: 'Retry',
-      run: () => void startPipeline(declared, pipelineName),
+      run: () => void startPipeline(declared, options),
     })
     return null
   }
@@ -357,16 +354,58 @@ async function onRun(): Promise<void> {
   await startPipeline(target.ref)
 }
 
-/** Graph node menu: run one child pipeline of a process. */
-function onGraphRun(payload: { pipelineName?: string } = {}): void {
+/** Graph node menu: run one child pipeline of a process, optionally with tool args/JSON input. */
+function onGraphRun(
+  payload: { pipelineName?: string; args?: Record<string, string>; json?: string } = {},
+): void {
   if (!activePipeline.value) return
-  void startPipeline(activePipeline.value, payload.pipelineName)
+  let input: unknown
+  if (payload.json !== undefined) {
+    try {
+      input = JSON.parse(payload.json)
+    } catch {
+      notifyFailure('Run failed', new Error('Invalid JSON input'), 'run')
+      return
+    }
+  }
+  void startPipeline(activePipeline.value, {
+    pipelineName: payload.pipelineName,
+    args: payload.args,
+    input,
+  })
 }
 
-/** Graph node menu: replay starts a fresh run with the same pipeline selection. */
+/** Graph node menu: replay starts a fresh run and pauses after the selected step. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-function onGraphReplay(payload: { pipelineName?: string } = {}): void {
-  onGraphRun(payload)
+function onGraphReplay(
+  payload: { pipelineName?: string; stopAfter?: { stepIndex: number } } = {},
+): void {
+  if (!activePipeline.value) return
+  void startPipeline(activePipeline.value, {
+    pipelineName: payload.pipelineName,
+    stopAfter: payload.stopAfter,
+  })
+}
+
+/**
+ * Per-node flow policy overrides (retry, onError, concurrency) persist through the same
+ * `ui.policies` slot the settings server already stores: `{ global, nodes: { [nodeId]: policy } }`.
+ * An override turned off removes the node entry so the defaults apply again.
+ */
+function onPolicyChange(payload: {
+  nodeId: string
+  policy: {
+    retry?: { strategy: string; max: number; backoffMs: number }
+    onError?: string
+    concurrency?: number
+    override: boolean
+  }
+}): void {
+  const current = (ui.policies ?? {}) as Record<string, unknown>
+  const nodes = { ...((current.nodes as Record<string, unknown> | undefined) ?? {}) }
+  if (payload.policy.override) nodes[payload.nodeId] = payload.policy
+  else delete nodes[payload.nodeId]
+  uiStore.set({ policies: { ...current, nodes } })
 }
 
 async function onPause(): Promise<void> {
@@ -430,31 +469,6 @@ function onExplain(): void {
 watch(activePipeline, () => {
   explainOpen.value = false
 })
-
-/** Inspect is bound to one run; switching run tabs closes a stale report. */
-watch(activeRunId, () => {
-  inspectOpen.value = false
-})
-
-/** Header **Inspect** — the drawer renders `GET /api/runs/:id/inspect`. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-function onInspect(): void {
-  if (activeRunId.value === null) return
-  inspectOpen.value = !inspectOpen.value
-}
-
-/** Header **Install** — runs `mt.json scripts.install` on the server. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-async function onInstall(): Promise<void> {
-  toast.value = 'Install script running...'
-  try {
-    const result = await runInstall()
-    toast.value = result.message
-    notifications.push({ severity: 'success', title: result.message, source: 'install' })
-  } catch (failure) {
-    notifyFailure('Install failed', failure, 'install')
-  }
-}
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 /** Drawer "Details" → open the full run tab (markdown log view). */
@@ -719,20 +733,6 @@ async function loadProjects(): Promise<void> {
   if (document) projects.value = document.projects
 }
 
-/** Install is a project capability; `/api/info` already reads and masks the effective config. */
-async function loadInstallCapability(): Promise<void> {
-  try {
-    const info = await fetchInfo()
-    const scripts = info.config.scripts
-    canInstall.value =
-      typeof scripts === 'object' &&
-      scripts !== null &&
-      typeof (scripts as Record<string, unknown>).install === 'string'
-  } catch {
-    canInstall.value = false
-  }
-}
-
 async function loadRouterCost(): Promise<void> {
   let token = ''
   try {
@@ -753,7 +753,6 @@ onMounted(() => {
   void loadDocuments()
   void loadRouterCost()
   void loadProjects()
-  void loadInstallCapability()
   disposeDirtyGuard = installDirtyGuard(() => dirtyIds.value.length > 0)
 })
 
@@ -780,7 +779,6 @@ onBeforeUnmount(() => {
       @run="onRun"
       @pause="onPause"
       @resume="onResume"
-      @auto-layout="onAutoLayout"
       @save="onSaveEditor"
       @select-autosave="onSelectAutosave"
       @select-project="onSelectProject"
@@ -808,6 +806,7 @@ onBeforeUnmount(() => {
         :active-view="activeView"
         :pipelines="pipelines"
         :runs="runs"
+        :active-doc="activePipeline"
         @open-screen="onOpenScreen"
         @open-doc="(doc) => workspace.openTab(doc)"
         @select-panel="onSelectPanel"
@@ -819,12 +818,9 @@ onBeforeUnmount(() => {
           v-if="activeTab?.kind === 'doc'"
           :mode="ui.mode"
           :can-explain="activePipeline !== null"
-          :can-inspect="activeRunId !== null"
-          :can-install="canInstall"
           @select-mode="onSelectMode"
           @explain="onExplain"
-          @inspect="onInspect"
-          @install="onInstall"
+          @auto-layout="onAutoLayout"
         />
 
         <div class="min-h-0 flex-1">
@@ -883,6 +879,7 @@ onBeforeUnmount(() => {
                   @select-step="(loc) => editorRef?.revealLine(loc.line)"
                   @run-pipeline="onGraphRun"
                   @replay-pipeline="onGraphReplay"
+                  @policy-change="onPolicyChange"
                 />
                 <div v-else class="h-full overflow-auto p-4 text-sm text-gray-500">
                   Open a pipeline to see its step graph.
@@ -900,12 +897,6 @@ onBeforeUnmount(() => {
         />
       </div>
     </div>
-
-    <InspectPanel
-      v-if="activeRunId"
-      :run-id="activeRunId"
-      v-model:open="inspectOpen"
-    />
 
     <component
       :is="ExplainPanel"

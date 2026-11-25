@@ -1,6 +1,7 @@
 import type { ErrorPolicy } from './contexts.js'
 import type { ExplainedPipeline, ExplainedStep } from './pipeline-explanation.js'
-import type { PipelineStep, RetryPolicy } from './types.js'
+import type { AnnotationInfo } from './pipeline-explanation/types.js'
+import type { PipelineStep, RetryPolicy, ToolArg } from './types.js'
 
 /**
  * Read-only graph model of one declared pipeline, built from the explanation (which comes from the
@@ -35,6 +36,36 @@ export interface PipelineGraphBranch {
   edges: PipelineGraphEdge[]
 }
 
+/** Wire-safe copy of one declared tool argument. */
+export interface ToolArgInfo {
+  name: string
+  target: ToolArg['target']
+  direction?: ToolArg['direction']
+  type?: string
+  required?: boolean
+  description: string
+  default?: string
+}
+
+/**
+ * One nested `subflow`/`batch` pipeline rendered inside its owning node. `nodes`/`edges` are a
+ * self-contained graph whose ids are prefixed with `<containerNodeId>::`, recursively.
+ */
+export interface PipelineGraphContainer {
+  /** Nested pipeline id, used as the container label. */
+  name: string
+  pipelineId: string
+  mode: 'subflow' | 'batch'
+  /** Declared batch size; absent when deferred to MT_BATCH_SIZE. */
+  size?: number
+  /** First node id of the nested pipeline (empty when it has no steps). */
+  entry: string
+  /** Last node id of the nested pipeline (empty when it has no steps). */
+  exit: string
+  nodes: PipelineGraphNode[]
+  edges: PipelineGraphEdge[]
+}
+
 export interface PipelineGraphNode {
   /** Stable within one graph: `<pipelineId>#<1-based step index>`. */
   id: string
@@ -55,8 +86,16 @@ export interface PipelineGraphNode {
   concurrency?: number
   cacheable?: boolean
   idempotent?: boolean
+  /** Declared `Tool.version` of a tool step. */
+  version?: string
+  /** Declared `Tool.args` of a tool step, copied for the wire. */
+  args?: readonly ToolArgInfo[]
+  /** Runtime annotations of a tool/filter step; unknown kinds are preserved. */
+  annotations?: readonly AnnotationInfo[]
   /** Parallel lanes of a `fork` step, one per nested pipeline; absent on every other node. */
   branches?: PipelineGraphBranch[]
+  /** Nested pipeline of a `subflow`/`batch` step; absent on every other node. */
+  container?: PipelineGraphContainer
   /** Reserved for a future source location; v1 never emits it (runtime modules carry no AST). */
   loc?: { line: number; column?: number }
 }
@@ -102,6 +141,12 @@ function buildNodes(explanation: ExplainedPipeline, prefix: string): GraphParts 
     if (step.type === 'fork' && step.nested && step.nested.length > 0) {
       node.branches = step.nested.map((nested) => buildBranch(nested, node.id))
     }
+    if (step.type === 'subflow' || step.type === 'batch') {
+      const nested = step.nested?.[0]
+      if (nested) {
+        node.container = buildContainer(nested, node.id, step.type, step.size)
+      }
+    }
     return node
   })
   const edges: PipelineGraphEdge[] = []
@@ -127,6 +172,26 @@ function buildBranch(nested: ExplainedPipeline, forkNodeId: string): PipelineGra
   }
 }
 
+/** One nested subflow/batch pipeline; node ids start with `<containerNodeId>::`. */
+function buildContainer(
+  nested: ExplainedPipeline,
+  containerNodeId: string,
+  mode: 'subflow' | 'batch',
+  size: number | undefined,
+): PipelineGraphContainer {
+  const { nodes, edges } = buildNodes(nested, `${containerNodeId}::`)
+  return {
+    name: nested.id,
+    pipelineId: nested.id,
+    mode,
+    ...(size !== undefined ? { size } : {}),
+    entry: nodes[0]?.id ?? '',
+    exit: nodes[nodes.length - 1]?.id ?? '',
+    nodes,
+    edges,
+  }
+}
+
 /**
  * Optional explanation fields copied onto the graph node. Only present values are emitted so the
  * wire JSON stays unchanged for steps that carry no extra detail.
@@ -140,6 +205,9 @@ function detailsOf(step: ExplainedStep): Partial<PipelineGraphNode> {
     concurrency?: number
     cacheable?: boolean
     idempotent?: boolean
+    version?: string
+    args?: readonly ToolArgInfo[]
+    annotations?: readonly AnnotationInfo[]
   } = {}
   if (step.description) details.description = step.description
   if (step.uri) details.uri = step.uri
@@ -148,7 +216,24 @@ function detailsOf(step: ExplainedStep): Partial<PipelineGraphNode> {
   if (step.concurrency !== undefined) details.concurrency = step.concurrency
   if (step.cacheable !== undefined) details.cacheable = step.cacheable
   if (step.idempotent !== undefined) details.idempotent = step.idempotent
+  if (step.version) details.version = step.version
+  if (step.args) details.args = step.args.map((arg) => copyToolArg(arg))
+  if (step.annotations) {
+    details.annotations = step.annotations.map((annotation) => ({ ...annotation }))
+  }
   return details
+}
+
+function copyToolArg(arg: ToolArg): ToolArgInfo {
+  return {
+    name: arg.name,
+    target: arg.target,
+    ...(arg.direction !== undefined ? { direction: arg.direction } : {}),
+    ...(arg.type !== undefined ? { type: arg.type } : {}),
+    ...(arg.required !== undefined ? { required: arg.required } : {}),
+    description: arg.description,
+    ...(arg.default !== undefined ? { default: arg.default } : {}),
+  }
 }
 
 function kindOf(step: ExplainedStep): PipelineNodeKind {

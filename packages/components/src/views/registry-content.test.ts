@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { REGISTRY_STUBS } from './registry-content'
 
 describe('REGISTRY_STUBS', () => {
-  it('covers the six registry screens with distinct kanban tasks', () => {
+  it('covers the registry screens with distinct kanban tasks', () => {
     const entries = Object.entries(REGISTRY_STUBS)
     expect(entries.map(([name]) => name)).toEqual([
       'tools',
       'waypoints',
       'filters',
+      'annotations',
       'vault',
       'skill',
       'mcp',
@@ -16,6 +17,7 @@ describe('REGISTRY_STUBS', () => {
       'T376',
       'T377',
       'T378',
+      'T404',
       'T379',
       'T380',
       'T381',

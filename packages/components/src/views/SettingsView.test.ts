@@ -52,9 +52,11 @@ describe('SettingsView', () => {
       Array.from(select(wrapper, 'settings-autosave').options).map((option) => option.value),
     ).toEqual([...AUTOSAVE_MODES])
     const panelOptions = Array.from(select(wrapper, 'settings-sidebar-panel').options)
-    expect(panelOptions).toHaveLength(13)
+    expect(panelOptions).toHaveLength(14)
     expect(panelOptions[0]?.textContent?.trim()).toBe('(none)')
-    expect(panelOptions.map((option) => option.value)).toContain('settings')
+    expect(panelOptions.map((option) => option.value)).toEqual(
+      expect.arrayContaining(['settings', 'annotations']),
+    )
   })
 
   it('emits a mode patch', async () => {

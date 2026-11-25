@@ -1,5 +1,14 @@
 import type { ErrorPolicy } from '../contexts.js'
-import type { PipelineStep, RetryPolicy } from '../types.js'
+import type { PipelineStep, RetryPolicy, ToolArg } from '../types.js'
+
+/** Wire-safe view of one runtime annotation attached to a tool or filter. */
+export interface AnnotationInfo {
+  kind: string
+  /** `id` for ID kinds (`TL001`, `UC005`, …); comma-joined names for `category`. */
+  id: string
+  name?: string
+  description?: string
+}
 
 /**
  * The explanation model behind `mt explain` and the webui graph route.
@@ -33,6 +42,12 @@ export interface ExplainedStep {
   concurrency?: number
   cacheable?: boolean
   idempotent?: boolean
+  /** Present on tool steps: declared `Tool.version`. */
+  version?: string
+  /** Present on tool steps: declared `Tool.args`, in declaration order. */
+  args?: readonly ToolArg[]
+  /** Present on annotated tool/filter steps; unknown annotation kinds are kept. */
+  annotations?: readonly AnnotationInfo[]
   uri?: string
   /** Original `@alias` when the URI came from `mt.json` -> `uris`. */
   alias?: string
@@ -45,6 +60,8 @@ export interface ExplainedStep {
   targetDurableCheckpoint?: boolean
   /** Present on split steps: the splitter lookup key (`paragraphs://`, `#lines`, ...). */
   splitterType?: string
+  /** Declared batch size (`step.config.size`); absent when deferred to MT_BATCH_SIZE. */
+  size?: number
   /** Nested pipelines (fork/subflow/batch scope). */
   nested?: ExplainedPipeline[]
 }

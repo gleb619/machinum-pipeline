@@ -50,10 +50,30 @@ export class Runner extends RunnerTools {
       throw error
     }
 
+    // Replay-to-step: the selected step paused the run on purpose. Finalize it as a
+    // paused (resumable) run instead of driving it to `done`.
+    if (this.debugStopReached) {
+      await this.finalizeDebugStop()
+      return runContext
+    }
+
     // Mark done
     await this.markRunDone()
 
     return runContext
+  }
+
+  /**
+   * Finish a replay-to-step execution that stopped on purpose: flush pending snapshots,
+   * close per-run resources and release the run lock so `Runner.resume(runId)` can take
+   * over. The persisted state stays `paused`.
+   */
+  private async finalizeDebugStop(): Promise<void> {
+    await this.flushPersists()
+    await this.closeMetrics()
+    if (this.runId) closeBusRun(this.runId)
+    this.runLock?.release()
+    this.runLock = null
   }
 
   /**

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { type InspectDocument, fetchInspect } from '../lib/chrome-api'
 import { stateColor, stateLabel } from '../lib/contract'
-import { inspectToMarkdown } from '../lib/run-detail'
+import { flattenCheckpoint, inspectToMarkdown } from '../lib/run-detail'
 import MarkdownLog from '../panes/MarkdownLog.vue'
 
 /** Full run report tab: inspect document rendered as a Markdown page. */
@@ -12,10 +12,13 @@ const doc = ref<InspectDocument | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
 const copyMessage = ref('')
+const inspectOpen = ref(false)
 let loadSeq = 0
 let copyTimer: ReturnType<typeof setTimeout> | undefined
 
 const markdown = computed(() => (doc.value ? inspectToMarkdown(doc.value) : ''))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const checkpoint = computed(() => flattenCheckpoint(doc.value?.checkpoint))
 
 async function load(): Promise<void> {
   const seq = ++loadSeq
@@ -85,6 +88,7 @@ watch(
   () => {
     doc.value = null
     copyMessage.value = ''
+    inspectOpen.value = false
     void load()
   },
 )
@@ -119,6 +123,16 @@ onBeforeUnmount(() => {
       </div>
       <div class="flex shrink-0 items-center gap-2">
         <span v-if="copyMessage" class="text-[11px] text-gray-500">{{ copyMessage }}</span>
+        <button
+          type="button"
+          data-testid="run-detail-inspect"
+          class="rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-gray-400 disabled:opacity-50"
+          :disabled="!doc"
+          :aria-expanded="inspectOpen"
+          @click="inspectOpen = !inspectOpen"
+        >
+          Inspect
+        </button>
         <button
           type="button"
           data-testid="run-detail-refresh"
@@ -163,6 +177,51 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-else-if="doc" class="min-h-0 flex-1 overflow-y-auto py-3">
+      <section
+        v-if="inspectOpen"
+        data-testid="run-detail-inspect-panel"
+        class="mb-3 rounded-md border border-gray-300 bg-gray-100/70 p-2 text-[11px]"
+      >
+        <div class="grid grid-cols-1 gap-2 md:grid-cols-3">
+          <div data-testid="run-detail-inspect-checkpoint">
+            <h2 class="font-semibold uppercase tracking-wide text-gray-500">Checkpoint</h2>
+            <ul v-if="checkpoint.length > 0" class="mt-1 space-y-0.5 font-mono text-gray-700">
+              <li
+                v-for="(step, index) in checkpoint"
+                :key="`${step.stepId}:${index}`"
+                :style="{ paddingLeft: `${step.depth * 10}px` }"
+              >
+                <span class="uppercase text-gray-500">{{ step.state }}</span>
+                {{ step.stepId }}
+                <span v-if="step.error" class="text-red-600">— {{ step.error }}</span>
+              </li>
+            </ul>
+            <p v-else class="mt-1 text-gray-500">No checkpoint yet.</p>
+          </div>
+
+          <div data-testid="run-detail-inspect-dead-letters">
+            <h2 class="font-semibold uppercase tracking-wide text-gray-500">Dead letters</h2>
+            <ul v-if="doc.deadLetters.length > 0" class="mt-1 space-y-0.5 font-mono text-gray-700">
+              <li v-for="(letter, index) in doc.deadLetters" :key="index">
+                <span class="text-gray-500">{{ letter.stepId }}</span>
+                {{ letter.error.name }}: {{ letter.error.message }}
+              </li>
+            </ul>
+            <p v-else class="mt-1 text-gray-500">None.</p>
+          </div>
+
+          <div data-testid="run-detail-inspect-log" class="min-w-0">
+            <h2 class="font-semibold uppercase tracking-wide text-gray-500">Log</h2>
+            <pre
+              v-if="doc.logTail.length > 0"
+              class="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-gray-700"
+              >{{ doc.logTail.join('\n') }}</pre
+            >
+            <p v-else class="mt-1 text-gray-500">No log lines.</p>
+          </div>
+        </div>
+      </section>
+
       <MarkdownLog :markdown="markdown" />
     </div>
   </div>

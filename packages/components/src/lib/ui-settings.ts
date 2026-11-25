@@ -53,6 +53,8 @@ export interface UiSettings {
   split: number
   sidebar: UiSidebar
   editor: UiEditorSettings
+  /** Flow policy overrides (T407): `{ global, nodes: { [nodeId]: ... } }`. */
+  policies: Record<string, unknown>
 }
 
 export interface UiSettingsPatch {
@@ -60,6 +62,7 @@ export interface UiSettingsPatch {
   split?: number
   sidebar?: Partial<UiSidebar>
   editor?: Record<string, unknown>
+  policies?: Record<string, unknown>
 }
 
 /** Compact 60 / 40 splitter out of the box; the editor-only mode still occupies the full width. */
@@ -72,6 +75,7 @@ export const UI_DEFAULTS: Readonly<UiSettings> = Object.freeze({
   split: DEFAULT_SPLIT,
   sidebar: Object.freeze({ collapsed: false, panel: 'pipelines' as const }),
   editor: Object.freeze({ autosave: 'manual' as AutosaveMode }),
+  policies: Object.freeze({}),
 })
 
 export const UI_SETTINGS_STORAGE_KEY = 'mt-ui-settings'
@@ -116,6 +120,7 @@ function cloneUi(source: UiSettings): UiSettings {
     split: source.split,
     sidebar: { ...source.sidebar },
     editor: { ...source.editor },
+    policies: { ...source.policies },
   }
 }
 
@@ -150,6 +155,7 @@ function applyUi(value: unknown, fallback: UiSettings): UiSettings {
     split: typeof value.split === 'number' ? clampSplit(value.split) : fallback.split,
     sidebar,
     editor: applyEditor(value.editor, fallback.editor),
+    policies: isPlainObject(value.policies) ? value.policies : fallback.policies,
   }
 }
 
@@ -257,7 +263,7 @@ export interface UiSettingsStoreOptions {
   debounceMs?: number
 }
 
-const TOP_LEVEL_KEYS = ['mode', 'split', 'sidebar', 'editor'] as const
+const TOP_LEVEL_KEYS = ['mode', 'split', 'sidebar', 'editor', 'policies'] as const
 
 /**
  * One store per shell. It owns the reactive object, the local cache and the debounced PUT, so a
@@ -290,6 +296,8 @@ export function createUiSettingsStore(options: UiSettingsStoreOptions = {}): UiS
     settings.sidebar.panel = next.sidebar.panel
     for (const key of Object.keys(settings.editor)) delete settings.editor[key]
     Object.assign(settings.editor, next.editor)
+    for (const key of Object.keys(settings.policies)) delete settings.policies[key]
+    Object.assign(settings.policies, next.policies)
   }
 
   function snapshot(): UiSettings {
@@ -298,6 +306,7 @@ export function createUiSettingsStore(options: UiSettingsStoreOptions = {}): UiS
       split: settings.split,
       sidebar: { ...settings.sidebar },
       editor: { ...settings.editor },
+      policies: { ...settings.policies },
     }
   }
 
@@ -355,6 +364,7 @@ export function createUiSettingsStore(options: UiSettingsStoreOptions = {}): UiS
     if (touched.has('split')) patch.split = current.split
     if (touched.has('sidebar')) patch.sidebar = { ...current.sidebar }
     if (touched.has('editor')) patch.editor = { ...current.editor }
+    if (touched.has('policies')) patch.policies = { ...current.policies }
     apply(normalizeUiSettings(patch, fromServer))
   }
 

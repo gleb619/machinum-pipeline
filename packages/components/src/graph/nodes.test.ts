@@ -87,4 +87,42 @@ describe('node body config', () => {
       { label: 'batch', value: 'size 5' },
     ])
   })
+
+  it('shows the declared tool version', () => {
+    const tool = toStepNodeData({
+      kind: 'tool',
+      name: 'translate',
+      step: 'tool',
+      version: '2.1.0',
+    })
+
+    expect(configLines(tool)).toEqual([
+      { label: 'step', value: 'tool' },
+      { label: 'version', value: '2.1.0' },
+    ])
+  })
+
+  it('shows the nested container mode and declared batch size', () => {
+    const subflow = toStepNodeData({
+      kind: 'subflow',
+      name: 'inner',
+      step: 'subflow',
+      container: { mode: 'subflow' },
+    })
+    const batch = toStepNodeData({
+      kind: 'subflow',
+      name: 'inner',
+      step: 'batch',
+      container: { mode: 'batch', size: 7 },
+    })
+
+    expect(configLines(subflow)).toEqual([
+      { label: 'step', value: 'subflow' },
+      { label: 'container', value: 'subflow' },
+    ])
+    expect(configLines(batch)).toEqual([
+      { label: 'step', value: 'batch' },
+      { label: 'container', value: 'batch size 7' },
+    ])
+  })
 })

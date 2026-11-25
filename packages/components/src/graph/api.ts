@@ -13,6 +13,25 @@ export interface GraphRetryPolicy {
 
 export type GraphErrorPolicy = 'fail-run' | 'skip-item' | 'dead-letter'
 
+/** Wire copy of one declared tool argument. */
+export interface GraphToolArg {
+  readonly name: string
+  readonly target: 'item' | 'meta' | 'variable'
+  readonly direction?: 'in' | 'out'
+  readonly type?: string
+  readonly required?: boolean
+  readonly description: string
+  readonly default?: string
+}
+
+/** Wire copy of one runtime tool/filter annotation. Unknown kinds are preserved. */
+export interface GraphAnnotation {
+  readonly kind: string
+  readonly id: string
+  readonly name?: string
+  readonly description?: string
+}
+
 /** One parallel lane of a `.fork()` (wire shape of core's `PipelineGraphBranch`). */
 export interface PipelineGraphBranch {
   readonly name: string
@@ -20,6 +39,21 @@ export interface PipelineGraphBranch {
   /** First node id of the branch; empty when the nested pipeline has no steps. */
   readonly entry: string
   /** Last node id of the branch; empty when the nested pipeline has no steps. */
+  readonly exit: string
+  readonly nodes: readonly PipelineGraphNode[]
+  readonly edges: readonly PipelineGraphEdge[]
+}
+
+/** One nested `subflow`/`batch` pipeline rendered inside its owning node. */
+export interface PipelineGraphContainer {
+  readonly name: string
+  readonly pipelineId: string
+  readonly mode: 'subflow' | 'batch'
+  /** Declared batch size; absent when deferred to MT_BATCH_SIZE. */
+  readonly size?: number
+  /** First node id of the nested pipeline; empty when it has no steps. */
+  readonly entry: string
+  /** Last node id of the nested pipeline; empty when it has no steps. */
   readonly exit: string
   readonly nodes: readonly PipelineGraphNode[]
   readonly edges: readonly PipelineGraphEdge[]
@@ -40,9 +74,17 @@ export interface PipelineGraphNode {
   readonly concurrency?: number
   readonly cacheable?: boolean
   readonly idempotent?: boolean
+  /** Declared `Tool.version` of a tool step. */
+  readonly version?: string
+  /** Declared `Tool.args` of a tool step. */
+  readonly args?: readonly GraphToolArg[]
+  /** Runtime annotations of a tool/filter step. */
+  readonly annotations?: readonly GraphAnnotation[]
   readonly loc?: StepLocation
   /** Parallel lanes of a `fork` step, one per nested pipeline. */
   readonly branches?: readonly PipelineGraphBranch[]
+  /** Nested pipeline of a `subflow`/`batch` step. */
+  readonly container?: PipelineGraphContainer
   /** Client-only: lane index filled by {@link aggregatePipelines}; the server never sends it. */
   readonly lane?: number
   /** Client-only: branch lane name, filled by the pane while flattening forks. */
@@ -159,7 +201,7 @@ export function aggregatePipelines(graphs: readonly PipelineGraph[]): PipelineGr
     lanes.push({ name: graph.name, index, nodeCount: graph.nodes.length })
     for (const node of graph.nodes) {
       nodes.push({
-        ...prefixBranches(node, prefix, index),
+        ...prefixBranches(prefixContainers(node, prefix, index), prefix, index),
         id: `${prefix}${node.id}`,
         lane: index,
       })
@@ -184,7 +226,7 @@ function prefixBranches(node: PipelineGraphNode, prefix: string, lane: number): 
       entry: branch.entry ? `${prefix}${branch.entry}` : '',
       exit: branch.exit ? `${prefix}${branch.exit}` : '',
       nodes: branch.nodes.map((branchNode) => ({
-        ...branchNode,
+        ...prefixContainers(branchNode, prefix, lane),
         id: `${prefix}${branchNode.id}`,
         lane,
       })),
@@ -193,6 +235,33 @@ function prefixBranches(node: PipelineGraphNode, prefix: string, lane: number): 
         target: `${prefix}${edge.target}`,
       })),
     })),
+  }
+}
+
+/** Prefix a subflow/batch container's nested ids, edges, entry and exit. */
+function prefixContainers(
+  node: PipelineGraphNode,
+  prefix: string,
+  lane: number,
+): PipelineGraphNode {
+  if (!node.container) return node
+  const container = node.container
+  return {
+    ...node,
+    container: {
+      ...container,
+      entry: container.entry ? `${prefix}${container.entry}` : '',
+      exit: container.exit ? `${prefix}${container.exit}` : '',
+      nodes: container.nodes.map((containerNode) => ({
+        ...prefixBranches(prefixContainers(containerNode, prefix, lane), prefix, lane),
+        id: `${prefix}${containerNode.id}`,
+        lane,
+      })),
+      edges: container.edges.map((edge) => ({
+        source: `${prefix}${edge.source}`,
+        target: `${prefix}${edge.target}`,
+      })),
+    },
   }
 }
 

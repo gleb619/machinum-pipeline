@@ -1,3 +1,4 @@
+import type { ExchangeMeta, Variable } from './exchange.js'
 import type { FilterStepStats } from './filter.js'
 import type { LogFormat } from './logging.js'
 
@@ -79,6 +80,37 @@ export interface RunStateData {
 }
 
 /**
+ * Debug/replay options — pause the run right after one engine step.
+ */
+export interface RunnerDebugOptions {
+  /**
+   * 1-based index into the pipeline's `steps` array (the same index the graph UI uses for
+   * a node id). After that step finishes, the Runner persists the exchange that left it to
+   * `.mt/runs/<runId>/debug.json` and pauses the run (resumable, no failure).
+   */
+  stopAfterStep: number
+}
+
+/**
+ * Snapshot persisted to `.mt/runs/<runId>/debug.json` when `stopAfterStep` is reached.
+ *
+ * `stepIndex` is the 1-based engine step index that just finished; `exchange` is the
+ * output of that step (the `next(ex)` result of its around interceptor).
+ */
+export interface DebugSnapshot {
+  runId: string
+  pipelineId: string
+  stepIndex: number
+  exchange: {
+    id: string
+    item: unknown
+    meta: ExchangeMeta
+    variables: Variable[]
+  }
+  at: string
+}
+
+/**
  * Runner constructor options — provenance recorded into state.json so a run can be
  * resumed (`mt resume <runId>`) without the operator remembering the pipeline file.
  */
@@ -91,6 +123,8 @@ export interface RunnerOptions {
   events?: RunEventListener[]
   /** Console and per-step log format; `json` emits one JSON object per line. */
   logFormat?: LogFormat
+  /** Stop after a selected step and persist the exchange that left it (replay-to-step). */
+  debug?: RunnerDebugOptions
 }
 
 /**

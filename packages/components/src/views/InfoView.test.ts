@@ -1,11 +1,16 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { runInstall } from '../lib/chrome-api'
 import { type InfoDocument, fetchInfo } from '../lib/info-api'
+import { useNotifications } from '../lib/notifications'
 import InfoView from './InfoView.vue'
 
 vi.mock('../lib/info-api', () => ({ fetchInfo: vi.fn() }))
+vi.mock('../lib/chrome-api', () => ({ runInstall: vi.fn() }))
 
 const fetchMock = vi.mocked(fetchInfo)
+const runInstallMock = vi.mocked(runInstall)
+const notifications = useNotifications()
 
 const INFO: InfoDocument = {
   schemaVersion: 1,
@@ -67,10 +72,13 @@ const INFO: InfoDocument = {
 }
 
 beforeEach(() => {
+  notifications.clear()
   fetchMock.mockResolvedValue(INFO)
+  runInstallMock.mockResolvedValue({ ok: true, message: 'Install script completed' })
 })
 
 afterEach(() => {
+  notifications.clear()
   vi.clearAllMocks()
 })
 
@@ -111,6 +119,82 @@ describe('InfoView', () => {
     await flushPromises()
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[data-testid="info-project"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('runs the install script from the project card and refreshes info', async () => {
+    const installed: InfoDocument = {
+      ...INFO,
+      config: { ...INFO.config, scripts: { install: 'scripts/install.ts' } },
+    }
+    fetchMock.mockResolvedValue(installed)
+    const wrapper = mount(InfoView)
+    await flushPromises()
+
+    const button = wrapper.get('[data-testid="info-install"]')
+    expect(button.text()).toBe('Install project')
+    await button.trigger('click')
+    await flushPromises()
+
+    expect(runInstallMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(notifications.notifications).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          severity: 'success',
+          source: 'install',
+          title: 'Install script completed',
+        }),
+      ]),
+    )
+    wrapper.unmount()
+  })
+
+  it('reports a failed install without throwing', async () => {
+    const installed: InfoDocument = {
+      ...INFO,
+      config: { ...INFO.config, scripts: { install: 'scripts/install.ts' } },
+    }
+    fetchMock.mockResolvedValue(installed)
+    runInstallMock.mockRejectedValueOnce(new Error('HTTP 500'))
+    const wrapper = mount(InfoView)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="info-install"]').trigger('click')
+    await flushPromises()
+
+    expect(notifications.notifications).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          severity: 'error',
+          source: 'install',
+          title: 'Install failed',
+          message: 'HTTP 500',
+        }),
+      ]),
+    )
+    wrapper.unmount()
+  })
+
+  it('shows a muted hint and warns once when no install script exists', async () => {
+    const missing: InfoDocument = {
+      ...INFO,
+      config: { ...INFO.config, scripts: {} },
+    }
+    fetchMock.mockResolvedValue(missing)
+    const wrapper = mount(InfoView)
+    await flushPromises()
+
+    const control = wrapper.get('[data-testid="info-install"]')
+    expect(control.text()).toBe('No install script')
+    expect(control.element.tagName).toBe('SPAN')
+    expect(control.classes()).toContain('text-gray-400')
+
+    const warnings = notifications.notifications.filter(
+      (entry) => entry.title === 'Project is not installed',
+    )
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toEqual(expect.objectContaining({ severity: 'warning', source: 'info' }))
     wrapper.unmount()
   })
 })

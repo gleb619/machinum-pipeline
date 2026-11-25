@@ -21,11 +21,21 @@ export interface StepLocation {
   readonly column?: number
 }
 
+/** Compact nested-pipeline summary shown in the node body. */
+export interface StepContainerInfo {
+  readonly mode: 'subflow' | 'batch'
+  readonly size?: number
+}
+
 export interface StepNodeData {
   readonly kind: StepKind
   readonly name: string
   /** Raw engine step type, e.g. `batch`, `split` or `filter`. */
   readonly step: string
+  /** Declared tool version. */
+  readonly version?: string
+  /** Nested `subflow`/`batch` summary. */
+  readonly container?: StepContainerInfo
   readonly loc?: StepLocation
 }
 
@@ -144,7 +154,7 @@ export function batchSizeOf(name: string): number | undefined {
   return Number.isFinite(size) ? size : undefined
 }
 
-/** Body lines: the URI for endpoints, the raw step type elsewhere, batch size when present. */
+/** Body lines: URI, step type, tool version, batch size and nested-container summary. */
 export function configLines(data: StepNodeData): ConfigLine[] {
   const lines: ConfigLine[] = []
   if (data.kind === 'source' || data.kind === 'target' || data.kind === 'events') {
@@ -152,8 +162,18 @@ export function configLines(data: StepNodeData): ConfigLine[] {
   } else {
     lines.push({ label: 'step', value: data.step })
   }
+  if (data.kind === 'tool' && data.version) {
+    lines.push({ label: 'version', value: data.version })
+  }
   const size = batchSizeOf(data.name)
   if (size !== undefined) lines.push({ label: 'batch', value: `size ${size}` })
+  if (data.container) {
+    const { mode, size: containerSize } = data.container
+    lines.push({
+      label: 'container',
+      value: containerSize === undefined ? mode : `${mode} size ${containerSize}`,
+    })
+  }
   return lines
 }
 
@@ -161,12 +181,16 @@ export function toStepNodeData(node: {
   readonly kind: string
   readonly name: string
   readonly step: string
+  readonly version?: string
+  readonly container?: StepContainerInfo
   readonly loc?: StepLocation
 }): StepNodeData {
   return {
     kind: normalizeStepKind(node.kind),
     name: node.name,
     step: node.step,
+    ...(node.version ? { version: node.version } : {}),
+    ...(node.container ? { container: node.container } : {}),
     ...(node.loc ? { loc: node.loc } : {}),
   }
 }
