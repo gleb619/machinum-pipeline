@@ -49,6 +49,12 @@ describe('UC-27 - Admin API Routes & Config (architectural)', () => {
     expect(await fileExists('../server/routes/api/pipelines.ts')).toBe(true)
   })
 
+  it('project selector, inspect and install routes exist', async () => {
+    expect(await fileExists('../server/routes/api/projects.ts')).toBe(true)
+    expect(await fileExists('../server/routes/api/install.ts')).toBe(true)
+    expect(await fileExists('../server/routes/api/runs/[id]/inspect.ts')).toBe(true)
+  })
+
   it('cross-process ingest register route exists', async () => {
     expect(await fileExists('../server/routes/api/ingest/register.ts')).toBe(true)
   })
