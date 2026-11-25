@@ -12,6 +12,8 @@ Admin server (h3 handlers; Nitro file-routing for dev, plain h3 + `node:http` fo
 packages/webui/server/routes/api/
 ├── health.ts                         # GET /api/health
 ├── info.ts                           # GET /api/info — `mt info` document (secrets masked)
+├── install.ts                        # POST /api/install — run mt.json scripts.install
+├── projects.ts                       # GET /api/projects — sibling projects for the selector
 ├── pipelines.ts                      # GET /api/pipelines — list discovered pipelines
 ├── pipelines/
 │   ├── explain.ts                    # GET /api/pipelines/explain?declared= — mt explain JSON
@@ -34,12 +36,27 @@ packages/webui/server/routes/api/
 │       ├── items.ts                  # GET /api/runs/:id/items — paginated envelope list
 │       ├── events.ts                 # GET SSE stream / POST NDJSON worker event ingest
 │       ├── artifacts.ts              # GET /api/runs/:id/artifacts — T203 output manifest
+│       ├── inspect.ts                # GET /api/runs/:id/inspect — mt inspect as JSON
 │       ├── pause.ts                  # POST /api/runs/:id/pause — 404 unless the Runner is live here
 │       └── resume.ts                 # POST /api/runs/:id/resume — same registry lookup
 └── sync/
     ├── manifest.ts                   # GET /api/sync/manifest?projectId&scope&runId
     └── files.ts                      # GET/PUT /api/sync/files (length-prefixed frames)
 ```
+
+## Project selection
+
+`GET /api/projects` lists the served root plus every sibling directory with an `mt.json`. The UI
+shows a selector only when there are two or more, and puts the id in the path before the fragment
+(`/mt/p/<id>/#/pipelines`). Every API request then carries `x-mt-project: <id>`; `serveRootOf`
+maps that to `<parent-of-MT_PROJECT_ROOT>/<id>` after `isValidProjectId` **and** an `mt.json`
+existence check. Empty, malformed, traversal or unknown ids keep the base root.
+
+## Inspect and install
+
+`GET /api/runs/:id/inspect` mirrors `mt inspect`: run summary, checkpoint tree, the last 20 log
+lines and dead-letter summaries. `POST /api/install` runs `mt.json -> scripts.install` with the
+same Runner/Process path as `mt install`; missing scripts are a 400 and concurrent calls a 409.
 
 ## UI settings
 
