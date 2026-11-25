@@ -3,13 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
-import type {
-  DebugSnapshot,
-  GlobalContext,
-  Pipeline,
-  RunStateData,
-  Tool,
-} from '../../src/types.js'
+import type { DebugSnapshot, GlobalContext, Pipeline, RunStateData, Tool } from '../../src/types.js'
 
 const fastRetry = { max: 0, backoffMs: 0, strategy: 'fixed' as const }
 
