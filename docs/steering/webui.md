@@ -39,6 +39,10 @@ packages/webui/server/routes/api/
 
 ## Pipeline graph & source (T268)
 
+`GET /api/pipelines` returns `{ path, declared }[]` from `discoverPipelines()` in `@mt/core`, so
+`mt.json -> imports` are merged by `readMtConfig`. A malformed config surfaces as an error (500),
+not an empty list; declared files that do not exist are skipped.
+
 Two read-only routes feed the UI pipeline viewer. Both take one query parameter, `declared` — the
 `mt.json -> pipelines` entry naming the pipeline — and both answer only for paths listed there.
 

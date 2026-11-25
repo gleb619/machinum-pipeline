@@ -1,5 +1,11 @@
 {
   "imports": ["./mt.local.json"],
+  "pipelines": [
+    "pipelines/normalization.ts",
+    "pipelines/preparation.ts",
+    "pipelines/translation.ts",
+    "pipelines/filtering.ts"
+  ],
   "project": {
     "name": "sample2-practical"
   },

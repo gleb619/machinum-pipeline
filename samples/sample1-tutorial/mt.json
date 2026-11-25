@@ -1,5 +1,19 @@
 {
   "imports": ["./mt.local.json"],
+  "pipelines": [
+    "pipelines/pipe01-beginning.ts",
+    "pipelines/pipe02-waypoints.ts",
+    "pipelines/pipe03-tools-multitool.ts",
+    "pipelines/pipe04-forks.ts",
+    "pipelines/pipe05-chunks-ladder.ts",
+    "pipelines/pipe06-stop-resume.ts",
+    "pipelines/pipe07-normalize-analyze.ts",
+    "pipelines/pipe08-translate-mock.ts",
+    "pipelines/pipe09-llm-tools.ts",
+    "pipelines/pipe10-secrets.ts",
+    "pipelines/pipe11-git-persist.ts",
+    "pipelines/pipe12-filters.ts"
+  ],
   "project": {
     "name": "sample1-tutorial"
   },
