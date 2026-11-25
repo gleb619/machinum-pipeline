@@ -139,24 +139,43 @@ function hint(label: string, shortcut: string): string {
         class="font-serif text-lg font-semibold text-gray-900"
         >mt</span
       >
-      <span v-if="title" class="truncate text-sm text-gray-600">&#9656; {{ title }}</span>
-      <select
+      <div
         v-if="projects.length > 1"
-        data-testid="project-select"
-        aria-label="Project"
-        :value="selectedProject"
-        class="h-6 max-w-[180px] rounded border border-gray-300 bg-white px-1 text-[11px] text-gray-700"
-        @change="onProjectChange"
+        data-testid="project-select-wrap"
+        class="relative inline-flex h-6 max-w-[180px] items-center rounded-md border border-gray-300 bg-white shadow-sm transition-colors hover:border-gray-400 focus-within:border-blue-400 focus-within:ring-1 focus-within:ring-blue-400/40"
       >
-        <option
-          v-for="entry in projects"
-          :key="entry.id"
-          :value="entry.id"
-          :selected="entry.id === selectedProject"
+        <span aria-hidden="true" class="ml-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500" />
+        <select
+          data-testid="project-select"
+          aria-label="Project"
+          :value="selectedProject"
+          class="h-full w-full min-w-0 cursor-pointer appearance-none truncate bg-transparent py-0 pl-1.5 pr-5 text-[11px] font-medium text-gray-700 focus:outline-none"
+          @change="onProjectChange"
         >
-          {{ entry.name }}
-        </option>
-      </select>
+          <option
+            v-for="entry in projects"
+            :key="entry.id"
+            :value="entry.id"
+            :selected="entry.id === selectedProject"
+          >
+            {{ entry.name }}
+          </option>
+        </select>
+        <svg
+          aria-hidden="true"
+          data-testid="project-select-chevron"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="pointer-events-none absolute right-1 h-3 w-3 text-gray-400"
+        >
+          <path v-for="d in ICONS.chevronDown" :key="d" :d="d" />
+        </svg>
+      </div>
+      <span v-if="title" class="truncate text-sm text-gray-600">&#9656; {{ title }}</span>
     </div>
 
     <div class="flex flex-1 items-center justify-center gap-2">

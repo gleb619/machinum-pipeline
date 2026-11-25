@@ -251,8 +251,12 @@ onBeforeUnmount(() => {
               : VIEW_TITLES[screen]
           "
           data-tooltip-align="start"
-          class="flex h-10 w-full items-center justify-center border-l-2 text-gray-500 hover:text-gray-900"
-          :class="screen === activeView ? 'border-blue-400 text-gray-900' : 'border-transparent'"
+          class="flex h-10 w-full items-center justify-center border-l-2"
+          :class="
+            screen === activeView
+              ? 'border-blue-400 bg-blue-50/70 font-medium text-blue-600'
+              : 'border-transparent text-gray-500 hover:text-gray-900'
+          "
           @click="onRailClick(screen)"
         >
           <svg
@@ -285,8 +289,12 @@ onBeforeUnmount(() => {
         :title="VIEW_TITLES.settings"
         :data-tooltip="VIEW_TITLES.settings"
         data-tooltip-align="start"
-        class="flex h-10 w-full items-center justify-center border-l-2 border-transparent text-gray-500 hover:text-gray-900"
-        :class="activeView === 'settings' ? 'border-blue-400 text-gray-900' : ''"
+        class="flex h-10 w-full items-center justify-center border-l-2"
+        :class="
+          activeView === 'settings'
+            ? 'border-blue-400 bg-blue-50/70 font-medium text-blue-600'
+            : 'border-transparent text-gray-500 hover:text-gray-900'
+        "
         @click="onRailClick('settings')"
       >
         <svg

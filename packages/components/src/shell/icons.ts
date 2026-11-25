@@ -36,6 +36,8 @@ export type IconName =
   | 'install'
   | 'tabs'
   | 'chevronDown'
+  | 'chevronLeft'
+  | 'chevronRight'
 
 export const ICONS: Readonly<Record<IconName, readonly string[]>> = {
   play: ['M5.5 3.5 12 8l-6.5 4.5z'],
@@ -69,4 +71,6 @@ export const ICONS: Readonly<Record<IconName, readonly string[]>> = {
   install: ['M8 3v6', 'M5.5 6.5 8 9l2.5-2.5', 'M3.5 12.5h9'],
   tabs: ['M3 5h7v7H3z', 'M6 3h7v7'],
   chevronDown: ['M4.5 6.5 8 10l3.5-3.5'],
+  chevronLeft: ['M10 3.5 5.5 8l4.5 4.5'],
+  chevronRight: ['M6 3.5 10.5 8 6 12.5'],
 }

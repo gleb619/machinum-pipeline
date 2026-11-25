@@ -761,6 +761,7 @@ onBeforeUnmount(() => {
 
       <div class="flex min-w-0 flex-1 flex-col">
         <WorkspaceHeader
+          v-if="activeTab?.kind === 'doc'"
           :mode="ui.mode"
           :can-explain="activePipeline !== null"
           :can-inspect="activeRunId !== null"

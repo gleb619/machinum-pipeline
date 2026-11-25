@@ -4,6 +4,7 @@ import { BUTTONS, HOTKEYS } from '../lib/contract'
 import type { ProjectOption } from '../lib/projects-api'
 import { AUTOSAVE_LABELS, AUTOSAVE_MODES, type AutosaveMode } from '../lib/ui-settings'
 import Toolbar from './Toolbar.vue'
+import { ICONS } from './icons'
 import type { ToolbarTarget } from './types'
 
 function mountToolbar(target: ToolbarTarget | null, title = '', autosave: AutosaveMode = 'manual') {
@@ -143,6 +144,82 @@ describe('Toolbar', () => {
     const wrapper = mountToolbar(null, 'demo.ts')
     expect(wrapper.text()).toContain('mt')
     expect(wrapper.text()).toContain('demo.ts')
+  })
+
+  it('renders the title even when no projects are discovered', () => {
+    const wrapper = mount(Toolbar, { props: { title: 'demo.ts', target: null, projects: [] } })
+    expect(wrapper.get('span.truncate').text()).toBe('▸ demo.ts')
+    expect(wrapper.find('[data-testid="project-select"]').exists()).toBe(false)
+  })
+
+  it('orders logo, project selector and title inside the first header row', () => {
+    const wrapper = mount(Toolbar, {
+      props: { title: 'demo.ts', target: null, projects: [CURRENT, OTHER] },
+    })
+    const row = wrapper.get('header > div')
+    const order = Array.from(row.element.children).map(
+      (el) => el.getAttribute('data-testid') ?? el.textContent?.trim(),
+    )
+    expect(order.slice(0, 3)).toEqual(['toolbar-logo', 'project-select-wrap', '▸ demo.ts'])
+  })
+
+  it('styles the selector wrapper as the chrome owner', () => {
+    const wrapper = mount(Toolbar, {
+      props: { title: '', target: null, projects: [CURRENT, OTHER] },
+    })
+    const wrap = wrapper.get('[data-testid="project-select-wrap"]')
+    for (const cls of [
+      'relative',
+      'inline-flex',
+      'items-center',
+      'h-6',
+      'max-w-[180px]',
+      'rounded-md',
+      'border',
+      'border-gray-300',
+      'bg-white',
+      'shadow-sm',
+      'transition-colors',
+      'hover:border-gray-400',
+      'focus-within:border-blue-400',
+      'focus-within:ring-1',
+      'focus-within:ring-blue-400/40',
+    ]) {
+      expect(wrap.classes()).toContain(cls)
+    }
+    const dot = wrap.get('span[aria-hidden="true"]')
+    expect(dot.classes()).toEqual(
+      expect.arrayContaining(['h-1.5', 'w-1.5', 'rounded-full', 'bg-blue-500']),
+    )
+  })
+
+  it('keeps the native select transparent and adds a passive chevron', () => {
+    const wrapper = mount(Toolbar, {
+      props: { title: '', target: null, projects: [CURRENT, OTHER] },
+    })
+    const wrap = wrapper.get('[data-testid="project-select-wrap"]')
+    const select = wrap.get('select[data-testid="project-select"]')
+    for (const cls of [
+      'appearance-none',
+      'bg-transparent',
+      'py-0',
+      'pl-1.5',
+      'pr-5',
+      'text-[11px]',
+      'font-medium',
+      'text-gray-700',
+      'focus:outline-none',
+    ]) {
+      expect(select.classes()).toContain(cls)
+    }
+    expect(select.classes()).not.toContain('border')
+    expect(select.classes()).not.toContain('bg-white')
+
+    const chevron = wrap.get('svg[data-testid="project-select-chevron"]')
+    expect(chevron.classes()).toEqual(
+      expect.arrayContaining(['absolute', 'right-1', 'pointer-events-none']),
+    )
+    expect(chevron.findAll('path')).toHaveLength(ICONS.chevronDown.length)
   })
 
   it('hides the project selector with zero or one project', () => {

@@ -124,7 +124,9 @@ describe('App chrome', () => {
     await select.setValue('flow')
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="mode-flow"]').attributes('aria-pressed')).toBe('true')
+    expect((wrapper.get('[data-testid="settings-mode"]').element as HTMLSelectElement).value).toBe(
+      'flow',
+    )
     const stored = JSON.parse(window.localStorage.getItem('mt-ui-settings') ?? '{}')
     expect(stored.mode).toBe('flow')
     wrapper.unmount()
@@ -146,6 +148,7 @@ describe('App chrome', () => {
   })
 
   it('runs the install script from the header when the project declares one', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
     const wrapper = mount(App)
     await flushPromises()
 
@@ -186,5 +189,18 @@ describe('App chrome', () => {
 
     expect(tabTitles(wrapper)).toEqual(['Runs'])
     wrapper.unmount()
+  })
+  it('shows the workspace header only on document tabs, never on screens', async () => {
+    window.history.replaceState(null, '', '/#/pipelines')
+    const views = mount(App)
+    await flushPromises()
+    expect(views.find('[data-testid="workspace-header"]').exists()).toBe(false)
+    views.unmount()
+
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const editor = mount(App)
+    await flushPromises()
+    expect(editor.find('[data-testid="workspace-header"]').exists()).toBe(true)
+    editor.unmount()
   })
 })

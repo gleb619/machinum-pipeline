@@ -73,6 +73,29 @@ describe('Sidebar', () => {
     ])
   })
 
+  it('marks the active rail screen with the blue accent and leaves others neutral', () => {
+    const wrapper = mountSidebar({ activeView: 'pipelines' })
+    const active = wrapper.get('button[aria-label="Pipelines"]')
+    const inactive = wrapper.get('button[aria-label="Runs"]')
+
+    expect(active.classes()).toEqual(
+      expect.arrayContaining(['border-blue-400', 'bg-blue-50/70', 'text-blue-600', 'font-medium']),
+    )
+    expect(inactive.classes()).toEqual(
+      expect.arrayContaining(['border-transparent', 'text-gray-500', 'hover:text-gray-900']),
+    )
+    expect(inactive.classes()).not.toContain('bg-blue-50/70')
+    expect(inactive.classes()).not.toContain('text-blue-600')
+    expect(inactive.classes()).not.toContain('font-medium')
+  })
+
+  it('applies the active rail accent to the pinned Settings button', () => {
+    const wrapper = mountSidebar({ activeView: 'settings' })
+    expect(wrapper.get('button[aria-label="Settings"]').classes()).toEqual(
+      expect.arrayContaining(['border-blue-400', 'bg-blue-50/70', 'text-blue-600', 'font-medium']),
+    )
+  })
+
   it('gives the toggle button the expanded and controls attributes', () => {
     const wrapper = mountSidebar({ collapsed: false })
     const toggle = wrapper.get('button[aria-label="Toggle sidebar panel"]')

@@ -93,3 +93,13 @@ html.show-hotkeys [data-tooltip]:disabled::after,
 html.show-hotkeys [data-tooltip]:disabled::before {
   opacity: 0.55;
 }
+
+/* Tab strip scrolls programmatically but never shows a native scrollbar. */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}

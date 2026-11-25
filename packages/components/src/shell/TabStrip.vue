@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { stateColor, stateLabel } from '../lib/contract'
 import { type TabRef, viewNameFromId } from '../workspace/routes'
 import { ICONS, type IconName } from './icons'
@@ -31,6 +31,16 @@ const emit = defineEmits<{
 const menuOpen = ref(false)
 const draggingId = ref<string | null>(null)
 const dropTargetId = ref<string | null>(null)
+const scroller = ref<HTMLDivElement | null>(null)
+
+const activeIndex = computed(() => props.tabs.findIndex((tab) => tab.id === props.activeId))
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const canActivatePrevious = computed(() => activeIndex.value > 0)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const canActivateNext = computed(
+  () => activeIndex.value >= 0 && activeIndex.value < props.tabs.length - 1,
+)
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const MENU_ACTIONS: ReadonlyArray<{ action: TabMenuAction; label: string }> = [
@@ -71,6 +81,24 @@ function isActive(tab: TabRef): boolean {
 function isDirty(tab: TabRef): boolean {
   return props.dirtyIds?.includes(tab.id) ?? false
 }
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function activateNeighbor(offset: number): void {
+  const target = props.tabs[activeIndex.value + offset]
+  if (target) emit('activate', target.id)
+}
+
+/** Keep the active tab visible without reintroducing a native scrollbar. */
+function scrollActiveIntoView(): void {
+  const active = scroller.value?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+  active?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+}
+
+watch(
+  () => props.activeId,
+  () => scrollActiveIntoView(),
+  { flush: 'post' },
+)
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function badgeState(tab: TabRef): string {
@@ -129,10 +157,11 @@ function dropOn(targetId: string): void {
     class="flex h-8 shrink-0 items-stretch border-b border-gray-300 bg-gray-100"
   >
     <div
+      ref="scroller"
       role="tablist"
       aria-label="Workspace tabs"
       data-testid="tabstrip-tabs"
-      class="flex min-w-0 flex-1 items-stretch overflow-x-auto"
+      class="scrollbar-none flex min-w-0 flex-1 items-stretch overflow-x-auto"
     >
       <div
         v-for="tab in tabs"
@@ -210,6 +239,51 @@ function dropOn(targetId: string): void {
           &times;
         </button>
       </div>
+    </div>
+
+    <div class="flex shrink-0 items-stretch border-l border-gray-300">
+      <button
+        type="button"
+        aria-label="Previous tab"
+        data-testid="tabstrip-nav-left"
+        :disabled="!canActivatePrevious"
+        class="flex h-8 w-7 items-center justify-center text-gray-600 hover:text-gray-900 disabled:cursor-default disabled:text-gray-400 disabled:hover:text-gray-400"
+        @click="activateNeighbor(-1)"
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-3.5 w-3.5"
+        >
+          <path v-for="d in ICONS.chevronLeft" :key="d" :d="d" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        aria-label="Next tab"
+        data-testid="tabstrip-nav-right"
+        :disabled="!canActivateNext"
+        class="flex h-8 w-7 items-center justify-center text-gray-600 hover:text-gray-900 disabled:cursor-default disabled:text-gray-400 disabled:hover:text-gray-400"
+        @click="activateNeighbor(1)"
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-3.5 w-3.5"
+        >
+          <path v-for="d in ICONS.chevronRight" :key="d" :d="d" />
+        </svg>
+      </button>
     </div>
 
     <div class="relative shrink-0 border-l border-gray-300">

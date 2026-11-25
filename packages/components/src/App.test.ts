@@ -92,7 +92,8 @@ describe('App shell', () => {
     expect(wrapper.find('[data-testid="app-shell"]').exists()).toBe(true)
     expect(wrapper.find('[role="tablist"][aria-orientation="vertical"]').exists()).toBe(true)
     expect(wrapper.find('[aria-label="Workspace tabs"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="workspace-header"]').exists()).toBe(true)
+    // The workspace header belongs to document tabs (pipeline/run), not to the screens.
+    expect(wrapper.find('[data-testid="workspace-header"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="workspace-panes"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="main-pane"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="status-bar"]').exists()).toBe(true)
@@ -454,7 +455,7 @@ describe('App shell', () => {
     const wrapper = mount(App)
     await flushPromises()
 
-    expect(wrapper.get('button[data-testid="mode-flow"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[data-testid="workspace-header"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="main-pane"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="graph-pane-slot"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="runs-view"]').exists()).toBe(true)
@@ -464,21 +465,16 @@ describe('App shell', () => {
     wrapper.unmount()
   })
 
-  it('places Explain before the layout group and only enables it on a pipeline', async () => {
-    const wrapper = mount(App)
-    await flushPromises()
-    const explain = wrapper.get('[data-testid="explain-button"]')
-    const group = wrapper.get('[role="group"][aria-label="Workspace layout"]')
-    expect(
-      explain.element.compareDocumentPosition(group.element) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    expect(explain.attributes('disabled')).toBeDefined()
-    wrapper.unmount()
-
+  it('renders Explain before the layout group on a pipeline tab', async () => {
     window.history.replaceState(null, '', '/#/p/samples/demo.ts')
     const pipeline = mount(App)
     await flushPromises()
-    expect(pipeline.get('[data-testid="explain-button"]').attributes('disabled')).toBeUndefined()
+    const explain = pipeline.get('[data-testid="explain-button"]')
+    const group = pipeline.get('[role="group"][aria-label="Workspace layout"]')
+    expect(
+      explain.element.compareDocumentPosition(group.element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(explain.attributes('disabled')).toBeUndefined()
     pipeline.unmount()
   })
 

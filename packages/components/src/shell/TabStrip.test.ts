@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { pipelineTab, runTab, viewTab } from '../workspace/routes'
 import TabStrip from './TabStrip.vue'
 import { ICONS } from './icons'
@@ -105,6 +105,65 @@ describe('TabStrip', () => {
     await wrapper.get('[data-testid="tabstrip-menu-button"]').trigger('click')
     expect(wrapper.find('[data-testid="tabstrip-menu"]').exists()).toBe(true)
     expect(pathData(wrapper, '[data-testid="tabstrip-menu-button"]')).toEqual([...ICONS.tabs])
+  })
+
+  it('clips the tab row without showing a horizontal scrollbar', () => {
+    const tabs = mountStrip().get('[data-testid="tabstrip-tabs"]')
+    expect(tabs.classes()).toContain('scrollbar-none')
+    expect(tabs.classes()).not.toContain('overflow-hidden')
+  })
+
+  it('exposes explicit previous and next tab buttons with chevron icons', () => {
+    const wrapper = mountStrip()
+    const previous = wrapper.get('[data-testid="tabstrip-nav-left"]')
+    const next = wrapper.get('[data-testid="tabstrip-nav-right"]')
+
+    expect(previous.attributes('aria-label')).toBe('Previous tab')
+    expect(next.attributes('aria-label')).toBe('Next tab')
+    expect(previous.classes()).toEqual(expect.arrayContaining(['h-8', 'w-7']))
+    expect(next.classes()).toEqual(expect.arrayContaining(['h-8', 'w-7']))
+    expect(pathData(wrapper, '[data-testid="tabstrip-nav-left"]')).toEqual([...ICONS.chevronLeft])
+    expect(pathData(wrapper, '[data-testid="tabstrip-nav-right"]')).toEqual([...ICONS.chevronRight])
+  })
+
+  it('activates the previous and next tab in open order', async () => {
+    const wrapper = mountStrip({ activeId: 'pipeline:samples/demo.ts' })
+
+    await wrapper.get('[data-testid="tabstrip-nav-left"]').trigger('click')
+    await wrapper.get('[data-testid="tabstrip-nav-right"]').trigger('click')
+
+    expect(wrapper.emitted('activate')).toEqual([['view:pipelines'], ['run:abcdef12-3456']])
+  })
+
+  it('disables navigation at the corresponding end of the tab list', () => {
+    const first = mountStrip({ activeId: 'view:pipelines' })
+    expect(
+      (first.get('[data-testid="tabstrip-nav-left"]').element as HTMLButtonElement).disabled,
+    ).toBe(true)
+    expect(
+      (first.get('[data-testid="tabstrip-nav-right"]').element as HTMLButtonElement).disabled,
+    ).toBe(false)
+
+    const last = mountStrip({ activeId: 'run:abcdef12-3456' })
+    expect(
+      (last.get('[data-testid="tabstrip-nav-left"]').element as HTMLButtonElement).disabled,
+    ).toBe(false)
+    expect(
+      (last.get('[data-testid="tabstrip-nav-right"]').element as HTMLButtonElement).disabled,
+    ).toBe(true)
+  })
+
+  it('scrolls the active tab into view when the active tab changes', async () => {
+    const wrapper = mountStrip()
+    const active = wrapper.get('[data-testid="tabstrip-tab-pipeline-samples-demo-ts"]')
+    const scrollIntoView = vi.fn()
+    const element = active.element as HTMLElement
+    element.scrollIntoView = scrollIntoView
+
+    await wrapper.setProps({ activeId: 'pipeline:samples/demo.ts' })
+    await wrapper.vm.$nextTick()
+
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
   })
 
   it('closes a tab from its close button', async () => {
