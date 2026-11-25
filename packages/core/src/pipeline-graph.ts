@@ -8,7 +8,32 @@ import type { PipelineStep, RetryPolicy } from './types.js'
  */
 
 /** Node kind the UI draws (docs/steering/layout.md §10.5). */
-export type PipelineNodeKind = 'source' | 'tool' | 'flatMap' | 'tap' | 'subflow' | 'fork' | 'target'
+export type PipelineNodeKind =
+  | 'source'
+  | 'tool'
+  | 'flatMap'
+  | 'tap'
+  | 'subflow'
+  | 'fork'
+  | 'target'
+  /** Event-bus endpoint: a `source`/`target` step whose URI scheme is `events` or `emit`. */
+  | 'events'
+
+/**
+ * One parallel lane of a `.fork()`. `nodes`/`edges` form a self-contained graph whose ids are
+ * prefixed with the owning fork node id, so every id is unique inside the whole graph.
+ */
+export interface PipelineGraphBranch {
+  /** Nested pipeline id, used as the lane label. */
+  name: string
+  pipelineId: string
+  /** First node id of the branch (empty when the nested pipeline has no steps). */
+  entry: string
+  /** Last node id of the branch (empty when the nested pipeline has no steps). */
+  exit: string
+  nodes: PipelineGraphNode[]
+  edges: PipelineGraphEdge[]
+}
 
 export interface PipelineGraphNode {
   /** Stable within one graph: `<pipelineId>#<1-based step index>`. */
@@ -30,6 +55,8 @@ export interface PipelineGraphNode {
   concurrency?: number
   cacheable?: boolean
   idempotent?: boolean
+  /** Parallel lanes of a `fork` step, one per nested pipeline; absent on every other node. */
+  branches?: PipelineGraphBranch[]
   /** Reserved for a future source location; v1 never emits it (runtime modules carry no AST). */
   loc?: { line: number; column?: number }
 }
@@ -47,16 +74,36 @@ export interface PipelineGraph {
 
 /**
  * Map one explained pipeline to a graph. Pure: reads the already-computed explanation, performs no
- * I/O, touches no registry. Nested pipelines are one node each (v1).
+ * I/O, touches no registry. A `fork` step keeps its nested pipelines as parallel branches.
  */
 export function buildPipelineGraph(explanation: ExplainedPipeline): PipelineGraph {
-  const nodes: PipelineGraphNode[] = explanation.steps.map((step) => ({
-    id: `${explanation.id}#${step.index}`,
-    kind: kindOf(step),
-    name: nodeName(step),
-    step: step.type,
-    ...detailsOf(step),
-  }))
+  const { nodes, edges } = buildNodes(explanation, '')
+  return { name: explanation.id, nodes, edges }
+}
+
+interface GraphParts {
+  nodes: PipelineGraphNode[]
+  edges: PipelineGraphEdge[]
+}
+
+/**
+ * Build nodes/edges of one explained pipeline. `prefix` keeps the ids globally unique when the
+ * pipeline is a fork branch (`<forkNodeId>::`) or nests deeper.
+ */
+function buildNodes(explanation: ExplainedPipeline, prefix: string): GraphParts {
+  const nodes: PipelineGraphNode[] = explanation.steps.map((step) => {
+    const node: PipelineGraphNode = {
+      id: `${prefix}${explanation.id}#${step.index}`,
+      kind: kindOf(step),
+      name: nodeName(step),
+      step: step.type,
+      ...detailsOf(step),
+    }
+    if (step.type === 'fork' && step.nested && step.nested.length > 0) {
+      node.branches = step.nested.map((nested) => buildBranch(nested, node.id))
+    }
+    return node
+  })
   const edges: PipelineGraphEdge[] = []
   for (let i = 1; i < nodes.length; i++) {
     edges.push({
@@ -64,7 +111,20 @@ export function buildPipelineGraph(explanation: ExplainedPipeline): PipelineGrap
       target: (nodes[i] as PipelineGraphNode).id,
     })
   }
-  return { name: explanation.id, nodes, edges }
+  return { nodes, edges }
+}
+
+/** One nested pipeline of a fork as a lane whose node ids start with `<forkNodeId>::`. */
+function buildBranch(nested: ExplainedPipeline, forkNodeId: string): PipelineGraphBranch {
+  const { nodes, edges } = buildNodes(nested, `${forkNodeId}::`)
+  return {
+    name: nested.id,
+    pipelineId: nested.id,
+    entry: nodes[0]?.id ?? '',
+    exit: nodes[nodes.length - 1]?.id ?? '',
+    nodes,
+    edges,
+  }
 }
 
 /**
@@ -94,11 +154,11 @@ function detailsOf(step: ExplainedStep): Partial<PipelineGraphNode> {
 function kindOf(step: ExplainedStep): PipelineNodeKind {
   switch (step.type) {
     case 'source':
-      return 'source'
+      return isEventUri(step.uri) ? 'events' : 'source'
     case 'tool':
       return 'tool'
     case 'target':
-      return 'target'
+      return isEventUri(step.uri) ? 'events' : 'target'
     case 'flatmap':
       return 'flatMap'
     case 'tap':
@@ -119,6 +179,15 @@ function kindOf(step: ExplainedStep): PipelineNodeKind {
       return unreachable
     }
   }
+}
+
+/**
+ * True when a source/target URI speaks the event bus (`events://` subscribe, `emit://` publish).
+ * A broken alias keeps the expanded raw URI, so only the scheme decides.
+ */
+function isEventUri(uri: string | undefined): boolean {
+  if (!uri) return false
+  return /^(?:events|emit):/i.test(uri)
 }
 
 function nodeName(step: ExplainedStep): string {

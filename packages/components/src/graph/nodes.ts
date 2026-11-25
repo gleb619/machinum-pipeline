@@ -2,8 +2,17 @@ import type { NodeComponent, NodeTypesObject } from '@vue-flow/core'
 import { type PropType, defineComponent, h } from 'vue'
 import StepNode from './StepNode.vue'
 
-/** The seven graph kinds served by `GET /api/pipelines/graph` (layout.md §10.5). */
-export const STEP_KINDS = ['source', 'tool', 'flatMap', 'tap', 'subflow', 'fork', 'target'] as const
+/** The eight graph kinds served by `GET /api/pipelines/graph` (layout.md §10.5). */
+export const STEP_KINDS = [
+  'source',
+  'tool',
+  'flatMap',
+  'tap',
+  'subflow',
+  'fork',
+  'target',
+  'events',
+] as const
 
 export type StepKind = (typeof STEP_KINDS)[number]
 
@@ -97,6 +106,7 @@ export const nodeTypes = {
   subflow: StepNodeComponent,
   fork: StepNodeComponent,
   target: StepNodeComponent,
+  events: StepNodeComponent,
   lane: LaneNodeComponent,
 } satisfies NodeTypesObject
 
@@ -113,6 +123,7 @@ export const KIND_BADGE: Readonly<Record<StepKind, string>> = {
   subflow: 'border-red-300 bg-red-100 text-red-600',
   fork: 'border-gray-400 bg-gray-200 text-gray-700',
   target: 'border-blue-300 bg-blue-100 text-blue-600',
+  events: 'border-indigo-300 bg-indigo-100 text-indigo-600',
 }
 
 export interface ConfigLine {
@@ -136,7 +147,7 @@ export function batchSizeOf(name: string): number | undefined {
 /** Body lines: the URI for endpoints, the raw step type elsewhere, batch size when present. */
 export function configLines(data: StepNodeData): ConfigLine[] {
   const lines: ConfigLine[] = []
-  if (data.kind === 'source' || data.kind === 'target') {
+  if (data.kind === 'source' || data.kind === 'target' || data.kind === 'events') {
     lines.push({ label: 'uri', value: data.name })
   } else {
     lines.push({ label: 'step', value: data.step })

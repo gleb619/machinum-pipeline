@@ -1,6 +1,12 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { buildExplanation, buildPipelineGraph } from '@mt/core'
+import {
+  buildExplanation,
+  buildPipelineGraph,
+  importPipelineModule,
+  isPipeline,
+  isProcess,
+} from '@mt/core'
 import type { PipelineGraph } from '@mt/core'
 
 interface CacheEntry {
@@ -22,9 +28,11 @@ const inFlight = new Map<string, Promise<PipelineGraph[]>>()
 /**
  * Build (or reuse) the graphs for *every* pipeline in `declared`.
  *
- * A plain pipeline yields one graph; a `defineProcess([...])` yields one graph per process child,
- * in declaration order, so the UI can offer a selector instead of silently showing only the
- * first pipeline.
+ * Every exported runnable contributes its graphs: the default (or legacy `pipeline`) export
+ * first, then the remaining keys alphabetically. A plain pipeline yields one graph; a
+ * `defineProcess([...])` yields one graph per process child, in declaration order. Duplicate
+ * pipelines (the same instance under two export names, or process children also exported
+ * directly) appear once, so the UI can offer a stable selector.
  */
 export async function pipelineGraphsFor(args: {
   projectRoot: string
@@ -55,14 +63,33 @@ export async function pipelineGraphsFor(args: {
   const build = (async () => {
     try {
       // Node's ESM cache would otherwise return the previous version of an edited module.
-      const explanation = await buildExplanation(declared, undefined, projectRoot, {
-        cacheBust: String(pipelineStat.mtimeMs),
-      })
-      const pipelines = explanation.runnable.pipelines
-      if (pipelines.length === 0) {
+      const cacheBust = String(pipelineStat.mtimeMs)
+      const mod = await importPipelineModule(path, { cacheBust })
+      const graphs: PipelineGraph[] = []
+      const seen = new Set<string>()
+      let firstError: unknown
+
+      for (const exportName of runnableExportKeys(mod)) {
+        try {
+          // Same `cacheBust`, so loadRunnable reuses the module imported above.
+          const explanation = await buildExplanation(declared, exportName, projectRoot, {
+            cacheBust,
+          })
+          for (const pipeline of explanation.runnable.pipelines) {
+            if (seen.has(pipeline.id)) continue
+            seen.add(pipeline.id)
+            graphs.push(buildPipelineGraph(pipeline))
+          }
+        } catch (error) {
+          // A broken named export must not hide the runnables that do load.
+          firstError ??= error
+        }
+      }
+
+      if (graphs.length === 0) {
+        if (firstError !== undefined) throw firstError
         throw new Error(`Pipeline '${declared}' has no steps to graph`)
       }
-      const graphs = pipelines.map((pipeline) => buildPipelineGraph(pipeline))
       cache.set(key, {
         pipelineMtimeMs: pipelineStat.mtimeMs,
         pipelineSize: pipelineStat.size,
@@ -76,6 +103,16 @@ export async function pipelineGraphsFor(args: {
   })()
   inFlight.set(key, build)
   return build
+}
+
+/** Exported pipeline/process keys: primary export first, then the rest alphabetically. */
+function runnableExportKeys(mod: Record<string, unknown>): string[] {
+  const primaryKey = 'default' in mod ? 'default' : 'pipeline' in mod ? 'pipeline' : undefined
+  const keys = Object.keys(mod).filter((key) => isPipeline(mod[key]) || isProcess(mod[key]))
+  return [
+    ...(primaryKey !== undefined && keys.includes(primaryKey) ? [primaryKey] : []),
+    ...keys.filter((key) => key !== primaryKey).sort(),
+  ]
 }
 
 /**

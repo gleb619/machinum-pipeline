@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  KIND_BADGE,
   STEP_KINDS,
   batchSizeOf,
   configLines,
@@ -10,12 +11,26 @@ import {
 } from './nodes'
 
 describe('node kind mapping', () => {
-  it('maps all seven pipeline kinds to a custom node component', () => {
-    expect(STEP_KINDS).toEqual(['source', 'tool', 'flatMap', 'tap', 'subflow', 'fork', 'target'])
+  it('maps all eight pipeline kinds to a custom node component', () => {
+    expect(STEP_KINDS).toEqual([
+      'source',
+      'tool',
+      'flatMap',
+      'tap',
+      'subflow',
+      'fork',
+      'target',
+      'events',
+    ])
     for (const kind of STEP_KINDS) {
       expect(nodeTypes[kind]).toBeDefined()
       expect(nodeTypeFor(kind)).toBe(nodeTypes[kind])
     }
+  })
+
+  it('gives event-bus endpoints their own badge', () => {
+    expect(KIND_BADGE.events).toContain('indigo')
+    expect(KIND_BADGE.events).not.toBe(KIND_BADGE.source)
   })
 
   it('registers the read-only lane label used by the aggregate graph', () => {
@@ -45,6 +60,18 @@ describe('node body config', () => {
     expect(configLines(target)).toEqual([{ label: 'uri', value: 'file://out.md' }])
     expect(isUriName('md://books/a.md')).toBe(true)
     expect(isUriName('translate')).toBe(false)
+  })
+
+  it('shows the URI for event-bus endpoints', () => {
+    const emit = toStepNodeData({ kind: 'events', name: 'emit://chapterReady', step: 'target' })
+    const subscribe = toStepNodeData({
+      kind: 'events',
+      name: 'events://chapterReady',
+      step: 'source',
+    })
+
+    expect(configLines(emit)).toEqual([{ label: 'uri', value: 'emit://chapterReady' }])
+    expect(configLines(subscribe)).toEqual([{ label: 'uri', value: 'events://chapterReady' }])
   })
 
   it('shows the raw step and batch size when the name carries it', () => {

@@ -464,6 +464,7 @@ export type {
 export { buildPipelineGraph } from './pipeline-graph.js'
 export type {
   PipelineGraph,
+  PipelineGraphBranch,
   PipelineGraphEdge,
   PipelineGraphNode,
   PipelineNodeKind,

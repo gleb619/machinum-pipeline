@@ -1,4 +1,3 @@
-// @ts-expect-error globSync is available in Node 22 but @types/node v20 doesn't include it
 import { createReadStream, globSync } from 'node:fs'
 import { copyFile, open, writeFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'

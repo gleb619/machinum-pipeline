@@ -64,6 +64,7 @@ vi.mock('../graph/nodes', async () => {
       subflow: 'badge-subflow',
       fork: 'badge-fork',
       target: 'badge-target',
+      events: 'badge-events',
     },
     nodeTypes: {
       source: Stub,
@@ -73,6 +74,7 @@ vi.mock('../graph/nodes', async () => {
       subflow: Stub,
       fork: Stub,
       target: Stub,
+      events: Stub,
       lane: Stub,
     },
     toStepNodeData: (node: unknown) => node,
@@ -299,5 +301,104 @@ describe('GraphPane node details and actions', () => {
 
     await wrapper.get('[data-testid="node-located#2"]').trigger('click')
     expect(wrapper.emitted('select-step')).toEqual([[{ line: 12, column: 3 }]])
+  })
+})
+
+const FORK = graph('pipe04-forks', ['source', 'fork', 'target'], {
+  2: {
+    name: 'fork',
+    branches: [
+      {
+        name: 'translate',
+        pipelineId: 'translate',
+        entry: 'pipe04-forks#2::translate#1',
+        exit: 'pipe04-forks#2::translate#1',
+        nodes: [
+          {
+            id: 'pipe04-forks#2::translate#1',
+            kind: 'tool',
+            name: 'translateTool',
+            step: 'tool',
+          },
+        ],
+        edges: [],
+      },
+      {
+        name: 'summarize',
+        pipelineId: 'summarize',
+        entry: 'pipe04-forks#2::summarize#1',
+        exit: 'pipe04-forks#2::summarize#1',
+        nodes: [
+          {
+            id: 'pipe04-forks#2::summarize#1',
+            kind: 'tool',
+            name: 'summarizeTool',
+            step: 'tool',
+          },
+        ],
+        edges: [],
+      },
+      {
+        name: 'review',
+        pipelineId: 'review',
+        entry: 'pipe04-forks#2::review#1',
+        exit: 'pipe04-forks#2::review#1',
+        nodes: [
+          {
+            id: 'pipe04-forks#2::review#1',
+            kind: 'tool',
+            name: 'reviewTool',
+            step: 'tool',
+          },
+        ],
+        edges: [],
+      },
+    ],
+  },
+})
+
+describe('GraphPane fork branches', () => {
+  it('renders one node per branch and counts them in the header', async () => {
+    fetchMock.mockResolvedValue({ declared: 'pipelines/pipe04-forks.ts', pipelines: [FORK] })
+    const wrapper = mount(GraphPane, { props: { declared: 'pipelines/pipe04-forks.ts' } })
+    await settle()
+
+    // source + fork + three branch nodes + target
+    expect(wrapper.get('[data-testid="graph-node-count"]').text()).toBe('6 nodes')
+    for (const branch of ['translate', 'summarize', 'review']) {
+      expect(wrapper.find(`[data-testid="node-pipe04-forks#2::${branch}#1"]`).exists()).toBe(true)
+    }
+  })
+
+  it('exposes the branch pipeline when a branch node is selected', async () => {
+    fetchMock.mockResolvedValue({ declared: 'pipelines/pipe04-forks.ts', pipelines: [FORK] })
+    const wrapper = mount(GraphPane, { props: { declared: 'pipelines/pipe04-forks.ts' } })
+    await settle()
+
+    expect(wrapper.find('[data-testid="graph-details"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="node-pipe04-forks#2::translate#1"]').trigger('click')
+    const details = wrapper.get('[data-testid="graph-details"]')
+    expect(details.text()).toContain('translateTool')
+    expect(wrapper.get('[data-testid="graph-details-branch"]').text()).toContain('translate')
+    // The run action targets the branch pipeline, so the button title names it.
+    expect(wrapper.get('[data-testid="graph-action-run"]').attributes('title')).toBe(
+      'Run translate',
+    )
+
+    await wrapper.get('[data-testid="node-pipe04-forks#2::review#1"]').trigger('click')
+    expect(wrapper.get('[data-testid="graph-details-branch"]').text()).toContain('review')
+    expect(wrapper.get('[data-testid="graph-action-run"]').attributes('title')).toBe('Run review')
+  })
+
+  it('summarises the parallel branches when the fork node is selected', async () => {
+    fetchMock.mockResolvedValue({ declared: 'pipelines/pipe04-forks.ts', pipelines: [FORK] })
+    const wrapper = mount(GraphPane, { props: { declared: 'pipelines/pipe04-forks.ts' } })
+    await settle()
+
+    await wrapper.get('[data-testid="node-pipe04-forks#2"]').trigger('click')
+    const summary = wrapper.get('[data-testid="graph-details-fork"]').text()
+    expect(summary).toContain('3 parallel')
+    expect(summary).toContain('translate')
+    expect(summary).toContain('review')
   })
 })

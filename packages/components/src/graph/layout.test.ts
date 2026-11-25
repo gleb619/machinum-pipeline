@@ -29,6 +29,38 @@ describe('computeDagreLayout', () => {
     expect(layout.nodes).toHaveLength(1)
     expect(layout.nodes[0]?.position.x).toBeTypeOf('number')
   })
+
+  it('spreads fork branches over separate rows and joins them downstream', () => {
+    const nodes = [
+      { id: 'p#2' },
+      { id: 'p#2::a#1' },
+      { id: 'p#2::b#1' },
+      { id: 'p#2::c#1' },
+      { id: 'p#3' },
+    ]
+    const edges = [
+      { source: 'p#2', target: 'p#2::a#1' },
+      { source: 'p#2', target: 'p#2::b#1' },
+      { source: 'p#2', target: 'p#2::c#1' },
+      { source: 'p#2::a#1', target: 'p#3' },
+      { source: 'p#2::b#1', target: 'p#3' },
+      { source: 'p#2::c#1', target: 'p#3' },
+    ]
+
+    const layout = computeDagreLayout(nodes, edges)
+    const byId = new Map(layout.nodes.map((node) => [node.id, node.position]))
+    const fork = byId.get('p#2')
+    const join = byId.get('p#3')
+    const branchYs = ['p#2::a#1', 'p#2::b#1', 'p#2::c#1'].map((id) => byId.get(id)?.y ?? 0)
+
+    // Every branch sits to the right of the fork and left of the join.
+    for (const id of ['p#2::a#1', 'p#2::b#1', 'p#2::c#1']) {
+      expect(byId.get(id)?.x).toBeGreaterThan(fork?.x ?? 0)
+      expect(byId.get(id)?.x).toBeLessThan(join?.x ?? 0)
+    }
+    // Branches do not overlap: distinct rows.
+    expect(new Set(branchYs).size).toBe(3)
+  })
 })
 
 describe('layoutWithCache', () => {

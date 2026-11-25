@@ -28,13 +28,14 @@ function graph(name: string, kinds: PipelineGraphNode['kind'][]): PipelineGraph 
 }
 
 describe('graph selection helpers', () => {
-  it('treats only source/target as boundary nodes', () => {
+  it('treats only source/target/events as boundary nodes', () => {
     expect(graphHasWorkNodes(graph('bare', ['source', 'target']))).toBe(false)
     expect(graphHasWorkNodes(graph('tool', ['source', 'tool', 'target']))).toBe(true)
     expect(graphHasWorkNodes(graph('flat', ['source', 'flatMap', 'target']))).toBe(true)
     expect(graphHasWorkNodes(graph('tap', ['source', 'tap', 'target']))).toBe(true)
     expect(graphHasWorkNodes(graph('subflow', ['source', 'subflow', 'target']))).toBe(true)
     expect(graphHasWorkNodes(graph('fork', ['source', 'fork', 'target']))).toBe(true)
+    expect(graphHasWorkNodes(graph('events', ['events', 'events']))).toBe(false)
   })
 
   it('defaults to the first graph with real work, not a bare source → target', () => {
@@ -129,5 +130,61 @@ describe('aggregate pipelines', () => {
     aggregatePipelines([first])
     expect(first.nodes[0]?.id).toBe('alpha#1')
     expect(first.nodes[0]?.lane).toBeUndefined()
+  })
+
+  it('carries fork branches with the pipeline id prefix on every branch id', () => {
+    const forkGraph: PipelineGraph = {
+      name: 'forked',
+      nodes: [
+        node('forked#1', 'source'),
+        node('forked#2', 'fork', {
+          branches: [
+            {
+              name: 'a',
+              pipelineId: 'a',
+              entry: 'forked#2::a#1',
+              exit: 'forked#2::a#2',
+              nodes: [node('forked#2::a#1', 'tool'), node('forked#2::a#2', 'tool')],
+              edges: [{ source: 'forked#2::a#1', target: 'forked#2::a#2' }],
+            },
+            {
+              name: 'b',
+              pipelineId: 'b',
+              entry: 'forked#2::b#1',
+              exit: 'forked#2::b#1',
+              nodes: [node('forked#2::b#1', 'tool')],
+              edges: [],
+            },
+          ],
+        }),
+        node('forked#3', 'target'),
+      ],
+      edges: [
+        { source: 'forked#1', target: 'forked#2' },
+        { source: 'forked#2', target: 'forked#3' },
+      ],
+    }
+
+    const all = aggregatePipelines([forkGraph])
+    const fork = all.nodes.find((entry) => entry.kind === 'fork')
+    const branches = fork?.branches ?? []
+
+    expect(fork?.id).toBe('forked::forked#2')
+    expect(branches.map((branch) => branch.entry)).toEqual([
+      'forked::forked#2::a#1',
+      'forked::forked#2::b#1',
+    ])
+    expect(branches.map((branch) => branch.exit)).toEqual([
+      'forked::forked#2::a#2',
+      'forked::forked#2::b#1',
+    ])
+    expect(branches[0]?.nodes.map((branchNode) => branchNode.id)).toEqual([
+      'forked::forked#2::a#1',
+      'forked::forked#2::a#2',
+    ])
+    expect(branches[0]?.nodes.map((branchNode) => branchNode.lane)).toEqual([0, 0])
+    expect(branches[0]?.edges).toEqual([
+      { source: 'forked::forked#2::a#1', target: 'forked::forked#2::a#2' },
+    ])
   })
 })

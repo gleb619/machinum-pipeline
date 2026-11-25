@@ -1,7 +1,7 @@
 import type { StepKind, StepLocation } from './nodes'
 
 /** Kinds that only mark the pipeline boundary; everything else is real work. */
-const BOUNDARY_KINDS: ReadonlySet<StepKind> = new Set<StepKind>(['source', 'target'])
+const BOUNDARY_KINDS: ReadonlySet<StepKind> = new Set<StepKind>(['source', 'target', 'events'])
 
 /** Structurally identical to core's `RetryPolicy`; components does not depend on `@mt/core`. */
 export interface GraphRetryPolicy {
@@ -12,6 +12,18 @@ export interface GraphRetryPolicy {
 }
 
 export type GraphErrorPolicy = 'fail-run' | 'skip-item' | 'dead-letter'
+
+/** One parallel lane of a `.fork()` (wire shape of core's `PipelineGraphBranch`). */
+export interface PipelineGraphBranch {
+  readonly name: string
+  readonly pipelineId: string
+  /** First node id of the branch; empty when the nested pipeline has no steps. */
+  readonly entry: string
+  /** Last node id of the branch; empty when the nested pipeline has no steps. */
+  readonly exit: string
+  readonly nodes: readonly PipelineGraphNode[]
+  readonly edges: readonly PipelineGraphEdge[]
+}
 
 /** Wire shape of `GET /api/pipelines/graph?declared=…` (T268). */
 export interface PipelineGraphNode {
@@ -29,8 +41,14 @@ export interface PipelineGraphNode {
   readonly cacheable?: boolean
   readonly idempotent?: boolean
   readonly loc?: StepLocation
+  /** Parallel lanes of a `fork` step, one per nested pipeline. */
+  readonly branches?: readonly PipelineGraphBranch[]
   /** Client-only: lane index filled by {@link aggregatePipelines}; the server never sends it. */
   readonly lane?: number
+  /** Client-only: branch lane name, filled by the pane while flattening forks. */
+  readonly branch?: string
+  /** Client-only: branch pipeline id, filled by the pane while flattening forks. */
+  readonly pipelineId?: string
 }
 
 export interface PipelineGraphEdge {
@@ -129,7 +147,8 @@ export function pipelineSelector(graphs: readonly PipelineGraph[]): PipelineSele
  * Aggregate every process child into one Vue Flow graph for the "All pipelines" mode. Node ids
  * get a `<pipeline>::` prefix (ids are only required to be unique inside one graph), edges stay
  * within their pipeline, and every node carries its `lane` index so the pane can stack lanes
- * vertically. The result is display-only; it is never sent back to the server.
+ * vertically. Fork branches keep the same prefix on their nodes, edges, entry and exit. The
+ * result is display-only; it is never sent back to the server.
  */
 export function aggregatePipelines(graphs: readonly PipelineGraph[]): PipelineGraph {
   const nodes: PipelineGraphNode[] = []
@@ -139,7 +158,11 @@ export function aggregatePipelines(graphs: readonly PipelineGraph[]): PipelineGr
     const prefix = `${graph.name}::`
     lanes.push({ name: graph.name, index, nodeCount: graph.nodes.length })
     for (const node of graph.nodes) {
-      nodes.push({ ...node, id: `${prefix}${node.id}`, lane: index })
+      nodes.push({
+        ...prefixBranches(node, prefix, index),
+        id: `${prefix}${node.id}`,
+        lane: index,
+      })
     }
     for (const edge of graph.edges) {
       edges.push({
@@ -149,6 +172,28 @@ export function aggregatePipelines(graphs: readonly PipelineGraph[]): PipelineGr
     }
   })
   return { name: ALL_PIPELINES, nodes, edges, lanes }
+}
+
+/** Prefix a fork node's branch ids (and lane tag inside branches) with the aggregate prefix. */
+function prefixBranches(node: PipelineGraphNode, prefix: string, lane: number): PipelineGraphNode {
+  if (!node.branches || node.branches.length === 0) return node
+  return {
+    ...node,
+    branches: node.branches.map((branch) => ({
+      ...branch,
+      entry: branch.entry ? `${prefix}${branch.entry}` : '',
+      exit: branch.exit ? `${prefix}${branch.exit}` : '',
+      nodes: branch.nodes.map((branchNode) => ({
+        ...branchNode,
+        id: `${prefix}${branchNode.id}`,
+        lane,
+      })),
+      edges: branch.edges.map((edge) => ({
+        source: `${prefix}${edge.source}`,
+        target: `${prefix}${edge.target}`,
+      })),
+    })),
+  }
 }
 
 /** Human label for the current selector value. */

@@ -14,11 +14,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import {
   ALL_PIPELINES,
   type PipelineGraph,
+  type PipelineGraphEdge,
   type PipelineGraphNode,
   aggregatePipelines,
   fetchPipelineGraph,
   pipelineSelector,
 } from '../graph/api'
+import { expandGraph, isForkWithBranches } from '../graph/expand'
 import {
   DEFAULT_NODE_HEIGHT,
   DEFAULT_NODE_WIDTH,
@@ -91,7 +93,7 @@ let nodeIndex = new Map<string, PipelineGraphNode>()
 const hasGraph = computed(() => graph.value !== null && graph.value.nodes.length > 0)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const nodeCountLabel = computed(() => {
-  const count = graph.value?.nodes.length ?? 0
+  const count = graph.value ? expandGraph(graph.value).nodes.length : 0
   return count === 1 ? '1 node' : `${count} nodes`
 })
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -111,6 +113,25 @@ const selectedLane = computed(() => {
   const node = selectedNode.value
   if (!node || node.lane === undefined) return null
   return graph.value?.lanes?.find((lane) => lane.index === node.lane) ?? null
+})
+/** Branch lane of the selected node (a tool inside a fork branch); null elsewhere. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const selectedBranch = computed(() => {
+  const node = selectedNode.value
+  if (!node?.branch) return null
+  return { name: node.branch, pipelineId: node.pipelineId ?? node.branch }
+})
+/** Pipeline named in the details panel: the branch pipeline id wins over the lane pipeline. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const selectedPipelineName = computed(
+  () => selectedBranch.value?.pipelineId ?? selectedLane.value?.name ?? null,
+)
+/** Summary line for a selected fork: how many parallel lanes it fans out into. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const selectedForkBranches = computed(() => {
+  const node = selectedNode.value
+  if (!node || !isForkWithBranches(node)) return []
+  return (node.branches ?? []).map((branch) => branch.name)
 })
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const retryLabel = computed(() => {
@@ -211,9 +232,11 @@ function layoutOne(
 function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
   const hadNodes = nodes.value.length > 0
   const nextNodes: Node[] = []
-  const nextEdges: Edge[] = []
   const index = new Map<string, PipelineGraphNode>()
   const positioned = new Map<string, { x: number; y: number }>()
+  // Fork branches are real nodes: fan-out fork → branch.entry, join branch.exit → downstream.
+  const expandedNodes: PipelineGraphNode[] = []
+  const expandedEdges: PipelineGraphEdge[] = []
 
   const lanes = pipeline.lanes ?? []
   if (lanes.length > 1) {
@@ -224,8 +247,9 @@ function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
       const laneEdges = pipeline.edges.filter(
         (edge) => laneIds.has(edge.source) && laneIds.has(edge.target),
       )
+      const expanded = expandGraph({ nodes: laneNodes, edges: laneEdges })
       const result = layoutOne(
-        { name: lane.name, nodes: laneNodes, edges: laneEdges },
+        { name: lane.name, nodes: expanded.nodes, edges: expanded.edges },
         relayout,
         offsetY + LANE_HEADER,
       )
@@ -242,14 +266,23 @@ function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
         width: LANE_LABEL_WIDTH,
         height: LANE_LABEL_HEIGHT,
       } as unknown as Node)
+      expandedNodes.push(...expanded.nodes)
+      expandedEdges.push(...expanded.edges)
       offsetY += LANE_HEADER + result.height + LANE_FOOTER
     }
   } else {
-    const result = layoutOne(pipeline, relayout, 0)
+    const expanded = expandGraph(pipeline)
+    const result = layoutOne(
+      { name: pipeline.name, nodes: expanded.nodes, edges: expanded.edges },
+      relayout,
+      0,
+    )
     for (const [id, position] of result.positioned) positioned.set(id, position)
+    expandedNodes.push(...expanded.nodes)
+    expandedEdges.push(...expanded.edges)
   }
 
-  for (const node of pipeline.nodes) {
+  for (const node of expandedNodes) {
     index.set(node.id, node)
     nextNodes.push({
       id: node.id,
@@ -266,8 +299,8 @@ function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
   // Both literals are structurally Vue Flow nodes/edges; the casts keep vue-tsc out of the
   // library's recursive generics (TS2589) without weakening the runtime shape.
   nodes.value = nextNodes
-  edges.value = pipeline.edges.map((edge, index) => ({
-    id: `${edge.source}->${edge.target}:${index}`,
+  edges.value = expandedEdges.map((edge, edgeIndex) => ({
+    id: `${edge.source}->${edge.target}:${edgeIndex}`,
     source: edge.source,
     target: edge.target,
     type: 'smoothstep',
@@ -361,6 +394,8 @@ function onNodeDragStop(event: NodeDragEvent): void {
 }
 
 function actionPayload(): { pipelineName?: string } {
+  // Fork-branch pipelines are not exported, so a branch node runs its owning pipeline/process.
+  if (selectedBranch.value) return {}
   if (selectedName.value === ALL_PIPELINES || !selectedName.value) return {}
   return { pipelineName: selectedName.value }
 }
@@ -549,10 +584,27 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
         </p>
 
         <dl class="mt-1.5 space-y-0.5">
-          <div v-if="selectedLane" class="flex items-baseline gap-1.5">
+          <div v-if="selectedBranch" data-testid="graph-details-branch" class="flex items-baseline gap-1.5">
+            <dt class="w-14 shrink-0 text-[10px] uppercase text-gray-400">branch</dt>
+            <dd class="min-w-0 break-all font-mono text-[11px] text-gray-700">
+              {{ selectedBranch.name }}
+            </dd>
+          </div>
+          <div v-if="selectedPipelineName" class="flex items-baseline gap-1.5">
             <dt class="w-14 shrink-0 text-[10px] uppercase text-gray-400">pipeline</dt>
             <dd class="min-w-0 break-all font-mono text-[11px] text-gray-700">
-              {{ selectedLane.name }}
+              {{ selectedPipelineName }}
+            </dd>
+          </div>
+          <div
+            v-if="selectedForkBranches.length > 0"
+            data-testid="graph-details-fork"
+            class="flex items-baseline gap-1.5"
+          >
+            <dt class="w-14 shrink-0 text-[10px] uppercase text-gray-400">branches</dt>
+            <dd class="min-w-0 break-all text-[11px] text-gray-700">
+              {{ selectedForkBranches.length }} parallel:
+              {{ selectedForkBranches.join(', ') }}
             </dd>
           </div>
           <div class="flex items-baseline gap-1.5">
@@ -592,7 +644,11 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
             type="button"
             data-testid="graph-action-run"
             class="rounded border border-green-300 bg-green-50 px-2 py-1 text-[11px] font-medium text-green-700 hover:bg-green-100"
-            :title="isAggregate ? 'Run the whole process' : `Run ${selectedName}`"
+            :title="
+              isAggregate && !selectedBranch
+                ? 'Run the whole process'
+                : `Run ${selectedPipelineName ?? selectedName}`
+            "
             @click="runSelected"
           >
             Run
