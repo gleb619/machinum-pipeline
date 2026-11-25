@@ -66,6 +66,36 @@ describe('GET /api/pipelines/graph and /source', () => {
     ])
   })
 
+  it('returns every pipeline graph in a declared process, in declaration order', async () => {
+    const response = await fetch(
+      `${handle.url}/api/pipelines/graph?declared=${encodeURIComponent('pipelines/process.ts')}`,
+    )
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as {
+      declared: string
+      pipelines: Array<{
+        name: string
+        nodes: Array<{ id: string; kind: string; name: string; step: string }>
+        edges: Array<{ source: string; target: string }>
+      }>
+    }
+    expect(body.declared).toBe('pipelines/process.ts')
+    expect(body.pipelines.map((graph) => graph.name)).toEqual(['proc-pass', 'proc-work'])
+
+    const [pass, work] = body.pipelines
+    expect(pass?.nodes.map((node) => node.kind)).toEqual(['source', 'target'])
+    expect(pass?.edges).toEqual([{ source: 'proc-pass#1', target: 'proc-pass#2' }])
+
+    expect(work?.nodes.map((node) => node.kind)).toEqual(['source', 'tool', 'tap', 'target'])
+    expect(work?.nodes.map((node) => node.step)).toEqual(['source', 'tool', 'tap', 'target'])
+    expect(work?.nodes.map((node) => node.name)).toEqual(['mock://in', 'noop', 'tap', 'mock://out'])
+    expect(work?.edges).toEqual([
+      { source: 'proc-work#1', target: 'proc-work#2' },
+      { source: 'proc-work#2', target: 'proc-work#3' },
+      { source: 'proc-work#3', target: 'proc-work#4' },
+    ])
+  })
+
   it('rejects a missing declared parameter with 400', async () => {
     for (const path of ['graph', 'source']) {
       const response = await fetch(`${handle.url}/api/pipelines/${path}`)

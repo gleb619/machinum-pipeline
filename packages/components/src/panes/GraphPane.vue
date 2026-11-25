@@ -11,7 +11,7 @@ import {
 } from '@vue-flow/core'
 import { MiniMap } from '@vue-flow/minimap'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { type PipelineGraph, fetchPipelineGraph } from '../graph/api'
+import { type PipelineGraph, fetchPipelineGraph, pickDefaultGraph } from '../graph/api'
 import {
   DEFAULT_NODE_HEIGHT,
   DEFAULT_NODE_WIDTH,
@@ -25,9 +25,11 @@ import type { GraphPaneHandle } from './types'
 /**
  * Read-only Studio graph pane (layout.md §10.5).
  *
- * Fetches the server-built graph for the active pipeline tab, lays it out left-to-right with dagre,
- * and fits the view only after Vue Flow has measured the nodes. Selecting a node emits its call
- * site; the pane never edits the pipeline.
+ * Fetches every pipeline graph in the active tab's runnable (a `defineProcess` has several), lays
+ * the selected one out left-to-right with dagre, and fits the view only after Vue Flow has
+ * measured the nodes. The first graph with real work (tool/flatMap/tap/subflow/fork) is selected
+ * by default; a compact header switches between process pipelines. Selecting a node emits its
+ * call site; the pane never edits the pipeline.
  */
 const props = defineProps<{
   /** `declared` of the active `pipeline:` tab; `null` for every other tab. */
@@ -38,7 +40,9 @@ const emit = defineEmits<{
   'select-step': [loc: StepLocation]
 }>()
 
+const graphs = ref<PipelineGraph[]>([])
 const graph = ref<PipelineGraph | null>(null)
+const selectedName = ref<string | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
 const nodes = shallowRef<Node[]>([])
@@ -58,16 +62,45 @@ let observer: ResizeObserver | undefined
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const hasGraph = computed(() => graph.value !== null && graph.value.nodes.length > 0)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
+const nodeCountLabel = computed(() => {
+  const count = graph.value?.nodes.length ?? 0
+  return count === 1 ? '1 node' : `${count} nodes`
+})
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const isEmpty = computed(() => graph.value !== null && graph.value.nodes.length === 0)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const hasDeclared = computed(() => Boolean(props.declared))
 
 function clearGraph(): void {
+  graphs.value = []
   graph.value = null
+  selectedName.value = null
   nodes.value = []
   edges.value = []
   nodesReady = false
   pendingFit = false
+}
+
+/** Show one graph of the loaded runnable; keeps Vue Flow state in sync. */
+function selectGraph(name: string, relayout = false): void {
+  const next = graphs.value.find((pipeline) => pipeline.name === name) ?? null
+  if (!next) return
+  selectedName.value = next.name
+  graph.value = next
+  if (next.nodes.length === 0) {
+    nodes.value = []
+    edges.value = []
+    pendingFit = false
+    return
+  }
+  applyGraph(next, relayout)
+}
+
+function onSelectPipeline(event: Event): void {
+  const name = (event.target as HTMLSelectElement).value
+  selectGraph(name)
+  // The pane is already measured, so `nodes-initialized` will not fire again for the new graph.
+  void nextTick().then(() => requestFit())
 }
 
 function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
@@ -145,19 +178,22 @@ async function reload(declared: string | null, switching = false): Promise<void>
   try {
     const response = await fetchPipelineGraph(declared)
     if (seq !== loadSeq) return
-    const pipeline = response.pipelines[0] ?? null
-    if (!pipeline) {
+    if (response.pipelines.length === 0) {
       clearGraph()
       return
     }
-    graph.value = pipeline
-    if (pipeline.nodes.length === 0) {
-      nodes.value = []
-      edges.value = []
-      pendingFit = false
+    graphs.value = response.pipelines
+    // Keep the operator's choice across a reload while the pipeline still exists; a fresh tab
+    // lands on the first graph that does actual work (not a bare source → target).
+    const keep = response.pipelines.some((pipeline) => pipeline.name === selectedName.value)
+    const next = keep
+      ? (response.pipelines.find((pipeline) => pipeline.name === selectedName.value) ?? null)
+      : pickDefaultGraph(response.pipelines)
+    if (!next) {
+      clearGraph()
       return
     }
-    applyGraph(pipeline, false)
+    selectGraph(next.name)
   } catch (err) {
     if (seq !== loadSeq) return
     error.value = err instanceof Error ? err.message : 'Failed to load graph'
@@ -225,6 +261,35 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
     class="graph-surface relative flex h-full min-h-[320px] w-full flex-col overflow-hidden rounded-md border border-gray-300 bg-gray-50"
     style="height: 100%"
   >
+    <div
+      v-if="hasGraph"
+      data-testid="graph-header"
+      class="flex shrink-0 items-center gap-2 border-b border-gray-300 bg-gray-100 px-2 py-1 text-[11px] text-gray-600"
+    >
+      <label v-if="graphs.length > 1" class="flex min-w-0 items-center gap-1">
+        <span class="sr-only">Pipeline</span>
+        <select
+          data-testid="graph-pipeline-select"
+          class="min-w-0 max-w-[14rem] rounded border border-gray-300 bg-white px-1 py-0.5 text-[11px]"
+          :value="selectedName ?? ''"
+          @change="onSelectPipeline"
+        >
+          <option v-for="pipeline in graphs" :key="pipeline.name" :value="pipeline.name">
+            {{ pipeline.name }}
+          </option>
+        </select>
+      </label>
+      <span v-else-if="selectedName" class="min-w-0 truncate" :title="selectedName">
+        {{ selectedName }}
+      </span>
+      <span
+        class="ml-auto shrink-0 tabular-nums text-gray-500"
+        data-testid="graph-node-count"
+      >
+        {{ nodeCountLabel }}
+      </span>
+    </div>
+
     <div
       v-if="error && hasGraph"
       role="alert"
