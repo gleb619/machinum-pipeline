@@ -4,8 +4,8 @@ import { BUTTONS, HOTKEYS } from '../lib/contract'
 import Toolbar from './Toolbar.vue'
 import type { ToolbarTarget } from './types'
 
-function mountToolbar(target: ToolbarTarget | null, title = '', graphVisible = false) {
-  return mount(Toolbar, { props: { title, target, graphVisible } })
+function mountToolbar(target: ToolbarTarget | null, title = '') {
+  return mount(Toolbar, { props: { title, target } })
 }
 
 function labels(wrapper: ReturnType<typeof mountToolbar>): string[] {
@@ -21,20 +21,18 @@ const TEST_IDS = [
   'toolbar-pause',
   'toolbar-resume',
   'toolbar-stop',
-  'toolbar-toggle-graph',
   'toolbar-auto-layout',
   'toolbar-save',
 ] as const
 
 describe('Toolbar', () => {
-  it('renders the six actions plus the compact flow toggle in order', () => {
+  it('renders the six actions in order', () => {
     const wrapper = mountToolbar(null)
     expect(labels(wrapper)).toEqual([
       BUTTONS.run,
       BUTTONS.pause,
       BUTTONS.resume,
       BUTTONS.stop,
-      '',
       BUTTONS.autoLayout,
       BUTTONS.save,
     ])
@@ -79,20 +77,12 @@ describe('Toolbar', () => {
       expect(button.attributes('data-tooltip')).toBe(`${label} (${shortcut})`)
     }
 
-    const graph = wrapper.get('button[data-testid="toolbar-toggle-graph"]')
-    expect(graph.attributes('aria-keyshortcuts')).toBe(HOTKEYS.toggleGraph)
-    expect(graph.attributes('title')).toBe(`Flow (${HOTKEYS.toggleGraph})`)
-    expect(graph.attributes('data-tooltip')).toBe(`Flow (${HOTKEYS.toggleGraph})`)
-    expect(graph.attributes('aria-label')).toBe('Toggle flow panel')
+    expect(wrapper.find('button[data-testid="toolbar-toggle-graph"]').exists()).toBe(false)
   })
 
   it('keeps the actions visible but disabled without an active target', () => {
     const wrapper = mountToolbar(null)
-    for (const id of TEST_IDS) {
-      if (id === 'toolbar-toggle-graph') continue
-      expect(isDisabled(wrapper, id)).toBe(true)
-    }
-    expect(isDisabled(wrapper, 'toolbar-toggle-graph')).toBe(false)
+    for (const id of TEST_IDS) expect(isDisabled(wrapper, id)).toBe(true)
   })
 
   it('enables Run for a pipeline target and keeps Stop/Save disabled', () => {
@@ -114,15 +104,10 @@ describe('Toolbar', () => {
     expect(isDisabled(paused, 'toolbar-resume')).toBe(false)
   })
 
-  it('enables Auto-layout only while the flow panel is visible', () => {
-    const hidden = mountToolbar({ kind: 'pipeline', ref: 'samples/demo.ts' }, '', false)
-    expect(isDisabled(hidden, 'toolbar-auto-layout')).toBe(true)
-
-    const shown = mountToolbar({ kind: 'pipeline', ref: 'samples/demo.ts' }, '', true)
-    expect(isDisabled(shown, 'toolbar-auto-layout')).toBe(false)
-    expect(shown.get('button[data-testid="toolbar-toggle-graph"]').attributes('aria-pressed')).toBe(
-      'true',
-    )
+  it('enables Auto-layout for a pipeline target; the layout mode lives in the header', () => {
+    const wrapper = mountToolbar({ kind: 'pipeline', ref: 'samples/demo.ts' })
+    expect(isDisabled(wrapper, 'toolbar-auto-layout')).toBe(false)
+    expect(wrapper.find('button[data-testid="toolbar-toggle-graph"]').exists()).toBe(false)
   })
 
   it('shows the active tab title next to the wordmark', () => {
@@ -131,14 +116,12 @@ describe('Toolbar', () => {
     expect(wrapper.text()).toContain('demo.ts')
   })
 
-  it('emits run, auto-layout and toggle-graph when enabled', async () => {
-    const wrapper = mountToolbar({ kind: 'pipeline', ref: 'samples/demo.ts' }, '', true)
+  it('emits run and auto-layout when enabled', async () => {
+    const wrapper = mountToolbar({ kind: 'pipeline', ref: 'samples/demo.ts' })
     await wrapper.get('button[data-testid="toolbar-run"]').trigger('click')
     await wrapper.get('button[data-testid="toolbar-auto-layout"]').trigger('click')
-    await wrapper.get('button[data-testid="toolbar-toggle-graph"]').trigger('click')
     expect(wrapper.emitted('run')).toHaveLength(1)
     expect(wrapper.emitted('auto-layout')).toHaveLength(1)
-    expect(wrapper.emitted('toggle-graph')).toHaveLength(1)
   })
 
   it('does not emit an intent while the action is disabled', async () => {

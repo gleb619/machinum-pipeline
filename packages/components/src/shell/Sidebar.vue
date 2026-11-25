@@ -311,7 +311,7 @@ onBeforeUnmount(() => {
 
         <div
           data-testid="sidebar-pipelines-count"
-          class="shrink-0 border-t border-gray-300 px-3 py-1.5 text-[11px] text-gray-500"
+          class="flex h-6 shrink-0 items-center border-t border-gray-300 px-3 text-[11px] text-gray-500"
         >
           {{ pipelineCountLabel }}
         </div>

@@ -1,92 +1,67 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_GRAPH_SPLIT,
-  DEFAULT_GRAPH_VISIBLE,
-  DEFAULT_SIDEBAR,
-  DEFAULT_SPLIT,
   GRAPH_VISIBLE_STORAGE_KEY,
+  LEGACY_UI_STORAGE_KEYS,
   SIDEBAR_STORAGE_KEY,
   SPLIT_STORAGE_KEY,
-  clampSplit,
-  loadGraphVisible,
-  loadSidebar,
-  loadSplit,
-  saveGraphVisible,
-  saveSidebar,
-  saveSplit,
+  takeLegacyUiSettings,
 } from './persist'
 
-function memoryStorage(): {
-  getItem: (key: string) => string | null
-  setItem: (key: string, value: string) => void
-} {
-  const map = new Map<string, string>()
+function memoryStorage(initial: Record<string, string> = {}) {
+  const map = new Map(Object.entries(initial))
   return {
-    getItem: (key) => map.get(key) ?? null,
-    setItem: (key, value) => {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => {
       map.set(key, value)
     },
+    removeItem: (key: string) => {
+      map.delete(key)
+    },
+    has: (key: string) => map.has(key),
   }
 }
 
-describe('shell persistence', () => {
-  it('defaults to the expanded sidebar, the default split and a hidden flow panel', () => {
-    expect(loadSidebar(memoryStorage())).toEqual(DEFAULT_SIDEBAR)
-    expect(loadSplit(memoryStorage())).toBeNull()
-    expect(DEFAULT_SPLIT).toBe(45)
-    expect(DEFAULT_GRAPH_SPLIT).toBe(60)
-    expect(loadGraphVisible(memoryStorage())).toBe(DEFAULT_GRAPH_VISIBLE)
-    expect(DEFAULT_GRAPH_VISIBLE).toBe(false)
+describe('legacy shell settings migration', () => {
+  it('lists the three pre-mt-ui-settings keys', () => {
+    expect(LEGACY_UI_STORAGE_KEYS).toEqual([
+      SIDEBAR_STORAGE_KEY,
+      SPLIT_STORAGE_KEY,
+      GRAPH_VISIBLE_STORAGE_KEY,
+    ])
   })
 
-  it('round-trips the flow-panel visibility under mt-graph-visible', () => {
-    const storage = memoryStorage()
-    saveGraphVisible(true, storage)
-    expect(storage.getItem(GRAPH_VISIBLE_STORAGE_KEY)).toBe('true')
-    expect(loadGraphVisible(storage)).toBe(true)
-    saveGraphVisible(false, storage)
-    expect(loadGraphVisible(storage)).toBe(false)
+  it('returns null when no legacy key is present', () => {
+    expect(takeLegacyUiSettings(memoryStorage())).toBeNull()
   })
 
-  it('treats any non-true flow-panel value as hidden', () => {
-    const storage = memoryStorage()
-    storage.setItem(GRAPH_VISIBLE_STORAGE_KEY, 'yes')
-    expect(loadGraphVisible(storage)).toBe(false)
+  it('reads the values and removes every old key', () => {
+    const storage = memoryStorage({
+      [SIDEBAR_STORAGE_KEY]: JSON.stringify({ collapsed: true, panel: 'runs' }),
+      [SPLIT_STORAGE_KEY]: '35',
+      [GRAPH_VISIBLE_STORAGE_KEY]: 'true',
+    })
+
+    expect(takeLegacyUiSettings(storage)).toEqual({
+      sidebar: { collapsed: true, panel: 'runs' },
+      split: 35,
+      graphVisible: true,
+    })
+    for (const key of LEGACY_UI_STORAGE_KEYS) expect(storage.has(key)).toBe(false)
   })
 
-  it('round-trips the sidebar state under mt-sidebar', () => {
-    const storage = memoryStorage()
-    saveSidebar({ collapsed: true, panel: 'runs' }, storage)
-    expect(storage.getItem(SIDEBAR_STORAGE_KEY)).toBe('{"collapsed":true,"panel":"runs"}')
-    expect(loadSidebar(storage)).toEqual({ collapsed: true, panel: 'runs' })
+  it('drops a corrupt sidebar and a non-numeric split without throwing', () => {
+    const storage = memoryStorage({
+      [SIDEBAR_STORAGE_KEY]: 'not json',
+      [SPLIT_STORAGE_KEY]: 'wide',
+    })
+
+    expect(takeLegacyUiSettings(storage)).toEqual({ split: Number.NaN })
   })
 
-  it('drops a corrupt or unknown sidebar payload', () => {
-    const storage = memoryStorage()
-    storage.setItem(SIDEBAR_STORAGE_KEY, 'not json')
-    expect(loadSidebar(storage)).toEqual(DEFAULT_SIDEBAR)
-
-    storage.setItem(SIDEBAR_STORAGE_KEY, '{"collapsed":"yes","panel":"nope"}')
-    expect(loadSidebar(storage)).toEqual(DEFAULT_SIDEBAR)
-  })
-
-  it('round-trips the splitter size under mt-split and clamps it to 25..75', () => {
-    const storage = memoryStorage()
-    saveSplit(60, storage)
-    expect(storage.getItem(SPLIT_STORAGE_KEY)).toBe('60')
-    expect(loadSplit(storage)).toBe(60)
-
-    saveSplit(10, storage)
-    expect(loadSplit(storage)).toBe(25)
-    saveSplit(90, storage)
-    expect(loadSplit(storage)).toBe(75)
-  })
-
-  it('ignores a non-numeric split', () => {
-    const storage = memoryStorage()
-    storage.setItem(SPLIT_STORAGE_KEY, 'wide')
-    expect(loadSplit(storage)).toBeNull()
-    expect(clampSplit(Number.NaN)).toBe(DEFAULT_SPLIT)
+  it('treats every non-true flow-panel value as hidden', () => {
+    expect(takeLegacyUiSettings(memoryStorage({ [GRAPH_VISIBLE_STORAGE_KEY]: 'yes' }))).toEqual({
+      graphVisible: false,
+    })
   })
 
   it('survives denied storage', () => {
@@ -97,12 +72,10 @@ describe('shell persistence', () => {
       setItem: () => {
         throw new Error('denied')
       },
+      removeItem: () => {
+        throw new Error('denied')
+      },
     }
-    expect(loadSidebar(denied)).toEqual(DEFAULT_SIDEBAR)
-    expect(loadSplit(denied)).toBeNull()
-    expect(loadGraphVisible(denied)).toBe(false)
-    expect(() => saveSidebar(DEFAULT_SIDEBAR, denied)).not.toThrow()
-    expect(() => saveSplit(50, denied)).not.toThrow()
-    expect(() => saveGraphVisible(true, denied)).not.toThrow()
+    expect(takeLegacyUiSettings(denied)).toBeNull()
   })
 })

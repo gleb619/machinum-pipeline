@@ -13,14 +13,14 @@ import type { ToolbarTarget } from './types'
  * Labels are word-only from `BUTTONS`; the glyph is a 16×16 inline SVG (`shell/icons.ts`).
  * `aria-keyshortcuts`/`title`/`data-tooltip` come from `HOTKEYS`; `HotkeyHost` installs the
  * window listener and `html.show-hotkeys` reveals the bubbles while Alt is held.
+ *
+ * The layout switch lives in `WorkspaceHeader`; this bar no longer owns a flow toggle.
  */
 const props = defineProps<{
   /** Active tab title / breadcrumb. */
   title: string
   /** The active tab's pipeline or run; `null` when the active tab has no target. */
   target: ToolbarTarget | null
-  /** Flow panel visibility; Auto-layout only makes sense while it is on screen. */
-  graphVisible?: boolean
 }>()
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -31,11 +31,10 @@ const emit = defineEmits<{
   stop: []
   'auto-layout': []
   save: []
-  'toggle-graph': []
 }>()
 
 // Run/Pause/Resume call the existing API from App. Stop needs `POST /api/runs/:id/stop`, Save
-// needs a write API (v1.1) and Auto-layout needs the flow panel on screen. Disabled, not hidden.
+// needs a write API (v1.1). Disabled, not hidden.
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const canRun = computed(() => props.target?.kind === 'pipeline')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -45,9 +44,7 @@ const canResume = computed(() => props.target?.kind === 'run' && props.target.st
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const canStop = computed(() => false)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const canAutoLayout = computed(
-  () => props.graphVisible === true && props.target?.kind === 'pipeline',
-)
+const canAutoLayout = computed(() => props.target?.kind === 'pipeline')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const canSave = computed(() => false)
 
@@ -179,35 +176,6 @@ function hint(label: string, shortcut: string): string {
     </div>
 
     <div class="flex shrink-0 items-center gap-2">
-      <button
-        type="button"
-        data-testid="toolbar-toggle-graph"
-        :aria-pressed="graphVisible === true"
-        aria-label="Toggle flow panel"
-        :title="hint('Flow', HOTKEYS.toggleGraph)"
-        :data-tooltip="hint('Flow', HOTKEYS.toggleGraph)"
-        :aria-keyshortcuts="HOTKEYS.toggleGraph"
-        class="inline-flex h-7 w-7 items-center justify-center rounded-md border"
-        :class="
-          graphVisible === true
-            ? 'border-blue-400 bg-blue-400/10 text-blue-600'
-            : 'border-gray-300 bg-gray-100 text-gray-600 hover:opacity-80'
-        "
-        @click="emit('toggle-graph')"
-      >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="h-3.5 w-3.5"
-        >
-          <path v-for="d in ICONS.layout" :key="d" :d="d" />
-        </svg>
-      </button>
       <button
         type="button"
         data-testid="toolbar-auto-layout"

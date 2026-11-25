@@ -15,7 +15,9 @@ VS Code UI; the graph pane is the shared component ([§11](hosts.md#11-hosts-web
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────┐
-│ Mt  ▸ pipeline.ts      [▶ Run] [⏸ Pause] [■ Stop]  [Auto-layout] [Save]    │ toolbar
+│ Mt  ▸ pipeline.ts      [Run] [Pause] [Stop]        [Auto-layout] [Save]    │ toolbar
+├────────────────────────────────────────────────────────────────────────────┤
+│ Workspace                                        [Editor | Split | Flow]   │ workspace header
 ├────────────────────────────────────────────────────────────────────────────┤
 │ ▎pipeline.ts × │ run 8f3a × │ pipelines × │ …                       ⌄      │ tab strip
 ├──┬─────────────────────────────┬─┬───────────────────────────────────────┤
@@ -35,7 +37,8 @@ Zones (names fixed, same wording in code and docs):
 
 | Zone | Name | Content |
 |---|---|---|
-| top | **Toolbar** | title/breadcrumb left, run controls centre, graph/editor actions right |
+| top | **Toolbar** | title/breadcrumb left, run controls centre, editor actions right |
+| under toolbar | **Workspace header** | compact `h-8` segmented layout mode: Editor / Split / Flow (`Alt+G` cycles) |
 | under toolbar | **Tab strip** | workspace tabs (§10.9); one strip per window |
 | under tab strip | **Toast** | optional one-line message, same text/colours as §3 |
 | left | **Sidebar** | activity rail + collapsible panel (§10.2) |
@@ -59,8 +62,9 @@ Pipelines tab active, sidebar expanded, first pipeline loaded.
   (TUI has none, deep links exist).
 - Click the active icon or press `Ctrl+B` to toggle the panel; click another icon while collapsed = expand to that panel.
 - Active icon = bright with a left accent bar; hover shows a tooltip with the screen name from §2.
-- Width animates (`transition-[width] duration-200`); state persisted in `localStorage` key `mt-sidebar`
-  (`{ collapsed, panel }`), wrapped in try/catch. Below 768 px the sidebar is an overlay drawer, collapsed by default.
+- Width animates (`transition-[width] duration-200`); state lives in the shared `settings.ui.sidebar`
+  (`{ collapsed, panel }`) documented in §10.9, mirrored to `localStorage['mt-ui-settings']` and `mt.json`.
+  Below 768 px the sidebar is an overlay drawer, collapsed by default.
 - a11y: toggle is a `<button aria-expanded aria-controls>`, rail is `role="tablist"` (`aria-orientation="vertical"`),
   icon buttons carry `aria-label` = screen name.
 
@@ -71,7 +75,7 @@ Pipelines tab active, sidebar expanded, first pipeline loaded.
 | Run | `▶ Run` | green | `POST /api/runs/start` for the open pipeline |
 | Pause / Resume | `⏸ Pause` / `▶ Resume` | yellow / green | same endpoints as §1; state decides |
 | Stop | `■ Stop` | red, confirms first | planned: needs `POST /api/runs/:id/stop` (no API yet) |
-| Auto-layout | `Auto-layout` | neutral | re-run dagre on the graph |
+| Auto-layout | `Auto-layout` | neutral | re-run dagre on the graph (enabled in split/flow modes) |
 | Save | `Save` | neutral | write editor text back to the pipeline file (needs write API) |
 
 Labels are literal, same rule as §4. Buttons disabled (not hidden) when the state does not allow them.
@@ -103,8 +107,11 @@ and the default theme once; override colours with the §5 palette.
   helpers, conditionals), so static AST parsing is unreliable. Use `mt explain --json` shape served as
   `GET /api/pipelines/graph?declared=<declared>` →
   `{ declared, pipelines: { name, nodes: { id, kind, name, step, loc? }[], edges: { source, target }[] }[] }` (planned;
-  reuses the `explain` loader, runs no Runner). v1 answers for the first declared pipeline only; the array keeps a
-  pipeline selector additive. Refresh debounced (500 ms) after save, not per keystroke.
+  reuses the `explain` loader, runs no Runner). Every pipeline in the declared runnable is returned — a plain
+  pipeline yields one entry, a `defineProcess([...])` yields one per child in declaration order. The pane selects
+  the first graph with real work (anything but `source`/`target`) and exposes a compact `<select>` header
+  (`data-testid="graph-pipeline-select"`) when there is more than one; a reload keeps the current choice. Refresh
+  debounced (500 ms) after save, not per keystroke.
 - **Node types** (custom node per step kind): `source`, `tool`, `flatMap`, `tap`, `subflow`, `fork`, `target`.
   Header = kind badge + name; body = key config (URI, batch size); right/left `Handle`s for edges.
 - **Run state**: `data.state` maps to the §5 colours (border + dot). Live updates from the run's `/events` SSE

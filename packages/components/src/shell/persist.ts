@@ -1,43 +1,39 @@
 /**
- * Shell chrome persistence (layout.md §10.2, §10.6).
+ * Legacy shell storage keys (layout.md §10.2, §10.6).
  *
- * The sidebar state lives under `mt-sidebar`, the splitter size under `mt-split`. Every access is
- * wrapped in try/catch: private mode, disabled storage and quota errors must never break the shell.
+ * `mt-ui-settings` is the single settings document now. These three keys predate it; the
+ * migration in `lib/ui-settings.ts` reads them once and removes them, so no shell code should
+ * write them again.
  */
 
 import type { WorkspaceStorage } from '../workspace/persist'
-import { VIEW_TITLES, type ViewName } from '../workspace/routes'
 
 export const SIDEBAR_STORAGE_KEY = 'mt-sidebar'
 export const SPLIT_STORAGE_KEY = 'mt-split'
 export const GRAPH_VISIBLE_STORAGE_KEY = 'mt-graph-visible'
 
-/** §10.2: the sidebar is a 48 px rail that expands into a 240 px document panel. */
-export interface SidebarState {
-  collapsed: boolean
-  /** Screen whose documents the panel lists. */
-  panel: ViewName | null
+export const LEGACY_UI_STORAGE_KEYS = [
+  SIDEBAR_STORAGE_KEY,
+  SPLIT_STORAGE_KEY,
+  GRAPH_VISIBLE_STORAGE_KEY,
+] as const
+
+/** Storage that can also forget a key; browsers always can, the test doubles only sometimes. */
+export interface LegacyUiStorage extends WorkspaceStorage {
+  removeItem?(key: string): void
 }
 
-/** §10.6: the editor pane gets 45 % on a cold load. */
-export const DEFAULT_SPLIT = 45
+/** Raw old-key payload before it is translated into the `ui` settings document. */
+export interface LegacyUiValues {
+  sidebar?: { collapsed?: unknown; panel?: unknown }
+  split?: unknown
+  graphVisible?: boolean
+}
 
-/** §10.6: the flow panel is opt-in; its first open uses a compact 60 / 40 split. */
-export const DEFAULT_GRAPH_SPLIT = 60
-
-/** §10.6: neither side may shrink below 25 %. */
-export const MIN_SPLIT = 25
-export const MAX_SPLIT = 100 - MIN_SPLIT
-
-export const DEFAULT_SIDEBAR: SidebarState = { collapsed: false, panel: 'pipelines' }
-
-/** The flow panel is hidden until the user asks for it; the preference survives reloads. */
-export const DEFAULT_GRAPH_VISIBLE = false
-
-function resolveStorage(storage?: WorkspaceStorage | null): WorkspaceStorage | null {
+function resolveStorage(storage?: LegacyUiStorage | null): LegacyUiStorage | null {
   if (storage !== undefined) return storage
   try {
-    const global = globalThis as unknown as { localStorage?: WorkspaceStorage }
+    const global = globalThis as unknown as { localStorage?: LegacyUiStorage }
     return global.localStorage ?? null
   } catch {
     // Accessing `localStorage` itself can throw in private/disabled modes.
@@ -45,89 +41,53 @@ function resolveStorage(storage?: WorkspaceStorage | null): WorkspaceStorage | n
   }
 }
 
-function isViewName(value: unknown): value is ViewName {
-  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(VIEW_TITLES, value)
-}
-
-/** Read `mt-sidebar`; a missing, corrupt or denied value falls back to the expanded panel. */
-export function loadSidebar(storage?: WorkspaceStorage | null): SidebarState {
-  const target = resolveStorage(storage)
-  if (!target) return DEFAULT_SIDEBAR
+function read(target: LegacyUiStorage, key: string): string | null {
   try {
-    const raw = target.getItem(SIDEBAR_STORAGE_KEY)
-    if (!raw) return DEFAULT_SIDEBAR
-    const parsed = JSON.parse(raw) as { collapsed?: unknown; panel?: unknown }
-    return {
-      collapsed:
-        typeof parsed.collapsed === 'boolean' ? parsed.collapsed : DEFAULT_SIDEBAR.collapsed,
-      panel: isViewName(parsed.panel) ? parsed.panel : DEFAULT_SIDEBAR.panel,
-    }
-  } catch {
-    return DEFAULT_SIDEBAR
-  }
-}
-
-/** Persist the sidebar state; a storage failure is swallowed (best-effort). */
-export function saveSidebar(state: SidebarState, storage?: WorkspaceStorage | null): void {
-  const target = resolveStorage(storage)
-  if (!target) return
-  try {
-    target.setItem(SIDEBAR_STORAGE_KEY, JSON.stringify(state))
-  } catch {
-    // Private mode / quota: persistence is best-effort, never fatal.
-  }
-}
-
-/** Read `mt-split`; `null` means "use the default split". */
-export function loadSplit(storage?: WorkspaceStorage | null): number | null {
-  const target = resolveStorage(storage)
-  if (!target) return null
-  try {
-    const raw = target.getItem(SPLIT_STORAGE_KEY)
-    if (!raw) return null
-    const value = Number.parseFloat(raw)
-    if (!Number.isFinite(value)) return null
-    return clampSplit(value)
+    return target.getItem(key)
   } catch {
     return null
   }
 }
 
-/** Persist the editor-pane share; a storage failure is swallowed (best-effort). */
-export function saveSplit(size: number, storage?: WorkspaceStorage | null): void {
-  const target = resolveStorage(storage)
-  if (!target) return
+function forget(target: LegacyUiStorage, key: string): void {
   try {
-    target.setItem(SPLIT_STORAGE_KEY, String(clampSplit(size)))
+    target.removeItem?.(key)
   } catch {
-    // Private mode / quota: persistence is best-effort, never fatal.
+    // Private mode / denied storage: the old key simply stays behind, never fatal.
   }
 }
 
-/** Keep the editor pane between 25 % and 75 % so the graph pane keeps its minimum too. */
-export function clampSplit(size: number): number {
-  if (!Number.isFinite(size)) return DEFAULT_SPLIT
-  return Math.min(MAX_SPLIT, Math.max(MIN_SPLIT, size))
-}
-
-/** Read `mt-graph-visible`; a missing, corrupt or denied value means "hidden". */
-export function loadGraphVisible(storage?: WorkspaceStorage | null): boolean {
+/**
+ * Read the pre-`mt-ui-settings` values and remove all three keys.
+ *
+ * `null` means "no legacy payload at all", so the caller keeps the built-in defaults. The first
+ * successful migration owns the values: later boots see only `mt-ui-settings`.
+ */
+export function takeLegacyUiSettings(storage?: LegacyUiStorage | null): LegacyUiValues | null {
   const target = resolveStorage(storage)
-  if (!target) return DEFAULT_GRAPH_VISIBLE
-  try {
-    return target.getItem(GRAPH_VISIBLE_STORAGE_KEY) === 'true'
-  } catch {
-    return DEFAULT_GRAPH_VISIBLE
-  }
-}
+  if (!target) return null
 
-/** Persist the flow-panel visibility; a storage failure is swallowed (best-effort). */
-export function saveGraphVisible(visible: boolean, storage?: WorkspaceStorage | null): void {
-  const target = resolveStorage(storage)
-  if (!target) return
-  try {
-    target.setItem(GRAPH_VISIBLE_STORAGE_KEY, String(visible))
-  } catch {
-    // Private mode / quota: persistence is best-effort, never fatal.
+  const sidebarRaw = read(target, SIDEBAR_STORAGE_KEY)
+  const splitRaw = read(target, SPLIT_STORAGE_KEY)
+  const graphRaw = read(target, GRAPH_VISIBLE_STORAGE_KEY)
+  forget(target, SIDEBAR_STORAGE_KEY)
+  forget(target, SPLIT_STORAGE_KEY)
+  forget(target, GRAPH_VISIBLE_STORAGE_KEY)
+
+  if (sidebarRaw === null && splitRaw === null && graphRaw === null) return null
+
+  const legacy: LegacyUiValues = {}
+  if (sidebarRaw !== null) {
+    try {
+      const parsed: unknown = JSON.parse(sidebarRaw)
+      if (parsed && typeof parsed === 'object') {
+        legacy.sidebar = parsed as { collapsed?: unknown; panel?: unknown }
+      }
+    } catch {
+      // Corrupt sidebar JSON is dropped, like any other bad setting.
+    }
   }
+  if (splitRaw !== null) legacy.split = Number.parseFloat(splitRaw)
+  if (graphRaw !== null) legacy.graphVisible = graphRaw === 'true'
+  return legacy
 }

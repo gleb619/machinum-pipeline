@@ -71,6 +71,14 @@ describe('Sidebar', () => {
     ).toBe('false')
   })
 
+  it('keeps the pipeline count on the same h-6 line as the status bar', () => {
+    const wrapper = mountSidebar({ panel: 'pipelines' })
+    const count = wrapper.get('[data-testid="sidebar-pipelines-count"]')
+    expect(count.classes()).toContain('h-6')
+    expect(count.classes()).toContain('items-center')
+    expect(count.classes()).not.toContain('py-1.5')
+  })
+
   it('uses a 48 px rail and a 240 px panel', () => {
     const expanded = mountSidebar({ collapsed: false })
     expect(expanded.get('aside').classes()).toContain('w-72')

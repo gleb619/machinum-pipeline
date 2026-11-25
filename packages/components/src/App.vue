@@ -15,6 +15,7 @@ import {
   startRun,
 } from './lib/api'
 import { ROUTER_TOKEN_KEY } from './lib/contract'
+import { type UiMode, createUiSettingsStore } from './lib/ui-settings'
 import EditorPane from './panes/EditorPane.vue'
 import GraphPane from './panes/GraphPane.vue'
 import type { EditorPaneHandle, GraphPaneHandle } from './panes/types'
@@ -24,16 +25,8 @@ import Sidebar from './shell/Sidebar.vue'
 import StatusBar from './shell/StatusBar.vue'
 import TabStrip from './shell/TabStrip.vue'
 import Toolbar from './shell/Toolbar.vue'
+import WorkspaceHeader from './shell/WorkspaceHeader.vue'
 import type { CommandId } from './shell/keymap'
-import {
-  DEFAULT_GRAPH_SPLIT,
-  loadGraphVisible,
-  loadSidebar,
-  loadSplit,
-  saveGraphVisible,
-  saveSidebar,
-  saveSplit,
-} from './shell/persist'
 import type { ToolbarTarget } from './shell/types'
 import PipelinesView from './views/PipelinesView.vue'
 import RouterView from './views/RouterView.vue'
@@ -114,11 +107,12 @@ const activeTab = computed<TabRef | null>(
 
 const toast = ref<string | null>(null)
 
-const sidebar = ref(loadSidebar())
-const storedSplit = loadSplit()
-/** The flow panel is opt-in; its first open keeps the editor at a compact 60 % (user drags win). */
-const splitSize = ref(storedSplit ?? DEFAULT_GRAPH_SPLIT)
-const graphVisible = ref(loadGraphVisible())
+/**
+ * One durable settings document for every shell preference: `mt.json -> settings.ui`, mirrored
+ * to `localStorage` for an instant boot. `mode` replaces the old graph-visible boolean.
+ */
+const uiStore = createUiSettingsStore()
+const ui = uiStore.settings
 
 const pipelines = ref<PipelineInfo[]>([])
 const runs = ref<RunInfo[]>([])
@@ -158,12 +152,9 @@ const activePipeline = computed<string | null>(() => {
   return id?.startsWith('pipeline:') ? id.slice('pipeline:'.length) : null
 })
 
+// biome-ignore lint/correctness/noUnusedVariables: used in the template event binding
 const editorRef = ref<EditorPaneHandle | null>(null)
 const graphRef = ref<GraphPaneHandle | null>(null)
-
-function onSelectStep(loc: { line: number }): void {
-  editorRef.value?.revealLine(loc.line)
-}
 
 const runStates = computed<Record<string, string>>(() => {
   const map: Record<string, string> = {}
@@ -242,20 +233,25 @@ async function onResume(): Promise<void> {
 }
 
 async function onAutoLayout(): Promise<void> {
-  if (!activePipeline.value || !graphVisible.value) return
+  if (!activePipeline.value || ui.mode === 'editor') return
   await graphRef.value?.autoLayout()
 }
 
-function onToggleGraph(): void {
-  graphVisible.value = !graphVisible.value
-  saveGraphVisible(graphVisible.value)
-  if (graphVisible.value && loadSplit() === null) splitSize.value = DEFAULT_GRAPH_SPLIT
+/** Alt+G walks editor -> split -> flow -> editor, so every mode is one chord away. */
+function onCycleMode(): void {
+  const order: UiMode[] = ['editor', 'split', 'flow']
+  const index = order.indexOf(ui.mode)
+  const next = order[(index + 1) % order.length] ?? 'editor'
+  onSelectMode(next)
+}
+
+function onSelectMode(mode: UiMode): void {
+  uiStore.set({ mode })
 }
 
 /** Alt+F: the filter lives in the Pipelines sidebar panel, so reveal that panel first. */
 async function onFocusPipelineFilter(): Promise<void> {
-  sidebar.value = { ...sidebar.value, panel: 'pipelines', collapsed: false }
-  saveSidebar(sidebar.value)
+  uiStore.set({ sidebar: { panel: 'pipelines', collapsed: false } })
   await nextTick()
   const input = document.querySelector<HTMLInputElement>('[data-testid="sidebar-pipelines-filter"]')
   input?.focus()
@@ -290,10 +286,10 @@ function onCommand(command: CommandId): void {
       void onAutoLayout()
       break
     case 'toggle-graph':
-      onToggleGraph()
+      onCycleMode()
       break
     case 'toggle-sidebar':
-      onToggleSidebar(!sidebar.value.collapsed)
+      onToggleSidebar(!ui.sidebar.collapsed)
       break
     case 'focus-pipeline-filter':
       void onFocusPipelineFilter()
@@ -346,23 +342,20 @@ function onTabClose(id: string): void {
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onSelectPanel(name: ViewName): void {
-  sidebar.value = { ...sidebar.value, panel: name }
-  saveSidebar(sidebar.value)
+  uiStore.set({ sidebar: { panel: name } })
 }
 
 function onToggleSidebar(collapsed: boolean): void {
-  sidebar.value = { ...sidebar.value, collapsed }
-  saveSidebar(sidebar.value)
+  uiStore.set({ sidebar: { collapsed } })
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onResized(payload: SplitpanesResizedPayload): void {
-  // With the flow panel hidden there is a single pane at 100 %; that is not a user-chosen split.
-  if (!graphVisible.value || payload.panes.length < 2) return
+  // A single pane at 100 % in editor/flow mode is not a user-chosen split.
+  if (ui.mode !== 'split' || payload.panes.length < 2) return
   const size = payload.panes[0]?.size
   if (size === undefined) return
-  splitSize.value = size
-  saveSplit(size)
+  uiStore.set({ split: size })
 }
 
 /** Load precedence: URL > `mt-workspace` restore > default (§10.9 "Deep links and restore"). */
@@ -434,12 +427,14 @@ async function loadRouterCost(): Promise<void> {
 onMounted(() => {
   boot()
   window.addEventListener('hashchange', onHashChange)
+  void uiStore.hydrate()
   void loadDocuments()
   void loadRouterCost()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('hashchange', onHashChange)
+  uiStore.dispose()
 })
 </script>
 
@@ -453,12 +448,10 @@ onBeforeUnmount(() => {
     <Toolbar
       :title="activeTitle"
       :target="toolbarTarget"
-      :graph-visible="graphVisible"
       @run="onRun"
       @pause="onPause"
       @resume="onResume"
       @auto-layout="onAutoLayout"
-      @toggle-graph="onToggleGraph"
     />
 
     <TabStrip
@@ -475,8 +468,8 @@ onBeforeUnmount(() => {
 
     <div class="flex min-h-0 flex-1">
       <Sidebar
-        :collapsed="sidebar.collapsed"
-        :panel="sidebar.panel"
+        :collapsed="ui.sidebar.collapsed"
+        :panel="ui.sidebar.panel"
         :active-view="activeView"
         :pipelines="pipelines"
         :runs="runs"
@@ -487,6 +480,8 @@ onBeforeUnmount(() => {
       />
 
       <div class="flex min-w-0 flex-1 flex-col">
+        <WorkspaceHeader :mode="ui.mode" @select-mode="onSelectMode" />
+
         <div class="min-h-0 flex-1">
           <Splitpanes
             data-testid="workspace-panes"
@@ -494,7 +489,7 @@ onBeforeUnmount(() => {
             :keyboard-step="2"
             @resized="onResized"
           >
-            <Pane :size="graphVisible ? splitSize : 100" :min-size="25">
+            <Pane v-if="ui.mode !== 'flow'" :size="ui.mode === 'split' ? ui.split : 100" :min-size="25">
               <div data-testid="main-pane" class="h-full overflow-hidden">
                 <EditorPane
                   v-if="activePipeline"
@@ -518,14 +513,18 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </Pane>
-            <Pane v-if="graphVisible" :size="100 - splitSize" :min-size="25">
+            <Pane
+              v-if="ui.mode !== 'editor'"
+              :size="ui.mode === 'split' ? 100 - ui.split : 100"
+              :min-size="25"
+            >
               <div data-testid="graph-pane-slot" class="h-full overflow-hidden">
                 <GraphPane
                   v-if="activePipeline"
                   ref="graphRef"
                   :key="`graph:${activePipeline}`"
                   :declared="activePipeline"
-                  @select-step="onSelectStep"
+                  @select-step="(loc) => editorRef?.revealLine(loc.line)"
                 />
                 <div v-else class="h-full overflow-auto p-4 text-sm text-gray-500">
                   Open a pipeline to see its step graph.

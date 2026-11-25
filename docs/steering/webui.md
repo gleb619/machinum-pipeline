@@ -15,6 +15,8 @@ packages/webui/server/routes/api/
 ├── pipelines/
 │   ├── graph.ts                      # GET /api/pipelines/graph?declared= — UI graph of one pipeline
 │   └── source.ts                     # GET /api/pipelines/source?declared= — pipeline source text
+├── ui/
+│   └── settings.ts                   # GET/PUT /api/ui/settings — durable shell layout preferences
 ├── ingest/
 │   └── register.ts                   # POST/DELETE /api/ingest/register — cross-process hs:// forwarding
 ├── workers/
@@ -36,6 +38,19 @@ packages/webui/server/routes/api/
     ├── manifest.ts                   # GET /api/sync/manifest?projectId&scope&runId
     └── files.ts                      # GET/PUT /api/sync/files (length-prefixed frames)
 ```
+
+## UI settings
+
+`GET /api/ui/settings` → `{ ui }` reads `mt.json -> settings.ui` through `readMtConfig`, so
+`imports` are merged. `PUT /api/ui/settings` takes `{ ui }`, validates the same field rules as the
+client schema (`components/lib/ui-settings.ts`: `mode`, clamped `split`, `sidebar.collapsed`,
+`sidebar.panel`, free-form `editor`) and deep-merges **only the supplied fields** into the base
+`mt.json` with `atomicWriteFile`. Imported files are never written. A missing `mt.json` is
+created; malformed input is 400; a malformed existing file stays untouched (500).
+
+The browser keeps `localStorage['mt-ui-settings']` as an immediate override. Precedence is
+local > server > built-in `UI_DEFAULTS`; the store writes local first and debounces the PUT by
+300 ms. Old keys `mt-sidebar`, `mt-split`, `mt-graph-visible` migrate once and are removed.
 
 ## Pipeline graph & source (T268)
 

@@ -128,8 +128,12 @@ is open-or-focus, never a second copy:
   cannot be resolved (unknown `:declared`, pruned run) drops that tab, rewrites the hash to `#/pipelines`, and opens
   `view:pipelines` if nothing else remains. Unknown ids loaded from restore are dropped silently (§10.9 rule 8).
 - `pipeline:` / `run:` routes must work on a cold load with an empty store; they never depend on the sidebar.
-- The flow panel is opt-in: hidden by default (`mt-graph-visible=false`), toggled by the compact toolbar button or
-  `Alt+G`. The first open uses a 60/40 editor/flow split; a stored `mt-split` wins and neither pane drops below 25 %.
+- The workspace has three layout modes: `editor` (main only), `split` (main + flow at 60/40) and `flow` (flow only).
+  The compact `WorkspaceHeader` above the panes owns the segmented control; `Alt+G` cycles
+  editor → split → flow → editor. The split mode remembers `settings.ui.split` (minimum 25 % per pane).
+- Shell preferences live in `mt.json -> settings.ui` (`mode`, `split`, `sidebar`, `editor`) and are mirrored to
+  `localStorage['mt-ui-settings']`. Precedence: local > server > built-in. The old `mt-sidebar`, `mt-split` and
+  `mt-graph-visible` keys migrate once and are removed.
 - Web shortcuts use `Alt` + `event.code` (`shell/keymap.ts`) and are ignored while an input, textarea, select or
   contenteditable element owns the keystroke. Holding `Alt` reveals `data-tooltip` hotkey bubbles.
 - TUI equivalent (planned): startup flags `--view <pipelines|runs|router|workers>`, `--run <id>`,
@@ -140,7 +144,7 @@ is open-or-focus, never a second copy:
 
 | Scope | Owner | State |
 |---|---|---|
-| Global | one workspace store per window | `tabs[]`, `activeId`, sidebar `{ collapsed, panel }`, splitter size, theme |
+| Global | one workspace store per window | `tabs[]`, `activeId`, `settings.ui` (`mode`, `split`, `sidebar`, editor prefs), theme |
 | Per tab | that tab's component | scroll, cursor/selection, filters/search, graph viewport and node positions, one SSE subscription (`run:` tabs only) |
 | Host | `HostAdapter` | native tab/editor state, `vscode.getState()` (graph viewport, selected node) where the host has no URL |
 

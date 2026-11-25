@@ -34,6 +34,7 @@ import runsRoute from './routes/api/runs/index.js'
 import startRoute from './routes/api/runs/start.js'
 import syncFilesRoute from './routes/api/sync/files.js'
 import syncManifestRoute from './routes/api/sync/manifest.js'
+import uiSettingsRoute from './routes/api/ui/settings.js'
 import workerHeartbeatRoute from './routes/api/workers/[id]/heartbeat.js'
 import workerSignalsRoute from './routes/api/workers/[id]/signals.js'
 import workersRoute from './routes/api/workers/index.js'
@@ -188,6 +189,7 @@ export function createBackendApp(
   adminRouter.use('/api/runs/:id/items', itemsRoute)
   adminRouter.use('/api/runs/:id/pause', pauseRoute)
   adminRouter.use('/api/runs/:id/resume', resumeRoute)
+  adminRouter.use('/api/ui/settings', uiSettingsRoute)
   adminRouter.use('/api/sync/manifest', syncManifestRoute)
   adminRouter.use('/api/sync/files', syncFilesRoute)
   adminRouter.use('/api/workers', workersRoute)

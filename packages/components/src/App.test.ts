@@ -86,6 +86,7 @@ describe('App shell', () => {
     expect(wrapper.find('[data-testid="app-shell"]').exists()).toBe(true)
     expect(wrapper.find('[role="tablist"][aria-orientation="vertical"]').exists()).toBe(true)
     expect(wrapper.find('[aria-label="Workspace tabs"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="workspace-header"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="workspace-panes"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="main-pane"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="status-bar"]').exists()).toBe(true)
@@ -93,12 +94,13 @@ describe('App shell', () => {
     wrapper.unmount()
   })
 
-  it('hides the flow panel by default and gives the main pane the full width', async () => {
+  it('starts in editor mode: no flow panel, full-width main pane', async () => {
     window.history.replaceState(null, '', '/#/p/samples/demo.ts')
     const wrapper = mount(App)
     await flushPromises()
 
-    expect(window.localStorage.getItem('mt-graph-visible')).toBeNull()
+    expect(window.localStorage.getItem('mt-ui-settings')).toBeNull()
+    expect(wrapper.get('button[data-testid="mode-editor"]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.find('[data-testid="editor-pane"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="graph-pane"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="graph-pane-slot"]').exists()).toBe(false)
@@ -108,17 +110,17 @@ describe('App shell', () => {
     wrapper.unmount()
   })
 
-  it('shows the flow panel on Alt+G with a compact 60/40 split and persists it', async () => {
+  it('cycles editor -> split -> flow -> editor on Alt+G and persists the mode', async () => {
     window.history.replaceState(null, '', '/#/p/samples/demo.ts')
     const wrapper = mount(App)
     await flushPromises()
 
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', altKey: true }))
     await flushPromises()
+    await flushPromises()
 
     expect(wrapper.find('[data-testid="graph-pane"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="graph-canvas"]').exists()).toBe(true)
-    expect(window.localStorage.getItem('mt-graph-visible')).toBe('true')
+    expect(JSON.parse(window.localStorage.getItem('mt-ui-settings') ?? '{}').mode).toBe('split')
     const panes = wrapper.findAllComponents(Pane)
     expect(panes).toHaveLength(2)
     expect(panes[0]?.props('size')).toBe(60)
@@ -126,6 +128,44 @@ describe('App shell', () => {
     expect(
       wrapper.get('button[data-testid="toolbar-toggle-graph"]').attributes('aria-pressed'),
     ).toBe('true')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', altKey: true }))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="editor-pane"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="graph-pane"]').exists()).toBe(true)
+    expect(JSON.parse(window.localStorage.getItem('mt-ui-settings') ?? '{}').mode).toBe('flow')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', altKey: true }))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="graph-pane"]').exists()).toBe(false)
+    expect(JSON.parse(window.localStorage.getItem('mt-ui-settings') ?? '{}').mode).toBe('editor')
+    wrapper.unmount()
+  })
+
+  it('switches modes from the workspace header and keeps only the relevant pane', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.get('button[data-testid="mode-flow"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="main-pane"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="graph-pane-slot"]').exists()).toBe(true)
+    let panes = wrapper.findAllComponents(Pane)
+    expect(panes).toHaveLength(1)
+    expect(panes[0]?.props('size')).toBe(100)
+
+    await wrapper.get('button[data-testid="toolbar-toggle-graph"]').trigger('click')
+    await flushPromises()
+    panes = wrapper.findAllComponents(Pane)
+    expect(panes).toHaveLength(2)
+    expect(panes[0]?.props('size')).toBe(60)
+    expect(panes[1]?.props('size')).toBe(40)
+
+    await wrapper.get('button[data-testid="mode-editor"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="main-pane"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="graph-pane"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -281,14 +321,9 @@ describe('App shell', () => {
     const wrapper = mount(App)
     await flushPromises()
 
-    const buttons = wrapper.findAll('header button')
-    expect(buttons).toHaveLength(7)
-    const toggle = wrapper.get('button[data-testid="toolbar-toggle-graph"]')
-    expect(toggle.attributes('disabled')).toBeUndefined()
-    for (const button of buttons) {
-      if (button.element === toggle.element) continue
-      expect(button.attributes('disabled')).toBeDefined()
-    }
+    const buttons = wrapper.findAll('[data-testid="toolbar"] button')
+    expect(buttons).toHaveLength(6)
+    for (const button of buttons) expect(button.attributes('disabled')).toBeDefined()
     wrapper.unmount()
   })
 
@@ -347,7 +382,10 @@ describe('App shell', () => {
     expect(wrapper.findAllComponents(Pane)[1]?.props('size')).toBe(40)
     wrapper.unmount()
 
-    window.localStorage.setItem('mt-split', '90')
+    window.localStorage.setItem(
+      'mt-ui-settings',
+      JSON.stringify({ mode: 'split', split: 90, sidebar: { collapsed: false } }),
+    )
     const clamped = mount(App)
     await flushPromises()
     expect(clamped.findAllComponents(Pane)[0]?.props('size')).toBe(75)
