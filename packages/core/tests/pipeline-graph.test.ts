@@ -101,6 +101,54 @@ describe('buildPipelineGraph', () => {
     expect(buildPipelineGraph(pipeline([]))).toEqual({ name: 'books', nodes: [], edges: [] })
   })
 
+  it('copies the explanation description and step policies onto the node', () => {
+    const graph = buildPipelineGraph(
+      pipeline([
+        step({
+          index: 1,
+          type: 'source',
+          uri: 'file://book.md',
+          description: 'Reads the book.',
+        }),
+        step({
+          index: 2,
+          type: 'tool',
+          name: 'translate',
+          description: 'Translates one chapter.',
+          retry: { strategy: 'exp', max: 4, backoffMs: 250, maxBackoffMs: 10_000 },
+          onError: 'dead-letter',
+          concurrency: 3,
+          cacheable: true,
+          idempotent: false,
+        }),
+      ]),
+    )
+
+    expect(graph.nodes[0]).toMatchObject({
+      description: 'Reads the book.',
+      uri: 'file://book.md',
+    })
+    expect(graph.nodes[1]).toMatchObject({
+      description: 'Translates one chapter.',
+      retry: { strategy: 'exp', max: 4, backoffMs: 250, maxBackoffMs: 10_000 },
+      onError: 'dead-letter',
+      concurrency: 3,
+      cacheable: true,
+      idempotent: false,
+    })
+    expect(graph.nodes[1]).not.toHaveProperty('uri')
+  })
+
+  it('omits empty optional detail fields to keep the wire JSON small', () => {
+    const graph = buildPipelineGraph(pipeline([step({ index: 1, type: 'tap', description: '' })]))
+    expect(graph.nodes[0]).not.toHaveProperty('description')
+    expect(graph.nodes[0]).not.toHaveProperty('retry')
+    expect(graph.nodes[0]).not.toHaveProperty('onError')
+    expect(graph.nodes[0]).not.toHaveProperty('concurrency')
+    expect(graph.nodes[0]).not.toHaveProperty('cacheable')
+    expect(graph.nodes[0]).not.toHaveProperty('idempotent')
+  })
+
   it('never emits loc in v1', () => {
     const graph = buildPipelineGraph(pipeline([step({ index: 1, type: 'tool', name: 't' })]))
     expect(graph.nodes[0]).not.toHaveProperty('loc')

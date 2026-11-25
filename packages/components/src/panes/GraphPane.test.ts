@@ -1,12 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import type { PipelineGraph } from '../graph/api'
-import { fetchPipelineGraph } from '../graph/api'
+import type { PipelineGraph, PipelineGraphNode } from '../graph/api'
+import { ALL_PIPELINES, fetchPipelineGraph } from '../graph/api'
 import GraphPane from './GraphPane.vue'
 
 vi.mock('@vue-flow/core', async () => {
-  const { defineComponent, h } = await import('vue')
+  const { defineComponent, h, onMounted } = await import('vue')
   return {
     VueFlow: defineComponent({
       name: 'VueFlow',
@@ -14,8 +14,23 @@ vi.mock('@vue-flow/core', async () => {
         nodes: { type: Array, default: () => [] },
         edges: { type: Array, default: () => [] },
       },
-      setup(_props, { slots }) {
-        return () => h('div', { 'data-testid': 'vue-flow' }, slots.default?.())
+      emits: ['node-click', 'nodes-initialized', 'node-drag-stop'],
+      setup(props, { slots, emit }) {
+        onMounted(() => emit('nodes-initialized'))
+        return () =>
+          h('div', { 'data-testid': 'vue-flow' }, [
+            ...(props.nodes as Array<{ id: string }>).map((node) =>
+              h(
+                'button',
+                {
+                  'data-testid': `node-${node.id}`,
+                  onClick: () => emit('node-click', { node }),
+                },
+                node.id,
+              ),
+            ),
+            slots.default?.(),
+          ])
       },
     }),
     useVueFlow: () => ({ fitView: vi.fn().mockResolvedValue(undefined) }),
@@ -41,6 +56,15 @@ vi.mock('../graph/nodes', async () => {
   const { defineComponent, h } = await import('vue')
   const Stub = defineComponent({ name: 'StepNode', setup: () => () => h('div') })
   return {
+    KIND_BADGE: {
+      source: 'badge-source',
+      tool: 'badge-tool',
+      flatMap: 'badge-flat',
+      tap: 'badge-tap',
+      subflow: 'badge-subflow',
+      fork: 'badge-fork',
+      target: 'badge-target',
+    },
     nodeTypes: {
       source: Stub,
       tool: Stub,
@@ -49,6 +73,7 @@ vi.mock('../graph/nodes', async () => {
       subflow: Stub,
       fork: Stub,
       target: Stub,
+      lane: Stub,
     },
     toStepNodeData: (node: unknown) => node,
   }
@@ -61,6 +86,8 @@ vi.mock('../graph/layout', () => ({
   layoutWithCache: (nodes: Array<{ id: string }>) => ({
     nodes: nodes.map((node, index) => ({ id: node.id, position: { x: index * 100, y: 0 } })),
     edges: [],
+    width: nodes.length * 120,
+    height: 40,
   }),
 }))
 
@@ -71,7 +98,11 @@ vi.mock('../graph/api', async (importOriginal) => {
 
 const fetchMock = vi.mocked(fetchPipelineGraph)
 
-function graph(name: string, kinds: PipelineGraph['nodes'][number]['kind'][]): PipelineGraph {
+function graph(
+  name: string,
+  kinds: PipelineGraph['nodes'][number]['kind'][],
+  details: Record<number, Partial<PipelineGraphNode>> = {},
+): PipelineGraph {
   return {
     name,
     nodes: kinds.map((kind, index) => ({
@@ -79,13 +110,28 @@ function graph(name: string, kinds: PipelineGraph['nodes'][number]['kind'][]): P
       kind,
       name: kind,
       step: kind === 'flatMap' ? 'flatmap' : kind,
+      ...(details[index + 1] ?? {}),
     })),
-    edges: [],
+    edges: kinds.slice(1).map((_, index) => ({
+      source: `${name}#${index + 1}`,
+      target: `${name}#${index + 2}`,
+    })),
   }
 }
 
 const BARE = graph('practical-extract-en', ['source', 'target'])
-const STATS = graph('practical-stats', ['source', 'subflow', 'subflow', 'target'])
+const STATS = graph('practical-stats', ['source', 'tool', 'subflow', 'target'], {
+  2: {
+    name: 'chapterValidator',
+    description: 'Validates every chapter before the split.',
+    uri: 'mock://in',
+    retry: { strategy: 'exp', max: 3, backoffMs: 100 },
+    onError: 'dead-letter',
+    concurrency: 2,
+    cacheable: true,
+    idempotent: true,
+  },
+})
 const SPLIT = graph('practical-split', ['source', 'subflow', 'subflow', 'target'])
 
 async function settle(): Promise<void> {
@@ -103,7 +149,7 @@ afterEach(() => {
 })
 
 describe('GraphPane process selection', () => {
-  it('defaults to the first graph with real work and lists every pipeline', async () => {
+  it('defaults to the aggregate All pipelines lane view for a process', async () => {
     fetchMock.mockResolvedValue({
       declared: 'pipelines/normalization.ts',
       pipelines: [BARE, STATS, SPLIT],
@@ -112,14 +158,23 @@ describe('GraphPane process selection', () => {
     await settle()
 
     const select = wrapper.get('[data-testid="graph-pipeline-select"]')
-    expect((select.element as HTMLSelectElement).value).toBe('practical-stats')
+    expect((select.element as HTMLSelectElement).value).toBe(ALL_PIPELINES)
     expect(select.findAll('option').map((option) => option.text())).toEqual([
+      'All pipelines (3)',
       'practical-extract-en',
       'practical-stats',
       'practical-split',
     ])
-    expect(wrapper.get('[data-testid="graph-node-count"]').text()).toBe('4 nodes')
+    expect(wrapper.get('[data-testid="graph-node-count"]').text()).toBe('10 nodes')
     expect(wrapper.find('[data-testid="graph-header"]').exists()).toBe(true)
+
+    // Lanes are prefixed node ids, one read-only label per pipeline.
+    expect(wrapper.find('[data-testid="node-lane:0:practical-extract-en"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="node-lane:1:practical-stats"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="node-lane:2:practical-split"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="node-practical-stats::practical-stats#2"]').exists()).toBe(
+      true,
+    )
   })
 
   it('switches the rendered graph through the selector', async () => {
@@ -132,9 +187,14 @@ describe('GraphPane process selection', () => {
 
     await wrapper.get('[data-testid="graph-pipeline-select"]').setValue('practical-split')
     expect(wrapper.get('[data-testid="graph-node-count"]').text()).toBe('4 nodes')
+    expect(wrapper.find('[data-testid="node-lane:0:practical-extract-en"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="node-practical-split#1"]').exists()).toBe(true)
 
     await wrapper.get('[data-testid="graph-pipeline-select"]').setValue('practical-extract-en')
     expect(wrapper.get('[data-testid="graph-node-count"]').text()).toBe('2 nodes')
+
+    await wrapper.get('[data-testid="graph-pipeline-select"]').setValue(ALL_PIPELINES)
+    expect(wrapper.get('[data-testid="graph-node-count"]').text()).toBe('10 nodes')
   })
 
   it('hides the selector for a plain single-pipeline file', async () => {
@@ -154,5 +214,90 @@ describe('GraphPane process selection', () => {
 
     expect(wrapper.get('[role="alert"]').text()).toContain('graph exploded')
     expect(wrapper.text()).toContain('Retry')
+  })
+})
+
+describe('GraphPane node details and actions', () => {
+  async function openDetails() {
+    fetchMock.mockResolvedValue({
+      declared: 'pipelines/normalization.ts',
+      pipelines: [BARE, STATS, SPLIT],
+    })
+    const wrapper = mount(GraphPane, { props: { declared: 'pipelines/normalization.ts' } })
+    await settle()
+    await wrapper.get('[data-testid="graph-pipeline-select"]').setValue('practical-stats')
+    await wrapper.get('[data-testid="node-practical-stats#2"]').trigger('click')
+    return wrapper
+  }
+
+  it('shows description, config and emits the selected pipeline name', async () => {
+    const wrapper = await openDetails()
+
+    const details = wrapper.get('[data-testid="graph-details"]')
+    expect(details.text()).toContain('chapterValidator')
+    expect(details.text()).toContain('Validates every chapter before the split.')
+    expect(details.text()).toContain('mock://in')
+    expect(details.text()).toContain('exp · max 3 · backoff 100ms')
+    expect(details.text()).toContain('dead-letter')
+    expect(details.text()).toContain('cacheable · idempotent')
+
+    await wrapper.get('[data-testid="graph-action-run"]').trigger('click')
+    expect(wrapper.emitted('run-pipeline')).toEqual([[{ pipelineName: 'practical-stats' }]])
+
+    await wrapper.get('[data-testid="graph-action-replay"]').trigger('click')
+    expect(wrapper.emitted('replay-pipeline')).toEqual([[{ pipelineName: 'practical-stats' }]])
+  })
+
+  it('emits an empty payload for the aggregate All view', async () => {
+    fetchMock.mockResolvedValue({
+      declared: 'pipelines/normalization.ts',
+      pipelines: [BARE, STATS, SPLIT],
+    })
+    const wrapper = mount(GraphPane, { props: { declared: 'pipelines/normalization.ts' } })
+    await settle()
+
+    await wrapper.get('[data-testid="node-practical-stats::practical-stats#2"]').trigger('click')
+    expect(wrapper.get('[data-testid="graph-details"]').text()).toContain('practical-stats')
+
+    await wrapper.get('[data-testid="graph-action-run"]').trigger('click')
+    expect(wrapper.emitted('run-pipeline')).toEqual([[{}]])
+  })
+
+  it('copies the URI and reports the copied state', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+    const wrapper = await openDetails()
+
+    await wrapper.get('[data-testid="graph-action-copy"]').trigger('click')
+    await settle()
+
+    expect(writeText).toHaveBeenCalledWith('mock://in')
+    expect(wrapper.get('[data-testid="graph-action-copy"]').text()).toBe('Copied')
+  })
+
+  it('keeps details until another node or the close button clears it', async () => {
+    const wrapper = await openDetails()
+    expect(wrapper.find('[data-testid="graph-details"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="graph-details-close"]').trigger('click')
+    expect(wrapper.find('[data-testid="graph-details"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="node-practical-stats#2"]').trigger('click')
+    expect(wrapper.find('[data-testid="graph-details"]').exists()).toBe(true)
+  })
+
+  it('still emits select-step for nodes that carry a source location', async () => {
+    const located = graph('located', ['source', 'tool', 'target'], {
+      2: { loc: { line: 12, column: 3 } },
+    })
+    fetchMock.mockResolvedValue({ declared: 'pipelines/x.ts', pipelines: [located] })
+    const wrapper = mount(GraphPane, { props: { declared: 'pipelines/x.ts' } })
+    await settle()
+
+    await wrapper.get('[data-testid="node-located#2"]').trigger('click')
+    expect(wrapper.emitted('select-step')).toEqual([[{ line: 12, column: 3 }]])
   })
 })

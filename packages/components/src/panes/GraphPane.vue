@@ -11,25 +11,39 @@ import {
 } from '@vue-flow/core'
 import { MiniMap } from '@vue-flow/minimap'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { type PipelineGraph, fetchPipelineGraph, pickDefaultGraph } from '../graph/api'
+import {
+  ALL_PIPELINES,
+  type PipelineGraph,
+  type PipelineGraphNode,
+  aggregatePipelines,
+  fetchPipelineGraph,
+  pipelineSelector,
+} from '../graph/api'
 import {
   DEFAULT_NODE_HEIGHT,
   DEFAULT_NODE_WIDTH,
   createPositionCache,
   layoutWithCache,
 } from '../graph/layout'
-import { type StepLocation, type StepNodeData, nodeTypes, toStepNodeData } from '../graph/nodes'
+import {
+  KIND_BADGE,
+  type LaneNodeData,
+  type StepLocation,
+  type StepNodeData,
+  nodeTypes,
+  toStepNodeData,
+} from '../graph/nodes'
 import { TEXT } from '../lib/contract'
 import type { GraphPaneHandle } from './types'
 
 /**
  * Read-only Studio graph pane (layout.md §10.5).
  *
- * Fetches every pipeline graph in the active tab's runnable (a `defineProcess` has several), lays
- * the selected one out left-to-right with dagre, and fits the view only after Vue Flow has
- * measured the nodes. The first graph with real work (tool/flatMap/tap/subflow/fork) is selected
- * by default; a compact header switches between process pipelines. Selecting a node emits its
- * call site; the pane never edits the pipeline.
+ * Fetches every pipeline graph in the active tab's runnable (a `defineProcess` has several),
+ * lays the selected one out left-to-right with dagre, and fits the view only after Vue Flow has
+ * measured the nodes. A process opens on "All pipelines", one read-only lane per child; the
+ * compact header can narrow it to a single pipeline. Clicking a node opens its details and
+ * reveals the call site; the pane never edits the pipeline or calls the run API itself.
  */
 const props = defineProps<{
   /** `declared` of the active `pipeline:` tab; `null` for every other tab. */
@@ -38,11 +52,22 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'select-step': [loc: StepLocation]
+  'run-pipeline': [payload: { pipelineName?: string }]
+  'replay-pipeline': [payload: { pipelineName?: string }]
 }>()
+
+/** Gap between a lane label and its first node row. */
+const LANE_HEADER = 32
+/** Gap between two pipeline lanes in the aggregate graph. */
+const LANE_FOOTER = 56
+const LANE_LABEL_WIDTH = 200
+const LANE_LABEL_HEIGHT = 28
 
 const graphs = ref<PipelineGraph[]>([])
 const graph = ref<PipelineGraph | null>(null)
 const selectedName = ref<string | null>(null)
+const selectedNode = ref<PipelineGraphNode | null>(null)
+const copyState = ref<'idle' | 'copied' | 'failed'>('idle')
 const loading = ref(false)
 const error = ref<string | null>(null)
 const nodes = shallowRef<Node[]>([])
@@ -57,7 +82,10 @@ let currentDeclared: string | null = null
 let nodesReady = false
 let pendingFit = false
 let resizeTimer: ReturnType<typeof setTimeout> | undefined
+let copyTimer: ReturnType<typeof setTimeout> | undefined
 let observer: ResizeObserver | undefined
+/** Plain map so a click payload finds its node without scanning lanes. */
+let nodeIndex = new Map<string, PipelineGraphNode>()
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const hasGraph = computed(() => graph.value !== null && graph.value.nodes.length > 0)
@@ -70,23 +98,72 @@ const nodeCountLabel = computed(() => {
 const isEmpty = computed(() => graph.value !== null && graph.value.nodes.length === 0)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const hasDeclared = computed(() => Boolean(props.declared))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const selector = computed(() => pipelineSelector(graphs.value))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const isAggregate = computed(() => selectedName.value === ALL_PIPELINES)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const selectedBadge = computed(() =>
+  selectedNode.value ? KIND_BADGE[selectedNode.value.kind] : '',
+)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const selectedLane = computed(() => {
+  const node = selectedNode.value
+  if (!node || node.lane === undefined) return null
+  return graph.value?.lanes?.find((lane) => lane.index === node.lane) ?? null
+})
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const retryLabel = computed(() => {
+  const retry = selectedNode.value?.retry
+  if (!retry) return ''
+  const cap = retry.maxBackoffMs !== undefined ? ` · cap ${retry.maxBackoffMs}ms` : ''
+  return `${retry.strategy} · max ${retry.max} · backoff ${retry.backoffMs}ms${cap}`
+})
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const flagsLabel = computed(() => {
+  const node = selectedNode.value
+  if (!node) return ''
+  const flags: string[] = []
+  if (node.cacheable) flags.push('cacheable')
+  if (node.idempotent) flags.push('idempotent')
+  return flags.join(' · ')
+})
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const copyLabel = computed(() => {
+  if (copyState.value === 'copied') return 'Copied'
+  if (copyState.value === 'failed') return 'Copy failed'
+  return 'Copy step'
+})
+
+function clearDetails(): void {
+  selectedNode.value = null
+  copyState.value = 'idle'
+}
 
 function clearGraph(): void {
   graphs.value = []
   graph.value = null
   selectedName.value = null
+  clearDetails()
   nodes.value = []
   edges.value = []
+  nodeIndex = new Map()
   nodesReady = false
   pendingFit = false
 }
 
-/** Show one graph of the loaded runnable; keeps Vue Flow state in sync. */
-function selectGraph(name: string, relayout = false): void {
-  const next = graphs.value.find((pipeline) => pipeline.name === name) ?? null
+/** Show one graph (or the aggregate) and keep Vue Flow state in sync. */
+function selectGraph(value: string, relayout = false): void {
+  const next =
+    value === ALL_PIPELINES
+      ? graphs.value.length > 1
+        ? aggregatePipelines(graphs.value)
+        : (graphs.value[0] ?? null)
+      : (graphs.value.find((pipeline) => pipeline.name === value) ?? null)
   if (!next) return
-  selectedName.value = next.name
+  selectedName.value = value
   graph.value = next
+  clearDetails()
   if (next.nodes.length === 0) {
     nodes.value = []
     edges.value = []
@@ -97,14 +174,17 @@ function selectGraph(name: string, relayout = false): void {
 }
 
 function onSelectPipeline(event: Event): void {
-  const name = (event.target as HTMLSelectElement).value
-  selectGraph(name)
+  const value = (event.target as HTMLSelectElement).value
+  selectGraph(value)
   // The pane is already measured, so `nodes-initialized` will not fire again for the new graph.
   void nextTick().then(() => requestFit())
 }
 
-function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
-  const hadNodes = nodes.value.length > 0
+function layoutOne(
+  pipeline: PipelineGraph,
+  relayout: boolean,
+  offsetY: number,
+): { positioned: Map<string, { x: number; y: number }>; minX: number; height: number } {
   const layout = layoutWithCache(
     pipeline.nodes.map((node) => ({
       id: node.id,
@@ -115,21 +195,77 @@ function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
     positions,
     { relayout },
   )
-  const byId = new Map(layout.nodes.map((node) => [node.id, node.position]))
+  const positioned = new Map<string, { x: number; y: number }>()
+  let minX = Number.POSITIVE_INFINITY
+  for (const node of layout.nodes) {
+    positioned.set(node.id, { x: node.position.x, y: node.position.y + offsetY })
+    minX = Math.min(minX, node.position.x)
+  }
+  return {
+    positioned,
+    minX: Number.isFinite(minX) ? minX : 0,
+    height: Math.max(layout.height ?? 0, DEFAULT_NODE_HEIGHT),
+  }
+}
 
+function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
+  const hadNodes = nodes.value.length > 0
+  const nextNodes: Node[] = []
+  const nextEdges: Edge[] = []
+  const index = new Map<string, PipelineGraphNode>()
+  const positioned = new Map<string, { x: number; y: number }>()
+
+  const lanes = pipeline.lanes ?? []
+  if (lanes.length > 1) {
+    let offsetY = 0
+    for (const lane of lanes) {
+      const laneNodes = pipeline.nodes.filter((node) => node.lane === lane.index)
+      const laneIds = new Set(laneNodes.map((node) => node.id))
+      const laneEdges = pipeline.edges.filter(
+        (edge) => laneIds.has(edge.source) && laneIds.has(edge.target),
+      )
+      const result = layoutOne(
+        { name: lane.name, nodes: laneNodes, edges: laneEdges },
+        relayout,
+        offsetY + LANE_HEADER,
+      )
+      for (const [id, position] of result.positioned) positioned.set(id, position)
+      nextNodes.push({
+        id: `lane:${lane.index}:${lane.name}`,
+        type: 'lane',
+        position: { x: result.minX, y: offsetY },
+        data: { lane: lane.name, count: lane.nodeCount } satisfies LaneNodeData,
+        draggable: false,
+        connectable: false,
+        selectable: false,
+        focusable: false,
+        width: LANE_LABEL_WIDTH,
+        height: LANE_LABEL_HEIGHT,
+      } as unknown as Node)
+      offsetY += LANE_HEADER + result.height + LANE_FOOTER
+    }
+  } else {
+    const result = layoutOne(pipeline, relayout, 0)
+    for (const [id, position] of result.positioned) positioned.set(id, position)
+  }
+
+  for (const node of pipeline.nodes) {
+    index.set(node.id, node)
+    nextNodes.push({
+      id: node.id,
+      type: node.kind,
+      position: positioned.get(node.id) ?? { x: 0, y: 0 },
+      data: toStepNodeData(node),
+      draggable: true,
+      connectable: false,
+      selectable: true,
+      width: DEFAULT_NODE_WIDTH,
+      height: DEFAULT_NODE_HEIGHT,
+    } as unknown as Node)
+  }
   // Both literals are structurally Vue Flow nodes/edges; the casts keep vue-tsc out of the
   // library's recursive generics (TS2589) without weakening the runtime shape.
-  nodes.value = pipeline.nodes.map((node) => ({
-    id: node.id,
-    type: node.kind,
-    position: byId.get(node.id) ?? { x: 0, y: 0 },
-    data: toStepNodeData(node),
-    draggable: true,
-    connectable: false,
-    selectable: true,
-    width: DEFAULT_NODE_WIDTH,
-    height: DEFAULT_NODE_HEIGHT,
-  })) as unknown as Node[]
+  nodes.value = nextNodes
   edges.value = pipeline.edges.map((edge, index) => ({
     id: `${edge.source}->${edge.target}:${index}`,
     source: edge.source,
@@ -141,6 +277,7 @@ function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
     updatable: false,
   })) as unknown as Edge[]
 
+  nodeIndex = index
   if (!hadNodes) nodesReady = false
   pendingFit = true
 }
@@ -183,17 +320,12 @@ async function reload(declared: string | null, switching = false): Promise<void>
       return
     }
     graphs.value = response.pipelines
-    // Keep the operator's choice across a reload while the pipeline still exists; a fresh tab
-    // lands on the first graph that does actual work (not a bare source → target).
-    const keep = response.pipelines.some((pipeline) => pipeline.name === selectedName.value)
-    const next = keep
-      ? (response.pipelines.find((pipeline) => pipeline.name === selectedName.value) ?? null)
-      : pickDefaultGraph(response.pipelines)
-    if (!next) {
-      clearGraph()
-      return
-    }
-    selectGraph(next.name)
+    // Keep the operator's choice across a reload while it still exists; a fresh process lands on
+    // the aggregate lane view, a single pipeline on itself.
+    const available = pipelineSelector(response.pipelines)
+    const keep = available.options.some((option) => option.value === selectedName.value)
+    const nextValue = keep ? (selectedName.value as string) : available.defaultValue
+    selectGraph(nextValue)
   } catch (err) {
     if (seq !== loadSeq) return
     error.value = err instanceof Error ? err.message : 'Failed to load graph'
@@ -214,6 +346,10 @@ function retry(): void {
 }
 
 function onNodeClick(event: NodeMouseEvent): void {
+  const node = nodeIndex.get(event.node.id)
+  if (!node) return
+  selectedNode.value = node
+  copyState.value = 'idle'
   const data = event.node.data as StepNodeData | undefined
   if (data?.loc) emit('select-step', data.loc)
 }
@@ -222,6 +358,37 @@ function onNodeDragStop(event: NodeDragEvent): void {
   for (const node of event.nodes) {
     positions.set(node.id, { x: node.position.x, y: node.position.y })
   }
+}
+
+function actionPayload(): { pipelineName?: string } {
+  if (selectedName.value === ALL_PIPELINES || !selectedName.value) return {}
+  return { pipelineName: selectedName.value }
+}
+
+function runSelected(): void {
+  if (!selectedNode.value) return
+  emit('run-pipeline', actionPayload())
+}
+
+function replaySelected(): void {
+  if (!selectedNode.value) return
+  emit('replay-pipeline', actionPayload())
+}
+
+async function copySelected(): Promise<void> {
+  const node = selectedNode.value
+  if (!node) return
+  const text = node.uri ?? node.name
+  try {
+    await navigator.clipboard.writeText(text)
+    copyState.value = 'copied'
+  } catch {
+    copyState.value = 'failed'
+  }
+  if (copyTimer) clearTimeout(copyTimer)
+  copyTimer = setTimeout(() => {
+    copyState.value = 'idle'
+  }, 1500)
 }
 
 function onResize(): void {
@@ -249,6 +416,7 @@ onBeforeUnmount(() => {
   loadSeq++
   observer?.disconnect()
   if (resizeTimer) clearTimeout(resizeTimer)
+  if (copyTimer) clearTimeout(copyTimer)
 })
 
 defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared ?? null) })
@@ -274,8 +442,13 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
           :value="selectedName ?? ''"
           @change="onSelectPipeline"
         >
-          <option v-for="pipeline in graphs" :key="pipeline.name" :value="pipeline.name">
-            {{ pipeline.name }}
+          <option
+            v-for="option in selector.options"
+            :key="option.value"
+            :value="option.value"
+            :selected="option.value === selectedName"
+          >
+            {{ option.label }}
           </option>
         </select>
       </label>
@@ -339,6 +512,110 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
           aria-label="Pipeline minimap"
         />
       </VueFlow>
+
+      <aside
+        v-if="selectedNode"
+        data-testid="graph-details"
+        class="absolute right-2 top-2 z-10 flex max-h-[calc(100%-1rem)] w-[252px] flex-col overflow-auto rounded-md border border-gray-300 bg-white/95 p-2 text-[11px] text-gray-700 shadow-md backdrop-blur-sm"
+      >
+        <div class="flex items-start gap-1.5">
+          <span
+            class="mt-0.5 shrink-0 rounded border px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
+            :class="selectedBadge"
+          >
+            {{ selectedNode.kind }}
+          </span>
+          <span class="min-w-0 flex-1 break-words font-medium text-gray-900">
+            {{ selectedNode.name }}
+          </span>
+          <button
+            type="button"
+            data-testid="graph-details-close"
+            class="shrink-0 rounded px-1 leading-none text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+            aria-label="Close details"
+            title="Close details"
+            @click="clearDetails"
+          >
+            &times;
+          </button>
+        </div>
+
+        <p
+          v-if="selectedNode.description"
+          data-testid="graph-details-description"
+          class="mt-1.5 border-l-2 border-gray-200 pl-1.5 text-[11px] leading-snug text-gray-600"
+        >
+          {{ selectedNode.description }}
+        </p>
+
+        <dl class="mt-1.5 space-y-0.5">
+          <div v-if="selectedLane" class="flex items-baseline gap-1.5">
+            <dt class="w-14 shrink-0 text-[10px] uppercase text-gray-400">pipeline</dt>
+            <dd class="min-w-0 break-all font-mono text-[11px] text-gray-700">
+              {{ selectedLane.name }}
+            </dd>
+          </div>
+          <div class="flex items-baseline gap-1.5">
+            <dt class="w-14 shrink-0 text-[10px] uppercase text-gray-400">step</dt>
+            <dd class="min-w-0 break-all font-mono text-[11px] text-gray-700">
+              {{ selectedNode.step }}
+            </dd>
+          </div>
+          <div v-if="selectedNode.uri" class="flex items-baseline gap-1.5">
+            <dt class="w-14 shrink-0 text-[10px] uppercase text-gray-400">uri</dt>
+            <dd class="min-w-0 break-all font-mono text-[11px] text-gray-700">
+              {{ selectedNode.uri }}
+            </dd>
+          </div>
+          <div v-if="selectedNode.retry" class="flex items-baseline gap-1.5">
+            <dt class="w-14 shrink-0 text-[10px] uppercase text-gray-400">retry</dt>
+            <dd class="min-w-0 text-[11px] text-gray-700">{{ retryLabel }}</dd>
+          </div>
+          <div v-if="selectedNode.onError" class="flex items-baseline gap-1.5">
+            <dt class="w-14 shrink-0 text-[10px] uppercase text-gray-400">on error</dt>
+            <dd class="min-w-0 font-mono text-[11px] text-gray-700">{{ selectedNode.onError }}</dd>
+          </div>
+          <div v-if="selectedNode.concurrency !== undefined" class="flex items-baseline gap-1.5">
+            <dt class="w-14 shrink-0 text-[10px] uppercase text-gray-400">parallel</dt>
+            <dd class="min-w-0 tabular-nums text-[11px] text-gray-700">
+              {{ selectedNode.concurrency }}
+            </dd>
+          </div>
+          <div v-if="flagsLabel" class="flex items-baseline gap-1.5">
+            <dt class="w-14 shrink-0 text-[10px] uppercase text-gray-400">flags</dt>
+            <dd class="min-w-0 text-[11px] text-gray-700">{{ flagsLabel }}</dd>
+          </div>
+        </dl>
+
+        <div class="mt-2 grid grid-cols-2 gap-1">
+          <button
+            type="button"
+            data-testid="graph-action-run"
+            class="rounded border border-green-300 bg-green-50 px-2 py-1 text-[11px] font-medium text-green-700 hover:bg-green-100"
+            :title="isAggregate ? 'Run the whole process' : `Run ${selectedName}`"
+            @click="runSelected"
+          >
+            Run
+          </button>
+          <button
+            type="button"
+            data-testid="graph-action-replay"
+            class="rounded border border-blue-300 bg-blue-50 px-2 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
+            title="Start a new run"
+            @click="replaySelected"
+          >
+            Replay
+          </button>
+          <button
+            type="button"
+            data-testid="graph-action-copy"
+            class="col-span-2 rounded border border-gray-300 bg-gray-50 px-2 py-1 text-[11px] text-gray-700 hover:bg-gray-100"
+            @click="copySelected"
+          >
+            {{ copyLabel }}
+          </button>
+        </div>
+      </aside>
     </div>
 
     <div

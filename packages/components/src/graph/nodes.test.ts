@@ -18,6 +18,10 @@ describe('node kind mapping', () => {
     }
   })
 
+  it('registers the read-only lane label used by the aggregate graph', () => {
+    expect(nodeTypes.lane).toBeDefined()
+  })
+
   it('normalises an unknown wire kind instead of rendering an empty node', () => {
     const data = toStepNodeData({ kind: 'mystery', name: 'x', step: 'tool' })
     expect(data.kind).toBe('tool')

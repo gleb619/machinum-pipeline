@@ -76,9 +76,16 @@ Pipelines tab active, sidebar expanded, first pipeline loaded.
 | Pause / Resume | `⏸ Pause` / `▶ Resume` | yellow / green | same endpoints as §1; state decides |
 | Stop | `■ Stop` | red, confirms first | planned: needs `POST /api/runs/:id/stop` (no API yet) |
 | Auto-layout | `Auto-layout` | neutral | re-run dagre on the graph (enabled in split/flow modes) |
-| Save | `Save` | neutral | write editor text back to the pipeline file (needs write API) |
+| Save | `Save` + caret | neutral | write the editor buffer through `PUT /api/pipelines/source`; the caret opens the autosave menu |
 
 Labels are literal, same rule as §4. Buttons disabled (not hidden) when the state does not allow them.
+
+**Autosave.** The Save control is a split button. The caret menu stores
+`settings.ui.editor.autosave` (`manual` default, `delay-5s`, `delay-60s`, `on-blur`, `on-success-run`) and
+marks the active policy with `aria-checked`. `delay-*` debounces one write per quiet period, `on-blur`
+writes when the window loses focus, and `on-success-run` saves after a run request is accepted. The
+policy is durable UI state shared with `localStorage['mt-ui-settings']`; the toolbar only emits
+`select-autosave`, App writes the store.
 
 **Target rule.** Toolbar buttons act on the **active tab's** run or pipeline only — never on a row, node or selection
 in another panel. A `view:` tab resolves the pipeline from its breadcrumb; a `run:` tab resolves the run from its
@@ -96,7 +103,11 @@ Keys: `Ctrl+Enter` run, `Ctrl+S` save, `Ctrl+B` sidebar, `Ctrl+J` focus graph, `
   setting in v1). Language `typescript`; type definitions of `@mt/core` DSL fed as extra lib so `definePipeline()`
   completes. Read from `GET /api/pipelines/source?declared=<declared>` (planned; `declared` is a path with
   slashes, so it travels as a query parameter, never as one URL segment); v1 may be read-only.
-- Editor owns the source of truth; graph never writes back in v1.
+- Editor owns the source of truth; graph never writes back. Saves respect
+  `settings.ui.editor.autosave`; the footer and `Ctrl/Cmd+S` always save immediately.
+- The pane is only mounted on a `pipeline:` tab. Every other tab keeps the main pane full width in
+  all three layout modes, so a `run:` / `router:` / `workers:` / `info` screen never shows the flow
+  pane or a stale editor.
 
 ### 10.5 Graph pane (Vue Flow)
 
@@ -106,12 +117,18 @@ and the default theme once; override colours with the §5 palette.
 - **Data**: nodes/edges come from the server, not from parsing TS in the browser. Pipelines are real modules (loops,
   helpers, conditionals), so static AST parsing is unreliable. Use `mt explain --json` shape served as
   `GET /api/pipelines/graph?declared=<declared>` →
-  `{ declared, pipelines: { name, nodes: { id, kind, name, step, loc? }[], edges: { source, target }[] }[] }` (planned;
-  reuses the `explain` loader, runs no Runner). Every pipeline in the declared runnable is returned — a plain
-  pipeline yields one entry, a `defineProcess([...])` yields one per child in declaration order. The pane selects
-  the first graph with real work (anything but `source`/`target`) and exposes a compact `<select>` header
-  (`data-testid="graph-pipeline-select"`) when there is more than one; a reload keeps the current choice. Refresh
+  `{ declared, pipelines: { name, nodes: { id, kind, name, step, description?, uri?, retry?, onError?,
+  concurrency?, cacheable?, idempotent?, loc? }[], edges: { source, target }[] }[] }` (reuses the `explain` loader,
+  runs no Runner). `description` comes from `ExplainedStep.description`; the policy fields exist only when the
+  explanation carries them, so the wire shape stays backward-compatible.
+- **Process selector**: every pipeline in the declared runnable is returned — a plain pipeline yields one entry, a
+  `defineProcess([...])` one per child, in declaration order. A process exposes a compact `<select>`
+  (`data-testid="graph-pipeline-select"`) whose **first and default** option is `All pipelines (N)` (value
+  `__all__`); single-pipeline files render without a selector. A reload keeps the current choice. Refresh is
   debounced (500 ms) after save, not per keystroke.
+- **All pipelines (lanes)**: the aggregate is display-only, built in the browser: node ids get a `<pipeline>::`
+  prefix, edges stay inside their pipeline, and each child is laid out by dagre then stacked in its own vertical
+  lane with a read-only lane label (`type: "lane"`). Lanes are draggable-off; the graph stays read-only.
 - **Node types** (custom node per step kind): `source`, `tool`, `flatMap`, `tap`, `subflow`, `fork`, `target`.
   Header = kind badge + name; body = key config (URI, batch size); right/left `Handle`s for edges.
 - **Run state**: `data.state` maps to the §5 colours (border + dot). Live updates from the run's `/events` SSE
@@ -120,7 +137,12 @@ and the default theme once; override colours with the §5 palette.
   `fitView({ padding: 0.2 })` after nodes are measured (`onNodesInitialized`). Cache positions per node id so edits
   that keep ids do not reshuffle.
 - **Interaction v1**: pan, zoom, select; `nodesDraggable` on, `nodesConnectable` off, `elementsSelectable` on.
-  Selecting a node reveals its call site in the editor (`editor.revealLineInCenter`) when `step.loc` is present.
+  Clicking a node opens the details panel (`data-testid="graph-details"`): kind badge, name, pipeline lane, step,
+  description, URI, retry/on-error/concurrency/cacheable/idempotent when present. It stays open until another node
+  click or the close button. Actions emit `run-pipeline` / `replay-pipeline` with
+  `{ pipelineName?: string }` (`{}` for the aggregate All view, which means the whole process); the pane never calls
+  the API itself. `Copy step` writes the node URI (or name) via `navigator.clipboard`. Selecting a node also reveals
+  its call site in the editor (`editor.revealLineInCenter`) when `step.loc` is present.
 - **Resize**: `ResizeObserver` on the pane, debounced 150 ms, then `fitView`. Container needs explicit height.
 - Components: Background (dots), Controls (bottom-left), MiniMap (bottom-right, hidden under 1100 px).
 

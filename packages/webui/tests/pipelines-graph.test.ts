@@ -42,7 +42,14 @@ describe('GET /api/pipelines/graph and /source', () => {
       declared: string
       pipelines: Array<{
         name: string
-        nodes: Array<{ id: string; kind: string; name: string; step: string }>
+        nodes: Array<{
+          id: string
+          kind: string
+          name: string
+          step: string
+          description?: string
+          uri?: string
+        }>
         edges: Array<{ source: string; target: string }>
       }>
     }
@@ -64,6 +71,12 @@ describe('GET /api/pipelines/graph and /source', () => {
       { source: 'basic#2', target: 'basic#3' },
       { source: 'basic#3', target: 'basic#4' },
     ])
+    // Node details for the UI panel: description always, uri on endpoints.
+    expect(graph?.nodes[0]?.description).toContain('read from `mock://in`')
+    expect(graph?.nodes[0]?.uri).toBe('mock://in')
+    expect(graph?.nodes[3]?.description).toContain('mock://out')
+    expect(graph?.nodes[3]?.uri).toBe('mock://out')
+    expect(graph?.nodes[1]?.description).toContain('fan out 1 → N')
   })
 
   it('returns every pipeline graph in a declared process, in declaration order', async () => {
@@ -75,7 +88,13 @@ describe('GET /api/pipelines/graph and /source', () => {
       declared: string
       pipelines: Array<{
         name: string
-        nodes: Array<{ id: string; kind: string; name: string; step: string }>
+        nodes: Array<{
+          id: string
+          kind: string
+          name: string
+          step: string
+          description?: string
+        }>
         edges: Array<{ source: string; target: string }>
       }>
     }
@@ -94,6 +113,8 @@ describe('GET /api/pipelines/graph and /source', () => {
       { source: 'proc-work#2', target: 'proc-work#3' },
       { source: 'proc-work#3', target: 'proc-work#4' },
     ])
+    expect(work?.nodes[1]?.description).toContain('Pass-through fixture tool')
+    expect(work?.nodes[2]?.description).toContain('observe each Exchange')
   })
 
   it('rejects a missing declared parameter with 400', async () => {

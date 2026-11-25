@@ -1,4 +1,5 @@
 import type { NodeComponent, NodeTypesObject } from '@vue-flow/core'
+import { type PropType, defineComponent, h } from 'vue'
 import StepNode from './StepNode.vue'
 
 /** The seven graph kinds served by `GET /api/pipelines/graph` (layout.md §10.5). */
@@ -29,6 +30,61 @@ export function normalizeStepKind(value: string): StepKind {
   return isStepKind(value) ? value : 'tool'
 }
 
+/** Data slot of the read-only lane label in the aggregate "All pipelines" graph. */
+export interface LaneNodeData {
+  readonly lane: string
+  readonly count: number
+}
+
+/**
+ * Lane label used only by the aggregate graph. A node (not an HTML overlay) so it pans and zooms
+ * with the canvas; it carries no handles and is not interactive.
+ */
+const LaneNode = defineComponent({
+  name: 'LaneNode',
+  props: {
+    data: {
+      type: Object as PropType<LaneNodeData>,
+      required: true,
+    },
+  },
+  setup(props) {
+    return () =>
+      h(
+        'div',
+        {
+          class:
+            'flex w-[200px] items-center gap-2 border-b border-gray-300 pb-1 text-left text-[10px]',
+        },
+        [
+          h(
+            'span',
+            {
+              class:
+                'shrink-0 rounded border border-blue-300 bg-blue-100 px-1 py-0.5 font-semibold uppercase tracking-wide text-blue-600',
+            },
+            'pipeline',
+          ),
+          h(
+            'span',
+            {
+              class: 'min-w-0 truncate font-medium text-gray-700',
+              title: props.data.lane,
+            },
+            props.data.lane,
+          ),
+          h(
+            'span',
+            { class: 'ml-auto shrink-0 tabular-nums text-gray-500' },
+            String(props.data.count),
+          ),
+        ],
+      )
+  },
+})
+
+const LaneNodeComponent = LaneNode as unknown as NodeComponent
+
 /** Vue Flow types the node component against its own `NodeProps`; our props are the data slot. */
 const StepNodeComponent = StepNode as unknown as NodeComponent
 
@@ -41,6 +97,7 @@ export const nodeTypes = {
   subflow: StepNodeComponent,
   fork: StepNodeComponent,
   target: StepNodeComponent,
+  lane: LaneNodeComponent,
 } satisfies NodeTypesObject
 
 export function nodeTypeFor(kind: StepKind): NodeTypesObject[string] {

@@ -12,6 +12,7 @@ describe('pipeline graph cache', () => {
     const first = await pipelineGraphFor(args)
     const second = await pipelineGraphFor(args)
     expect(second).toBe(first)
+    expect(second.nodes[0]?.description).toContain('read from `mock://in`')
 
     const future = new Date(Date.now() + 5000)
     await utimes(PATH, future, future)
@@ -19,6 +20,7 @@ describe('pipeline graph cache', () => {
       const rebuilt = await pipelineGraphFor(args)
       expect(rebuilt).not.toBe(first)
       expect(rebuilt.nodes.map((node) => node.kind)).toEqual(first.nodes.map((node) => node.kind))
+      expect(rebuilt.nodes[0]?.description).toBe(first.nodes[0]?.description)
     } finally {
       const now = new Date()
       await utimes(PATH, now, now)
