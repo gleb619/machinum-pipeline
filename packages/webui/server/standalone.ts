@@ -22,13 +22,16 @@ import {
 import { createHealthRoute } from './routes/api/health.js'
 import infoRoute from './routes/api/info.js'
 import registerIngestRoute from './routes/api/ingest/register.js'
+import installRoute from './routes/api/install.js'
 import pipelinesRoute from './routes/api/pipelines.js'
 import pipelinesExplainRoute from './routes/api/pipelines/explain.js'
 import pipelinesGraphRoute from './routes/api/pipelines/graph.js'
 import pipelinesSourceRoute from './routes/api/pipelines/source.js'
+import projectsRoute from './routes/api/projects.js'
 import runRoute from './routes/api/runs/[id].js'
 import artifactsRoute from './routes/api/runs/[id]/artifacts.js'
 import eventsRoute from './routes/api/runs/[id]/events.js'
+import inspectRoute from './routes/api/runs/[id]/inspect.js'
 import itemsRoute from './routes/api/runs/[id]/items.js'
 import pauseRoute from './routes/api/runs/[id]/pause.js'
 import resumeRoute from './routes/api/runs/[id]/resume.js'
@@ -185,14 +188,17 @@ export function createBackendApp(
   adminRouter.use('/api/pipelines/explain', pipelinesExplainRoute)
   adminRouter.use('/api/pipelines/source', pipelinesSourceRoute)
   adminRouter.use('/api/ingest/register', registerIngestRoute)
+  adminRouter.use('/api/install', installRoute)
   adminRouter.use('/api/runs', runsRoute)
   adminRouter.use('/api/runs/start', startRoute)
   adminRouter.use('/api/runs/:id', runRoute)
   adminRouter.use('/api/runs/:id/artifacts', artifactsRoute)
   adminRouter.use('/api/runs/:id/events', eventsRoute)
+  adminRouter.use('/api/runs/:id/inspect', inspectRoute)
   adminRouter.use('/api/runs/:id/items', itemsRoute)
   adminRouter.use('/api/runs/:id/pause', pauseRoute)
   adminRouter.use('/api/runs/:id/resume', resumeRoute)
+  adminRouter.use('/api/projects', projectsRoute)
   adminRouter.use('/api/ui/settings', uiSettingsRoute)
   adminRouter.use('/api/sync/manifest', syncManifestRoute)
   adminRouter.use('/api/sync/files', syncFilesRoute)

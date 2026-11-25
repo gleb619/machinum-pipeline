@@ -1,5 +1,7 @@
-import { join, resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { DEFAULT_MAX_FILE_BYTES, isValidProjectId, readMtConfig } from '@mt/core'
+import { getHeader } from 'h3'
 import type { H3Event } from 'h3'
 import { resolveInsideRoot } from './resolve-inside-root.js'
 
@@ -9,13 +11,27 @@ export interface MirrorRoots {
   mirrorRoot: string
 }
 
-/** Project root captured by `startBackend` (tests/embedded) or the process defaults. */
+/**
+ * Project root captured by `startBackend` (tests/embedded) or the process defaults, with an
+ * optional sibling selection through the `x-mt-project` header.
+ *
+ * The header is only honoured for a safe project id that names a real sibling project (a
+ * directory with `mt.json`); a missing, empty, invalid or unknown value keeps the base root, so
+ * a malformed header can never widen the served tree.
+ */
 export function serveRootOf(event: H3Event): string {
   const context = event.context as { mtProjectRoot?: unknown }
-  if (typeof context.mtProjectRoot === 'string' && context.mtProjectRoot !== '') {
-    return context.mtProjectRoot
-  }
-  return process.env.MT_PROJECT_ROOT || process.cwd()
+  const base =
+    typeof context.mtProjectRoot === 'string' && context.mtProjectRoot !== ''
+      ? context.mtProjectRoot
+      : process.env.MT_PROJECT_ROOT || process.cwd()
+
+  const header = getHeader(event, 'x-mt-project')
+  if (header === undefined || header.trim() === '') return base
+  const projectId = header.trim()
+  if (!isValidProjectId(projectId)) return base
+  const candidate = join(dirname(resolve(base)), projectId)
+  return existsSync(join(candidate, 'mt.json')) ? candidate : base
 }
 
 export function resolveMirrorRoots(serveRoot: string, projectId: string): MirrorRoots {
