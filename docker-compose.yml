@@ -1,0 +1,21 @@
+name: mt
+
+services:
+  mt-web:
+    image: mt:local
+    container_name: mt-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:7820:3000"
+    command: ["serve", "--host", "0.0.0.0", "--port", "3000"]
+    environment:
+      - MT_SERVE_TOKEN=${MT_SERVE_TOKEN}
+      - MT_ROUTER_TOKEN=${MT_ROUTER_TOKEN}
+    volumes:
+      - ./samples/sample2-practical:/work
+      - mt-home:/home/mt/.mt
+
+volumes:
+  mt-home:
+    external: true
+    name: tunnelstack_mt-home
