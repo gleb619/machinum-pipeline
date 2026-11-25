@@ -17,3 +17,4 @@ Core is the engine library — it contains all types, the DSL, the URI registry,
 - [engine](core/engine.md) — Runner, event bus, metrics, checkpoints, cursors, run lock, store
 - [concurrency](core/concurrency.md) — stage gate, dependency rule, replay rules, concurrency, batch subflow
 - [retry](core/retry.md) — retry & error policy, caching, vault backends
+- [agent](core/agent.md) — agent layer (T391): headless Pi session, vault `agent` entry, `mt_*` tools

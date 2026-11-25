@@ -36,6 +36,17 @@ shared standalone context of `utils/standalone-tool-context.ts` (same as `mt too
 is the resulting `item` — printed raw when a string, otherwise as pretty JSON; `--json` prints the
 whole Exchange. Logs stay on stderr.
 
+### `src/commands/agent.ts`
+
+`mt agent` (T392) is a thin REPL/one-shot shell over `@mt/core`'s `AgentRuntime` (T391); it owns no
+Pi import — `createRuntime` defaults to `createAgentRuntime`, which loads Pi lazily. `-p/--prompt` runs
+one turn and exits (1 when the turn fails or is aborted), otherwise stdin lines are turns until EOF or
+`.exit`/`.quit`. `--mode assist|book`, `--model`, `--cwd`, `--json`. Assistant text goes to stdout
+(each `AgentEvent` as a JSON line with `--json`); tool trace, notices and errors are `formatLogLine`
+lines on stderr via `createStderrLogger`. Ctrl-C calls `runtime.abort()` for the running turn and the
+REPL continues. `deps.createRuntime` / `deps.lines` are test seams. A runtime failure exits 1 with the
+resolver's message (`Error: …`), which never carries a secret.
+
 ### `src/commands/worker.ts`
 
 `mt worker` is the dial-out side of T205. It registers with `POST /api/workers`, mirrors the main
@@ -233,6 +244,7 @@ packages/cli/tests/
 │   ├── install.test.ts        # install command (mock Runner): missing/absent script
 │   ├── resume.test.ts         # resume command
 │   ├── init.test.ts           # init scaffolding
+│   ├── agent.test.ts          # mt agent: one-shot/REPL turns, abort, JSON events, exit codes
 │   ├── list.test.ts           # ls runs output format
 │   ├── inspect.test.ts        # inspect checkpoint tree
 │   ├── skill.test.ts          # skill output/install/out/usage + drift guard vs docs/SKILL.md

@@ -25,8 +25,15 @@ export async function loadPiModules(): Promise<PiModules> {
     return { agent, ai }
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
+    // A compiled Bun binary embeds the app but never the optional Pi packages; saying
+    // "install them" would be misleading there.
+    if (process.argv[1]?.startsWith('/$bunfs') === true) {
+      throw new Error(
+        `The mt agent is unavailable in the single-file mt binary: the optional dependencies ${PI_AGENT_PACKAGE} and ${PI_AI_PACKAGE} are not embedded. Use the npm install of mt (Node) to run the agent.`,
+      )
+    }
     throw new Error(
-      `The mt agent needs the optional dependencies @mariozechner/pi-coding-agent and @mariozechner/pi-ai (install them in the mt installation): ${detail}`,
+      `The mt agent needs the optional dependencies ${PI_AGENT_PACKAGE} and ${PI_AI_PACKAGE} (install them in the mt installation): ${detail}`,
     )
   }
 }

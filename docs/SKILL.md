@@ -1,9 +1,9 @@
 ---
 name: mt
-description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
+description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.42.0 | 2026-11-24 -->
-<!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli, filters, filter-uri), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,webui,waypoint,tools,filters}.md -->
+<!-- skill-version: 1.43.0 | 2026-11-25 -->
+<!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters}.md -->
 
 # mt (machinum-pipeline) for coding agents
 
@@ -315,6 +315,7 @@ All commands run from the project root. Exit code 0 ok, 1 error/usage (messages 
 | `mt serve [--port N\|0] [--host H] [--no-router] [--token-ref <ENV_OR_REF>] [-d\|--detach]` | admin API + UI + SSE, with the router LLM gateway embedded on the same port (`--no-router` disables); `hs://` sources on that `host:port` reuse the same listener; `--token-ref` takes an env var name, `env:NAME`, or `vlt:`/`keepass:`/`embed:` ref (no plaintext `--token`); detached state in `.mt/backend/{pid,server.log}` |
 | `mt remote sync [--push\|--pull] [--dry-run] [--prune] [--force] [--watch] [--url <url>] [--token-ref <ENV_OR_REF>] [--run <runId>] [--allow-version-mismatch]` | sync project sources to a remote `mt serve` mirror, or pull a run's outputs + `.mt/runs/<id>/`; `--watch` = push dev loop (300 ms debounce); conflict refuses unless `--force` |
 | `mt router [--port N] [--host H] [--mock] [--log-dir D] [-d]` | standalone keyless LLM gateway, API-only (also embedded in `mt serve`); token only via `MT_ROUTER_TOKEN` |
+| `mt agent [-p <text>] [--mode assist\|book] [--model <id>] [--cwd <dir>] [--json]` | chat with the mt agent over this project (Pi session + mt tools, below); no `-p` = REPL |
 | `mt vault <sub>` | secrets, see below |
 | `mt skill [...]` | print/install this file, see below |
 | `mt --help`, `mt --version` | |
@@ -340,7 +341,35 @@ mt tools call <name> --item 'hello' --var lang=de --json
 mt remote sync --push --dry-run               # sync plan against remote.url from mt.json
 mt remote sync --push --watch                 # mirror local edits to the remote
 mt remote sync --pull --run <runId>           # pull target outputs + run state locally
+mt agent -p "which pipelines are declared?"   # one agent turn over this project
 ```text
+
+### Agent (`mt agent`, T391–T393)
+
+`mt agent` runs a headless Pi session over the project with the `mt_*` tools. It is a *consumer*
+of pipelines, not a tool step: it talks to the vault entry `agent` and never becomes part of a run.
+
+```bash
+mt agent                                       # REPL on the current project
+mt agent --mode book                           # book operator: mt tools only, no file/shell tools
+mt agent -p "run pipelines/books.ts and report the state"
+mt agent -p "list runs" --json                 # every AgentEvent as one JSON line on stdout
+```
+
+- Modes: `assist` (default, Pi's built-in read/edit/bash/write tools stay active) and `book`
+  (`noTools: 'builtin'`; only the `mt_*` tools below, so a book run cannot touch the filesystem).
+- `mt_*` tools: `mt_init`, `mt_run`, `mt_explain`, `mt_info`, `mt_list` — the same operations as the CLI
+  (`mt_run` = one pipeline file → `{ runId, state }`). Read `mt.json`/pipelines through them; do not invent ids.
+- Endpoint: vault entry `agent` (override with `MT_AGENT_VAULT`), model from `--model` >
+  `MT_AGENT_MODEL`/`MT_LLM_MODEL` > the entry's `defaultModel`/`models[0]`. A missing entry fails with
+  the entry name and how to create it; secrets never appear in errors.
+- Output: assistant text on stdout (`--json` = JSONL events); tool trace, notices and errors are
+  single `formatLogLine` lines on stderr. A failed or aborted turn exits 1. Ctrl-C aborts the turn (REPL
+  continues). `--cwd` selects the project root.
+- Pi is an **optional** dependency: without `@mariozechner/pi-coding-agent`/`pi-ai`, `mt agent` fails with
+  `The mt agent needs the optional dependencies …` — everything else (`mt run`, `mt serve`, …) still works.
+- The single-file binary does **not** embed Pi; `mt agent` there always reports that optional-dependency
+  error. Use the npm install of `mt` for the agent.
 
 ### Project sync with a remote `mt serve` (T203)
 
@@ -508,6 +537,22 @@ call time, in memory only. The picked backend pins its provider next to the ref,
 provider (e.g. a paid `openrouter` ref in `mt.local.json` while `MT_LLM_TOOL=ollama`) fails before any
 request instead of silently re-routing.
 
+### Use a vault entry for the agent
+
+`mt agent` reads the entry named `agent` (`MT_AGENT_VAULT` overrides the name). No `llm.use` ref is
+involved; the entry itself supplies `provider`/`baseUrl`/`defaultModel`:
+
+```bash
+mt vault add agent --provider ollama --base-url http://localhost:11434/v1 \
+  --models deepseek-v4.1-flash:cloud,llama3.1:8b --default-model deepseek-v4.1-flash:cloud
+MT_AGENT_MODEL=llama3.1:8b mt agent -p "summarize the declared pipelines"
+```
+
+Keyless endpoints (ollama) need no `apiKey`: a placeholder is registered with Pi for the process only.
+For a paid provider add the key as a ref (`mt vault add agent --provider openrouter …`, which stores
+`embed:agent`), never plaintext. `baseUrl` defaults per provider (`MT_OLLAMA_URL` for ollama,
+`MT_ROUTER_URL`+`/v1` for `router`), and a `router` entry lets the agent go through `mt router`.
+
 ## LLM backends and tests (mock)
 
 One pick configures every LLM tool: env `MT_LLM_TOOL` (or `settings.llm.tool`) =
@@ -662,6 +707,8 @@ const off = subscribeEvent('chapterReady', (event) => log.info('got', event))
 | `401 {"error":"Unauthorized"}` from `mt serve` | missing/wrong bearer token | send `Authorization: Bearer <secret>`; `GET /api/health` is open |
 | sync conflict / both sides changed | remote diverged from the last-synced hash | inspect the reported paths, reconcile, then `--force` only if the local copy is the intended winner |
 | `Remote mt version ... incompatible` | major.minor differs | install the same `mt` line on both ends, or `--allow-version-mismatch` for a deliberate one-off |
+| `No vault entry "agent" for the mt agent` | `mt agent` has no endpoint | `mt vault add agent --provider ollama --base-url http://localhost:11434/v1`, or set `MT_AGENT_VAULT` to an existing entry |
+| `The mt agent needs the optional dependencies …` | Pi not installed (npm without optionals, or the single-file binary) | install `@mariozechner/pi-coding-agent` + `pi-ai` next to `mt`; the binary never embeds Pi |
 | behaviour matches old code | stale `mt` binary | rebuild/upgrade the binary |
 
 ## Do / Don't
