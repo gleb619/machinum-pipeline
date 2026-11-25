@@ -164,9 +164,13 @@ async function httpError(res: Response): Promise<string> {
   }
   try {
     const body = JSON.parse(raw) as { statusMessage?: unknown; message?: unknown; error?: unknown }
-    if (typeof body.statusMessage === 'string' && body.statusMessage.length > 0)
-      return body.statusMessage
-    if (typeof body.message === 'string' && body.message.length > 0) return body.message
+    const message = typeof body.message === 'string' ? body.message.trim() : ''
+    const status = typeof body.statusMessage === 'string' ? body.statusMessage.trim() : ''
+    // `statusMessage` is often the generic h3 "Server Error"; the `message` carries the cause.
+    if (message.length > 0 && message !== 'Server Error') return message
+    if (status.length > 0 && status !== 'Server Error') return status
+    if (message.length > 0) return message
+    if (status.length > 0) return status
     if (typeof body.error === 'string' && body.error.length > 0) return body.error
   } catch {
     // Plain-text error body: return it verbatim.

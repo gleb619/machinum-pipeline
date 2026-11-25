@@ -163,6 +163,22 @@ describe('run actions', () => {
     await expect(startRun('pipeline.ts')).rejects.toThrow('run already active')
   })
 
+  it('prefers a specific h3 message over the generic Server Error status', async () => {
+    stubFetch(
+      response(null, {
+        ok: false,
+        status: 500,
+        text: JSON.stringify({
+          statusCode: 500,
+          statusMessage: 'Server Error',
+          message: 'Vault entry "openrouter-loop": embedded store not found',
+        }),
+      }),
+    )
+
+    await expect(startRun('pipeline.ts')).rejects.toThrow('Vault entry "openrouter-loop"')
+  })
+
   it('falls back to the HTTP status when the body is empty', async () => {
     stubFetch(response(null, { ok: false, status: 500 }))
 
