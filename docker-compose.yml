@@ -33,7 +33,8 @@ services:
       # Live source: edits on the host are seen by Vite HMR / Nitro hot reload.
       # The sample is served from /app/samples/sample2-practical (no separate /work mount).
       - ./:/app
-      - mt-home:/home/mt/.mt
+      # HOME is /home/node, so the secrets/config volume must live there; /home/mt was unused.
+      - mt-home:/home/node/.mt
       # Dependencies are installed inside the container only; the host node_modules is never touched.
       - mt-node-modules:/app/node_modules
       # Shadow host pnpm node_modules inside workspace packages so resolution always uses the
