@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import NotificationCenter from '../components/NotificationCenter.vue'
 import { BUTTONS, HOTKEYS } from '../lib/contract'
 import type { ProjectOption } from '../lib/projects-api'
 import { AUTOSAVE_LABELS, AUTOSAVE_MODES, type AutosaveMode } from '../lib/ui-settings'
@@ -266,6 +267,7 @@ function hint(label: string, shortcut: string): string {
     </div>
 
     <div class="flex shrink-0 items-center gap-2">
+      <NotificationCenter />
       <button
         type="button"
         data-testid="toolbar-auto-layout"

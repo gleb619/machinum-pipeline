@@ -318,6 +318,21 @@ describe('Toolbar', () => {
     expect(wrapper.find('[data-testid="toolbar-save-menu"]').exists()).toBe(false)
   })
 
+  it('renders the notification bell exactly once before the layout action', () => {
+    const wrapper = mountToolbar(null)
+    const bells = wrapper.findAll('[data-testid="notifications-button"]')
+    expect(bells).toHaveLength(1)
+    expect(bells[0]?.attributes('aria-haspopup')).toBe('menu')
+
+    const sequence = wrapper.findAll(
+      '[data-testid="notifications-button"], [data-testid="toolbar-auto-layout"]',
+    )
+    expect(sequence.map((node) => node.attributes('data-testid'))).toEqual([
+      'notifications-button',
+      'toolbar-auto-layout',
+    ])
+  })
+
   it('closes the save menu on Escape and outside pointerdown', async () => {
     const wrapper = mountToolbar({ kind: 'pipeline', ref: 'samples/demo.ts' })
     await wrapper.get('button[data-testid="toolbar-save-menu-toggle"]').trigger('click')

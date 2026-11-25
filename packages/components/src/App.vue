@@ -12,6 +12,7 @@ import {
   watch,
 } from 'vue'
 import type { Component } from 'vue'
+import NotificationHost from './components/NotificationHost.vue'
 import ToastRow from './components/ToastRow.vue'
 import {
   type PipelineInfo,
@@ -27,6 +28,7 @@ import { runInstall } from './lib/chrome-api'
 import { ROUTER_TOKEN_KEY } from './lib/contract'
 import { installDirtyGuard } from './lib/dirty-guard'
 import { fetchInfo } from './lib/info-api'
+import { useNotifications } from './lib/notifications'
 import { activeProjectId, navigateToProject } from './lib/project'
 import { type ProjectOption, fetchProjects } from './lib/projects-api'
 import type { UiSettingsPatch } from './lib/ui-settings'
@@ -34,6 +36,7 @@ import { type AutosaveMode, type UiMode, createUiSettingsStore } from './lib/ui-
 import EditorPane from './panes/EditorPane.vue'
 import GraphPane from './panes/GraphPane.vue'
 import InspectPanel from './panes/InspectPanel.vue'
+import RunDrawer from './panes/RunDrawer.vue'
 import type { EditorPaneHandle, GraphPaneHandle } from './panes/types'
 import HotkeyHost from './shell/HotkeyHost.vue'
 import PlaceholderPane from './shell/PlaceholderPane.vue'
@@ -47,6 +50,7 @@ import type { TabMenuAction, ToolbarTarget } from './shell/types'
 import PipelinesView from './views/PipelinesView.vue'
 import RegistryStubView from './views/RegistryStubView.vue'
 import RouterView from './views/RouterView.vue'
+import RunDetailView from './views/RunDetailView.vue'
 import RunsView from './views/RunsView.vue'
 import SettingsView from './views/SettingsView.vue'
 import WorkersView from './views/WorkersView.vue'
@@ -154,6 +158,7 @@ const activeTab = computed<TabRef | null>(
 
 const toast = ref<string | null>(null)
 const explainOpen = ref(false)
+const notifications = useNotifications()
 
 /**
  * One durable settings document for every shell preference: `mt.json -> settings.ui`, mirrored
@@ -174,6 +179,7 @@ const activeComponent = computed<Component>(() => {
   const tab = activeTab.value
   if (!tab) return PipelinesView
   if (tab.kind === 'view') return VIEW_COMPONENTS[tab.id] ?? PlaceholderPane
+  if (tab.id.startsWith('run:')) return RunDetailView
   return PlaceholderPane
 })
 
@@ -182,7 +188,7 @@ const activeProps = computed<Record<string, unknown>>(() => {
   const tab = activeTab.value
   if (!tab) return {}
   if (tab.id.startsWith('pipeline:')) return { label: 'Editor pane loads in T267.' }
-  if (tab.id.startsWith('run:')) return { label: 'Run detail loads in T309.' }
+  if (tab.id.startsWith('run:')) return { runId: tab.id.slice('run:'.length) }
   if (tab.kind === 'view') {
     const name = viewNameFromId(tab.id)
     if (name && name in REGISTRY_STUBS) {
@@ -233,6 +239,9 @@ const dirtyIds = computed(() => {
 })
 
 const inspectOpen = ref(false)
+/** Run drawer: opens after a run starts, stays out of the way for plain tab browsing. */
+const runDrawerId = ref<string | null>(null)
+const runDrawerOpen = ref(false)
 /** `POST /api/install` is offered when the project declares `scripts.install`. */
 const canInstall = ref(false)
 
@@ -273,10 +282,37 @@ const toolbarTarget = computed<ToolbarTarget | null>(() => {
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onToast(message: string): void {
   toast.value = message
+  const severity = /error|fail|invalid/i.test(message) ? 'error' : 'info'
+  notifications.push({ severity, title: message, source: 'ui', transient: true })
 }
 
 function errorText(failure: unknown): string {
   return failure instanceof Error ? failure.message : String(failure)
+}
+
+/** Failures are typed by origin: run/save/install each get their own title and source label. */
+function notifyFailure(
+  title: string,
+  failure: unknown,
+  source: string,
+  action?: { label: string; run: () => void },
+): void {
+  const message = errorText(failure)
+  toast.value = `${title}: ${message}`
+  notifications.push({
+    severity: 'error',
+    title,
+    message,
+    source,
+    ...(action ? { action: { label: action.label, run: action.run } } : {}),
+  })
+}
+
+/** `EditorPane` failures are warnings (the buffer is still in memory), not run errors. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onEditorToast(message: string): void {
+  const severity = /fail|error|invalid/i.test(message) ? 'warning' : 'info'
+  notifications.push({ severity, title: message, source: 'editor' })
 }
 
 /**
@@ -295,11 +331,22 @@ async function startPipeline(
       ? await startRun(declared, { pipelineName })
       : await startRun(declared)
     toast.value = pipelineName ? `Run started (${pipelineName}): ${runId}` : `Run started: ${runId}`
+    notifications.push({
+      severity: 'success',
+      title: pipelineName ? `Run started: ${pipelineName}` : 'Run started',
+      message: runId,
+      source: 'run',
+    })
+    runDrawerId.value = runId
+    runDrawerOpen.value = true
     if (ui.editor.autosave === 'on-success-run') void editorRef.value?.save()
     void loadDocuments()
     return { runId }
   } catch (failure) {
-    toast.value = `Run failed: ${errorText(failure)}`
+    notifyFailure('Run failed', failure, 'run', {
+      label: 'Retry',
+      run: () => void startPipeline(declared, pipelineName),
+    })
     return null
   }
 }
@@ -330,7 +377,7 @@ async function onPause(): Promise<void> {
     toast.value = `Run paused: ${target.ref}`
     void loadDocuments()
   } catch (failure) {
-    toast.value = `Pause failed: ${errorText(failure)}`
+    notifyFailure('Pause failed', failure, 'run')
   }
 }
 
@@ -342,7 +389,7 @@ async function onResume(): Promise<void> {
     toast.value = `Run resumed: ${target.ref}`
     void loadDocuments()
   } catch (failure) {
-    toast.value = `Resume failed: ${errorText(failure)}`
+    notifyFailure('Resume failed', failure, 'run')
   }
 }
 
@@ -403,12 +450,20 @@ async function onInstall(): Promise<void> {
   try {
     const result = await runInstall()
     toast.value = result.message
+    notifications.push({ severity: 'success', title: result.message, source: 'install' })
   } catch (failure) {
-    toast.value = `Install failed: ${errorText(failure)}`
+    notifyFailure('Install failed', failure, 'install')
   }
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
+/** Drawer "Details" → open the full run tab (markdown log view). */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onRunDrawerDetails(runId: string): void {
+  runDrawerOpen.value = false
+  workspace.openTab(runTab(runId))
+}
+
 function onSelectProject(id: string): void {
   if (id === currentProject.value) return
   navigateToProject(id)
@@ -794,6 +849,7 @@ onBeforeUnmount(() => {
                     :active="true"
                     :autosave="ui.editor.autosave"
                     @dirty-change="(dirty) => onPipelineDirty(activePipeline, dirty)"
+                    @toast="onEditorToast"
                   />
                 </KeepAlive>
                 <div v-if="!activePipeline" class="h-full overflow-auto p-4">
@@ -857,5 +913,13 @@ onBeforeUnmount(() => {
       :declared="activePipeline"
       v-model:open="explainOpen"
     />
+
+    <RunDrawer
+      :run-id="runDrawerId"
+      v-model:open="runDrawerOpen"
+      @open-details="onRunDrawerDetails"
+    />
+
+    <NotificationHost />
   </div>
 </template>

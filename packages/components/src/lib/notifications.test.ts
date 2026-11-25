@@ -1,0 +1,107 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NOTIFICATION_TTL_MS, severityClass, useNotifications } from './notifications'
+
+describe('notifications store', () => {
+  const store = useNotifications()
+
+  beforeEach(() => {
+    store.clear()
+  })
+
+  afterEach(() => {
+    store.clear()
+    vi.useRealTimers()
+  })
+
+  it('pushes newest first with incrementing ids and unread count', () => {
+    const first = store.push({ severity: 'info', title: 'First' })
+    const second = store.push({ severity: 'success', title: 'Second' })
+
+    expect(store.notifications.map((entry) => entry.id)).toEqual([second, first])
+    expect(Number(second.slice(1))).toBe(Number(first.slice(1)) + 1)
+    expect(store.unreadCount).toBe(2)
+    expect(store.notifications.every((entry) => entry.read === false)).toBe(true)
+    expect(store.notifications.every((entry) => Number.isFinite(entry.at))).toBe(true)
+  })
+
+  it('marks one entry read and keeps it in the list', () => {
+    const first = store.push({ severity: 'warning', title: 'First' })
+    const second = store.push({ severity: 'error', title: 'Second' })
+
+    store.markRead(second)
+
+    expect(store.notifications).toHaveLength(2)
+    expect(store.notifications.find((entry) => entry.id === second)?.read).toBe(true)
+    expect(store.notifications.find((entry) => entry.id === first)?.read).toBe(false)
+    expect(store.unreadCount).toBe(1)
+
+    store.markAllRead()
+    expect(store.notifications.every((entry) => entry.read)).toBe(true)
+    expect(store.unreadCount).toBe(0)
+  })
+
+  it('dismisses by id and keeps unread count accurate', () => {
+    const first = store.push({ severity: 'info', title: 'First' })
+    const second = store.push({ severity: 'success', title: 'Second' })
+
+    store.dismiss(second)
+    expect(store.notifications.map((entry) => entry.id)).toEqual([first])
+    expect(store.unreadCount).toBe(1)
+
+    store.markRead(first)
+    store.dismiss(first)
+    expect(store.notifications).toEqual([])
+    expect(store.unreadCount).toBe(0)
+  })
+
+  it('clears every entry and unread count', () => {
+    store.push({ severity: 'info', title: 'First' })
+    store.push({ severity: 'error', title: 'Second' })
+
+    store.clear()
+
+    expect(store.notifications).toEqual([])
+    expect(store.unreadCount).toBe(0)
+  })
+
+  it('auto-dismisses transient success and info at the TTL', () => {
+    vi.useFakeTimers()
+    store.push({ severity: 'success', title: 'Saved' })
+    store.push({ severity: 'info', title: 'Heads up' })
+    expect(store.notifications).toHaveLength(2)
+
+    vi.advanceTimersByTime(NOTIFICATION_TTL_MS - 1)
+    expect(store.notifications).toHaveLength(2)
+
+    vi.advanceTimersByTime(1)
+    expect(store.notifications).toEqual([])
+    expect(store.unreadCount).toBe(0)
+  })
+
+  it('keeps warnings, errors, actions and non-transient entries', () => {
+    vi.useFakeTimers()
+    store.push({ severity: 'warning', title: 'Warning' })
+    store.push({ severity: 'error', title: 'Error' })
+    store.push({
+      severity: 'info',
+      title: 'Action',
+      action: { label: 'Retry', run: () => undefined },
+    })
+    store.push({ severity: 'success', title: 'Persistent', transient: false })
+
+    vi.advanceTimersByTime(NOTIFICATION_TTL_MS * 4)
+
+    expect(store.notifications).toHaveLength(4)
+    expect(store.unreadCount).toBe(4)
+  })
+
+  it('maps every severity to its own colour family', () => {
+    expect(severityClass('error')).toContain('border-red-400')
+    expect(severityClass('error')).toContain('bg-red-50')
+    expect(severityClass('error')).toContain('text-red-700')
+    expect(severityClass('error')).not.toContain('green')
+    expect(severityClass('warning')).toContain('amber')
+    expect(severityClass('success')).toContain('green')
+    expect(severityClass('info')).toContain('blue')
+  })
+})

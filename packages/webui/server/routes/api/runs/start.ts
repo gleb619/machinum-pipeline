@@ -4,7 +4,9 @@ import { join, relative } from 'node:path'
 import type { Pipeline } from '@mt/core'
 import {
   Runner,
+  collectPipelines,
   createConsoleLogger,
+  defineProcess,
   importPipelineModule,
   isNativeAddonError,
   isProcess,
@@ -100,7 +102,7 @@ export default defineEventHandler(async (event) => {
 
     const selected = body.pipelineName
       ? selectByName(pipelineModule, body.pipelineName)
-      : (pipelineModule.default ?? pipelineModule.pipeline)
+      : selectDefault(pipelineModule)
     if (!isPipelineLike(selected)) {
       throw createError({
         statusCode: 400,
@@ -149,6 +151,18 @@ export default defineEventHandler(async (event) => {
     throw err
   }
 })
+
+/**
+ * Default run for a pipeline file: the default/`pipeline` export when it is a runnable, otherwise
+ * every exported pipeline as an implicit sync process (same fallback as `loadRunnable`).
+ */
+function selectDefault(mod: Record<string, unknown>): unknown {
+  const primary = mod.default ?? mod.pipeline
+  if (isPipelineLike(primary) || isProcess(primary)) return primary
+  const pipelines = collectPipelines(mod)
+  if (pipelines.length === 0) return undefined
+  return defineProcess(pipelines, { id: 'module-process' })
+}
 
 /**
  * Resolve `pipelineName` from the module. The graph UI sends a pipeline **id**

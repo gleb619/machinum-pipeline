@@ -1,0 +1,169 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { type InspectDocument, fetchInspect } from '../lib/chrome-api'
+import { stateColor, stateLabel } from '../lib/contract'
+import { inspectToMarkdown } from '../lib/run-detail'
+import MarkdownLog from '../panes/MarkdownLog.vue'
+
+/** Full run report tab: inspect document rendered as a Markdown page. */
+const props = defineProps<{ runId: string }>()
+
+const doc = ref<InspectDocument | null>(null)
+const loading = ref(true)
+const error = ref<string | null>(null)
+const copyMessage = ref('')
+let loadSeq = 0
+let copyTimer: ReturnType<typeof setTimeout> | undefined
+
+const markdown = computed(() => (doc.value ? inspectToMarkdown(doc.value) : ''))
+
+async function load(): Promise<void> {
+  const seq = ++loadSeq
+  loading.value = true
+  error.value = null
+  try {
+    const document = await fetchInspect(props.runId)
+    if (seq !== loadSeq) return
+    doc.value = document
+  } catch (err) {
+    if (seq !== loadSeq) return
+    doc.value = null
+    error.value = err instanceof Error ? err.message : 'Failed to load run'
+  } finally {
+    if (seq === loadSeq) loading.value = false
+  }
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+async function copyMarkdown(): Promise<void> {
+  if (!doc.value) return
+  try {
+    await writeClipboard(markdown.value)
+    flashCopy('Copied')
+  } catch {
+    flashCopy('Copy failed')
+  }
+}
+
+async function writeClipboard(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return
+    } catch {
+      // Permission denied or an insecure context: try the legacy path below.
+    }
+  }
+  if (!legacyCopy(text)) throw new Error('Clipboard unavailable')
+}
+
+function legacyCopy(text: string): boolean {
+  const area = document.createElement('textarea')
+  area.value = text
+  area.setAttribute('readonly', '')
+  area.style.position = 'fixed'
+  area.style.opacity = '0'
+  document.body.appendChild(area)
+  area.select()
+  try {
+    return typeof document.execCommand === 'function' && document.execCommand('copy')
+  } finally {
+    area.remove()
+  }
+}
+
+function flashCopy(message: string): void {
+  copyMessage.value = message
+  if (copyTimer !== undefined) clearTimeout(copyTimer)
+  copyTimer = setTimeout(() => {
+    copyMessage.value = ''
+  }, 1_500)
+}
+
+watch(
+  () => props.runId,
+  () => {
+    doc.value = null
+    copyMessage.value = ''
+    void load()
+  },
+)
+
+onMounted(() => {
+  void load()
+})
+
+onBeforeUnmount(() => {
+  loadSeq += 1
+  if (copyTimer !== undefined) clearTimeout(copyTimer)
+})
+</script>
+
+<template>
+  <div data-testid="run-detail-view" class="flex min-h-0 flex-1 flex-col">
+    <header
+      class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-gray-300 pb-2"
+    >
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 class="truncate font-mono text-sm font-semibold text-gray-900">
+            Run {{ doc?.runId ?? runId }}
+          </h1>
+          <span v-if="doc" class="text-xs font-medium uppercase" :class="stateColor(doc.state)">{{
+            stateLabel(doc.state)
+          }}</span>
+        </div>
+        <p v-if="doc" class="mt-0.5 truncate font-mono text-[11px] text-gray-500">
+          {{ doc.pipelineId }}
+        </p>
+      </div>
+      <div class="flex shrink-0 items-center gap-2">
+        <span v-if="copyMessage" class="text-[11px] text-gray-500">{{ copyMessage }}</span>
+        <button
+          type="button"
+          data-testid="run-detail-refresh"
+          class="rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-gray-400"
+          @click="load"
+        >
+          Refresh
+        </button>
+        <button
+          type="button"
+          data-testid="run-detail-copy"
+          class="rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-gray-400 disabled:opacity-50"
+          :disabled="!doc"
+          @click="copyMarkdown"
+        >
+          Copy Markdown
+        </button>
+      </div>
+    </header>
+
+    <div v-if="loading" class="space-y-2 py-3" data-testid="run-detail-loading" aria-busy="true">
+      <div class="h-5 w-48 animate-pulse rounded bg-gray-200" />
+      <div class="h-3 w-2/3 animate-pulse rounded bg-gray-200" />
+      <div class="h-24 w-full animate-pulse rounded bg-gray-200" />
+      <div class="h-3 w-4/5 animate-pulse rounded bg-gray-200" />
+    </div>
+
+    <div
+      v-else-if="error"
+      class="my-3 rounded border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-600"
+      data-testid="run-detail-error"
+    >
+      {{ error }}
+      <button
+        type="button"
+        data-testid="run-detail-retry"
+        class="ml-3 underline hover:opacity-80"
+        @click="load"
+      >
+        Retry
+      </button>
+    </div>
+
+    <div v-else-if="doc" class="min-h-0 flex-1 overflow-y-auto py-3">
+      <MarkdownLog :markdown="markdown" />
+    </div>
+  </div>
+</template>

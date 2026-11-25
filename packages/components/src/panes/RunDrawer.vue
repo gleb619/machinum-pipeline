@@ -1,0 +1,293 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { type InspectCheckpointNode, type InspectDocument, fetchInspect } from '../lib/chrome-api'
+import { stateColor, stateLabel } from '../lib/contract'
+import { type FlattenedCheckpointStep, type RunDetailInfo, fetchRunInfo } from '../lib/run-detail'
+
+/** Run drawer refresh cadence while the run is pending or running. */
+const POLL_MS = 1_000
+
+const props = defineProps<{
+  runId: string | null
+  open: boolean
+}>()
+
+const emit = defineEmits<{
+  'update:open': [open: boolean]
+  'open-details': [runId: string]
+}>()
+
+const run = ref<RunDetailInfo | null>(null)
+const inspect = ref<InspectDocument | null>(null)
+const checkedAt = ref<number | null>(null)
+const loading = ref(false)
+const error = ref<string | null>(null)
+let timer: ReturnType<typeof setTimeout> | undefined
+let sequence = 0
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const heading = computed(() => (props.runId ? `Run ${shortId(props.runId)}` : 'Run'))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const elapsed = computed(() =>
+  run.value?.startedAt ? formatElapsed(run.value.startedAt, checkedAt.value ?? Date.now()) : '—',
+)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const steps = computed(() =>
+  flattenCheckpoint(run.value?.checkpoint ?? inspect.value?.checkpoint ?? null),
+)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const logCount = computed<number | null>(
+  () => run.value?.logTail?.length ?? inspect.value?.logTail.length ?? null,
+)
+
+function shortId(value: string): string {
+  return value.slice(0, 8)
+}
+
+function flattenCheckpoint(
+  node: InspectCheckpointNode | null | undefined,
+  depth = 0,
+  out: FlattenedCheckpointStep[] = [],
+): FlattenedCheckpointStep[] {
+  if (!node) return out
+  out.push({
+    depth,
+    stepId: node.stepId,
+    state: node.state,
+    ...(node.error === undefined ? {} : { error: node.error }),
+  })
+  for (const child of node.children ?? []) flattenCheckpoint(child, depth + 1, out)
+  return out
+}
+
+function formatElapsed(startIso: string, now = Date.now()): string {
+  const start = new Date(startIso).getTime()
+  if (!Number.isFinite(start) || !Number.isFinite(now)) return '—'
+
+  const totalSeconds = Math.max(0, Math.floor((now - start) / 1000))
+  if (totalSeconds < 60) return `${totalSeconds}s`
+
+  const seconds = totalSeconds % 60
+  const totalMinutes = Math.floor(totalSeconds / 60)
+  if (totalMinutes < 60) return `${totalMinutes}m ${pad(seconds)}s`
+
+  const minutes = totalMinutes % 60
+  const totalHours = Math.floor(totalMinutes / 60)
+  if (totalHours < 24) return `${totalHours}h ${pad(minutes)}m ${pad(seconds)}s`
+
+  const hours = totalHours % 24
+  return `${Math.floor(totalHours / 24)}d ${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s`
+}
+
+function pad(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+function close(): void {
+  stopPolling()
+  emit('update:open', false)
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function openDetails(): void {
+  if (props.runId) emit('open-details', props.runId)
+}
+
+function stopPolling(): void {
+  if (timer !== undefined) clearTimeout(timer)
+  timer = undefined
+}
+
+function isLive(state: string | undefined): boolean {
+  return state === 'running' || state === 'pending'
+}
+
+function schedule(): void {
+  stopPolling()
+  if (!props.open || !isLive(run.value?.state)) return
+  timer = setTimeout(() => void load(), POLL_MS)
+}
+
+async function loadInspect(runId: string, seq: number): Promise<void> {
+  try {
+    const doc = await fetchInspect(runId)
+    if (seq !== sequence || !props.open) return
+    inspect.value = doc
+  } catch {
+    // The summary remains useful when the inspect endpoint is unavailable.
+  }
+}
+
+async function load(): Promise<void> {
+  const runId = props.runId?.trim()
+  if (!props.open || !runId) return
+
+  const seq = ++sequence
+  loading.value = run.value === null
+  let shouldPoll = false
+
+  try {
+    const info = await fetchRunInfo(runId)
+    if (seq !== sequence || !props.open) return
+    run.value = info
+    checkedAt.value = Date.now()
+    error.value = null
+    shouldPoll = isLive(info.state)
+    if (info.checkpoint === undefined || info.logTail === undefined) {
+      void loadInspect(runId, seq)
+    }
+  } catch (err) {
+    if (seq !== sequence || !props.open) return
+    error.value = err instanceof Error ? err.message : 'Failed to load run'
+  } finally {
+    if (seq === sequence) {
+      loading.value = false
+      if (shouldPoll) schedule()
+      else stopPolling()
+    }
+  }
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (!props.open) return
+  if (event.key === 'Escape') {
+    event.stopPropagation()
+    close()
+  }
+}
+
+watch(
+  () => [props.open, props.runId] as const,
+  ([open, runId], previous) => {
+    stopPolling()
+    sequence += 1
+    if (!open) return
+    if (previous === undefined || runId !== previous[1] || run.value?.id !== runId) {
+      run.value = null
+      inspect.value = null
+      checkedAt.value = null
+      error.value = null
+    }
+    void load()
+  },
+  { immediate: true },
+)
+
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => {
+  sequence += 1
+  stopPolling()
+  window.removeEventListener('keydown', onKeydown)
+})
+</script>
+
+<template>
+  <div v-if="open">
+    <div
+      data-testid="run-drawer-backdrop"
+      class="fixed inset-0 z-30 bg-gray-900/20"
+      aria-hidden="true"
+      @click="close"
+    />
+
+    <aside
+      class="fixed inset-y-0 right-0 z-40 flex w-[360px] max-w-[92vw] flex-col border-l border-gray-300 bg-gray-50 shadow-xl"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="heading"
+    >
+      <header class="flex h-10 shrink-0 items-center justify-between border-b border-gray-300 px-3">
+        <span class="min-w-0 truncate text-xs font-semibold uppercase tracking-wide text-gray-600">{{
+          heading
+        }}</span>
+        <button
+          type="button"
+          data-testid="run-drawer-close"
+          aria-label="Close run drawer"
+          title="Close (Esc)"
+          class="flex h-7 w-7 items-center justify-center rounded text-gray-500 hover:bg-gray-200 hover:text-gray-900"
+          @click="close"
+        >
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </header>
+
+      <div
+        data-testid="run-drawer"
+        class="min-h-0 flex-1 overflow-y-auto px-3 py-3"
+        :aria-busy="loading"
+      >
+        <div v-if="loading && !run" class="space-y-2" data-testid="run-drawer-loading">
+          <div class="h-4 w-2/3 animate-pulse rounded bg-gray-200" />
+          <div class="h-3 w-full animate-pulse rounded bg-gray-200" />
+          <div class="h-16 w-full animate-pulse rounded bg-gray-200" />
+        </div>
+
+        <div
+          v-else-if="error"
+          class="rounded border border-red-300 bg-red-50 px-2 py-2 text-[11px] text-red-600"
+          data-testid="run-drawer-error"
+        >
+          {{ error }}
+          <button type="button" class="ml-2 underline hover:opacity-80" @click="load">
+            Retry
+          </button>
+        </div>
+
+        <template v-else-if="run">
+          <dl class="grid grid-cols-[72px_1fr] gap-x-2 gap-y-1 text-[11px]">
+            <dt class="text-gray-500">State</dt>
+            <dd class="font-medium uppercase" :class="stateColor(run.state)">
+              {{ stateLabel(run.state) }}
+            </dd>
+            <dt class="text-gray-500">Pipeline</dt>
+            <dd class="truncate font-mono text-gray-800">{{ run.pipelineId ?? '—' }}</dd>
+            <dt class="text-gray-500">Started</dt>
+            <dd class="truncate font-mono text-gray-600">{{ run.startedAt ?? '—' }}</dd>
+            <dt class="text-gray-500">Updated</dt>
+            <dd class="truncate font-mono text-gray-600">{{ run.updatedAt ?? '—' }}</dd>
+            <dt class="text-gray-500">Elapsed</dt>
+            <dd class="font-mono text-gray-800">{{ elapsed }}</dd>
+            <dt class="text-gray-500">Log lines</dt>
+            <dd class="font-mono text-gray-800">{{ logCount ?? '—' }}</dd>
+          </dl>
+
+          <section class="mt-3 border-t border-gray-200 pt-2">
+            <h3 class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">
+              Checkpoint
+            </h3>
+            <ul v-if="steps.length > 0" class="mt-1 space-y-0.5 font-mono text-[11px]">
+              <li
+                v-for="(step, index) in steps"
+                :key="`${step.depth}:${step.stepId}:${index}`"
+                class="truncate"
+                :style="{ paddingLeft: `${step.depth * 12}px` }"
+              >
+                <span class="text-gray-400">{{ step.state }}</span>
+                <span class="ml-1 text-gray-700">{{ step.stepId }}</span>
+                <span v-if="step.error" class="ml-1 text-red-500">{{ step.error }}</span>
+              </li>
+            </ul>
+            <p v-else class="mt-1 text-[11px] text-gray-500">No checkpoint yet.</p>
+          </section>
+
+          <p class="mt-3 border-t border-gray-200 pt-2 font-mono text-[10px] text-gray-500">
+            Last log tail: {{ logCount ?? 0 }} line{{ logCount === 1 ? '' : 's' }}
+          </p>
+        </template>
+      </div>
+
+      <footer class="shrink-0 border-t border-gray-300 px-3 py-2">
+        <button
+          type="button"
+          data-testid="run-drawer-details"
+          class="rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-gray-400"
+          :disabled="!runId"
+          @click="openDetails"
+        >
+          Details
+        </button>
+      </footer>
+    </aside>
+  </div>
+</template>

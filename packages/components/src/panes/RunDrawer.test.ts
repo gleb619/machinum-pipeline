@@ -1,0 +1,162 @@
+import { mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { type InspectDocument, fetchInspect } from '../lib/chrome-api'
+import { type RunDetailInfo, fetchRunInfo } from '../lib/run-detail'
+import RunDrawer from './RunDrawer.vue'
+
+vi.mock('../lib/chrome-api', () => ({ fetchInspect: vi.fn() }))
+vi.mock('../lib/run-detail', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/run-detail')>()
+  return { ...actual, fetchRunInfo: vi.fn() }
+})
+
+const fetchRunInfoMock = vi.mocked(fetchRunInfo)
+const fetchInspectMock = vi.mocked(fetchInspect)
+
+/** `flushPromises` schedules with setImmediate, which fake timers freeze. */
+async function drain(): Promise<void> {
+  for (let tick = 0; tick < 20; tick += 1) await Promise.resolve()
+}
+
+function run(state: string): RunDetailInfo {
+  return {
+    id: 'abcdef12-3456',
+    state,
+    pipelineId: 'demo-pipe',
+    startedAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:10.000Z',
+    files: ['state.json', 'run.log'],
+  }
+}
+
+const INSPECT: InspectDocument = {
+  runId: 'abcdef12-3456',
+  pipelineId: 'demo-pipe',
+  state: 'running',
+  startedAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:10.000Z',
+  checkpoint: {
+    stepId: 'source',
+    state: 'done',
+    children: [{ stepId: 'tool', state: 'in-progress' }],
+  },
+  logTail: ['[INFO] one', '[INFO] two'],
+  deadLetters: [],
+  files: ['run.log', 'state.json'],
+}
+
+function mountDrawer(open = true) {
+  return mount(RunDrawer, { props: { runId: 'abcdef12-3456', open } })
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-01-01T00:00:12.000Z'))
+  fetchRunInfoMock.mockResolvedValue(run('running'))
+  fetchInspectMock.mockResolvedValue(INSPECT)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.clearAllMocks()
+})
+
+describe('RunDrawer', () => {
+  it('renders the live summary, checkpoint and log tail count', async () => {
+    const wrapper = mountDrawer()
+    await drain()
+
+    expect(fetchRunInfoMock).toHaveBeenCalledWith('abcdef12-3456')
+    expect(fetchInspectMock).toHaveBeenCalledWith('abcdef12-3456')
+    const body = wrapper.get('[data-testid="run-drawer"]').text()
+    expect(body).toContain('demo-pipe')
+    expect(body).toContain('2026-01-01T00:00:00.000Z')
+    expect(body).toContain('2026-01-01T00:00:10.000Z')
+    expect(body).toContain('12s')
+    expect(body).toContain('source')
+    expect(body).toContain('tool')
+    expect(body).toContain('Last log tail: 2 lines')
+    expect(body).toContain('RUNNING')
+    expect(wrapper.get('header').text()).toContain('Run abcdef12')
+    wrapper.unmount()
+  })
+
+  it('emits open-details with the run id and closes from the close button', async () => {
+    const wrapper = mountDrawer()
+    await drain()
+
+    await wrapper.get('[data-testid="run-drawer-details"]').trigger('click')
+    expect(wrapper.emitted('open-details')).toEqual([['abcdef12-3456']])
+
+    await wrapper.get('[data-testid="run-drawer-close"]').trigger('click')
+    expect(wrapper.emitted('update:open')).toEqual([[false]])
+    wrapper.unmount()
+  })
+
+  it('closes from the backdrop and Escape', async () => {
+    const wrapper = mountDrawer()
+    await drain()
+
+    await wrapper.get('[data-testid="run-drawer-backdrop"]').trigger('click')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+
+    expect(wrapper.emitted('update:open')).toEqual([[false], [false]])
+    wrapper.unmount()
+  })
+
+  it('does not fetch while closed', async () => {
+    const wrapper = mountDrawer(false)
+    await drain()
+
+    expect(fetchRunInfoMock).not.toHaveBeenCalled()
+    expect(fetchInspectMock).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="run-drawer"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('polls every second while running and stops when the run settles', async () => {
+    fetchRunInfoMock.mockReset()
+    fetchRunInfoMock.mockResolvedValueOnce(run('running')).mockResolvedValueOnce(run('done'))
+    const wrapper = mountDrawer()
+    await drain()
+    expect(fetchRunInfoMock).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(999)
+    await drain()
+    expect(fetchRunInfoMock).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(1)
+    await drain()
+    expect(fetchRunInfoMock).toHaveBeenCalledTimes(2)
+
+    vi.advanceTimersByTime(5_000)
+    await drain()
+    expect(fetchRunInfoMock).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('stops polling on unmount', async () => {
+    const wrapper = mountDrawer()
+    await drain()
+    vi.advanceTimersByTime(1_000)
+    await drain()
+    expect(fetchRunInfoMock).toHaveBeenCalledTimes(2)
+
+    wrapper.unmount()
+    vi.advanceTimersByTime(5_000)
+    await drain()
+    expect(fetchRunInfoMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows the readable error and does not keep polling', async () => {
+    fetchRunInfoMock.mockRejectedValueOnce(new Error('Run not found'))
+    const wrapper = mountDrawer()
+    await drain()
+
+    expect(wrapper.get('[data-testid="run-drawer-error"]').text()).toContain('Run not found')
+    vi.advanceTimersByTime(5_000)
+    await drain()
+    expect(fetchRunInfoMock).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+})

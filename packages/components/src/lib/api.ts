@@ -127,13 +127,36 @@ export async function startRun(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  if (!res.ok) throw new Error((await res.text()) || `HTTP ${res.status}`)
+  if (!res.ok) throw new Error(await httpError(res))
   return (await res.json()) as { runId: string }
 }
 
 async function runAction(runId: string, action: 'pause' | 'resume'): Promise<void> {
   const res = await fetch(`/api/runs/${runId}/${action}`, { method: 'POST' })
-  if (!res.ok) throw new Error((await res.text()) || `HTTP ${res.status}`)
+  if (!res.ok) throw new Error(await httpError(res))
+}
+
+/**
+ * h3 errors are JSON (`{ statusMessage, message, stack }`). Surface the readable message instead
+ * of the raw body so notifications can distinguish a run/API failure from a transport failure.
+ */
+async function httpError(res: Response): Promise<string> {
+  let raw = ''
+  try {
+    raw = await res.text()
+  } catch {
+    return `HTTP ${res.status}`
+  }
+  try {
+    const body = JSON.parse(raw) as { statusMessage?: unknown; message?: unknown; error?: unknown }
+    if (typeof body.statusMessage === 'string' && body.statusMessage.length > 0)
+      return body.statusMessage
+    if (typeof body.message === 'string' && body.message.length > 0) return body.message
+    if (typeof body.error === 'string' && body.error.length > 0) return body.error
+  } catch {
+    // Plain-text error body: return it verbatim.
+  }
+  return raw.trim() !== '' ? raw : `HTTP ${res.status}`
 }
 
 export function pauseRun(runId: string): Promise<void> {
