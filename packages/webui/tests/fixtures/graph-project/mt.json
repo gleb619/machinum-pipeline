@@ -1,7 +1,3 @@
 {
-  "pipelines": [
-    "pipelines/basic.ts",
-    "pipelines/gone.ts",
-    "pipelines/process.ts"
-  ]
+  "pipelines": ["pipelines/basic.ts", "pipelines/gone.ts", "pipelines/process.ts"]
 }

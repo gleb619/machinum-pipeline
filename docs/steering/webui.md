@@ -44,19 +44,12 @@ packages/webui/server/routes/api/
     └── files.ts                      # GET/PUT /api/sync/files (length-prefixed frames)
 ```
 
-## Project selection
+## Project selection and run actions
 
-`GET /api/projects` lists the served root plus every sibling directory with an `mt.json`. The UI
-shows a selector only when there are two or more, and puts the id in the path before the fragment
-(`/mt/p/<id>/#/pipelines`). Every API request then carries `x-mt-project: <id>`; `serveRootOf`
-maps that to `<parent-of-MT_PROJECT_ROOT>/<id>` after `isValidProjectId` **and** an `mt.json`
-existence check. Empty, malformed, traversal or unknown ids keep the base root.
-
-## Inspect and install
-
-`GET /api/runs/:id/inspect` mirrors `mt inspect`: run summary, checkpoint tree, the last 20 log
-lines and dead-letter summaries. `POST /api/install` runs `mt.json -> scripts.install` with the
-same Runner/Process path as `mt install`; missing scripts are a 400 and concurrent calls a 409.
+`GET /api/projects` lists sibling projects with an `mt.json`; the UI path carries the optional id
+(`/mt/p/<id>/#/pipelines`), mirrored as `x-mt-project`. Unknown/invalid ids keep the base root.
+`GET /api/runs/:id/inspect` mirrors `mt inspect` (state, checkpoint tree, log tail, dead letters);
+`POST /api/install` runs `mt.json -> scripts.install` (missing = 400, concurrent = 409).
 
 ## UI settings
 
@@ -286,33 +279,11 @@ packages/webui/
 ├── vitest.config.ts
 ├── server/
 │   ├── standalone.ts     # createBackendApp / startBackend (h3 app on a shared listener)
-│   ├── middleware/
-│   │   ├── router-api.ts # Nitro dev mount for the router API
-│   │   └── serve-auth.ts # Nitro dev equivalent of the /api bearer guard
-│   ├── plugins/
-│   │   ├── router-runtime.ts # router config/vault/rotation in dev
-│   │   └── sqlite.ts
-│   ├── routes/api/…
-│   └── utils/
-│       ├── serve-auth.ts   # bind guard, bearer check, token/ref resolution
-
-│       ├── ingest-forwarder.ts
-│       ├── sqlite.ts
-│       ├── runner-registry.ts
-│       ├── worker-registry.ts   # workers, heartbeat TTL, signal ring, lost-worker pause
-│       └── worker-run-record.ts # main-side run record + NDJSON event ingest
-└── tests/
-    ├── api/sync.test.ts      # Sync manifest/files, auth, caps, traversal, outputs
-    ├── api/workers-signals.test.ts # Register/list/heartbeat, SSE replay, heartbeat, long-poll, routing
-    ├── utils/worker-registry.test.ts # Ring, atomic persistence, TTL/lost -> paused
-    ├── db.arch.test.ts       # Arch: SQLite schema and migrations
-    ├── router-embed.test.ts  # T197 same-port router, health precedence, token scoping, --no-router
-    ├── routes.arch.test.ts   # Arch: expected routes present
-    ├── serve-auth.test.ts    # Bind guard, bearer compare, token precedence + vault refs
-    ├── standalone.test.ts    # Real HTTP: health, runs, SSE replay, UI + SPA fallback, auth, pause/resume
-    └── api/
-        ├── runs.arch.test.ts # Arch: runs API shape
-        └── events.arch.test.ts
+│   ├── middleware/       # Nitro dev: router mount + bearer guard
+│   ├── plugins/          # Nitro dev: router runtime + SQLite
+│   ├── routes/api/…      # handlers listed above
+│   └── utils/            # auth, ingest, sqlite, runner/worker registries
+└── tests/                # API, arch, standalone, router-embed and fixture suites
 ```
 
 ## Important Constraints
@@ -323,10 +294,5 @@ packages/webui/
 
 ## Running
 
-```bash
-pnpm dev --filter=@mt/webui     # Dev with hot reload (Nitro dev server)
-pnpm build --filter=@mt/webui   # tsc -> dist/standalone.js (used by `mt serve`)
-pnpm --filter=@mt/webui build:nitro   # optional Nitro production bundle (.output/)
-```
-
-Or via CLI: `mt serve` (in-process) / `mt serve --detach` (background process); both work from the single-file binary.
+`pnpm dev --filter=@mt/webui` (Nitro hot reload), `pnpm build --filter=@mt/webui` (tsc ->
+`dist/standalone.js`), or `mt serve [--detach]` from the single-file binary.
