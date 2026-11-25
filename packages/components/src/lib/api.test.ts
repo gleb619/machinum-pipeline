@@ -6,6 +6,7 @@ import {
   listWorkers,
   pauseRun,
   resumeRun,
+  savePipelineSource,
   startRun,
 } from './api'
 
@@ -56,6 +57,46 @@ describe('listPipelines', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
 
     await expect(listPipelines()).rejects.toThrow('offline')
+  })
+})
+
+describe('savePipelineSource', () => {
+  const saved = { declared: 'pipelines/a.ts', path: '/p/a.ts', text: 'definePipeline()\n' }
+
+  it('PUTs JSON text to the declared source route', async () => {
+    const fetchMock = stubFetch(response(saved))
+
+    await expect(savePipelineSource('pipelines/a.ts', 'definePipeline()\n')).resolves.toEqual(saved)
+    expect(fetchMock).toHaveBeenCalledWith('/api/pipelines/source?declared=pipelines%2Fa.ts', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'definePipeline()\n' }),
+    })
+  })
+
+  it('surfaces the JSON error message', async () => {
+    stubFetch(
+      response({ error: 'Pipeline not declared: pipelines/x.ts' }, { ok: false, status: 404 }),
+    )
+
+    await expect(savePipelineSource('pipelines/x.ts', '')).rejects.toThrow(
+      'Pipeline not declared: pipelines/x.ts',
+    )
+  })
+
+  it('falls back to the HTTP status for a non-JSON error body', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 500,
+        json: async () => {
+          throw new SyntaxError('not json')
+        },
+      }),
+    )
+
+    await expect(savePipelineSource('pipelines/a.ts', '')).rejects.toThrow('HTTP 500')
   })
 })
 

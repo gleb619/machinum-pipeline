@@ -2,7 +2,7 @@
  * Public surface of the Studio editor pane (layout.md §10.4).
  *
  * T266 mounts one pane per `pipeline:` tab; T269 uses {@link EditorPaneHandle} to reveal a step's
- * call site. The pane is read-only in v1: it never writes the buffer back.
+ * call site. The pane owns the editable buffer and its saved/dirty state.
  */
 
 export interface EditorPaneProps {
@@ -19,6 +19,15 @@ export interface EditorPaneProps {
 export interface EditorPaneHandle {
   /** Reveal a 1-based line (node-select, T269). Queued while Monaco is still loading. */
   revealLine(line: number): void
+}
+
+/** Imperative methods exposed by the Monaco host to the editor footer. */
+export interface PipelineCodeEditorHandle {
+  revealLine(line: number): void
+  focus(): void
+  format(): void
+  find(): void
+  nextMarker(): void
 }
 
 /** Imperative methods exposed by the read-only graph pane. */

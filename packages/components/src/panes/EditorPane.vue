@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  computed,
   defineAsyncComponent,
   defineComponent,
   h,
@@ -8,17 +9,20 @@ import {
   ref,
   watch,
 } from 'vue'
+import { savePipelineSource } from '../lib/api'
+import EditorFooter from './EditorFooter.vue'
 import { EDITOR_TEXT } from './editor-text'
 import { type EditorTheme, documentTheme, editorTheme, observeDocumentTheme } from './editor-theme'
 import { fetchSource } from './source'
-import type { EditorPaneHandle, EditorPaneProps } from './types'
+import type { EditorPaneHandle, EditorPaneProps, PipelineCodeEditorHandle } from './types'
 
 /**
  * Studio editor pane (layout.md §10.4).
  *
  * Monaco lives behind `defineAsyncComponent` + dynamic `import()`, so it never enters the entry
  * chunk. The source is fetched from `GET /api/pipelines/source` once per declared pipeline,
- * 500 ms after the tab becomes active. Read-only in v1.
+ * 500 ms after the tab becomes active. Edits stay in memory until Save writes them through
+ * `PUT /api/pipelines/source`.
  *
  * `EditorLoading` fills the gap while the Monaco chunk and its stylesheet load: a blank pane for
  * the whole wait, then a flash of Monaco's raw edit-context `<textarea>` above unstyled code on a
@@ -54,6 +58,7 @@ const EditorLoading = defineComponent({
   },
 })
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const PipelineCodeEditor = defineAsyncComponent({
   loader: () => import('./PipelineCodeEditor.vue'),
   loadingComponent: EditorLoading,
@@ -62,6 +67,11 @@ const PipelineCodeEditor = defineAsyncComponent({
 })
 
 const props = withDefaults(defineProps<EditorPaneProps>(), { active: true })
+const emit = defineEmits<{
+  change: [text: string]
+  'dirty-change': [dirty: boolean]
+  toast: [message: string]
+}>()
 
 const SOURCE_DEBOUNCE_MS = 500
 
@@ -69,9 +79,14 @@ type Phase = 'loading' | 'ready' | 'error'
 
 const phase = ref<Phase>('loading')
 const text = ref('')
+const savedText = ref('')
 const error = ref('')
+const saveError = ref('')
+const saving = ref(false)
+const problems = ref(0)
 const theme = ref<EditorTheme>(editorTheme(documentTheme()))
-const editor = ref<EditorPaneHandle | null>(null)
+const editor = ref<PipelineCodeEditorHandle | null>(null)
+const dirty = computed(() => phase.value === 'ready' && text.value !== savedText.value)
 
 let timer: ReturnType<typeof setTimeout> | undefined
 let generation = 0
@@ -85,16 +100,22 @@ function cancelTimer(): void {
   timer = undefined
 }
 
+function messageOf(failure: unknown): string {
+  return failure instanceof Error ? failure.message : String(failure)
+}
+
 async function run(declared: string, token: number): Promise<void> {
   try {
     const source = await fetchSource(declared)
     if (token !== generation) return
     text.value = source.text
+    savedText.value = source.text
     loadedFor = declared
+    saveError.value = ''
     phase.value = 'ready'
   } catch (failure) {
     if (token !== generation) return
-    error.value = failure instanceof Error ? failure.message : String(failure)
+    error.value = messageOf(failure)
     loadedFor = null
     phase.value = 'error'
   }
@@ -105,6 +126,8 @@ function schedule(declared: string): void {
   const token = ++generation
   phase.value = 'loading'
   error.value = ''
+  saveError.value = ''
+  problems.value = 0
   timer = setTimeout(() => {
     timer = undefined
     void run(declared, token)
@@ -112,12 +135,14 @@ function schedule(declared: string): void {
 }
 
 /** Retry runs immediately; the 500 ms wait is only for the first activation of a tab. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function retry(): void {
   if (props.declared.length === 0) return
   cancelTimer()
   const token = ++generation
   phase.value = 'loading'
   error.value = ''
+  saveError.value = ''
   void run(props.declared, token)
 }
 
@@ -135,6 +160,8 @@ watch(
   { immediate: true },
 )
 
+watch(dirty, (next) => emit('dirty-change', next))
+
 watch(editor, (instance) => {
   // With a `loadingComponent` the template ref is briefly bound to the placeholder, which has no
   // imperative handle; keep the line queued until the real Monaco host exposes `revealLine`.
@@ -143,12 +170,66 @@ watch(editor, (instance) => {
   pendingLine = null
 })
 
+watch(
+  () => props.declared,
+  () => {
+    saveError.value = ''
+    problems.value = 0
+  },
+)
+
 function revealLine(line: number): void {
   if (editor.value) {
     editor.value.revealLine(line)
     return
   }
   pendingLine = line
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onEditorChange(next: string): void {
+  text.value = next
+  saveError.value = ''
+  emit('change', next)
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+async function save(): Promise<void> {
+  if (phase.value !== 'ready' || saving.value) return
+  const declared = props.declared
+  const current = text.value
+  if (loadedFor !== declared || current === savedText.value) return
+
+  saving.value = true
+  saveError.value = ''
+  try {
+    const result = await savePipelineSource(declared, current)
+    if (props.declared !== declared) return
+    text.value = result.text
+    savedText.value = result.text
+  } catch (failure) {
+    if (props.declared !== declared) return
+    const message = messageOf(failure)
+    saveError.value = message
+    emit('toast', `Error: ${EDITOR_TEXT.saveFailed}: ${message}`)
+  } finally {
+    saving.value = false
+  }
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function revert(): void {
+  if (phase.value !== 'ready' || !dirty.value) return
+  text.value = savedText.value
+  saveError.value = ''
+  editor.value?.focus()
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function runEditorAction(action: 'format' | 'find' | 'problems'): void {
+  if (phase.value !== 'ready' || saving.value) return
+  const method = action === 'problems' ? 'nextMarker' : action
+  editor.value?.[method]()
 }
 
 onMounted(() => {
@@ -174,27 +255,51 @@ defineExpose({ revealLine })
     class="editor-pane relative h-full w-full overflow-hidden"
     :aria-label="EDITOR_TEXT.ariaLabel"
   >
-    <div
-      v-if="phase === 'loading'"
-      data-testid="editor-loading-skeleton"
-      class="flex h-full w-full items-center justify-center text-sm text-gray-500"
-      role="status"
-    >
-      {{ EDITOR_TEXT.loading }}
+    <div class="relative min-h-0 flex-1 overflow-hidden">
+      <div
+        v-if="phase === 'loading'"
+        data-testid="editor-loading-skeleton"
+        class="flex h-full w-full items-center justify-center text-sm text-gray-500"
+        role="status"
+      >
+        {{ EDITOR_TEXT.loading }}
+      </div>
+
+      <div
+        v-else-if="phase === 'error'"
+        class="flex h-full w-full flex-col items-start justify-center gap-1 px-3 text-sm text-red-400"
+        role="alert"
+      >
+        <span class="break-words">{{ error }}</span>
+        <button type="button" class="text-blue-400 underline" @click="retry">
+          {{ EDITOR_TEXT.retry }}
+        </button>
+      </div>
+
+      <PipelineCodeEditor
+        v-else
+        ref="editor"
+        :value="text"
+        :theme="theme"
+        :dirty="dirty"
+        @update:value="onEditorChange"
+        @save="save"
+        @markers="problems = $event"
+      />
     </div>
 
-    <div
-      v-else-if="phase === 'error'"
-      class="flex h-full w-full flex-col items-start justify-center gap-1 px-3 text-sm text-red-400"
-      role="alert"
-    >
-      <span class="break-words">{{ error }}</span>
-      <button type="button" class="text-blue-400 underline" @click="retry">
-        {{ EDITOR_TEXT.retry }}
-      </button>
-    </div>
-
-    <PipelineCodeEditor v-else ref="editor" :value="text" :theme="theme" />
+    <EditorFooter
+      :dirty="dirty"
+      :saving="saving"
+      :disabled="phase !== 'ready'"
+      :problems="problems"
+      :error="saveError"
+      @save="save"
+      @format="runEditorAction('format')"
+      @find="runEditorAction('find')"
+      @problems="runEditorAction('problems')"
+      @revert="revert"
+    />
   </section>
 </template>
 

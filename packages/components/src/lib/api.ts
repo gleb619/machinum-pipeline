@@ -5,6 +5,13 @@ export interface PipelineInfo {
   declared: string
 }
 
+/** One declared pipeline's current source bytes (`GET/PUT /api/pipelines/source`). */
+export interface PipelineSource {
+  declared: string
+  path: string
+  text: string
+}
+
 export interface RunInfo {
   id: string
   state: string
@@ -81,6 +88,26 @@ export async function listRuns(): Promise<RunInfo[] | null> {
   } catch {
     return null
   }
+}
+
+/** Atomically write one whitelisted pipeline source file. */
+export async function savePipelineSource(declared: string, text: string): Promise<PipelineSource> {
+  const res = await fetch(`/api/pipelines/source?declared=${encodeURIComponent(declared)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+  })
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`
+    try {
+      const body = (await res.json()) as { error?: unknown }
+      if (typeof body.error === 'string' && body.error.length > 0) message = body.error
+    } catch {
+      // Non-JSON body: keep the status fallback.
+    }
+    throw new Error(message)
+  }
+  return (await res.json()) as PipelineSource
 }
 
 export async function startRun(declared: string): Promise<{ runId: string }> {

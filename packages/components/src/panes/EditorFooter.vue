@@ -1,0 +1,135 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { EDITOR_TEXT } from './editor-text'
+
+/**
+ * Compact editor status/actions row (layout.md §10.4).
+ *
+ * It mirrors the status bar's 24 px height so the pane grid keeps one spacing language. The
+ * footer is presentational: EditorPane owns the source/saved state and runs the Monaco commands.
+ */
+const props = withDefaults(
+  defineProps<{
+    dirty?: boolean
+    saving?: boolean
+    disabled?: boolean
+    /** Monaco marker count for the current model. */
+    problems?: number
+    /** Last save failure; cleared by the next edit or successful save. */
+    error?: string
+  }>(),
+  { dirty: false, saving: false, disabled: false, problems: 0, error: '' },
+)
+
+const emit = defineEmits<{
+  save: []
+  format: []
+  find: []
+  problems: []
+  revert: []
+}>()
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const status = computed(() => {
+  if (props.saving) return EDITOR_TEXT.saving
+  return props.dirty ? EDITOR_TEXT.unsaved : EDITOR_TEXT.saved
+})
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const statusClass = computed(() => (props.dirty ? 'text-amber-600' : 'text-gray-500'))
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function command(action: 'format' | 'find' | 'problems'): void {
+  if (props.disabled || props.saving) return
+  if (action === 'format') emit('format')
+  else if (action === 'find') emit('find')
+  else emit('problems')
+}
+</script>
+
+<template>
+  <footer
+    data-testid="editor-footer"
+    class="h-6 shrink-0 flex items-center gap-1 border-t border-gray-300 bg-gray-100 px-2 text-[11px] text-gray-600"
+    role="toolbar"
+    :aria-label="EDITOR_TEXT.footerLabel"
+  >
+    <span
+      data-testid="editor-status"
+      class="mr-1 border-r border-gray-300 pr-2 font-medium"
+      :class="statusClass"
+      aria-live="polite"
+      >{{ status }}</span
+    >
+
+    <button
+      type="button"
+      data-testid="editor-save"
+      class="rounded px-1.5 py-0.5 hover:bg-gray-200 disabled:opacity-40"
+      :disabled="disabled || saving || !dirty"
+      :title="EDITOR_TEXT.saveTitle"
+      :aria-label="EDITOR_TEXT.saveTitle"
+      @click="emit('save')"
+    >
+      {{ EDITOR_TEXT.save }}
+    </button>
+    <button
+      type="button"
+      data-testid="editor-format"
+      class="rounded px-1.5 py-0.5 hover:bg-gray-200 disabled:opacity-40"
+      :disabled="disabled || saving"
+      :title="EDITOR_TEXT.formatTitle"
+      :aria-label="EDITOR_TEXT.formatTitle"
+      @click="command('format')"
+    >
+      {{ EDITOR_TEXT.format }}
+    </button>
+    <button
+      type="button"
+      data-testid="editor-find"
+      class="rounded px-1.5 py-0.5 hover:bg-gray-200 disabled:opacity-40"
+      :disabled="disabled || saving"
+      :title="EDITOR_TEXT.findTitle"
+      :aria-label="EDITOR_TEXT.findTitle"
+      @click="command('find')"
+    >
+      {{ EDITOR_TEXT.find }}
+    </button>
+    <button
+      type="button"
+      data-testid="editor-problems"
+      class="rounded px-1.5 py-0.5 hover:bg-gray-200 disabled:opacity-40"
+      :disabled="disabled || saving"
+      :title="EDITOR_TEXT.problemsTitle"
+      :aria-label="EDITOR_TEXT.problemsTitle"
+      @click="command('problems')"
+    >
+      {{ EDITOR_TEXT.problems }}
+      <span
+        data-testid="editor-problems-count"
+        class="ml-0.5 rounded bg-gray-200 px-1 tabular-nums"
+        >{{ problems }}</span
+      >
+    </button>
+    <button
+      type="button"
+      data-testid="editor-revert"
+      class="rounded px-1.5 py-0.5 hover:bg-gray-200 disabled:opacity-40"
+      :disabled="disabled || saving || !dirty"
+      :title="EDITOR_TEXT.revertTitle"
+      :aria-label="EDITOR_TEXT.revertTitle"
+      @click="emit('revert')"
+    >
+      {{ EDITOR_TEXT.revert }}
+    </button>
+
+    <span
+      v-if="error"
+      data-testid="editor-save-error"
+      class="ml-auto max-w-[45%] truncate text-red-600"
+      :title="error"
+      role="alert"
+      >{{ error }}</span
+    >
+  </footer>
+</template>

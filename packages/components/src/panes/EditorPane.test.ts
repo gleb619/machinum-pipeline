@@ -7,9 +7,17 @@ import { THEME_ATTRIBUTE } from './editor-theme'
 import { fetchSource } from './source'
 import type { EditorPaneHandle } from './types'
 
-const mocks = vi.hoisted(() => ({ revealLine: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  revealLine: vi.fn(),
+  focus: vi.fn(),
+  format: vi.fn(),
+  find: vi.fn(),
+  nextMarker: vi.fn(),
+  savePipelineSource: vi.fn(),
+}))
 
 vi.mock('./source', () => ({ fetchSource: vi.fn() }))
+vi.mock('../lib/api', () => ({ savePipelineSource: mocks.savePipelineSource }))
 
 vi.mock('./PipelineCodeEditor.vue', async () => {
   const { defineComponent, h } = await import('vue')
@@ -20,11 +28,27 @@ vi.mock('./PipelineCodeEditor.vue', async () => {
       props: {
         value: { type: String, required: true },
         theme: { type: String, required: true },
+        dirty: { type: Boolean, default: false },
       },
+      emits: ['update:value', 'change', 'save', 'markers'],
       setup(props, { expose }) {
-        expose({ revealLine: mocks.revealLine })
+        expose({
+          revealLine: mocks.revealLine,
+          focus: mocks.focus,
+          format: mocks.format,
+          find: mocks.find,
+          nextMarker: mocks.nextMarker,
+        })
         return () =>
-          h('div', { 'data-testid': 'code-editor', 'data-theme': props.theme }, props.value)
+          h(
+            'div',
+            {
+              'data-testid': 'editor-code',
+              'data-theme': props.theme,
+              'data-dirty': String(props.dirty),
+            },
+            props.value,
+          )
       },
     }),
   }
@@ -42,10 +66,27 @@ async function settle(): Promise<void> {
   await flushPromises()
 }
 
+async function loaded(text = 'definePipeline()') {
+  fetchMock.mockResolvedValue(sourceText(text))
+  const wrapper = mount(EditorPane, { props: { declared: 'pipelines/a.ts' } })
+  await vi.advanceTimersByTimeAsync(500)
+  await settle()
+  return wrapper
+}
+
+function child(wrapper: Awaited<ReturnType<typeof loaded>>) {
+  return wrapper.findComponent({ name: 'PipelineCodeEditor' })
+}
+
+async function edit(wrapper: Awaited<ReturnType<typeof loaded>>, text: string): Promise<void> {
+  child(wrapper).vm.$emit('update:value', text)
+  await settle()
+}
+
 beforeEach(() => {
   vi.useFakeTimers()
   fetchMock.mockReset()
-  mocks.revealLine.mockReset()
+  for (const mock of Object.values(mocks)) mock.mockReset()
   document.documentElement.removeAttribute(THEME_ATTRIBUTE)
 })
 
@@ -118,26 +159,18 @@ describe('EditorPane', () => {
   })
 
   it('hands the source text to Monaco with the light theme by default', async () => {
-    fetchMock.mockResolvedValue(sourceText('definePipeline()'))
-    const wrapper = mount(EditorPane, { props: { declared: 'pipelines/a.ts' } })
+    const wrapper = await loaded()
 
-    await vi.advanceTimersByTimeAsync(500)
-    await settle()
-
-    const editor = wrapper.get('[data-testid="code-editor"]')
+    const editor = wrapper.get('[data-testid="editor-code"]')
     expect(editor.text()).toContain('definePipeline()')
     expect(editor.attributes('data-theme')).toBe('vs')
   })
 
   it('starts dark when html[data-theme=dark] is set', async () => {
     document.documentElement.dataset.theme = 'dark'
-    fetchMock.mockResolvedValue(sourceText('definePipeline()'))
-    const wrapper = mount(EditorPane, { props: { declared: 'pipelines/a.ts' } })
+    const wrapper = await loaded()
 
-    await vi.advanceTimersByTimeAsync(500)
-    await settle()
-
-    expect(wrapper.get('[data-testid="code-editor"]').attributes('data-theme')).toBe('vs-dark')
+    expect(wrapper.get('[data-testid="editor-code"]').attributes('data-theme')).toBe('vs-dark')
   })
 
   it('re-applies the theme when the document theme changes', async () => {
@@ -146,12 +179,12 @@ describe('EditorPane', () => {
     const wrapper = mount(EditorPane, { props: { declared: 'pipelines/a.ts' } })
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
-    await vi.waitFor(() => expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(true))
-    expect(wrapper.get('[data-testid="code-editor"]').attributes('data-theme')).toBe('vs')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="editor-code"]').exists()).toBe(true))
+    expect(wrapper.get('[data-testid="editor-code"]').attributes('data-theme')).toBe('vs')
 
     document.documentElement.dataset.theme = 'dark'
     await vi.waitFor(() =>
-      expect(wrapper.get('[data-testid="code-editor"]').attributes('data-theme')).toBe('vs-dark'),
+      expect(wrapper.get('[data-testid="editor-code"]').attributes('data-theme')).toBe('vs-dark'),
     )
   })
 
@@ -170,7 +203,7 @@ describe('EditorPane', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="code-editor"]').text()).toContain('definePipeline()')
+    expect(wrapper.get('[data-testid="editor-code"]').text()).toContain('definePipeline()')
   })
 
   it('queues revealLine until Monaco is ready, then delegates immediately', async () => {
@@ -187,5 +220,91 @@ describe('EditorPane', () => {
 
     pane.revealLine(4)
     expect(mocks.revealLine).toHaveBeenLastCalledWith(4)
+  })
+
+  it('tracks edits as dirty and emits change/dirty-change', async () => {
+    const wrapper = await loaded('before')
+    expect(wrapper.get('[data-testid="editor-status"]').text()).toBe(EDITOR_TEXT.saved)
+
+    await edit(wrapper, 'after')
+
+    expect(wrapper.get('[data-testid="editor-status"]').text()).toBe(EDITOR_TEXT.unsaved)
+    expect(wrapper.get('[data-testid="editor-code"]').attributes('data-dirty')).toBe('true')
+    expect(wrapper.emitted('change')).toEqual([['after']])
+    expect(wrapper.emitted('dirty-change')).toContainEqual([true])
+  })
+
+  it('saves through PUT and marks the buffer clean', async () => {
+    const wrapper = await loaded('before')
+    mocks.savePipelineSource.mockResolvedValue(sourceText('after'))
+    await edit(wrapper, 'after')
+
+    await wrapper.get('[data-testid="editor-save"]').trigger('click')
+    await settle()
+
+    expect(mocks.savePipelineSource).toHaveBeenCalledWith('pipelines/a.ts', 'after')
+    expect(wrapper.get('[data-testid="editor-status"]').text()).toBe(EDITOR_TEXT.saved)
+    expect(wrapper.get('[data-testid="editor-code"]').text()).toBe('after')
+  })
+
+  it('surfaces a failed save in the footer and as a toast', async () => {
+    const wrapper = await loaded('before')
+    mocks.savePipelineSource.mockRejectedValue(new Error('disk full'))
+    await edit(wrapper, 'after')
+
+    await wrapper.get('[data-testid="editor-save"]').trigger('click')
+    await settle()
+
+    expect(wrapper.get('[data-testid="editor-save-error"]').text()).toBe('disk full')
+    expect(wrapper.emitted('toast')).toEqual([[`Error: ${EDITOR_TEXT.saveFailed}: disk full`]])
+    expect(wrapper.get('[data-testid="editor-status"]').text()).toBe(EDITOR_TEXT.unsaved)
+  })
+
+  it('reverts the buffer to the last saved text', async () => {
+    const wrapper = await loaded('before')
+    await edit(wrapper, 'after')
+
+    await wrapper.get('[data-testid="editor-revert"]').trigger('click')
+    await settle()
+
+    expect(wrapper.get('[data-testid="editor-code"]').text()).toBe('before')
+    expect(wrapper.get('[data-testid="editor-status"]').text()).toBe(EDITOR_TEXT.saved)
+    expect(wrapper.get('[data-testid="editor-revert"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('routes Ctrl/Cmd+S from Monaco to the same save path', async () => {
+    const wrapper = await loaded('before')
+    mocks.savePipelineSource.mockResolvedValue(sourceText('after'))
+    await edit(wrapper, 'after')
+
+    child(wrapper).vm.$emit('save')
+    await settle()
+
+    expect(mocks.savePipelineSource).toHaveBeenCalledWith('pipelines/a.ts', 'after')
+  })
+
+  it('runs footer editor actions and shows Monaco marker count', async () => {
+    const wrapper = await loaded()
+    child(wrapper).vm.$emit('markers', 3)
+    await settle()
+
+    expect(wrapper.get('[data-testid="editor-problems-count"]').text()).toBe('3')
+
+    await wrapper.get('[data-testid="editor-format"]').trigger('click')
+    await wrapper.get('[data-testid="editor-find"]').trigger('click')
+    await wrapper.get('[data-testid="editor-problems"]').trigger('click')
+
+    expect(mocks.format).toHaveBeenCalledTimes(1)
+    expect(mocks.find).toHaveBeenCalledTimes(1)
+    expect(mocks.nextMarker).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the footer at the status-bar height below the editor', async () => {
+    const wrapper = await loaded()
+    const footer = wrapper.get('[data-testid="editor-footer"]')
+    expect(footer.classes()).toContain('h-6')
+    expect(footer.classes()).toContain('shrink-0')
+    expect(footer.classes()).toContain('border-t')
+    expect(wrapper.find('[data-testid="editor-code"]').exists()).toBe(true)
   })
 })

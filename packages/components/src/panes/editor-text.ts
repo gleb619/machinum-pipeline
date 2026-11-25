@@ -1,7 +1,22 @@
-/** Editor pane strings (layout.md §6: dim loading text, `<message>` + `Retry` link on error). */
+/** Editor pane and footer strings (layout.md §6: dim loading text, `<message>` + `Retry` on error). */
 export const EDITOR_TEXT = {
   loading: 'Loading source...',
   loadingEditor: 'Loading editor...',
   retry: 'Retry',
   ariaLabel: 'Pipeline source',
+  footerLabel: 'Editor actions',
+  save: 'Save',
+  format: 'Format',
+  find: 'Find',
+  problems: 'Problems',
+  revert: 'Revert',
+  saved: 'Saved',
+  unsaved: 'Unsaved',
+  saving: 'Saving...',
+  saveFailed: 'Save failed',
+  saveTitle: 'Save (Ctrl+S)',
+  formatTitle: 'Format document (Shift+Alt+F)',
+  findTitle: 'Find (Ctrl+F)',
+  problemsTitle: 'Next problem (F8)',
+  revertTitle: 'Revert to last saved version',
 } as const
