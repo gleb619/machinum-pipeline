@@ -111,6 +111,22 @@ export interface DebugSnapshot {
 }
 
 /**
+ * Caller-supplied data for the graph "Run" sheet.
+ *
+ * Applies to the **first exchange yielded by the root source** of a fresh run (never on
+ * resume, never in fork/subflow children): `args` and `input.variables` become
+ * non-ephemeral exchange variables, `input.meta` merges into `meta`, and `input.item`
+ * replaces the payload. A non-object `input` (or an object with no known keys) is treated
+ * as `{ item: input }`.
+ */
+export interface RunnerSeed {
+  /** Tool input values keyed by declared arg name. */
+  args?: Record<string, string>
+  /** `{ item?, meta?, variables? }` or any JSON value (then shorthand for `{ item }`). */
+  input?: unknown
+}
+
+/**
  * Runner constructor options — provenance recorded into state.json so a run can be
  * resumed (`mt resume <runId>`) without the operator remembering the pipeline file.
  */
@@ -125,6 +141,8 @@ export interface RunnerOptions {
   logFormat?: LogFormat
   /** Stop after a selected step and persist the exchange that left it (replay-to-step). */
   debug?: RunnerDebugOptions
+  /** Seed the first exchange of the root source (graph "Run" sheet args/JSON input). */
+  seed?: RunnerSeed
 }
 
 /**

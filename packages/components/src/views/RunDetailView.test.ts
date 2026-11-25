@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { type InspectDocument, fetchInspect } from '../lib/chrome-api'
+import { type DebugSnapshot, type InspectDocument, fetchInspect } from '../lib/chrome-api'
 import RunDetailView from './RunDetailView.vue'
 
 vi.mock('../lib/chrome-api', () => ({ fetchInspect: vi.fn() }))
@@ -21,6 +21,28 @@ const DOCUMENT: InspectDocument = {
   logTail: ['[INFO] start', '[INFO] done'],
   deadLetters: [],
   files: ['run.log', 'state.json'],
+}
+
+const DEBUG: DebugSnapshot = {
+  runId: 'abcdef12-3456',
+  pipelineId: 'demo-pipe',
+  stepIndex: 3,
+  exchange: {
+    id: 'exchange-7',
+    item: { text: 'hello world' },
+    meta: { chapterId: 'ch-1' },
+    variables: [
+      {
+        id: 'var-1',
+        name: 'summary',
+        qualifier: 'new',
+        value: 'short',
+        timestamp: '2026-01-01T00:00:05.000Z',
+        ephemeral: false,
+      },
+    ],
+  },
+  at: '2026-01-01T00:00:06.000Z',
 }
 
 function mountView() {
@@ -151,6 +173,45 @@ describe('RunDetailView', () => {
 
     await inspect.trigger('click')
     expect(wrapper.find('[data-testid="run-detail-inspect-panel"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows the replay-to-step snapshot above the inspect toggle', async () => {
+    fetchInspectMock.mockResolvedValue({ ...DOCUMENT, state: 'paused', debug: DEBUG })
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="run-detail-inspect-panel"]').exists()).toBe(false)
+    const panel = wrapper.get('[data-testid="run-detail-debug"]')
+    expect(panel.get('[data-testid="run-detail-debug-step"]').text()).toContain('demo-pipe')
+    expect(panel.get('[data-testid="run-detail-debug-step"]').text()).toContain('3')
+    expect(panel.get('[data-testid="run-detail-debug-at"]').text()).toBe('2026-01-01T00:00:06.000Z')
+    expect(panel.get('[data-testid="run-detail-debug-item"]').text()).toContain(
+      '"text": "hello world"',
+    )
+    expect(panel.get('[data-testid="run-detail-debug-meta"]').text()).toContain(
+      '"chapterId": "ch-1"',
+    )
+    expect(panel.get('[data-testid="run-detail-debug-variables"]').text()).toContain(
+      '"name": "summary"',
+    )
+    wrapper.unmount()
+  })
+
+  it('hides the debug panel for a normal run', async () => {
+    fetchInspectMock.mockResolvedValue({ ...DOCUMENT, debug: null })
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="run-detail-debug"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('hides the debug panel when inspect omits the field', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="run-detail-debug"]').exists()).toBe(false)
     wrapper.unmount()
   })
 

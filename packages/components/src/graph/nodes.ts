@@ -55,6 +55,16 @@ export interface LaneNodeData {
   readonly count: number
 }
 
+/** Data slot of a `subflow`/`batch` container group box. */
+export interface GroupNodeData {
+  readonly label: string
+  readonly testid: string
+  readonly container: StepContainerInfo & {
+    readonly name: string
+    readonly pipelineId: string
+  }
+}
+
 /**
  * Lane label used only by the aggregate graph. A node (not an HTML overlay) so it pans and zooms
  * with the canvas; it carries no handles and is not interactive.
@@ -102,7 +112,33 @@ const LaneNode = defineComponent({
   },
 })
 
+/**
+ * Container group box: a bare labelled rectangle. Vue Flow parents the nested nodes to it, so the
+ * component renders no handles and does not participate in edges.
+ */
+const GroupNode = defineComponent({
+  name: 'GroupNode',
+  props: {
+    data: {
+      type: Object as PropType<GroupNodeData>,
+      required: true,
+    },
+  },
+  setup(props) {
+    return () =>
+      h(
+        'div',
+        {
+          'data-testid': props.data.testid,
+          class: 'px-2 pt-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500',
+        },
+        props.data.label,
+      )
+  },
+})
+
 const LaneNodeComponent = LaneNode as unknown as NodeComponent
+const GroupNodeComponent = GroupNode as unknown as NodeComponent
 
 /** Vue Flow types the node component against its own `NodeProps`; our props are the data slot. */
 const StepNodeComponent = StepNode as unknown as NodeComponent
@@ -118,6 +154,7 @@ export const nodeTypes = {
   target: StepNodeComponent,
   events: StepNodeComponent,
   lane: LaneNodeComponent,
+  group: GroupNodeComponent,
 } satisfies NodeTypesObject
 
 export function nodeTypeFor(kind: StepKind): NodeTypesObject[string] {

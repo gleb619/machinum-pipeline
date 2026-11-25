@@ -10,6 +10,7 @@ import type {
   Splitter,
 } from '../../types.js'
 import { registry } from '../../uri.js'
+import { seedFirstEnvelope } from './seed.js'
 import { RunnerState } from './state.js'
 import {
   emptyEnvelope,
@@ -41,6 +42,8 @@ export abstract class RunnerStreams extends RunnerState {
   ): Promise<EnvelopeStream | null> {
     let stream = input
     let hasSourceStep = false
+    /** The seed belongs to the first root-source stream only, not to a later source step. */
+    let rootSourceClaimed = false
     // Interceptors wrapping every tool invoke of this pipeline level: the pipeline's own
     // registrations win; without any (`undefined`), the parent's are inherited — so
     // fork/subflow children (and nested pipelines) wrap tool steps with the parent chain.
@@ -101,6 +104,8 @@ export abstract class RunnerStreams extends RunnerState {
           // The source logs through `ctx.run.logger` — bind it to this step so those
           // lines land in the step's log file next to the engine's own lines.
           const stepRun = this.stepRunContext(runContext, stepId)
+          const claimSeed = !rootSourceClaimed
+          rootSourceClaimed = true
           if (cursor !== undefined && source.resume) {
             this.logger(stepId).debug(`Resuming source '${uri}' from cursor ${cursor}`)
             sourceStart = cursor
@@ -116,7 +121,15 @@ export abstract class RunnerStreams extends RunnerState {
             // A replay from item 0 re-derives every position, so the old cursor is dropped.
             sourceStart = 0
             cursorNode.cursor = undefined
-            stream = normalizeStream(source.start({ run: stepRun, events: this.eventsFacade }))
+            const started = normalizeStream(
+              source.start({ run: stepRun, events: this.eventsFacade }),
+            )
+            // Graph "Run" sheet data: seed only the first envelope of the root source, never
+            // a resumed stream (its first envelope already passed the seed point).
+            stream =
+              claimSeed && this.options.seed && runContext.checkpoint.depth === 0
+                ? seedFirstEnvelope(started, this.options.seed)
+                : started
           }
           break
         }

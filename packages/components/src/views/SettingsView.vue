@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { GraphErrorPolicy } from '../graph/api'
 import {
   AUTOSAVE_LABELS,
   AUTOSAVE_MODES,
@@ -24,6 +25,24 @@ const emit = defineEmits<{
 }>()
 
 const MODES: readonly UiMode[] = ['editor', 'split', 'flow']
+
+type RetryStrategy = 'fixed' | 'linear' | 'exp'
+
+/** Global run policy (T407): mirrors the flow pane's per-node policy shape. */
+interface RunPolicy {
+  retry: { strategy: RetryStrategy; max: number; backoffMs: number }
+  onError: GraphErrorPolicy
+  concurrency: number
+}
+
+const RETRY_STRATEGIES: readonly RetryStrategy[] = ['fixed', 'linear', 'exp']
+const ERROR_POLICIES: readonly GraphErrorPolicy[] = ['fail-run', 'skip-item', 'dead-letter']
+
+const POLICY_DEFAULTS: RunPolicy = {
+  retry: { strategy: 'fixed', max: 0, backoffMs: 0 },
+  onError: 'fail-run',
+  concurrency: 1,
+}
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const MODE_LABELS: Readonly<Record<UiMode, string>> = {
@@ -52,6 +71,46 @@ const sidebarCollapsed = computed(() => props.settings.sidebar.collapsed)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const SELECT_CLASS =
   'h-7 rounded border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-400'
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const NUMBER_CLASS =
+  'h-7 w-20 rounded border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-400'
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {}
+}
+
+function nonNegative(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return fallback
+  return Math.floor(value)
+}
+
+function isRetryStrategy(value: unknown): value is RetryStrategy {
+  return typeof value === 'string' && (RETRY_STRATEGIES as readonly string[]).includes(value)
+}
+
+function isErrorPolicy(value: unknown): value is GraphErrorPolicy {
+  return typeof value === 'string' && (ERROR_POLICIES as readonly string[]).includes(value)
+}
+
+/** Coerce `policies.global` from the settings document into editable values. */
+function readPolicy(value: unknown): RunPolicy {
+  const source = asRecord(value)
+  const retry = asRecord(source.retry)
+  return {
+    retry: {
+      strategy: isRetryStrategy(retry.strategy) ? retry.strategy : POLICY_DEFAULTS.retry.strategy,
+      max: nonNegative(retry.max, POLICY_DEFAULTS.retry.max),
+      backoffMs: nonNegative(retry.backoffMs, POLICY_DEFAULTS.retry.backoffMs),
+    },
+    onError: isErrorPolicy(source.onError) ? source.onError : POLICY_DEFAULTS.onError,
+    concurrency: Math.max(1, nonNegative(source.concurrency, POLICY_DEFAULTS.concurrency)),
+  }
+}
+
+const globalPolicy = computed(() => readPolicy(props.settings.policies.global))
 
 function isUiMode(value: string): value is UiMode {
   return (MODES as readonly string[]).includes(value)
@@ -96,6 +155,66 @@ function onCollapsedChange(event: Event): void {
   if (!(event.target instanceof HTMLInputElement)) return
   emit('change', { sidebar: { collapsed: event.target.checked } })
 }
+
+/**
+ * Emit the full `policies` document with the edited `global` entry merged in, so per-node
+ * overrides under `policies.nodes` survive the round-trip untouched.
+ */
+function emitPolicy(patch: {
+  strategy?: RetryStrategy
+  max?: number
+  backoffMs?: number
+  onError?: GraphErrorPolicy
+  concurrency?: number
+}): void {
+  const current = globalPolicy.value
+  const global: RunPolicy = {
+    retry: {
+      strategy: patch.strategy ?? current.retry.strategy,
+      max: patch.max ?? current.retry.max,
+      backoffMs: patch.backoffMs ?? current.retry.backoffMs,
+    },
+    onError: patch.onError ?? current.onError,
+    concurrency: patch.concurrency ?? current.concurrency,
+  }
+  emit('change', { policies: { ...props.settings.policies, global } })
+}
+
+function numberFrom(event: Event): number | null {
+  if (!(event.target instanceof HTMLInputElement)) return null
+  const value = event.target.valueAsNumber
+  return Number.isFinite(value) ? Math.floor(value) : null
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onPolicyStrategyChange(event: Event): void {
+  const value = event.target instanceof HTMLSelectElement ? event.target.value : ''
+  if (isRetryStrategy(value)) emitPolicy({ strategy: value })
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onPolicyRetryMaxChange(event: Event): void {
+  const value = numberFrom(event)
+  if (value !== null) emitPolicy({ max: Math.max(0, value) })
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onPolicyBackoffChange(event: Event): void {
+  const value = numberFrom(event)
+  if (value !== null) emitPolicy({ backoffMs: Math.max(0, value) })
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onPolicyOnErrorChange(event: Event): void {
+  const value = event.target instanceof HTMLSelectElement ? event.target.value : ''
+  if (isErrorPolicy(value)) emitPolicy({ onError: value })
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onPolicyConcurrencyChange(event: Event): void {
+  const value = numberFrom(event)
+  if (value !== null) emitPolicy({ concurrency: Math.max(1, value) })
+}
 </script>
 
 <template>
@@ -130,6 +249,78 @@ function onCollapsedChange(event: Event): void {
             @input="onSplitChange"
           />
           <span class="w-9 shrink-0 text-right font-mono text-gray-600">{{ split }}%</span>
+        </label>
+      </div>
+    </section>
+
+    <section class="rounded-lg border border-gray-300 bg-gray-100/70 p-3">
+      <h3 class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Run policies</h3>
+      <div class="mt-2 space-y-2 text-xs">
+        <label class="flex items-center gap-2">
+          <span class="w-32 shrink-0 text-gray-500">Retry strategy</span>
+          <select
+            data-testid="settings-policy-strategy"
+            :value="globalPolicy.retry.strategy"
+            :class="SELECT_CLASS"
+            @change="onPolicyStrategyChange"
+          >
+            <option v-for="option in RETRY_STRATEGIES" :key="option" :value="option">
+              {{ option }}
+            </option>
+          </select>
+        </label>
+
+        <label class="flex items-center gap-2">
+          <span class="w-32 shrink-0 text-gray-500">Retry attempts</span>
+          <input
+            type="number"
+            data-testid="settings-policy-retry-max"
+            :value="globalPolicy.retry.max"
+            min="0"
+            step="1"
+            :class="NUMBER_CLASS"
+            @input="onPolicyRetryMaxChange"
+          />
+        </label>
+
+        <label class="flex items-center gap-2">
+          <span class="w-32 shrink-0 text-gray-500">Backoff (ms)</span>
+          <input
+            type="number"
+            data-testid="settings-policy-backoff-ms"
+            :value="globalPolicy.retry.backoffMs"
+            min="0"
+            step="1"
+            :class="NUMBER_CLASS"
+            @input="onPolicyBackoffChange"
+          />
+        </label>
+
+        <label class="flex items-center gap-2">
+          <span class="w-32 shrink-0 text-gray-500">On error</span>
+          <select
+            data-testid="settings-policy-on-error"
+            :value="globalPolicy.onError"
+            :class="SELECT_CLASS"
+            @change="onPolicyOnErrorChange"
+          >
+            <option v-for="option in ERROR_POLICIES" :key="option" :value="option">
+              {{ option }}
+            </option>
+          </select>
+        </label>
+
+        <label class="flex items-center gap-2">
+          <span class="w-32 shrink-0 text-gray-500">Concurrency</span>
+          <input
+            type="number"
+            data-testid="settings-policy-concurrency"
+            :value="globalPolicy.concurrency"
+            min="1"
+            step="1"
+            :class="NUMBER_CLASS"
+            @input="onPolicyConcurrencyChange"
+          />
         </label>
       </div>
     </section>

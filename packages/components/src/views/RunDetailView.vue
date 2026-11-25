@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { type InspectDocument, fetchInspect } from '../lib/chrome-api'
 import { stateColor, stateLabel } from '../lib/contract'
-import { flattenCheckpoint, inspectToMarkdown } from '../lib/run-detail'
+import { flattenCheckpoint, inspectToMarkdown, prettyJson } from '../lib/run-detail'
 import MarkdownLog from '../panes/MarkdownLog.vue'
 
 /** Full run report tab: inspect document rendered as a Markdown page. */
@@ -19,6 +19,13 @@ let copyTimer: ReturnType<typeof setTimeout> | undefined
 const markdown = computed(() => (doc.value ? inspectToMarkdown(doc.value) : ''))
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const checkpoint = computed(() => flattenCheckpoint(doc.value?.checkpoint))
+const debug = computed(() => doc.value?.debug ?? null)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const debugItem = computed(() => prettyJson(debug.value?.exchange.item))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const debugMeta = computed(() => prettyJson(debug.value?.exchange.meta))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const debugVariables = computed(() => prettyJson(debug.value?.exchange.variables))
 
 async function load(): Promise<void> {
   const seq = ++loadSeq
@@ -177,6 +184,48 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-else-if="doc" class="min-h-0 flex-1 overflow-y-auto py-3">
+      <section
+        v-if="debug"
+        data-testid="run-detail-debug"
+        class="mb-3 rounded-md border border-amber-300 bg-amber-50/70 p-2 text-[11px]"
+      >
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="font-semibold uppercase tracking-wide text-amber-700">Paused after step</h2>
+          <span data-testid="run-detail-debug-at" class="font-mono text-[10px] text-gray-500">{{
+            debug.at
+          }}</span>
+        </div>
+        <p data-testid="run-detail-debug-step" class="mt-0.5 truncate font-mono text-gray-700">
+          {{ debug.pipelineId }} · step {{ debug.stepIndex }} · exchange {{ debug.exchange.id }}
+        </p>
+        <div class="mt-2 grid grid-cols-1 gap-2 md:grid-cols-3">
+          <div class="min-w-0">
+            <h3 class="font-semibold uppercase tracking-wide text-gray-500">Item</h3>
+            <pre
+              data-testid="run-detail-debug-item"
+              class="mt-1 max-h-48 overflow-auto rounded border border-amber-200 bg-white/70 p-1.5 font-mono text-gray-700"
+              >{{ debugItem }}</pre
+            >
+          </div>
+          <div class="min-w-0">
+            <h3 class="font-semibold uppercase tracking-wide text-gray-500">Meta</h3>
+            <pre
+              data-testid="run-detail-debug-meta"
+              class="mt-1 max-h-48 overflow-auto rounded border border-amber-200 bg-white/70 p-1.5 font-mono text-gray-700"
+              >{{ debugMeta }}</pre
+            >
+          </div>
+          <div class="min-w-0">
+            <h3 class="font-semibold uppercase tracking-wide text-gray-500">Variables</h3>
+            <pre
+              data-testid="run-detail-debug-variables"
+              class="mt-1 max-h-48 overflow-auto rounded border border-amber-200 bg-white/70 p-1.5 font-mono text-gray-700"
+              >{{ debugVariables }}</pre
+            >
+          </div>
+        </div>
+      </section>
+
       <section
         v-if="inspectOpen"
         data-testid="run-detail-inspect-panel"

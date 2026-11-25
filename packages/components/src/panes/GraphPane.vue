@@ -60,6 +60,7 @@ const props = defineProps<{
 type RetryStrategy = 'fixed' | 'linear' | 'exp'
 
 const RETRY_STRATEGIES: readonly RetryStrategy[] = ['fixed', 'linear', 'exp']
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const ERROR_POLICIES: readonly GraphErrorPolicy[] = ['fail-run', 'skip-item', 'dead-letter']
 
 const emit = defineEmits<{
@@ -126,20 +127,17 @@ const isEmpty = computed(() => graph.value !== null && graph.value.nodes.length 
 const hasDeclared = computed(() => Boolean(props.declared))
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const selector = computed(() => pipelineSelector(graphs.value))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const isAggregate = computed(() => selectedName.value === ALL_PIPELINES)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedBadge = computed(() =>
   selectedNode.value ? KIND_BADGE[selectedNode.value.kind] : '',
 )
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedLane = computed(() => {
   const node = selectedNode.value
   if (!node || node.lane === undefined) return null
   return graph.value?.lanes?.find((lane) => lane.index === node.lane) ?? null
 })
 /** Branch lane of the selected node (a tool inside a fork branch); null elsewhere. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedBranch = computed(() => {
   const node = selectedNode.value
   if (!node?.branch) return null
@@ -191,7 +189,6 @@ const selectedContainer = computed(() => {
     steps: container.nodes.length,
   }
 })
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedRetryStrategy = computed<RetryStrategy>(() => {
   const value = selectedNode.value?.retry?.strategy
   return RETRY_STRATEGIES.find((strategy) => strategy === value) ?? 'fixed'
@@ -205,9 +202,9 @@ const policy = ref({
   onError: 'fail-run' as GraphErrorPolicy,
   concurrency: 1,
 })
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 // Evaluated only while the dialog is open, so a pane that never runs does not resolve the
 // pipeline payload (and stays compatible with minimal graph-api mocks).
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const runPipelineName = computed(() =>
   runDialogOpen.value ? actionPayload().pipelineName : undefined,
 )
@@ -219,6 +216,7 @@ const ANNOTATION_BADGE: Readonly<Record<string, string>> = {
   category: 'border-purple-300 bg-purple-100 text-purple-700',
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function annotationClass(kind: string): string {
   return ANNOTATION_BADGE[kind] ?? 'border-gray-300 bg-gray-100 text-gray-600'
 }
@@ -234,6 +232,7 @@ function resetPolicy(node: PipelineGraphNode | null): void {
   }
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function emitPolicy(): void {
   const node = selectedNode.value
   if (!node) return
@@ -291,6 +290,7 @@ function selectGraph(value: string, relayout = false): void {
   applyGraph(next, relayout)
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onSelectPipeline(event: Event): void {
   const value = (event.target as HTMLSelectElement).value
   selectGraph(value)
@@ -498,6 +498,10 @@ function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
             ? containerLabel(container.pipelineId, container.mode, container.size)
             : node.name,
           data: {
+            label: container
+              ? containerLabel(container.pipelineId, container.mode, container.size)
+              : node.name,
+            testid: `graph-container-${node.id}`,
             container: container
               ? {
                   name: container.name,
@@ -506,7 +510,6 @@ function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
                   ...(container.size === undefined ? {} : { size: container.size }),
                 }
               : undefined,
-            testid: `graph-container-${node.id}`,
           },
           style: { width: `${plan.width}px`, height: `${plan.height}px` },
           draggable: false,
@@ -583,6 +586,7 @@ function requestFit(): void {
   void fitView({ padding: 0.2 }).catch(() => undefined)
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onNodesInitialized(): void {
   nodesReady = true
   if (pendingFit) requestFit()
@@ -633,10 +637,12 @@ async function autoLayout(): Promise<void> {
   requestFit()
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function retry(): void {
   void reload(props.declared ?? null)
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onNodeClick(event: NodeMouseEvent): void {
   const node = nodeIndex.get(event.node.id)
   if (!node) return
@@ -646,6 +652,7 @@ function onNodeClick(event: NodeMouseEvent): void {
   if (data?.loc) emit('select-step', data.loc)
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onNodeDragStop(event: NodeDragEvent): void {
   for (const node of event.nodes) {
     positions.set(node.id, { x: node.position.x, y: node.position.y })
@@ -668,15 +675,18 @@ function stepIndexOf(nodeId: string): number | undefined {
   return Number.isInteger(index) && index > 0 ? index : undefined
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function runSelected(): void {
   if (!selectedNode.value) return
   runDialogOpen.value = true
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onRunSubmit(payload: { args?: Record<string, string>; json?: string }): void {
   emit('run-pipeline', { ...actionPayload(), ...payload })
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function replaySelected(): void {
   const node = selectedNode.value
   if (!node) return
@@ -1041,7 +1051,7 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
             type="button"
             data-testid="graph-action-replay"
             class="rounded border border-blue-300 bg-blue-50 px-2 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
-            title="Start a new run"
+            title="Run until this step, then pause and show the exchange"
             @click="replaySelected"
           >
             Replay

@@ -17,6 +17,37 @@ export interface InspectDeadLetter {
   error: { name: string; message: string }
 }
 
+/** Exchange variable as persisted in the replay snapshot (mirrors `@mt/core` `Variable`). */
+export interface DebugVariable {
+  id: string
+  name: string
+  qualifier: string
+  value: unknown
+  timestamp: string
+  ephemeral: boolean
+}
+
+export interface DebugExchange {
+  id: string
+  item: unknown
+  meta: Record<string, unknown>
+  variables: DebugVariable[]
+}
+
+/**
+ * Replay-to-step snapshot (`.mt/runs/<id>/debug.json`).
+ *
+ * Written when a run was started with `stopAfter.stepIndex`: the run paused right after that
+ * step, and this is the exchange that left it.
+ */
+export interface DebugSnapshot {
+  runId: string
+  pipelineId: string
+  stepIndex: number
+  exchange: DebugExchange
+  at: string
+}
+
 export interface InspectDocument {
   runId: string
   pipelineId: string
@@ -24,6 +55,8 @@ export interface InspectDocument {
   startedAt: string
   updatedAt: string
   checkpoint: InspectCheckpointNode | null
+  /** `null` for a normal run; present when the run paused on a replay-to-step stop. */
+  debug?: DebugSnapshot | null
   logTail: string[]
   deadLetters: InspectDeadLetter[]
   files: string[]

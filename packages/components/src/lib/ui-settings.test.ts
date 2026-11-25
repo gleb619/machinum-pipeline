@@ -59,6 +59,7 @@ describe('normalizeUiSettings', () => {
       split: 75,
       sidebar: { collapsed: true, panel: 'runs' },
       editor: { autosave: 'manual', wordWrap: true },
+      policies: {},
     })
     expect(clampSplit(10)).toBe(25)
     expect(clampSplit(Number.NaN)).toBe(60)
@@ -100,7 +101,23 @@ describe('normalizeUiSettings', () => {
       split: 35,
       sidebar: { collapsed: true, panel: 'runs' },
       editor: { autosave: 'manual' },
+      policies: {},
     })
+  })
+
+  it('keeps flow policy overrides verbatim and ignores non-objects', () => {
+    const policies = {
+      global: {
+        retry: { strategy: 'exp', max: 2, backoffMs: 100 },
+        onError: 'skip-item',
+        concurrency: 3,
+      },
+      nodes: { 'tool-1': { concurrency: 1 } },
+    }
+
+    expect(normalizeUiSettings({ policies }).policies).toEqual(policies)
+    expect(normalizeUiSettings({ policies: 'nope' }).policies).toEqual({})
+    expect(normalizeUiSettings({ policies: ['nope'] }).policies).toEqual({})
   })
 })
 
@@ -118,10 +135,12 @@ describe('loadUiSettings', () => {
       split: 35,
       sidebar: { collapsed: true, panel: 'runs' },
       editor: { autosave: 'manual' },
+      policies: {},
     })
     expect(storage.has('mt-sidebar')).toBe(false)
     expect(storage.has('mt-split')).toBe(false)
     expect(storage.has('mt-graph-visible')).toBe(false)
+    // Migration persists the legacy-mapped document; normalize fills the rest on read.
     expect(JSON.parse(storage.getItem(UI_SETTINGS_STORAGE_KEY) ?? '{}')).toEqual({
       mode: 'split',
       split: 35,
@@ -193,6 +212,7 @@ describe('createUiSettingsStore', () => {
       split: 30,
       sidebar: { collapsed: true, panel: 'runs' },
       editor: { autosave: 'manual' },
+      policies: {},
     })
     store.dispose()
   })
@@ -250,6 +270,7 @@ describe('createUiSettingsStore', () => {
       split: 35,
       sidebar: { collapsed: false, panel: 'pipelines' },
       editor: { autosave: 'manual' },
+      policies: {},
     })
     expect(fetchImpl).not.toHaveBeenCalled()
 
@@ -267,6 +288,7 @@ describe('createUiSettingsStore', () => {
         split: 35,
         sidebar: { collapsed: false, panel: 'pipelines' },
         editor: { autosave: 'manual' },
+        policies: {},
       },
     })
     store.dispose()
@@ -309,6 +331,7 @@ describe('createUiSettingsStore', () => {
         split: 60,
         sidebar: { collapsed: false, panel: 'pipelines' },
         editor: { autosave: 'manual' },
+        policies: {},
       },
     })
     store.dispose()
@@ -328,6 +351,25 @@ describe('createUiSettingsStore', () => {
 
     expect(store.settings.sidebar).toEqual({ collapsed: true, panel: 'runs' })
     expect(fetchImpl).toHaveBeenCalledTimes(1)
+    store.dispose()
+  })
+
+  it('persists policy patches without dropping per-node overrides', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) })
+    const store = createUiSettingsStore({
+      storage: memoryStorage(),
+      fetchImpl,
+      debounceMs: 10_000,
+    })
+
+    store.set({ policies: { global: { concurrency: 2 }, nodes: { a: { concurrency: 1 } } } })
+    store.set({ policies: { ...store.settings.policies, global: { concurrency: 4 } } })
+    await store.flush()
+
+    expect(store.settings.policies).toEqual({
+      global: { concurrency: 4 },
+      nodes: { a: { concurrency: 1 } },
+    })
     store.dispose()
   })
 

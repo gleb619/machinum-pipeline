@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { InspectDocument } from './chrome-api'
-import { fetchRunInfo, formatElapsed, inspectToMarkdown } from './run-detail'
+import { fetchRunInfo, formatElapsed, inspectToMarkdown, prettyJson } from './run-detail'
 
 const DOCUMENT: InspectDocument = {
   runId: 'abcdef12-3456',
@@ -86,6 +86,22 @@ describe('inspectToMarkdown', () => {
   it('grows the fence when a log line contains a backtick run', () => {
     const markdown = inspectToMarkdown({ ...DOCUMENT, logTail: ['before', '```'] })
     expect(markdown).toContain('````text\nbefore\n```\n````')
+  })
+})
+
+describe('prettyJson', () => {
+  it('pretty-prints nested JSON with two-space indentation', () => {
+    expect(prettyJson({ a: [1, 2], b: null })).toBe(
+      '{\n  "a": [\n    1,\n    2\n  ],\n  "b": null\n}',
+    )
+  })
+
+  it('renders undefined and stringify-hostile values without throwing', () => {
+    expect(prettyJson(undefined)).toBe('undefined')
+    const cyclic: Record<string, unknown> = {}
+    cyclic.self = cyclic
+    expect(prettyJson(cyclic)).toBe('[object Object]')
+    expect(prettyJson(10n)).toBe('10')
   })
 })
 

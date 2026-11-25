@@ -44,6 +44,7 @@ function close(): void {
   emit('update:open', false)
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function submit(): void {
   if (args.value.length > 0) {
     emit('run', { args: { ...values.value } })

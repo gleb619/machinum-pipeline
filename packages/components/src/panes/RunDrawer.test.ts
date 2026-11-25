@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { type InspectDocument, fetchInspect } from '../lib/chrome-api'
+import { type DebugSnapshot, type InspectDocument, fetchInspect } from '../lib/chrome-api'
 import { type RunDetailInfo, fetchRunInfo } from '../lib/run-detail'
 import RunDrawer from './RunDrawer.vue'
 
@@ -45,6 +45,19 @@ const INSPECT: InspectDocument = {
   files: ['run.log', 'state.json'],
 }
 
+const DEBUG: DebugSnapshot = {
+  runId: 'abcdef12-3456',
+  pipelineId: 'demo-pipe',
+  stepIndex: 2,
+  exchange: {
+    id: 'exchange-2',
+    item: { text: 'hi' },
+    meta: {},
+    variables: [],
+  },
+  at: '2026-01-01T00:00:09.000Z',
+}
+
 function mountDrawer(open = true) {
   return mount(RunDrawer, { props: { runId: 'abcdef12-3456', open } })
 }
@@ -78,6 +91,7 @@ describe('RunDrawer', () => {
     expect(body).toContain('Last log tail: 2 lines')
     expect(body).toContain('RUNNING')
     expect(wrapper.get('header').text()).toContain('Run abcdef12')
+    expect(wrapper.find('[data-testid="run-drawer-debug"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -146,6 +160,27 @@ describe('RunDrawer', () => {
     vi.advanceTimersByTime(5_000)
     await drain()
     expect(fetchRunInfoMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows the paused-after-step summary once the replay snapshot lands', async () => {
+    fetchRunInfoMock.mockReset()
+    fetchRunInfoMock.mockResolvedValueOnce(run('running')).mockResolvedValueOnce(run('paused'))
+    fetchInspectMock
+      .mockResolvedValueOnce(INSPECT)
+      .mockResolvedValue({ ...INSPECT, state: 'paused', debug: DEBUG })
+    const wrapper = mountDrawer()
+    await drain()
+
+    // Running: the snapshot does not exist yet, so nothing is shown.
+    expect(wrapper.find('[data-testid="run-drawer-debug"]').exists()).toBe(false)
+
+    vi.advanceTimersByTime(1_000)
+    await drain()
+
+    const summary = wrapper.get('[data-testid="run-drawer-debug"]')
+    expect(summary.text()).toContain('Paused after step 2')
+    expect(summary.text()).toContain('demo-pipe')
+    wrapper.unmount()
   })
 
   it('shows the readable error and does not keep polling', async () => {

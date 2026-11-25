@@ -44,6 +44,10 @@ interface StartRunBody {
   tags?: string[]
   /** Replay-to-step: pause after this 1-based engine step and persist its exchange. */
   stopAfter?: { stepIndex: number }
+  /** Graph "Run" sheet: tool input values keyed by declared arg name. */
+  args?: Record<string, string>
+  /** Graph "Run" sheet: JSON payload seeded into the first exchange of the root source. */
+  input?: unknown
 }
 
 export default defineEventHandler(async (event) => {
@@ -52,6 +56,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Missing pipeline path' })
   }
   const stopAfter = resolveStopAfter(body.stopAfter)
+  const seed = resolveSeed(body)
 
   const projectRoot = projectRootFor(event, body.projectId)
   const declaredPath = body.pipeline
@@ -121,6 +126,7 @@ export default defineEventHandler(async (event) => {
       pipelineFile: relative(projectRoot, resolvedPath),
       pipelineName: body.pipelineName,
       ...(stopAfter ? { debug: { stopAfterStep: stopAfter.stepIndex } } : {}),
+      ...(seed ? { seed } : {}),
     })
 
     // Fire-and-forget: start the run in background
@@ -260,6 +266,39 @@ function resolveStopAfter(value: unknown): { stepIndex: number } | undefined {
     })
   }
   return { stepIndex }
+}
+
+/**
+ * Validate the graph "Run" sheet payload: `args` must be a flat `{ name: string }` map and
+ * `input` any JSON value. `null` is treated as absent so a cleared form field is harmless.
+ */
+function resolveSeed(
+  body: StartRunBody,
+): { args?: Record<string, string>; input?: unknown } | undefined {
+  const rawArgs = body.args
+  const hasInput = body.input !== undefined
+  if ((rawArgs === undefined || rawArgs === null) && !hasInput) return undefined
+
+  const seed: { args?: Record<string, string>; input?: unknown } = {}
+  if (rawArgs !== undefined && rawArgs !== null) {
+    if (typeof rawArgs !== 'object' || Array.isArray(rawArgs)) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: 'args must be a flat object of string values',
+      })
+    }
+    for (const [name, value] of Object.entries(rawArgs)) {
+      if (typeof value !== 'string') {
+        throw createError({
+          statusCode: 400,
+          statusMessage: `args.${name} must be a string`,
+        })
+      }
+    }
+    seed.args = { ...rawArgs }
+  }
+  if (hasInput) seed.input = body.input
+  return seed
 }
 
 function isPipelineLike(value: unknown): value is Pipeline {

@@ -36,6 +36,8 @@ const steps = computed(() =>
   flattenCheckpoint(run.value?.checkpoint ?? inspect.value?.checkpoint ?? null),
 )
 // biome-ignore lint/correctness/noUnusedVariables: used in template
+const debug = computed(() => inspect.value?.debug ?? null)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const logCount = computed<number | null>(
   () => run.value?.logTail?.length ?? inspect.value?.logTail.length ?? null,
 )
@@ -133,7 +135,9 @@ async function load(): Promise<void> {
     checkedAt.value = Date.now()
     error.value = null
     shouldPoll = isLive(info.state)
-    if (info.checkpoint === undefined || info.logTail === undefined) {
+    // Also refetch when the run settles: a replay-to-step run pauses, and its debug snapshot
+    // only exists after that, so the drawer must not wait for a reopen to show it.
+    if (!shouldPoll || info.checkpoint === undefined || info.logTail === undefined) {
       void loadInspect(runId, seq)
     }
   } catch (err) {
@@ -251,6 +255,15 @@ onBeforeUnmount(() => {
             <dt class="text-gray-500">Log lines</dt>
             <dd class="font-mono text-gray-800">{{ logCount ?? '—' }}</dd>
           </dl>
+
+          <p
+            v-if="debug"
+            data-testid="run-drawer-debug"
+            class="mt-3 truncate rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] text-amber-800"
+            :title="`${debug.pipelineId} · step ${debug.stepIndex} · ${debug.at}`"
+          >
+            Paused after step {{ debug.stepIndex }} of {{ debug.pipelineId }}
+          </p>
 
           <section class="mt-3 border-t border-gray-200 pt-2">
             <h3 class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">

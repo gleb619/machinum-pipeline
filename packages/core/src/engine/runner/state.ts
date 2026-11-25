@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { publishBusEvent } from '../../event-bus.js'
-import { formatJsonLogLine, formatLogLine } from '../../logging.js'
 import {
   type MetricsRecorder,
   createMetricsRecorder,
@@ -43,6 +42,7 @@ import {
 } from '../checkpoint.js'
 import type { RunLockHandle } from '../run-lock.js'
 import { RunStateMachine } from '../state-machine.js'
+import { createRunnerLogger, formatRunnerLine } from './logging.js'
 import { applyEnvDefaults } from './streams-helpers.js'
 import type { EnvelopeStream } from './types.js'
 
@@ -307,16 +307,15 @@ export abstract class RunnerState {
    * still stops, so a replay problem can not fail the pipeline.
    */
   protected debugInterceptor(stepIndex: number): PipelineInterceptor {
-    const runner = this
     return {
       kind: 'around',
       fn: async (ex, _ctx, next) => {
         const output = await next(ex)
-        if (!runner.debugStopReached) {
+        if (!this.debugStopReached) {
           // Claim the stop synchronously so concurrent envelopes do not double-record.
-          runner.debugStopReached = true
-          await runner.recordDebugSnapshot(stepIndex, output)
-          await runner.pauseForDebug()
+          this.debugStopReached = true
+          await this.recordDebugSnapshot(stepIndex, output)
+          await this.pauseForDebug()
         }
         return output
       },
@@ -327,10 +326,7 @@ export abstract class RunnerState {
    * Persist the exchange that just left the selected step. A write failure is a warning,
    * never a run failure.
    */
-  private async recordDebugSnapshot(
-    stepIndex: number,
-    exchange: Exchange<unknown>,
-  ): Promise<void> {
+  private async recordDebugSnapshot(stepIndex: number, exchange: Exchange<unknown>): Promise<void> {
     if (!this.runId) return
     const snapshot: DebugSnapshot = {
       runId: this.runId,
@@ -555,89 +551,27 @@ export abstract class RunnerState {
     }
   }
 
-  /**
-   * Write a log entry to the per-step log file.
-   */
-  private async logStep(
-    stepId: string,
-    level: string,
-    message: string,
-    meta?: Record<string, unknown>,
-  ): Promise<void> {
-    if (!this.runId) return
-    const line = `${this.formatLine(level, message, meta)}\n`
-    // Nested checkpoint ids carry path separators — keep log file names flat.
-    const file = `${stepId.replace(/[^a-zA-Z0-9._-]/g, '_')}.log`
-    await this.store.ensureDir('runs', this.runId, 'logs')
-    await this.store.append(line, 'runs', this.runId, 'logs', file)
-  }
-
-  /**
-   * Write a log line to the per-step log file, fire-and-forget.
-   *
-   * The log file is best-effort: a failed write (ENOSPC, EACCES, a run dir removed
-   * mid-run) is swallowed here, so it can never surface as an unhandled rejection
-   * and kill the process. The console copy of the message is unaffected.
-   */
-  private writeLog(
-    stepId: string,
-    level: string,
-    message: string,
-    meta?: Record<string, unknown>,
-  ): void {
-    void this.logStep(stepId, level, message, meta).catch((error: unknown) => {
-      if (process.env.MT_DEBUG) {
-        console.debug(this.formatLine('debug', `Failed to write run log: ${error}`))
-      }
-    })
-  }
-
-  /**
-   * Run context scoped to one step.
-   *
-   * Attribution rule: `ctx.run.logger` lines belong to the step that produced
-   * them — a tool, source or target logs into its own step log file
-   * (`runs/<id>/logs/<step>.log`), next to the engine's lines for that step,
-   * instead of only reaching the console. Everything else (run id, checkpoint,
-   * globals, artifacts dir) stays the shared run context, so a step sees one
-   * run, not a copy of it.
-   */
-  protected stepRunContext(runContext: RunContext, stepId: string): RunContext {
-    return { ...runContext, logger: this.logger(stepId) }
-  }
-
   /** Format one engine line for both the console and the per-step log file. */
   private formatLine(level: string, message: string, meta?: Record<string, unknown>): string {
-    return this.options.logFormat === 'json'
-      ? formatJsonLogLine(level, message, meta)
-      : formatLogLine(level, message, meta)
+    return formatRunnerLine(
+      { options: this.options, store: this.store, runId: this.runId },
+      level,
+      message,
+      meta,
+    )
   }
 
-  /**
-   * Get or create the logger.
-   */
+  /** Get or create the logger; with a `stepId` it also appends to that step's log file. */
   protected logger(stepId?: string): Logger {
-    // Default console logger
-    return {
-      info: (message: string, meta?: Record<string, unknown>) => {
-        console.log(this.formatLine('info', message, meta))
-        if (stepId) this.writeLog(stepId, 'info', message, meta)
-      },
-      warn: (message: string, meta?: Record<string, unknown>) => {
-        console.warn(this.formatLine('warn', message, meta))
-        if (stepId) this.writeLog(stepId, 'warn', message, meta)
-      },
-      error: (message: string, meta?: Record<string, unknown>) => {
-        console.error(this.formatLine('error', message, meta))
-        if (stepId) this.writeLog(stepId, 'error', message, meta)
-      },
-      debug: (message: string, meta?: Record<string, unknown>) => {
-        if (process.env.MT_DEBUG) {
-          console.debug(this.formatLine('debug', message, meta))
-        }
-        if (stepId) this.writeLog(stepId, 'debug', message, meta)
-      },
-    }
+    return createRunnerLogger(
+      { options: this.options, store: this.store, runId: this.runId },
+      stepId,
+    )
+  }
+
+  /** Run context scoped to one step: its logger appends to `logs/<step>.log`. */
+  protected stepRunContext(runContext: RunContext, stepId: string): RunContext {
+    return { ...runContext, logger: this.logger(stepId) }
   }
 
   /**

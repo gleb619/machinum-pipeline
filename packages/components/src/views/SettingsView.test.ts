@@ -9,6 +9,7 @@ function settings(overrides: Partial<UiSettings> = {}): UiSettings {
     split: 60,
     sidebar: { collapsed: false, panel: 'pipelines' },
     editor: { autosave: 'manual' },
+    policies: {},
     ...overrides,
   }
 }
@@ -92,6 +93,100 @@ describe('SettingsView', () => {
     const wrapper = mountSettings()
     await wrapper.get('[data-testid="settings-sidebar-collapsed"]').setValue(true)
     expect(wrapper.emitted('change')).toEqual([[{ sidebar: { collapsed: true } }]])
+  })
+
+  it('renders the current global run policy', () => {
+    const wrapper = mountSettings({
+      policies: {
+        global: {
+          retry: { strategy: 'exp', max: 3, backoffMs: 250 },
+          onError: 'skip-item',
+          concurrency: 4,
+        },
+        nodes: { 'tool-1': { concurrency: 2 } },
+      },
+    })
+
+    expect(select(wrapper, 'settings-policy-strategy').value).toBe('exp')
+    expect(input(wrapper, 'settings-policy-retry-max').value).toBe('3')
+    expect(input(wrapper, 'settings-policy-backoff-ms').value).toBe('250')
+    expect(select(wrapper, 'settings-policy-on-error').value).toBe('skip-item')
+    expect(input(wrapper, 'settings-policy-concurrency').value).toBe('4')
+  })
+
+  it('falls back to the built-in run policy defaults', () => {
+    const wrapper = mountSettings()
+
+    expect(select(wrapper, 'settings-policy-strategy').value).toBe('fixed')
+    expect(input(wrapper, 'settings-policy-retry-max').value).toBe('0')
+    expect(input(wrapper, 'settings-policy-backoff-ms').value).toBe('0')
+    expect(select(wrapper, 'settings-policy-on-error').value).toBe('fail-run')
+    expect(input(wrapper, 'settings-policy-concurrency').value).toBe('1')
+  })
+
+  it('emits a global policy patch that keeps per-node overrides', async () => {
+    const nodes = { 'tool-1': { retry: { strategy: 'fixed', max: 2, backoffMs: 0 } } }
+    const wrapper = mountSettings({
+      policies: {
+        global: {
+          retry: { strategy: 'fixed', max: 3, backoffMs: 250 },
+          onError: 'skip-item',
+          concurrency: 4,
+        },
+        nodes,
+      },
+    })
+
+    await wrapper.get('[data-testid="settings-policy-strategy"]').setValue('linear')
+
+    expect(wrapper.emitted('change')).toEqual([
+      [
+        {
+          policies: {
+            global: {
+              retry: { strategy: 'linear', max: 3, backoffMs: 250 },
+              onError: 'skip-item',
+              concurrency: 4,
+            },
+            nodes,
+          },
+        },
+      ],
+    ])
+  })
+
+  it('emits clamped numeric policy patches', async () => {
+    const wrapper = mountSettings()
+    await wrapper.get('[data-testid="settings-policy-retry-max"]').setValue('5')
+    await wrapper.get('[data-testid="settings-policy-concurrency"]').setValue('0')
+
+    const emitted = wrapper.emitted('change') ?? []
+    expect(emitted).toHaveLength(2)
+    expect(emitted[0]?.[0]).toMatchObject({
+      policies: { global: { retry: { max: 5, backoffMs: 0 } } },
+    })
+    expect(emitted[1]?.[0]).toMatchObject({
+      policies: { global: { concurrency: 1 } },
+    })
+  })
+
+  it('emits an on-error policy patch', async () => {
+    const wrapper = mountSettings()
+    await wrapper.get('[data-testid="settings-policy-on-error"]').setValue('dead-letter')
+
+    expect(wrapper.emitted('change')).toEqual([
+      [
+        {
+          policies: {
+            global: {
+              retry: { strategy: 'fixed', max: 0, backoffMs: 0 },
+              onError: 'dead-letter',
+              concurrency: 1,
+            },
+          },
+        },
+      ],
+    ])
   })
 
   it('emits reset from the reset button', async () => {

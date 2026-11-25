@@ -232,7 +232,7 @@ describe('App shell', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR', altKey: true }))
     await flushPromises()
 
-    expect(vi.mocked(startRun)).toHaveBeenCalledWith('samples/demo.ts')
+    expect(vi.mocked(startRun)).toHaveBeenCalledWith('samples/demo.ts', {})
     expect(wrapper.get('[data-testid="toast-row"]').text()).toContain('Run started: run-1')
     wrapper.unmount()
   })

@@ -120,6 +120,27 @@ export function inspectToMarkdown(doc: InspectDocument): string {
   ].join('\n')
 }
 
+/**
+ * Pretty-print an arbitrary JSON value for a `<pre>` block.
+ *
+ * Snapshot payloads come from a paused run, so anything is possible: `undefined`, bigints,
+ * functions, cyclic graphs. Those fall back to a single-line `String(value)` instead of throwing.
+ */
+export function prettyJson(value: unknown): string {
+  if (value === undefined) return 'undefined'
+  if (typeof value === 'bigint') return value.toString()
+  try {
+    const text = JSON.stringify(
+      value,
+      (_key, inner: unknown) => (typeof inner === 'bigint' ? inner.toString() : inner),
+      2,
+    )
+    return text === undefined ? String(value) : text
+  } catch {
+    return String(value)
+  }
+}
+
 /** Human elapsed time: `12s`, `1m 04s`, `1h 02m 03s`; unparsable input is an em dash. */
 export function formatElapsed(startIso: string, now = Date.now()): string {
   const start = new Date(startIso).getTime()
