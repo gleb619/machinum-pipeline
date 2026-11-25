@@ -30,6 +30,7 @@ export interface PersistedWorkspace {
 
 /** Singleton view tabs (layout.md §2). Rail order is this order; tab order is open order. */
 export const VIEW_TITLES = {
+  info: 'Info',
   pipelines: 'Pipelines',
   runs: 'Runs',
   router: 'Router',

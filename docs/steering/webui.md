@@ -11,8 +11,10 @@ Admin server (h3 handlers; Nitro file-routing for dev, plain h3 + `node:http` fo
 ```text
 packages/webui/server/routes/api/
 ├── health.ts                         # GET /api/health
+├── info.ts                           # GET /api/info — `mt info` document (secrets masked)
 ├── pipelines.ts                      # GET /api/pipelines — list discovered pipelines
 ├── pipelines/
+│   ├── explain.ts                    # GET /api/pipelines/explain?declared= — mt explain JSON
 │   ├── graph.ts                      # GET /api/pipelines/graph?declared= — UI graph of one pipeline
 │   └── source.ts                     # GET /api/pipelines/source?declared= — pipeline source text
 ├── ui/
@@ -71,6 +73,11 @@ Two read-only routes feed the UI pipeline viewer. Both take one query parameter,
   nothing executes — no Runner, no source/tool/target, no run directory.
 - `GET /api/pipelines/source?declared=…` → `{ declared, path, text }`. Raw file text, no import, no
   execution; never cached, so the editor sees the current bytes.
+- `GET /api/pipelines/explain?declared=…` → `{ declared, explanation }`. The pure
+  `buildExplanation()` model behind `mt explain --json` (runnable, per-pipeline steps with
+  descriptions/cardinality/retry/onError/warnings). Same declared-path whitelist and error table;
+  the module is imported with an mtime cache-bust so an edited file explains its new steps. No
+  Runner and no run directory.
 
 `declared` is matched on *resolved* paths, so `pipelines/books.ts`, `./pipelines/books.ts` and the
 absolute path `GET /api/pipelines` returns all resolve to the same declaration; the response echoes
@@ -89,6 +96,15 @@ separate caches, so an edit in a different process is picked up only after the f
 | 404 | `{ error: "Pipeline not declared: <x>" }` | `mt.json` does not list that path |
 | 404 | `{ error: "Pipeline not found: <x>" }` | declared, but the file is gone |
 | 500 | `{ error: "<message>" }` | invalid `mt.json`, or the module threw while loading |
+
+## Project info (`/api/info`)
+
+`GET /api/info` is the browser-safe counterpart of `mt info`: project name/root/config path and
+declared imports, the effective config (`readMtConfig` + built-in defaults) with every
+credential-looking key masked (`apiKey`, `token`, `password`, …; `secrets.envFile` stays readable),
+`.mt` root/existence/total bytes/top-level entries, a run summary plus the ten most recent
+`.mt/runs/*/state.json` records, secrets paths/presence (never contents) and the Node runtime. A
+malformed `mt.json` is a 500; unreadable run state is skipped with a warning.
 
 ## SSE Events (`events.ts`)
 

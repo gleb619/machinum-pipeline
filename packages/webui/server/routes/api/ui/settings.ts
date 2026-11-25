@@ -13,7 +13,7 @@ import { serveRootOf } from '../../../utils/sync-root.js'
  */
 
 const MODES = ['editor', 'split', 'flow'] as const
-const VIEWS = ['pipelines', 'runs', 'router', 'workers', 'settings'] as const
+const VIEWS = ['pipelines', 'runs', 'router', 'workers', 'settings', 'info'] as const
 const MIN_SPLIT = 25
 const MAX_SPLIT = 75
 

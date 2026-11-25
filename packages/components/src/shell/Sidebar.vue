@@ -29,10 +29,11 @@ const emit = defineEmits<{
 }>()
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const RAIL_SCREENS: ViewName[] = ['pipelines', 'runs', 'router', 'workers']
+const RAIL_SCREENS: ViewName[] = ['info', 'pipelines', 'runs', 'router', 'workers']
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const ICON: Record<ViewName, string> = {
+  info: 'ⓘ',
   pipelines: '≡',
   runs: '▷',
   router: '⇄',
@@ -215,6 +216,7 @@ onBeforeUnmount(() => {
         role="tab"
         :aria-label="VIEW_TITLES[screen]"
         :aria-selected="screen === activeView"
+        :data-testid="screen === 'info' ? 'sidebar-info' : undefined"
         :title="VIEW_TITLES[screen]"
         :data-tooltip="
           screen === 'pipelines'
@@ -315,6 +317,22 @@ onBeforeUnmount(() => {
         >
           {{ pipelineCountLabel }}
         </div>
+      </section>
+
+      <section
+        v-else-if="panel === 'info'"
+        data-testid="sidebar-info-panel"
+        class="space-y-2 px-3 py-2"
+      >
+        <p class="text-xs text-gray-500">Project overview from <code>mt info</code>.</p>
+        <button
+          type="button"
+          data-testid="sidebar-info-open"
+          class="rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"
+          @click="emit('open-screen', 'info')"
+        >
+          Open Info
+        </button>
       </section>
 
       <ul v-else-if="panel === 'runs'" class="overflow-y-auto pb-2">

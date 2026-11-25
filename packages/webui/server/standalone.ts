@@ -20,8 +20,10 @@ import {
   toNodeListener,
 } from 'h3'
 import { createHealthRoute } from './routes/api/health.js'
+import infoRoute from './routes/api/info.js'
 import registerIngestRoute from './routes/api/ingest/register.js'
 import pipelinesRoute from './routes/api/pipelines.js'
+import pipelinesExplainRoute from './routes/api/pipelines/explain.js'
 import pipelinesGraphRoute from './routes/api/pipelines/graph.js'
 import pipelinesSourceRoute from './routes/api/pipelines/source.js'
 import runRoute from './routes/api/runs/[id].js'
@@ -177,8 +179,10 @@ export function createBackendApp(
   if (options.token) app.use(serveAuthHandler(options.token))
   const adminRouter = createRouter()
   adminRouter.use('/api/health', createHealthRoute({ token: options.token }))
+  adminRouter.use('/api/info', infoRoute)
   adminRouter.use('/api/pipelines', pipelinesRoute)
   adminRouter.use('/api/pipelines/graph', pipelinesGraphRoute)
+  adminRouter.use('/api/pipelines/explain', pipelinesExplainRoute)
   adminRouter.use('/api/pipelines/source', pipelinesSourceRoute)
   adminRouter.use('/api/ingest/register', registerIngestRoute)
   adminRouter.use('/api/runs', runsRoute)

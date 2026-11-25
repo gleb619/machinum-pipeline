@@ -16,8 +16,8 @@ const mounted: { unmount(): void }[] = []
 function mountSidebar(
   overrides: Partial<{
     collapsed: boolean
-    panel: 'pipelines' | 'runs' | 'router' | 'workers' | 'settings' | null
-    activeView: 'pipelines' | 'runs' | 'router' | 'workers' | 'settings' | null
+    panel: 'info' | 'pipelines' | 'runs' | 'router' | 'workers' | 'settings' | null
+    activeView: 'info' | 'pipelines' | 'runs' | 'router' | 'workers' | 'settings' | null
     pipelines: PipelineInfo[]
     runs: RunInfo[]
   }> = {},
@@ -56,7 +56,7 @@ describe('Sidebar', () => {
     const labels = wrapper
       .findAll('[role="tablist"] [role="tab"]')
       .map((tab) => tab.attributes('aria-label'))
-    expect(labels).toEqual(['Pipelines', 'Runs', 'Router', 'Workers', 'Settings'])
+    expect(labels).toEqual(['Info', 'Pipelines', 'Runs', 'Router', 'Workers', 'Settings'])
   })
 
   it('gives the toggle button the expanded and controls attributes', () => {
@@ -87,6 +87,22 @@ describe('Sidebar', () => {
 
     const collapsed = mountSidebar({ collapsed: true })
     expect(collapsed.get('aside').classes()).toContain('w-12')
+  })
+
+  it('places Info first in the rail and exposes a stable test id', () => {
+    const wrapper = mountSidebar()
+    const tabs = wrapper.findAll('[role="tablist"] [role="tab"]')
+    expect(tabs[0]?.attributes('aria-label')).toBe('Info')
+    expect(wrapper.get('[data-testid="sidebar-info"]').attributes('aria-label')).toBe('Info')
+  })
+
+  it('renders a project-overview hint for the info panel instead of documents', async () => {
+    const wrapper = mountSidebar({ panel: 'info' })
+    const panel = wrapper.get('[data-testid="sidebar-info-panel"]')
+    expect(panel.text()).toContain('Project overview')
+    expect(panel.text()).not.toContain('No documents.')
+    await wrapper.get('[data-testid="sidebar-info-open"]').trigger('click')
+    expect(wrapper.emitted('open-screen')).toEqual([['info']])
   })
 
   it('opens a screen from the rail', async () => {

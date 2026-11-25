@@ -22,6 +22,7 @@ function resolved(input: Parameters<typeof resolveRoute>[0]): ResolvedRoute {
 
 describe('hash routes', () => {
   it.each([
+    ['#/info', 'view:info', 'Info'],
     ['#/pipelines', 'view:pipelines', 'Pipelines'],
     ['#/runs', 'view:runs', 'Runs'],
     ['#/router', 'view:router', 'Router'],
