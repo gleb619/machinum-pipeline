@@ -7,6 +7,7 @@ import {
   createConsoleLogger,
   importPipelineModule,
   isNativeAddonError,
+  isProcess,
   isPackageResolutionError,
   loadGlobalContext,
   nativeAddonHint,
@@ -98,7 +99,7 @@ export default defineEventHandler(async (event) => {
     }
 
     const selected = body.pipelineName
-      ? pipelineModule[body.pipelineName]
+      ? selectByName(pipelineModule, body.pipelineName)
       : (pipelineModule.default ?? pipelineModule.pipeline)
     if (!isPipelineLike(selected)) {
       throw createError({
@@ -148,6 +149,24 @@ export default defineEventHandler(async (event) => {
     throw err
   }
 })
+
+/**
+ * Resolve `pipelineName` from the module. The graph UI sends a pipeline **id**
+ * (`pipe03-tool-chain`), not the export name (`toolChainPipeline`), so accept both: an exact
+ * export key, an exported pipeline with that id, or a child of an exported process.
+ */
+function selectByName(mod: Record<string, unknown>, name: string): unknown {
+  const direct = mod[name]
+  if (isPipelineLike(direct) || isProcess(direct)) return direct
+  for (const value of Object.values(mod)) {
+    if (isPipelineLike(value) && value.id === name) return value
+    if (isProcess(value)) {
+      const child = value.pipelines.find((pipeline) => pipeline.id === name)
+      if (child) return child
+    }
+  }
+  return undefined
+}
 
 /**
  * Worker routing (T205): main mints the run id, creates the run record, then sends the
