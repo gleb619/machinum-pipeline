@@ -47,4 +47,4 @@ Estimated: -
 
 - User approved; behind a proxy that blocks SSE, the UI keeps updating via long-poll with no lost or duplicate events.
 - Tests above pass; `pnpm lint` and `pnpm test` green.
-<!-- provenance: row=10d72b945000 -->
+<!-- provenance: row=0772a46e255b -->
