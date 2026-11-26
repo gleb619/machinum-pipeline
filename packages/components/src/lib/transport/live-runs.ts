@@ -59,6 +59,55 @@ export function liveTier(): LiveTier {
   return transport?.state().tier ?? 'sse'
 }
 
+/**
+ * Fold a live snapshot into the rows a view already holds (T464).
+ *
+ * The live payload only carries the fields the ticker reads from `state.json` (`id`, `state`,
+ * `started`, `rev`), while `/api/runs` adds the display label (`pipelineName`/`pipelineFile`).
+ * Snapshot rows therefore keep the metadata of the row they update, and only ids the snapshot
+ * introduces are built from scratch — newest first, so a just-started run reads on top.
+ */
+export function mergeLiveRuns<T extends { id: string; state: string; started?: string }>(
+  current: readonly T[],
+  live: readonly LiveRun[],
+  create: (run: LiveRun) => T,
+): T[] {
+  const known = new Map(current.map((run) => [run.id, run]))
+  const fresh: T[] = []
+  const rows: T[] = []
+  for (const entry of live) {
+    const previous = known.get(entry.id)
+    if (previous === undefined) {
+      fresh.push(create(entry))
+      continue
+    }
+    if (previous.state === entry.state && previous.started === entry.started) {
+      rows.push(previous)
+      continue
+    }
+    rows.push({
+      ...previous,
+      state: entry.state,
+      ...(entry.started === undefined ? {} : { started: entry.started }),
+    })
+  }
+  return fresh.length === 0 ? rows : [...fresh, ...rows]
+}
+
+/**
+ * Apply a `/api/runs` fetch over rows that may already carry live-only ids (a run whose
+ * `state.json` the ticker has seen but the list route has not listed yet). Fetched rows win and
+ * keep their labels; live-only rows stay on top until the next fetch sees them.
+ */
+export function reconcileRuns<T extends { id: string }>(
+  current: readonly T[],
+  fetched: readonly T[],
+): T[] {
+  const listed = new Set(fetched.map((run) => run.id))
+  const liveOnly = current.filter((run) => !listed.has(run.id))
+  return liveOnly.length === 0 ? [...fetched] : [...liveOnly, ...fetched]
+}
+
 export function liveState(): LiveState {
   return runsTransport().state()
 }

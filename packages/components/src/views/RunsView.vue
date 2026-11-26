@@ -2,7 +2,14 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { type RunInfo, listRuns, pauseRun, resumeRun } from '../lib/api'
 import { BUTTONS, TEXT, stateColor, stateLabel } from '../lib/contract'
-import { type LiveRun, liveTier, onLiveState, subscribeLiveRuns } from '../lib/transport/live-runs'
+import {
+  type LiveRun,
+  liveTier,
+  mergeLiveRuns,
+  onLiveState,
+  reconcileRuns,
+  subscribeLiveRuns,
+} from '../lib/transport/live-runs'
 
 /**
  * Timer fallback cadence (layout.md §6: 3 s while any run is live, 30 s when nothing is). The
@@ -58,15 +65,25 @@ function schedule(): void {
 
 async function refresh(): Promise<void> {
   const next = await listRuns()
-  if (next) runs.value = next
+  if (next) runs.value = reconcileRuns(runs.value, next)
   loaded.value = true
   schedule()
 }
 
-/** A pushed snapshot is the same list `/api/runs` would return, so no refetch is needed. */
+/**
+ * A snapshot is authoritative for ids/states, but `/api/runs` alone carries the display label,
+ * so known rows keep their metadata and an id seen for the first time refreshes the list once
+ * (T449/T464) instead of leaving the row unlabelled until the next mount.
+ */
 function applyLive(next: LiveRun[]): void {
-  runs.value = next
+  const known = new Set(runs.value.map((run) => run.id))
+  runs.value = mergeLiveRuns(runs.value, next, (run) => ({
+    id: run.id,
+    state: run.state,
+    ...(run.started === undefined ? {} : { started: run.started }),
+  }))
   loaded.value = true
+  if (next.some((run) => !known.has(run.id))) void refresh()
   schedule()
 }
 

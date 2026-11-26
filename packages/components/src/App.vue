@@ -32,6 +32,14 @@ import { installDirtyGuard } from './lib/dirty-guard'
 import { type NotificationSeverity, useNotifications } from './lib/notifications'
 import { activeProjectId, navigateToProject } from './lib/project'
 import { type ProjectOption, fetchProjects } from './lib/projects-api'
+import {
+  type LiveRun,
+  liveTier,
+  mergeLiveRuns,
+  onLiveState,
+  reconcileRuns,
+  subscribeLiveRuns,
+} from './lib/transport/live-runs'
 import type { UiSettingsPatch } from './lib/ui-settings'
 import { type AutosaveMode, type UiMode, createUiSettingsStore } from './lib/ui-settings'
 import EditorPane from './panes/EditorPane.vue'
@@ -959,6 +967,60 @@ function pruneUnknown(): void {
   if (!activeKept) browserHistory.replace(tabToHash(fallback))
 }
 
+/** Offline tier only: a slow refresh on top of the transport's own retry (T464). */
+const OFFLINE_POLL_MS = 30_000
+
+let unwatchLiveRuns: (() => void) | undefined
+let unwatchLiveState: (() => void) | undefined
+let runsRefreshTimer: ReturnType<typeof setTimeout> | undefined
+let offlineTimer: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * T464: the shell owns the sidebar rows, so it subscribes to the same `runs` topic the views use
+ * (one shared transport, one SSE stream). A snapshot is authoritative for ids/states; rows it
+ * introduces are upserted on top and get one follow-up `/api/runs` for their display label.
+ */
+function applyLiveRuns(next: LiveRun[]): void {
+  const known = new Set(runs.value.map((run) => run.id))
+  runs.value = mergeLiveRuns(runs.value, next, (run) => ({
+    id: run.id,
+    state: run.state,
+    ...(run.started === undefined ? {} : { started: run.started }),
+  }))
+  runIds.value = runs.value.map((run) => run.id)
+  if (next.some((run) => !known.has(run.id))) scheduleRunsRefresh()
+}
+
+/** Coalesces the burst of snapshots a fresh run produces into one metadata fetch. */
+function scheduleRunsRefresh(): void {
+  clearTimeout(runsRefreshTimer)
+  runsRefreshTimer = setTimeout(() => void refreshRuns(), 400)
+}
+
+async function refreshRuns(): Promise<void> {
+  const next = await listRuns()
+  if (next === null) return
+  runs.value = reconcileRuns(runs.value, next)
+  runIds.value = runs.value.map((run) => run.id)
+  scheduleOfflinePoll()
+}
+
+/** `offline` only: a slow timer, never a request per tick, and none while the tab is hidden. */
+function scheduleOfflinePoll(): void {
+  clearTimeout(offlineTimer)
+  if (liveTier() !== 'offline' || document.hidden) return
+  offlineTimer = setTimeout(() => void refreshRuns(), OFFLINE_POLL_MS)
+}
+
+function onVisibilityChange(): void {
+  if (document.hidden) {
+    clearTimeout(offlineTimer)
+    return
+  }
+  if (liveTier() === 'offline') void refreshRuns()
+  else scheduleOfflinePoll()
+}
+
 async function loadDocuments(): Promise<void> {
   const [pipeResult, runResult] = await Promise.allSettled([listPipelines(), listRuns()])
   if (pipeResult.status === 'fulfilled') {
@@ -966,8 +1028,8 @@ async function loadDocuments(): Promise<void> {
     pipelineIds.value = pipeResult.value.map((pipe) => pipe.declared)
   }
   if (runResult.status === 'fulfilled' && runResult.value) {
-    runs.value = runResult.value
-    runIds.value = runResult.value.map((run) => run.id)
+    runs.value = reconcileRuns(runs.value, runResult.value)
+    runIds.value = runs.value.map((run) => run.id)
   }
   pruneUnknown()
 }
@@ -998,11 +1060,20 @@ onMounted(() => {
   void loadDocuments()
   void loadRouterCost()
   void loadProjects()
+  unwatchLiveRuns = subscribeLiveRuns(applyLiveRuns)
+  unwatchLiveState = onLiveState(() => scheduleOfflinePoll())
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  scheduleOfflinePoll()
   disposeDirtyGuard = installDirtyGuard(() => dirtyIds.value.length > 0)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('hashchange', onHashChange)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  unwatchLiveRuns?.()
+  unwatchLiveState?.()
+  clearTimeout(runsRefreshTimer)
+  clearTimeout(offlineTimer)
   disposeDirtyGuard?.()
   uiStore.dispose()
 })

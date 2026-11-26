@@ -95,6 +95,12 @@ vi.mock('./lib/api', () => ({
     logs: [],
   }),
 }))
+vi.mock('./lib/transport/live-runs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./lib/transport/live-runs')>()),
+  subscribeLiveRuns: () => () => {},
+  onLiveState: () => () => {},
+  liveTier: () => 'sse',
+}))
 
 if (typeof globalThis.ResizeObserver === 'undefined') {
   globalThis.ResizeObserver = class {

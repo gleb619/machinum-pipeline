@@ -22,7 +22,8 @@ vi.mock('../lib/api', () => ({
   startRun: vi.fn(),
 }))
 
-vi.mock('../lib/transport/live-runs', () => ({
+vi.mock('../lib/transport/live-runs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/transport/live-runs')>()),
   subscribeLiveRuns: vi.fn(),
   onLiveState: vi.fn(),
   liveTier: vi.fn(() => 'offline'),

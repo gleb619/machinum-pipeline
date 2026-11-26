@@ -56,6 +56,12 @@ vi.mock('./lib/api', () => ({
     logs: [],
   }),
 }))
+vi.mock('./lib/transport/live-runs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./lib/transport/live-runs')>()),
+  subscribeLiveRuns: () => () => {},
+  onLiveState: () => () => {},
+  liveTier: () => 'sse',
+}))
 
 // jsdom has no ResizeObserver; Vue Flow creates one as soon as a graph pane mounts.
 if (typeof globalThis.ResizeObserver === 'undefined') {
@@ -84,7 +90,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks()
-  window.history.replaceState(null, '', '/')
 })
 
 describe('App shell', () => {
