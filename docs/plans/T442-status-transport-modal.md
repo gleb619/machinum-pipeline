@@ -12,7 +12,7 @@ T402 keeps only the content data (run info, `GET /api/runs/:id/inspect` log tail
 ## Time
 
 Planned: 3h
-Estimated: -
+Estimated: 45m
 
 ## Spec
 
