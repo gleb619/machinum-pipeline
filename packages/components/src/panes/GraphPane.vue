@@ -57,6 +57,8 @@ import type { GraphPaneHandle } from './types'
 const props = defineProps<{
   /** `declared` of the active `pipeline:` tab; `null` for every other tab. */
   declared?: string | null
+  /** Preselect one pipeline (run detail passes the run's pipeline id; default stays All). */
+  initialPipeline?: string | null
   /** Id of the last successful standalone tool run, so the drawer can open its details tab. */
   toolRunId?: string | null
   /** Latest standalone tool-run result; the drawer switches to its phase-2 summary and view. */
@@ -685,8 +687,16 @@ async function reload(declared: string | null, switching = false): Promise<void>
     // the aggregate lane view, a single pipeline on itself.
     const available = pipelineSelector(response.pipelines)
     const keep = available.options.some((option) => option.value === selectedName.value)
-    const nextValue = keep ? (selectedName.value as string) : available.defaultValue
+    const preferred =
+      props.initialPipeline &&
+      available.options.some((option) => option.value === props.initialPipeline)
+        ? props.initialPipeline
+        : available.defaultValue
+    const nextValue = keep ? (selectedName.value as string) : preferred
     selectGraph(nextValue)
+    // The first graph of a run/initialPipeline selection still needs a fit after Vue Flow measures
+    // the (possibly new) node set; `nodes-initialized` only fires on the first mount.
+    void nextTick().then(() => requestFit())
   } catch (err) {
     if (seq !== loadSeq) return
     error.value = err instanceof Error ? err.message : 'Failed to load graph'

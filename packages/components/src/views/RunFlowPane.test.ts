@@ -10,6 +10,7 @@ vi.mock('../panes/GraphPane.vue', async () => {
       name: 'GraphPaneStub',
       props: {
         declared: { type: String, default: '' },
+        initialPipeline: { type: String, default: null },
         runStates: { type: Object, default: () => ({}) },
         focusStepId: { type: String, default: null },
         readOnly: { type: Boolean, default: false },
@@ -19,6 +20,7 @@ vi.mock('../panes/GraphPane.vue', async () => {
           h('div', {
             'data-testid': 'graph-stub',
             'data-declared': props.declared,
+            'data-pipeline': props.initialPipeline ?? '',
             'data-focus': props.focusStepId ?? '',
             'data-states': JSON.stringify(props.runStates),
             'data-readonly': String(props.readOnly),
@@ -35,6 +37,13 @@ const STATES: Record<string, RunNodeState> = {
 }
 
 describe('RunFlowPane', () => {
+  it('preselects the run pipeline in the graph', () => {
+    const wrapper = mount(RunFlowPane, {
+      props: { pipelineFile: 'pipelines/demo.ts', pipelineId: 'demo' },
+    })
+    expect(wrapper.get('[data-testid="graph-stub"]').attributes('data-pipeline')).toBe('demo')
+  })
+
   it('renders a read-only graph for the run pipeline file', () => {
     const wrapper = mount(RunFlowPane, {
       props: {

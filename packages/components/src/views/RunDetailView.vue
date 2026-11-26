@@ -681,6 +681,7 @@ onBeforeUnmount(() => {
       >
         <RunFlowPane
           :pipeline-file="doc.pipelineFile ?? null"
+          :pipeline-id="doc.pipelineId"
           :run-states="runStates"
           :focus-step-id="focusStepId"
         />

@@ -13,6 +13,8 @@ import GraphPane from '../panes/GraphPane.vue'
 const props = defineProps<{
   /** `mt.json` relative pipeline path (`doc.pipelineFile`). */
   pipelineFile?: string | null
+  /** Run's pipeline id, preselected in the graph selector. */
+  pipelineId?: string | null
   /** Graph node id → checkpoint state. */
   runStates?: Record<string, RunNodeState>
   /** Step currently highlighted in the Info pane. */
@@ -34,6 +36,7 @@ const stateCounts = computed(() => {
     <GraphPane
       v-if="pipelineFile"
       :declared="pipelineFile"
+      :initial-pipeline="pipelineId ?? null"
       :run-states="runStates ?? {}"
       :focus-step-id="focusStepId ?? null"
       read-only
