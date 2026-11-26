@@ -805,8 +805,15 @@ function replaySelected(): void {
   const node = selectedNode.value
   if (props.readOnly || !node) return
   const payload: { pipelineName?: string; stopAfter?: { stepIndex: number } } = actionPayload()
-  // The aggregate graph has no single runnable pipeline; keep the process-wide fallback.
-  if (!isAggregate.value) {
+  // A node in the aggregate graph still belongs to exactly one declared pipeline: replay must
+  // run (and pause inside) that pipeline, never the module's first export. The aggregate lane
+  // wraps a pipeline's own steps as `<pipeline>::<pipeline>#<n>`; a genuine subflow nests a
+  // different pipeline id and its trailing index belongs to the child level, so it cannot be
+  // used as a top-level stop index.
+  const [owner, laneOwner] = node.id.split('#')[0]?.split('::') ?? []
+  const topLevel = owner !== undefined && (laneOwner === undefined || laneOwner === owner)
+  if (!payload.pipelineName && owner) payload.pipelineName = owner
+  if (topLevel) {
     const stepIndex = nodeStepIndex(node.id)
     if (stepIndex !== undefined) payload.stopAfter = { stepIndex }
   }

@@ -315,7 +315,7 @@ describe('GraphPane node details and actions', () => {
       [{ pipelineName: 'practical-stats', stopAfter: { stepIndex: 2 } }],
     ])
   })
-  it('emits an empty payload for the aggregate All view', async () => {
+  it('keeps tool-run payloads empty but replays a lane node in its own pipeline', async () => {
     fetchMock.mockResolvedValue(NORMALIZATION)
     const wrapper = mount(GraphPane, { props: { declared: 'pipelines/normalization.ts' } })
     await settle()
@@ -329,7 +329,24 @@ describe('GraphPane node details and actions', () => {
     expect(run?.[0]?.[0]).toMatchObject({ toolName: 'chapterValidator' })
     await wrapper.get('[data-testid="graph-run-dialog-close"]').trigger('click')
     await wrapper.get('[data-testid="graph-action-replay"]').trigger('click')
-    expect(wrapper.emitted('replay-pipeline')).toEqual([[{}]])
+    expect(wrapper.emitted('replay-pipeline')).toEqual([
+      [{ pipelineName: 'practical-stats', stopAfter: { stepIndex: 2 } }],
+    ])
+  })
+  it('targets the owning pipeline and step when replaying from the aggregate All view', async () => {
+    fetchMock.mockResolvedValue(NORMALIZATION)
+    const wrapper = mount(GraphPane, { props: { declared: 'pipelines/normalization.ts' } })
+    await settle()
+    await wrapper
+      .get('[data-testid="node-practical-extract-en::practical-extract-en#1"]')
+      .trigger('click')
+    await wrapper.get('[data-testid="graph-action-replay"]').trigger('click')
+
+    // Replay must pause after the clicked node inside its own pipeline — never run the
+    // module's first export to completion.
+    expect(wrapper.emitted('replay-pipeline')).toEqual([
+      [{ pipelineName: 'practical-extract-en', stopAfter: { stepIndex: 1 } }],
+    ])
   })
   it('collapses the policy section until toggled and re-collapses on selection change', async () => {
     const wrapper = await openDetails()
