@@ -51,6 +51,9 @@ vi.mock('./lib/projects-api', () => ({
 }))
 
 vi.mock('./lib/api', () => ({
+  RUN_LOG_LEVELS: ['debug', 'info', 'warn', 'error', 'silent'],
+  readRunLogLevel: vi.fn().mockReturnValue(null),
+  writeRunLogLevel: vi.fn(),
   listPipelines: vi
     .fn()
     .mockResolvedValue([{ path: 'samples/demo.ts', declared: 'samples/demo.ts' }]),

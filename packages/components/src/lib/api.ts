@@ -114,6 +114,47 @@ export async function savePipelineSource(declared: string, text: string): Promis
   return (await res.json()) as PipelineSource
 }
 
+/** Minimum severity kept by one run's logger (`POST /api/runs/start` `logLevel`, T459). */
+export type RunLogLevel = 'debug' | 'info' | 'warn' | 'error' | 'silent'
+
+/** Every value accepted by the start route, in picker order. */
+export const RUN_LOG_LEVELS: readonly RunLogLevel[] = ['debug', 'info', 'warn', 'error', 'silent']
+
+/**
+ * `localStorage` key holding the studio's sticky "next run log level".
+ *
+ * Local-only on purpose: writing `settings.ui` to the project's tracked `mt.json` is T445, and
+ * the durable `UiSettings` store owns its whole document, so a run-level extra key would be
+ * dropped on the next settings write.
+ */
+export const RUN_LOG_LEVEL_STORAGE_KEY = 'mt-run-log-level'
+
+export function isRunLogLevel(value: unknown): value is RunLogLevel {
+  return typeof value === 'string' && (RUN_LOG_LEVELS as readonly string[]).includes(value)
+}
+
+/** Read the stored next-run level; `null` means "keep the server default". */
+export function readRunLogLevel(): RunLogLevel | null {
+  try {
+    if (typeof localStorage === 'undefined') return null
+    const raw = localStorage.getItem(RUN_LOG_LEVEL_STORAGE_KEY)
+    return isRunLogLevel(raw) ? raw : null
+  } catch {
+    return null
+  }
+}
+
+/** Persist (or clear, with `null`) the next-run level. Best effort, never throws. */
+export function writeRunLogLevel(level: RunLogLevel | null): void {
+  try {
+    if (typeof localStorage === 'undefined') return
+    if (level === null) localStorage.removeItem(RUN_LOG_LEVEL_STORAGE_KEY)
+    else localStorage.setItem(RUN_LOG_LEVEL_STORAGE_KEY, level)
+  } catch {
+    // Private mode / quota: the in-memory value still applies for this session.
+  }
+}
+
 export interface StartRunOptions {
   /** Child pipeline inside a `defineProcess` runnable (graph node "Run" action). */
   pipelineName?: string
@@ -123,6 +164,8 @@ export interface StartRunOptions {
   input?: unknown
   /** Replay: pause after this 1-based engine step (T406). */
   stopAfter?: { stepIndex: number }
+  /** Override the stored next-run log level for this launch. */
+  logLevel?: RunLogLevel
 }
 
 export async function startRun(
@@ -135,12 +178,16 @@ export async function startRun(
     args?: Record<string, string>
     input?: unknown
     stopAfter?: { stepIndex: number }
+    logLevel?: RunLogLevel
   } = { pipeline: declared }
   const pipelineName = options.pipelineName?.trim()
   if (pipelineName) body.pipelineName = pipelineName
   if (options.args && Object.keys(options.args).length > 0) body.args = options.args
   if (options.input !== undefined) body.input = options.input
   if (options.stopAfter) body.stopAfter = options.stopAfter
+  // Studio-wide preference from the run drawer; explicit callers win.
+  const logLevel = options.logLevel ?? readRunLogLevel()
+  if (logLevel !== null) body.logLevel = logLevel
   const res = await fetch('/api/runs/start', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

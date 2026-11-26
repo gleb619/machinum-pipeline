@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RUN_LOG_LEVELS, type RunLogLevel, readRunLogLevel, writeRunLogLevel } from '../lib/api'
 import { type InspectCheckpointNode, type InspectDocument, fetchInspect } from '../lib/chrome-api'
 import { stateColor, stateLabel } from '../lib/contract'
 import { copyText } from '../lib/notifications'
@@ -9,8 +10,8 @@ import {
   debugSides,
   fetchRunInfo,
 } from '../lib/run-detail'
-import JsonPrettyView from '../views/JsonPrettyView.vue'
 import { type LiveRun, liveTier, onLiveState, subscribeLiveRuns } from '../lib/transport/live-runs'
+import JsonPrettyView from '../views/JsonPrettyView.vue'
 
 /** Timer fallback cadence while the transport is `offline` and the run is pending or running. */
 const POLL_MS = 1_000
@@ -31,6 +32,16 @@ const checkedAt = ref<number | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
 const copied = ref(false)
+/** Sticky studio preference: minimum level kept by the next run's logger (T459). */
+const logLevel = ref<RunLogLevel | ''>(readRunLogLevel() ?? '')
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const RUN_LOG_LEVEL_LABELS: Readonly<Record<RunLogLevel, string>> = {
+  debug: 'Debug',
+  info: 'Info',
+  warn: 'Warn',
+  error: 'Error',
+  silent: 'Silent',
+}
 let timer: ReturnType<typeof setTimeout> | undefined
 let sequence = 0
 let unwatchLive: (() => void) | undefined
@@ -228,6 +239,8 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
+watch(logLevel, (value) => writeRunLogLevel(value === '' ? null : value))
+
 watch(
   () => [props.open, props.runId] as const,
   ([open, runId], previous) => {
@@ -419,6 +432,27 @@ onBeforeUnmount(() => {
       </div>
 
       <footer class="shrink-0 border-t border-gray-300 px-3 py-2">
+        <div class="mb-2" data-testid="run-drawer-log-level-row">
+          <label
+            class="flex items-center justify-between gap-2 text-[11px] text-gray-600"
+            title="Applies to runs started from the studio"
+          >
+            <span class="whitespace-nowrap">Next run log level</span>
+            <select
+              v-model="logLevel"
+              data-testid="run-drawer-log-level"
+              class="rounded border border-gray-300 bg-white px-1.5 py-0.5 text-[11px] text-gray-800 focus:border-gray-400 focus:outline-none"
+            >
+              <option value="">Default</option>
+              <option v-for="level in RUN_LOG_LEVELS" :key="level" :value="level">
+                {{ RUN_LOG_LEVEL_LABELS[level] }}
+              </option>
+            </select>
+          </label>
+          <p class="mt-0.5 text-[10px] text-gray-500" data-testid="run-drawer-log-level-hint">
+            Applies to runs started from the studio.
+          </p>
+        </div>
         <button
           type="button"
           data-testid="run-drawer-details"

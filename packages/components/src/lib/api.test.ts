@@ -1,15 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  RUN_LOG_LEVEL_STORAGE_KEY,
   type ToolRunResult,
   fetchRouterPanel,
   listPipelines,
   listRuns,
   listWorkers,
   pauseRun,
+  readRunLogLevel,
   resumeRun,
   runTool,
   savePipelineSource,
   startRun,
+  writeRunLogLevel,
 } from './api'
 
 interface MockResponse {
@@ -38,6 +41,7 @@ function stubFetch(...responses: MockResponse[]) {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  localStorage.clear()
 })
 
 describe('listPipelines', () => {
@@ -374,5 +378,55 @@ describe('fetchRouterPanel', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
 
     await expect(fetchRouterPanel('')).rejects.toThrow('offline')
+  })
+})
+
+describe('next-run log level', () => {
+  it('reads, validates and clears the stored level', () => {
+    expect(readRunLogLevel()).toBeNull()
+    writeRunLogLevel('debug')
+    expect(readRunLogLevel()).toBe('debug')
+    expect(localStorage.getItem(RUN_LOG_LEVEL_STORAGE_KEY)).toBe('debug')
+
+    localStorage.setItem(RUN_LOG_LEVEL_STORAGE_KEY, 'verbose')
+    expect(readRunLogLevel()).toBeNull()
+
+    writeRunLogLevel(null)
+    expect(localStorage.getItem(RUN_LOG_LEVEL_STORAGE_KEY)).toBeNull()
+  })
+
+  it('sends the stored level with every studio run', async () => {
+    writeRunLogLevel('warn')
+    const fetchMock = stubFetch(response({ runId: 'r10' }))
+
+    await expect(startRun('pipeline.ts')).resolves.toEqual({ runId: 'r10' })
+    expect(fetchMock).toHaveBeenCalledWith('/api/runs/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pipeline: 'pipeline.ts', logLevel: 'warn' }),
+    })
+  })
+
+  it('lets an explicit caller override the stored level', async () => {
+    writeRunLogLevel('warn')
+    const fetchMock = stubFetch(response({ runId: 'r11' }))
+
+    await startRun('pipeline.ts', { logLevel: 'silent' })
+    expect(fetchMock).toHaveBeenCalledWith('/api/runs/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pipeline: 'pipeline.ts', logLevel: 'silent' }),
+    })
+  })
+
+  it('keeps the request body unchanged when no level is stored', async () => {
+    const fetchMock = stubFetch(response({ runId: 'r12' }))
+
+    await startRun('pipeline.ts')
+    expect(fetchMock).toHaveBeenCalledWith('/api/runs/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pipeline: 'pipeline.ts' }),
+    })
   })
 })

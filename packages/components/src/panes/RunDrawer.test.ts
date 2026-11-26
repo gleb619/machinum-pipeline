@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RUN_LOG_LEVEL_STORAGE_KEY } from '../lib/api'
 import { type DebugSnapshot, type InspectDocument, fetchInspect } from '../lib/chrome-api'
 import { type RunDetailInfo, fetchRunInfo } from '../lib/run-detail'
 import { type LiveRun, liveTier, onLiveState, subscribeLiveRuns } from '../lib/transport/live-runs'
@@ -73,6 +74,7 @@ function mountDrawer(open = true) {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-01-01T00:00:12.000Z'))
   fetchRunInfoMock.mockResolvedValue(run('running'))
@@ -92,6 +94,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.clearAllMocks()
+  localStorage.clear()
 })
 
 describe('RunDrawer', () => {
@@ -284,5 +287,30 @@ describe('RunDrawer', () => {
     await drain()
     expect(fetchRunInfoMock).toHaveBeenCalledTimes(1)
     wrapper.unmount()
+  })
+
+  it('persists the next-run log level and clears it back to the default', async () => {
+    const wrapper = mountDrawer()
+    await drain()
+
+    const select = wrapper.get('[data-testid="run-drawer-log-level"]')
+    expect((select.element as HTMLSelectElement).value).toBe('')
+    expect(select.text()).toContain('Debug')
+    expect(wrapper.get('[data-testid="run-drawer-log-level-hint"]').text()).toContain(
+      'runs started from the studio',
+    )
+
+    await select.setValue('debug')
+    expect(localStorage.getItem(RUN_LOG_LEVEL_STORAGE_KEY)).toBe('debug')
+    wrapper.unmount()
+
+    const next = mountDrawer()
+    await drain()
+    const reopened = next.get('[data-testid="run-drawer-log-level"]')
+    expect((reopened.element as HTMLSelectElement).value).toBe('debug')
+
+    await reopened.setValue('')
+    expect(localStorage.getItem(RUN_LOG_LEVEL_STORAGE_KEY)).toBeNull()
+    next.unmount()
   })
 })
