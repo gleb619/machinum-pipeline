@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { access } from 'node:fs/promises'
 import { join, relative } from 'node:path'
-import type { Pipeline, Process } from '@mt/core'
+import type { Pipeline, Process, RunLogLevel } from '@mt/core'
 import {
   Runner,
   collectPipelines,
@@ -49,6 +49,8 @@ interface StartRunBody {
   input?: unknown
   /** Per-step runtime trace. Enabled by default; send `trace: false` to opt out. */
   trace?: boolean
+  /** Minimum severity kept by this run's logger (webui run drawer, T459). */
+  logLevel?: unknown
 }
 
 export default defineEventHandler(async (event) => {
@@ -58,6 +60,7 @@ export default defineEventHandler(async (event) => {
   }
   const stopAfter = resolveStopAfter(body.stopAfter)
   const seed = resolveSeed(body)
+  const logLevel = resolveLogLevel(body.logLevel)
 
   const projectRoot = projectRootFor(event, body.projectId)
   const declaredPath = body.pipeline
@@ -127,6 +130,7 @@ export default defineEventHandler(async (event) => {
       pipelineName: target.exportName,
       ...(stopAfter ? { debug: { stopAfterStep: stopAfter.stepIndex } } : {}),
       ...(seed ? { seed } : {}),
+      ...(logLevel === undefined ? {} : { logLevel }),
       // WebUI/TUI launches trace steps by default (the run UI shows timings + before/after).
       traceSteps: body.trace !== false,
     })
@@ -304,6 +308,24 @@ async function dispatchToWorker(
     ...(body.pipelineName === undefined ? {} : { pipelineName: body.pipelineName }),
   })
   return { runId, workerId: worker.id }
+}
+
+/** Every level accepted by `RunnerOptions.logLevel`. */
+const RUN_LOG_LEVELS: readonly RunLogLevel[] = ['debug', 'info', 'warn', 'error', 'silent']
+
+/**
+ * Validate the run log level. Absent/`null`/`''` means "keep the process default"; anything
+ * else must be one of {@link RUN_LOG_LEVELS} (400 otherwise).
+ */
+function resolveLogLevel(value: unknown): RunLogLevel | undefined {
+  if (value === undefined || value === null || value === '') return undefined
+  if (typeof value === 'string' && (RUN_LOG_LEVELS as readonly string[]).includes(value)) {
+    return value as RunLogLevel
+  }
+  throw createError({
+    statusCode: 400,
+    statusMessage: `logLevel must be one of: ${RUN_LOG_LEVELS.join(', ')}`,
+  })
 }
 
 /**
