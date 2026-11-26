@@ -1,6 +1,12 @@
 import { parseFilterUri } from '../filter-uri.js'
 import { tryResolveFilter } from '../filters.js'
 import { type LogSeverity, log } from '../logging.js'
+import {
+  DEFAULT_SLOT,
+  type PipelineFields,
+  materializePipeline,
+  materializeTemplate,
+} from '../slots.js'
 import type {
   AfterInterceptor,
   AroundInterceptor,
@@ -30,7 +36,14 @@ import {
 } from './batch.js'
 import { assertForkBranches, assertNestedPipeline } from './guards.js'
 import { callerLoc } from './loc.js'
-import { type PipelineConfig, getCallerFileId, withVoidTarget } from './pipeline-utils.js'
+import { renderLogItem } from './log-render.js'
+import {
+  type PipelineConfig,
+  RAW_PIPELINE,
+  getCallerFileId,
+  isPipeline,
+  withVoidTarget,
+} from './pipeline-utils.js'
 
 /**
  * Default retry configuration
@@ -67,11 +80,21 @@ const DEFAULT_ON_ERROR: 'fail-run' | 'skip-item' | 'dead-letter' = 'fail-run'
  */
 export function definePipeline<I = unknown, O = unknown>(
   config?: PipelineConfig,
+  ...templates: Pipeline[]
 ): PipelineBuilder<I, O> {
+  for (const [index, template] of templates.entries()) {
+    if (!isPipeline(template)) {
+      throw new TypeError(
+        `definePipeline: templates[${index}] must be an object with a string id and a steps array`,
+      )
+    }
+  }
   return new PipelineBuilder<I, O>({
     id: config?.id ?? getCallerFileId(),
     retry: config?.retry ?? DEFAULT_RETRY,
     onError: config?.onError ?? DEFAULT_ON_ERROR,
+    templates,
+    defaultSlot: config?.defaultSlot,
   })
 }
 
@@ -102,6 +125,8 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
   private readonly _onError: 'fail-run' | 'skip-item' | 'dead-letter'
   private readonly _steps: PipelineStep[] = []
   private readonly _interceptors: PipelineInterceptor[] = []
+  private readonly _templates: Pipeline[]
+  private readonly _defaultSlot: string
   /** Set by `defineProcess().config({ env }).pipeline(...)` — pipeline-scoped env defaults. */
   envDefaults?: Record<string, string>
 
@@ -115,24 +140,55 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
     return this._onError
   }
   get steps(): PipelineStep[] {
-    return this._steps
+    return this.materialize().steps
   }
   /**
    * Registered tool-invocation interceptors, or `undefined` when none were registered —
    * the Runner then inherits the parent pipeline's interceptors (nested pipelines included).
    */
   get interceptors(): readonly PipelineInterceptor[] | undefined {
-    return this._interceptors.length > 0 ? this._interceptors : undefined
+    return this.materialize().interceptors
   }
 
   constructor(config: {
     id: string
     retry: RetryPolicy
     onError: 'fail-run' | 'skip-item' | 'dead-letter'
+    templates?: Pipeline[]
+    defaultSlot?: string
   }) {
     this._id = config.id
     this._retry = config.retry
     this._onError = config.onError
+    this._templates = config.templates ?? []
+    this._defaultSlot = config.defaultSlot ?? DEFAULT_SLOT
+  }
+
+  build(): Pipeline {
+    return this.materialize()
+  }
+
+  finalize(): Pipeline {
+    return this.build()
+  }
+
+  private materialize(): Pipeline {
+    return materializePipeline(this.fields(), this._templates, this._defaultSlot)
+  }
+
+  [RAW_PIPELINE](): Pipeline {
+    return materializeTemplate(this.fields(), this._templates, this._defaultSlot)
+  }
+
+  private fields(): PipelineFields {
+    return {
+      id: this._id,
+      retry: this._retry,
+      onError: this._onError,
+      steps: this._steps,
+      interceptors: this._interceptors,
+      envDefaults: this.envDefaults,
+    }
   }
 
   /**
@@ -536,6 +592,10 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
     endpoint: Source<T> | Target<T> | string,
     resolve: (uri: string) => { uri: string },
   ): { uri: string; instance?: Source<T> | Target<T> } {
+    if (typeof endpoint === 'string' && endpoint.startsWith('slot://')) {
+      // Slot hole — filled at definition time by `applyTemplate`; no waypoint is registered.
+      return { uri: endpoint }
+    }
     if (typeof endpoint === 'string' && registry.isAliasCandidate(endpoint)) {
       // Named URI alias — needs mt.json settings, so the Runner resolves it at run time
       return { uri: endpoint }
@@ -547,41 +607,4 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
     }
     return { uri: resolve(endpoint).uri }
   }
-}
-
-/**
- * Render an envelope item as a deterministic single-line string: strings pass
- * through (truncated if `truncate`), primitives via `String()`, objects via
- * compact `JSON.stringify` with a `String()` fallback. Newlines stay in the
- * value — `formatLogLine` escapes them.
- */
-function renderLogItem(item: unknown, truncate: boolean): string {
-  if (typeof item === 'string') return truncate ? truncateText(item) : item
-  if (item === null || item === undefined) return String(item)
-  const type = typeof item
-  if (type !== 'object' && type !== 'function') return String(item)
-  try {
-    const json = JSON.stringify(item)
-    return json ?? String(item)
-  } catch {
-    return String(item)
-  }
-}
-
-/** DSL level used by `.log()`; `'log'` maps to severity `info`. */
-export type LogLevel = 'log' | 'info' | 'warn' | 'error' | 'debug'
-
-/** Max text length (chars) for `.log()` truncation: cut center, concat start + "..." + end, show length. */
-export const LOG_TEXT_MAX_LENGTH = 200
-
-/** Truncate text for logging: cut the center, concat start + "..." + end, and report the original length.
- * For text longer than `maxLength`, returns `<start>...<end> (length: N chars)`; otherwise returns the text unchanged. */
-export function truncateText(text: string, maxLength: number = LOG_TEXT_MAX_LENGTH): string {
-  if (text.length <= maxLength) return text
-  const ellipsis = '...'
-  const available = maxLength - ellipsis.length
-  const half = Math.floor(available / 2)
-  const start = text.slice(0, half)
-  const end = text.slice(-Math.ceil(available / 2))
-  return `${start}${ellipsis}${end} (length: ${text.length} chars)`
 }

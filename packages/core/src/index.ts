@@ -391,6 +391,8 @@ export {
   PipelineBuilder,
   DEFAULT_BATCH_SIZE,
 } from './dsl.js'
+export { DEFAULT_SLOT, applyTemplate } from './slots.js'
+export type { SlotTemplateOptions } from './slots.js'
 export { createBatchScope } from './batch-scope.js'
 export type { LogLevel, ProcessInstall, ToolFn } from './dsl.js'
 export { itemArg, metaArg, variableArg } from './tool-args.js'

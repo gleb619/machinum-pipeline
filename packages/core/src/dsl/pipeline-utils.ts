@@ -6,7 +6,16 @@ export interface PipelineConfig {
   id?: string
   retry?: RetryPolicy
   onError?: 'fail-run' | 'skip-item' | 'dead-letter'
+  /** Slot name for template holes and host endpoints without `?slot=` (default 'main'). */
+  defaultSlot?: string
 }
+
+/**
+ * Builder-side accessor used by the slot interpreter: returns the builder's pipeline with
+ * its own templates applied but WITHOUT the "slot:// without a template" guard — a template
+ * legitimately declares holes. Not part of the public `Pipeline` shape.
+ */
+export const RAW_PIPELINE: unique symbol = Symbol('mt.rawPipeline')
 
 /**
  * Copy of `pipeline` with its steps replaced. A `PipelineBuilder` exposes `id`, `retry`,

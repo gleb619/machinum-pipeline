@@ -8,14 +8,8 @@
 export { DEFAULT_BATCH_SIZE } from './constants.js'
 export { parseBatchUri } from './dsl/batch.js'
 export { derivePipelineId } from './dsl/pipeline-utils.js'
-export {
-  LOG_TEXT_MAX_LENGTH,
-  type LogLevel,
-  PipelineBuilder,
-  definePipeline,
-  pipe,
-  truncateText,
-} from './dsl/builder.js'
+export { PipelineBuilder, definePipeline, pipe } from './dsl/builder.js'
+export { LOG_TEXT_MAX_LENGTH, type LogLevel, truncateText } from './dsl/log-render.js'
 export {
   type ProcessInstall,
   ProcessBuilder,
