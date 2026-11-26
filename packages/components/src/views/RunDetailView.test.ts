@@ -102,6 +102,41 @@ const TRACED: InspectDocument = {
   ],
 }
 
+/**
+ * Checkpoint tree written without timing fields (the engine only fills the trace): the steps grid
+ * must borrow durations from `trace[]` and keep a checkpoint-only row on the `—` fallback.
+ */
+const TRACE_ONLY_TIMING: InspectDocument = {
+  ...DOCUMENT,
+  steps: undefined,
+  checkpoint: {
+    stepId: 'root',
+    state: 'done',
+    children: [
+      { stepId: 'demo-pipe#1', state: 'done' },
+      { stepId: 'demo-pipe#2', state: 'done' },
+    ],
+  },
+  trace: [
+    {
+      stepId: 'demo-pipe#1',
+      name: 'source',
+      index: 1,
+      type: 'source',
+      state: 'done',
+      durationMs: 49,
+    },
+    {
+      stepId: 'demo-pipe#2',
+      name: 'target',
+      index: 2,
+      type: 'target',
+      state: 'done',
+      durationMs: 55,
+    },
+  ],
+}
+
 const DEBUG: DebugSnapshot = {
   runId: 'abcdef12-3456',
   pipelineId: 'demo-pipe',
@@ -253,6 +288,23 @@ describe('RunDetailView', () => {
 
     const merged = wrapper.get('[data-testid="run-detail-logs-merged"]').text()
     expect(merged).toContain('[INFO] start\n[INFO] more\n---\n[INFO] done')
+    wrapper.unmount()
+  })
+
+  it('borrows step durations from the trace and keeps the checkpoint fallback', async () => {
+    fetchInspectMock.mockResolvedValue(TRACE_ONLY_TIMING)
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="run-detail-timing-duration-demo-pipe#1"]').text()).toBe(
+      '49ms',
+    )
+    expect(wrapper.get('[data-testid="run-detail-timing-duration-demo-pipe#2"]').text()).toBe(
+      '55ms',
+    )
+    // The synthetic root has no trace row: the checkpoint value has no timing, so `—` stays.
+    expect(wrapper.get('[data-testid="run-detail-timing-duration-root"]').text()).toBe('—')
+    expect(wrapper.findAll('[data-testid^="run-detail-timing-duration-"]')).toHaveLength(3)
     wrapper.unmount()
   })
 

@@ -9,6 +9,7 @@ import {
 import { stateColor, stateLabel } from '../lib/contract'
 import {
   type RunNodeState,
+  type RunStepTiming,
   checkpointSummary,
   debugSides,
   filterLogLines,
@@ -67,6 +68,25 @@ const checkpoint = computed(() => flattenCheckpoint(doc.value?.checkpoint))
 const checkpointStats = computed(() => checkpointSummary(doc.value?.checkpoint))
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const timings = computed(() => stepTimings(doc.value))
+/**
+ * Steps grid rows: the checkpoint pre-order (root + nested depths stay visible) enriched with the
+ * run trace, the only source that carries per-step durations when the checkpoint tree was written
+ * without timing fields. Steps the trace never recorded keep the checkpoint row, so they still
+ * render `—` instead of disappearing.
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const stepGrid = computed<RunStepTiming[]>(() =>
+  timings.value.map((timing) => {
+    const row = traceRowFor(doc.value, timing.stepId)
+    if (!row) return timing
+    return {
+      ...timing,
+      ...(row.durationMs === undefined ? {} : { durationMs: row.durationMs }),
+      ...(timing.startedAt === undefined && row.startedAt ? { startedAt: row.startedAt } : {}),
+      ...(timing.finishedAt === undefined && row.endedAt ? { finishedAt: row.endedAt } : {}),
+    }
+  }),
+)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const runStates = computed<Record<string, RunNodeState>>(() => runStateMap(doc.value))
 const hasFlow = computed(() => Boolean(doc.value?.pipelineFile))
@@ -638,9 +658,9 @@ onBeforeUnmount(() => {
 
         <section data-testid="run-detail-timings" class="mt-3">
           <h2 class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Steps</h2>
-          <ul v-if="timings.length > 0" class="mt-1 space-y-0.5 font-mono text-[11px]">
+          <ul v-if="stepGrid.length > 0" class="mt-1 space-y-0.5 font-mono text-[11px]">
             <li
-              v-for="timing in timings"
+              v-for="timing in stepGrid"
               :key="timing.stepId"
               :data-testid="`run-detail-timing-${timing.stepId}`"
               class="flex min-w-0 cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-gray-700 hover:bg-gray-100"
@@ -655,9 +675,11 @@ onBeforeUnmount(() => {
               <span class="truncate" :style="{ paddingLeft: `${timing.depth * 10}px` }">{{
                 timing.stepId
               }}</span>
-              <span class="ml-auto shrink-0 tabular-nums text-gray-500">{{
-                formatStepDuration(timing)
-              }}</span>
+              <span
+                class="ml-auto shrink-0 tabular-nums text-gray-500"
+                :data-testid="`run-detail-timing-duration-${timing.stepId}`"
+                >{{ formatStepDuration(timing) }}</span
+              >
             </li>
           </ul>
           <p v-else class="mt-1 text-gray-500">No step timings recorded.</p>
