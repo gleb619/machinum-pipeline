@@ -1,5 +1,7 @@
 {
-  "imports": ["./mt.local.json"],
+  "imports": [
+    "./mt.local.json"
+  ],
   "pipelines": [
     "pipelines/normalization.ts",
     "pipelines/preparation.ts",
@@ -35,6 +37,18 @@
     "gates.preprocess.forceEnv": "MT_FORCE_BRANCH",
     "gates.preprocess.forceValue": "preprocess",
     "translate.body.blockLines": 6,
-    "translate.body.concurrency": 3
+    "translate.body.concurrency": 3,
+    "ui": {
+      "mode": "editor",
+      "split": 60,
+      "sidebar": {
+        "collapsed": false,
+        "panel": "pipelines"
+      },
+      "editor": {
+        "autosave": "manual"
+      },
+      "policies": {}
+    }
   }
 }
