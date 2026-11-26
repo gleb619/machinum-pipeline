@@ -36,12 +36,12 @@ Estimated: 1h
 ## Steps
 
 - [x] User approval of this design (API-change gate).
-- [ ] Define event cursor + topic envelope shared by SSE and long-poll (core of the server module).
-- [ ] Add multiplexed SSE route and `/api/live/poll` with heartbeat and headers.
-- [ ] Add client transport state machine with backoff, upgrade retry, sticky tier.
-- [ ] Migrate RunsView, RunDrawer, RunDetailView to subscriptions.
-- [ ] Tests: unit (state machine, cursor dedupe), failure injection: block upgrade, kill SSE mid-stream, buffering proxy (no heartbeat delivery -> downgrade to poll).
-- [ ] Docs: `docs/steering/webui.md`; `docs/SKILL.md` + `pnpm --filter=@mt/cli gen:skill` if endpoints are user-visible; `pnpm build:bin` + `pnpm smoke:bin`.
+- [x] Define event cursor + topic envelope shared by SSE and long-poll (core of the server module).
+- [x] Add multiplexed SSE route and `/api/live/poll` with heartbeat and headers.
+- [x] Add client transport state machine with backoff, upgrade retry, sticky tier.
+- [x] Migrate RunsView, RunDrawer, RunDetailView to subscriptions.
+- [x] Tests: unit (state machine, cursor dedupe), failure injection: block upgrade, kill SSE mid-stream, buffering proxy (no heartbeat delivery -> downgrade to poll).
+- [x] Docs: `docs/steering/webui.md`; `docs/SKILL.md` + `pnpm --filter=@mt/cli gen:skill` if endpoints are user-visible; `pnpm build:bin` + `pnpm smoke:bin`.
 
 ## Done when
 

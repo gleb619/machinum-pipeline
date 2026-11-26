@@ -10,6 +10,7 @@ import {
   startRun,
 } from '../lib/api'
 import { BUTTONS, TEXT } from '../lib/contract'
+import { type LiveRun, liveTier, onLiveState, subscribeLiveRuns } from '../lib/transport/live-runs'
 import PipelinesView from './PipelinesView.vue'
 import RunsView from './RunsView.vue'
 
@@ -20,6 +21,17 @@ vi.mock('../lib/api', () => ({
   resumeRun: vi.fn(),
   startRun: vi.fn(),
 }))
+
+vi.mock('../lib/transport/live-runs', () => ({
+  subscribeLiveRuns: vi.fn(),
+  onLiveState: vi.fn(),
+  liveTier: vi.fn(() => 'offline'),
+}))
+
+const subscribeLiveRunsMock = vi.mocked(subscribeLiveRuns)
+const liveTierMock = vi.mocked(liveTier)
+/** Snapshots pushed by the fake transport into the mounted view. */
+const liveSinks: Array<(runs: LiveRun[]) => void> = []
 
 const listRunsMock = vi.mocked(listRuns)
 const pauseRunMock = vi.mocked(pauseRun)
@@ -48,6 +60,16 @@ beforeEach(() => {
   listRunsMock.mockResolvedValue([])
   listPipelinesMock.mockResolvedValue([])
   startRunMock.mockResolvedValue({ runId: 'run-1' })
+  liveSinks.length = 0
+  liveTierMock.mockReturnValue('offline')
+  subscribeLiveRunsMock.mockImplementation((sink: (runs: LiveRun[]) => void) => {
+    liveSinks.push(sink)
+    return () => {
+      const at = liveSinks.indexOf(sink)
+      if (at >= 0) liveSinks.splice(at, 1)
+    }
+  })
+  vi.mocked(onLiveState).mockReturnValue(() => {})
 })
 
 afterEach(() => {
@@ -227,9 +249,53 @@ describe('RunsView rows', () => {
   })
 })
 
-describe('RunsView polling (layout.md §6)', () => {
+describe('RunsView live snapshots', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    liveTierMock.mockReturnValue('sse')
+  })
+
+  it('renders a pushed snapshot without refetching', async () => {
+    listRunsMock.mockResolvedValue([run('r-1', 'running')])
+    const wrapper = mount(RunsView)
+    await drain()
+    expect(wrapper.get('li').text()).toContain('RUNNING')
+    expect(listRunsMock).toHaveBeenCalledTimes(1)
+
+    liveSinks[0]?.([{ id: 'r-1', state: 'done', rev: 'b' }])
+    await drain()
+
+    expect(wrapper.get('li').text()).toContain('DONE')
+    expect(wrapper.findAll('button')).toHaveLength(0)
+    expect(listRunsMock).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('does not arm the fallback timer above the offline tier', async () => {
+    listRunsMock.mockResolvedValue([run('r-1', 'running')])
+    const wrapper = mount(RunsView)
+    await drain()
+
+    vi.advanceTimersByTime(60_000)
+    await drain()
+    expect(listRunsMock).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('unsubscribes from the transport on unmount', async () => {
+    const wrapper = mount(RunsView)
+    await drain()
+    expect(liveSinks).toHaveLength(1)
+
+    wrapper.unmount()
+    expect(liveSinks).toHaveLength(0)
+  })
+})
+
+describe('RunsView offline fallback polling (layout.md §6)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    liveTierMock.mockReturnValue('offline')
   })
 
   it('refetches 3 s later while a run is live', async () => {

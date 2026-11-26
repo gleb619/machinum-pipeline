@@ -10,8 +10,9 @@ import {
   fetchRunInfo,
 } from '../lib/run-detail'
 import JsonPrettyView from '../views/JsonPrettyView.vue'
+import { type LiveRun, liveTier, onLiveState, subscribeLiveRuns } from '../lib/transport/live-runs'
 
-/** Run drawer refresh cadence while the run is pending or running. */
+/** Timer fallback cadence while the transport is `offline` and the run is pending or running. */
 const POLL_MS = 1_000
 
 const props = defineProps<{
@@ -32,6 +33,10 @@ const error = ref<string | null>(null)
 const copied = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 let sequence = 0
+let unwatchLive: (() => void) | undefined
+let unwatchState: (() => void) | undefined
+/** Last `rev` this drawer refetched for; a snapshot with the same rev changes nothing. */
+let liveRev: string | null = null
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const heading = computed(() => (props.runId ? `Run ${shortId(props.runId)}` : 'Run'))
@@ -120,6 +125,7 @@ async function copyError(): Promise<void> {
 
 function close(): void {
   stopPolling()
+  detachLive()
   emit('update:open', false)
 }
 
@@ -139,8 +145,37 @@ function isLive(state: string | undefined): boolean {
 
 function schedule(): void {
   stopPolling()
+  // Live snapshots drive the drawer above `offline`; the timer exists only as the last resort.
+  if (liveTier() !== 'offline') return
   if (!props.open || !isLive(run.value?.state)) return
   timer = setTimeout(() => void load(), POLL_MS)
+}
+
+/** One pushed snapshot: refetch only when this run's files changed since the last refetch. */
+function onLiveRuns(next: LiveRun[]): void {
+  if (!props.open) return
+  const runId = props.runId?.trim()
+  if (!runId) return
+  const entry = next.find((row) => row.id === runId)
+  if (entry === undefined || entry.rev === liveRev) return
+  liveRev = entry.rev
+  void load()
+}
+
+function attachLive(): void {
+  if (unwatchLive !== undefined) return
+  liveRev = null
+  unwatchLive = subscribeLiveRuns(onLiveRuns)
+  unwatchState = onLiveState(() => schedule())
+  schedule()
+}
+
+function detachLive(): void {
+  unwatchLive?.()
+  unwatchState?.()
+  unwatchLive = undefined
+  unwatchState = undefined
+  liveRev = null
 }
 
 async function loadInspect(runId: string, seq: number): Promise<void> {
@@ -197,6 +232,7 @@ watch(
   () => [props.open, props.runId] as const,
   ([open, runId], previous) => {
     stopPolling()
+    detachLive()
     sequence += 1
     if (!open) return
     if (previous === undefined || runId !== previous[1] || run.value?.id !== runId) {
@@ -205,6 +241,7 @@ watch(
       checkedAt.value = null
       error.value = null
     }
+    attachLive()
     void load()
   },
   { immediate: true },
@@ -214,6 +251,7 @@ onMounted(() => window.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => {
   sequence += 1
   stopPolling()
+  detachLive()
   window.removeEventListener('keydown', onKeydown)
 })
 </script>
@@ -288,7 +326,7 @@ onBeforeUnmount(() => {
             >
               {{ copied ? 'Copied' : 'Copy' }}
             </button>
-            <button type="button" class="underline hover:opacity-80" @click="load">Retry</button>
+            <button type="button" class="underline hover:opacity-80" @click="load()">Retry</button>
           </div>
         </div>
 

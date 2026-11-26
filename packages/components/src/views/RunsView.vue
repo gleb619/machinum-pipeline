@@ -2,8 +2,12 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { type RunInfo, listRuns, pauseRun, resumeRun } from '../lib/api'
 import { BUTTONS, TEXT, stateColor, stateLabel } from '../lib/contract'
+import { type LiveRun, liveTier, onLiveState, subscribeLiveRuns } from '../lib/transport/live-runs'
 
-/** Refresh cadence (layout.md §6): 3 s while any run is live, 30 s when nothing is. */
+/**
+ * Timer fallback cadence (layout.md §6: 3 s while any run is live, 30 s when nothing is). The
+ * live transport covers both tiers above `offline`; these timers only run when it gave up.
+ */
 const ACTIVE_POLL_MS = 3_000
 const IDLE_POLL_MS = 30_000
 
@@ -30,6 +34,8 @@ const runs = ref<RunInfo[]>([])
 // empty state while in flight would flash "No runs yet" at every tab switch.
 const loaded = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
+let unwatchLive: (() => void) | undefined
+let unwatchState: (() => void) | undefined
 
 /** Test-id-safe fragment, same rule as the tab strip (`TabStrip.vue`). */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -45,12 +51,21 @@ function schedule(): void {
   clearTimeout(timer)
   // Hidden tab: no polling; the visibilitychange listener restarts it.
   if (document.hidden) return
+  // Above `offline` the live transport pushes snapshots; timers would double the work.
+  if (liveTier() !== 'offline') return
   timer = setTimeout(refresh, runs.value.some(isLive) ? ACTIVE_POLL_MS : IDLE_POLL_MS)
 }
 
 async function refresh(): Promise<void> {
   const next = await listRuns()
   if (next) runs.value = next
+  loaded.value = true
+  schedule()
+}
+
+/** A pushed snapshot is the same list `/api/runs` would return, so no refetch is needed. */
+function applyLive(next: LiveRun[]): void {
+  runs.value = next
   loaded.value = true
   schedule()
 }
@@ -77,11 +92,15 @@ function onVisibilityChange(): void {
 
 onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange)
+  unwatchLive = subscribeLiveRuns(applyLive)
+  unwatchState = onLiveState(() => schedule())
   void refresh()
 })
 
 onBeforeUnmount(() => {
   clearTimeout(timer)
+  unwatchLive?.()
+  unwatchState?.()
   document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 </script>

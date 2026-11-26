@@ -183,9 +183,10 @@ Same text in both skins.
 | Action OK | `Run started: <runId>` · `Run <id> paused` · `Run <id> resumed` |
 | Action fail | `Error: <message>` |
 
-Runs fetch fails silently (list stays as is) — see T196 for refresh behaviour. Runs list refreshes by polling while
-any run is `running`/`paused`; both skins follow the same cadence (3s active, 30s idle). Web stops the timer when the
-Runs view unmounts and while `document.hidden`, and restarts it on the next `visibilitychange`.
+Runs fetch fails silently (list stays as is) — see T196 for refresh behaviour. Web refreshes from the live feed
+(`api/live/*`, T441) rather than a timer; the timer cadence (3s active, 30s idle) is the fallback used only when the
+transport reports `offline`. The TUI keeps the timer. Web stops it when the Runs view unmounts and while
+`document.hidden`, and restarts it on the next `visibilitychange`.
 
 ## 7. Interaction mapping
 

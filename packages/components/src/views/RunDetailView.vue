@@ -28,6 +28,7 @@ import {
   traceRowFor,
   traceStepRows,
 } from '../lib/run-detail'
+import { type LiveRun, subscribeLiveRuns } from '../lib/transport/live-runs'
 import { pipelineTab, tabToHash } from '../workspace/routes'
 import JsonPrettyView from './JsonPrettyView.vue'
 import JsonTreeView from './JsonTreeView.vue'
@@ -63,6 +64,9 @@ const now = ref(Date.now())
 let loadSeq = 0
 let copyTimer: ReturnType<typeof setTimeout> | undefined
 let tick: ReturnType<typeof setInterval> | undefined
+let unwatchLive: (() => void) | undefined
+/** Last `rev` this view reloaded for; snapshots with the same rev change nothing. */
+let liveRev: string | null = null
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const checkpoint = computed(() => flattenCheckpoint(doc.value?.checkpoint))
@@ -310,9 +314,13 @@ function syncTick(): void {
   }, 1_000)
 }
 
-async function load(): Promise<void> {
+/**
+ * Reload the inspect document. `quiet` keeps the current document on screen while a live push
+ * refreshes it (the skeleton is only for the first load and for the explicit Refresh button).
+ */
+async function load(quiet = false): Promise<void> {
   const seq = ++loadSeq
-  loading.value = true
+  if (!quiet) loading.value = true
   error.value = null
   try {
     const document = await fetchInspect(props.runId)
@@ -331,6 +339,15 @@ async function load(): Promise<void> {
   } finally {
     if (seq === loadSeq) loading.value = false
   }
+}
+
+/** A pushed snapshot: reload when this run's files changed and no load is in flight. */
+function onLiveRuns(next: LiveRun[]): void {
+  const entry = next.find((row) => row.id === props.runId)
+  if (entry === undefined || entry.rev === liveRev) return
+  liveRev = entry.rev
+  if (loading.value) return
+  void load(true)
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -394,6 +411,7 @@ watch(
   () => props.runId,
   () => {
     doc.value = null
+    liveRev = null
     copyMessage.value = ''
     inspectOpen.value = false
     logFilter.value = ''
@@ -414,12 +432,15 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 onMounted(() => {
+  unwatchLive = subscribeLiveRuns(onLiveRuns)
   void load()
   window.addEventListener('keydown', onKeydown)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  unwatchLive?.()
+  unwatchLive = undefined
   loadSeq += 1
   if (copyTimer !== undefined) clearTimeout(copyTimer)
   if (tick !== undefined) clearInterval(tick)
@@ -522,7 +543,7 @@ onBeforeUnmount(() => {
           type="button"
           data-testid="run-detail-refresh"
           class="rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-gray-400"
-          @click="load"
+          @click="load()"
         >
           Refresh
         </button>
@@ -555,7 +576,7 @@ onBeforeUnmount(() => {
         type="button"
         data-testid="run-detail-retry"
         class="ml-3 underline hover:opacity-80"
-        @click="load"
+        @click="load()"
       >
         Retry
       </button>

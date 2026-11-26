@@ -1,9 +1,15 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type DebugSnapshot, type InspectDocument, fetchInspect } from '../lib/chrome-api'
+import { type LiveRun, subscribeLiveRuns } from '../lib/transport/live-runs'
 import RunDetailView from './RunDetailView.vue'
 
 vi.mock('../lib/chrome-api', () => ({ fetchInspect: vi.fn() }))
+vi.mock('../lib/transport/live-runs', () => ({ subscribeLiveRuns: vi.fn() }))
+
+const subscribeLiveRunsMock = vi.mocked(subscribeLiveRuns)
+/** Snapshots pushed by the fake transport into the mounted view. */
+const liveSinks: Array<(runs: LiveRun[]) => void> = []
 
 vi.mock('./RunFlowPane.vue', async () => {
   const { defineComponent, h } = await import('vue')
@@ -164,6 +170,14 @@ function mountView() {
 
 beforeEach(() => {
   fetchInspectMock.mockResolvedValue(DOCUMENT)
+  liveSinks.length = 0
+  subscribeLiveRunsMock.mockImplementation((sink: (runs: LiveRun[]) => void) => {
+    liveSinks.push(sink)
+    return () => {
+      const at = liveSinks.indexOf(sink)
+      if (at >= 0) liveSinks.splice(at, 1)
+    }
+  })
 })
 
 afterEach(() => {
@@ -453,6 +467,30 @@ describe('RunDetailView', () => {
 
     expect(fetchInspectMock).toHaveBeenCalledTimes(2)
     wrapper.unmount()
+  })
+
+  it('refetches on a pushed snapshot whose rev changed and skips an unchanged one', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    expect(fetchInspectMock).toHaveBeenCalledTimes(1)
+
+    liveSinks[0]?.([{ id: 'abcdef12-3456', state: 'running', rev: 'a' }])
+    await flushPromises()
+    expect(fetchInspectMock).toHaveBeenCalledTimes(2)
+
+    liveSinks[0]?.([{ id: 'abcdef12-3456', state: 'running', rev: 'a' }])
+    await flushPromises()
+    expect(fetchInspectMock).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('unsubscribes from the transport on unmount', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    expect(liveSinks).toHaveLength(1)
+
+    wrapper.unmount()
+    expect(liveSinks).toHaveLength(0)
   })
 
   it('copies the Markdown report through the clipboard', async () => {

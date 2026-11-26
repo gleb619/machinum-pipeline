@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.46.0 | 2026-11-26 -->
+<!-- skill-version: 1.47.0 | 2026-11-26 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters}.md -->
 
 # mt (machinum-pipeline) for coding agents
@@ -441,6 +441,28 @@ into `.mt/worker/<mainId>/`, and holds `GET /api/workers/:id/signals` (SSE with 
   `MT_WORKER_MAIN_TOKEN`, never argv.
 - Worker outputs stay in the worker mirror in phase 1; only run state/events are mirrored to main.
 
+### Live UI feed (T441)
+
+The admin UI's run data arrives over one multiplexed feed instead of per-view polling. Two routes
+share one monotonic event cursor, so a browser behind a proxy that drops or buffers SSE keeps
+updating with no lost and no duplicate events:
+
+- `GET /api/live/events` — `text/event-stream`; first frame is the current snapshot (or the replay
+  after `Last-Event-ID` / `?since=`), then live snapshots; a `: heartbeat` comment every
+  `MT_LIVE_SSE_HEARTBEAT_MS` (15000) keeps Cloudflare-class proxies from idling it out; sent with
+  `no-cache, no-transform` and `X-Accel-Buffering: no`.
+- `GET /api/live/poll?since=&wait=` — the long-poll twin; answers with buffered events, else the next
+  event, else an empty batch after `wait` seconds (ceiling `MT_LIVE_POLL_WAIT_MS`, 25000). A `since`
+  the server cannot replay returns the current snapshot plus the server's own (lower) cursor.
+- Payload is an absolute snapshot of `.mt/runs` on topic `runs`: `{ id, state, started, rev }`, where
+  `rev` is the `mtimeMs:size` fingerprint of `state.json`, `events.jsonl` and `logs/` — a view
+  refetches only when that run's files moved. One shared ticker per serve root publishes only on
+  change, every `MT_LIVE_WATCH_MS` (1000), and exists only while a client is subscribed.
+- Both routes take `?topics=a,b`, sit behind the usual serve bearer token, and reject non-GET with 405.
+- The client ladder is `sse -> poll -> offline` (`packages/components/src/lib/transport/`): the tier
+  is sticky per session, an upgrade probe runs next to the poll loop, and views keep their own
+  timers only at `offline`. There is no WebSocket tier. Dev docs: `docs/steering/webui/live.md`.
+
 ### Explain a pipeline before running it
 
 `mt explain <pipeline.ts> [--pipeline <name>] [--json]` imports the same runnable `mt run` would use
@@ -665,7 +687,8 @@ Runner never enters it. `paused -> done` is illegal.
   crash / `mt resume` neither loses nor duplicates output. Targets that publish only on close
   (`batch://`, entity buffers, `ephemeral://`) report no count and replay instead.
 - Watch live: `tail -f .mt/runs/<id>/events.jsonl`, `mt inspect <id>`, or `mt serve` (`GET /api/runs`,
-  SSE at `/api/runs/<id>/events?stream=true`).
+  SSE at `/api/runs/<id>/events?stream=true`; the UI itself uses the multiplexed `api/live/*` feed —
+  SSE with a long-poll fallback, see "Live UI feed (T441)").
 
 ### Named events — the process-wide bus
 

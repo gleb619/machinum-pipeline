@@ -54,8 +54,10 @@ Rules:
 6. **Keep-alive.** Switching tabs preserves scroll, filters, editor buffer/cursor and subscriptions. Web:
    `<KeepAlive>` over the tab views with a bounded LRU (max 10 `doc` tabs, oldest clean background tab evicted on the
    11th open). TUI: components stay mounted; view state lives in the store, not in the widget.
-7. **Refresh budget.** The active tab polls live data at the §6 cadence (3 s active); background tabs at 30 s or are
-   paused. Exactly one SSE subscription per open `run:` id, owned by that tab.
+7. **Refresh budget.** Run state arrives over the shared live feed (`api/live/*`, T441): one transport per tab,
+   `sse` then `poll`, and the §6 cadence (3 s active, 30 s idle) exists only as the `offline` fallback. A view
+   refetches when a pushed snapshot's `rev` for its run changed, so an unchanged run costs nothing. Background tabs
+   pause. Exactly one SSE subscription per open `run:` id, owned by that tab.
 8. **Restore.** Web persists `{ tabs: string[], activeId }` under `localStorage` key `mt-workspace` (try/catch). Only
    ids are stored; titles are re-resolved on load. Unknown ids (renamed pipeline, pruned run) are dropped; if nothing
    remains, `view:pipelines` opens. TUI keeps workspace state in memory for now.

@@ -28,6 +28,8 @@ import { createHealthRoute } from './routes/api/health.js'
 import infoRoute from './routes/api/info.js'
 import registerIngestRoute from './routes/api/ingest/register.js'
 import installRoute from './routes/api/install.js'
+import liveEventsRoute from './routes/api/live/events.js'
+import livePollRoute from './routes/api/live/poll.js'
 import pipelinesRoute from './routes/api/pipelines.js'
 import pipelinesExplainRoute from './routes/api/pipelines/explain.js'
 import pipelinesGraphRoute from './routes/api/pipelines/graph.js'
@@ -201,6 +203,8 @@ export function createBackendApp(
   adminRouter.use('/api/pipelines/source', pipelinesSourceRoute)
   adminRouter.use('/api/ingest/register', registerIngestRoute)
   adminRouter.use('/api/install', installRoute)
+  adminRouter.use('/api/live/events', liveEventsRoute)
+  adminRouter.use('/api/live/poll', livePollRoute)
   adminRouter.use('/api/runs', runsRoute)
   adminRouter.use('/api/runs/start', startRoute)
   adminRouter.use('/api/tools/run', toolsRunRoute)

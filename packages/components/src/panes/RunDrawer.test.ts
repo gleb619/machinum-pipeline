@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type DebugSnapshot, type InspectDocument, fetchInspect } from '../lib/chrome-api'
 import { type RunDetailInfo, fetchRunInfo } from '../lib/run-detail'
+import { type LiveRun, liveTier, onLiveState, subscribeLiveRuns } from '../lib/transport/live-runs'
 import RunDrawer from './RunDrawer.vue'
 
 vi.mock('../lib/chrome-api', () => ({ fetchInspect: vi.fn() }))
@@ -9,9 +10,18 @@ vi.mock('../lib/run-detail', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/run-detail')>()
   return { ...actual, fetchRunInfo: vi.fn() }
 })
+vi.mock('../lib/transport/live-runs', () => ({
+  subscribeLiveRuns: vi.fn(),
+  onLiveState: vi.fn(),
+  liveTier: vi.fn(() => 'offline'),
+}))
 
 const fetchRunInfoMock = vi.mocked(fetchRunInfo)
 const fetchInspectMock = vi.mocked(fetchInspect)
+const subscribeLiveRunsMock = vi.mocked(subscribeLiveRuns)
+const liveTierMock = vi.mocked(liveTier)
+/** Snapshots pushed by the fake transport into the mounted drawer. */
+const liveSinks: Array<(runs: LiveRun[]) => void> = []
 
 /** `flushPromises` schedules with setImmediate, which fake timers freeze. */
 async function drain(): Promise<void> {
@@ -67,6 +77,16 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-01-01T00:00:12.000Z'))
   fetchRunInfoMock.mockResolvedValue(run('running'))
   fetchInspectMock.mockResolvedValue(INSPECT)
+  liveSinks.length = 0
+  liveTierMock.mockReturnValue('offline')
+  subscribeLiveRunsMock.mockImplementation((sink: (runs: LiveRun[]) => void) => {
+    liveSinks.push(sink)
+    return () => {
+      const at = liveSinks.indexOf(sink)
+      if (at >= 0) liveSinks.splice(at, 1)
+    }
+  })
+  vi.mocked(onLiveState).mockReturnValue(() => {})
 })
 
 afterEach(() => {
@@ -128,7 +148,34 @@ describe('RunDrawer', () => {
     wrapper.unmount()
   })
 
-  it('polls every second while running and stops when the run settles', async () => {
+  it('refetches on a pushed snapshot whose rev changed and skips an unchanged one', async () => {
+    liveTierMock.mockReturnValue('sse')
+    const wrapper = mountDrawer()
+    await drain()
+    expect(fetchRunInfoMock).toHaveBeenCalledTimes(1)
+
+    liveSinks[0]?.([{ id: 'abcdef12-3456', state: 'running', rev: 'a' }])
+    await drain()
+    expect(fetchRunInfoMock).toHaveBeenCalledTimes(2)
+
+    liveSinks[0]?.([{ id: 'abcdef12-3456', state: 'running', rev: 'a' }])
+    await drain()
+    expect(fetchRunInfoMock).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('does not arm the offline timer while the transport is live', async () => {
+    liveTierMock.mockReturnValue('sse')
+    const wrapper = mountDrawer()
+    await drain()
+
+    vi.advanceTimersByTime(10_000)
+    await drain()
+    expect(fetchRunInfoMock).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('polls every second while running and stops when the run settles (offline fallback)', async () => {
     fetchRunInfoMock.mockReset()
     fetchRunInfoMock.mockResolvedValueOnce(run('running')).mockResolvedValueOnce(run('done'))
     const wrapper = mountDrawer()
@@ -163,6 +210,7 @@ describe('RunDrawer', () => {
   })
 
   it('shows the paused-after-step summary once the replay snapshot lands', async () => {
+    liveTierMock.mockReturnValue('sse')
     fetchRunInfoMock.mockReset()
     fetchRunInfoMock.mockResolvedValueOnce(run('running')).mockResolvedValueOnce(run('paused'))
     fetchInspectMock
@@ -174,7 +222,7 @@ describe('RunDrawer', () => {
     // Running: the snapshot does not exist yet, so nothing is shown.
     expect(wrapper.find('[data-testid="run-drawer-debug"]').exists()).toBe(false)
 
-    vi.advanceTimersByTime(1_000)
+    liveSinks[0]?.([{ id: 'abcdef12-3456', state: 'paused', rev: 'b' }])
     await drain()
 
     const summary = wrapper.get('[data-testid="run-drawer-debug"]')

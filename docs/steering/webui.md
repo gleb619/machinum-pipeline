@@ -32,6 +32,9 @@ packages/webui/server/routes/api/
 │   └── settings.ts                   # GET/PUT /api/ui/settings — durable shell layout preferences
 ├── ingest/
 │   └── register.ts                   # POST/DELETE /api/ingest/register — cross-process hs:// forwarding
+├── live/
+│   ├── events.ts                     # GET /api/live/events — multiplexed SSE run snapshots
+│   └── poll.ts                       # GET /api/live/poll?since=&wait= — long-poll twin
 ├── workers/
 │   ├── index.ts                      # GET /api/workers — list; POST /api/workers — register
 │   └── [id]/
@@ -147,6 +150,14 @@ separate caches, so an edit in a different process is picked up only after the f
 Tails `.mt/runs/<runId>/events.jsonl` using file watching. Sends each appended JSON line as an SSE `data:` message with an `id:` byte offset. A reconnecting client sends `Last-Event-ID`; the route starts reading at that byte offset, so events are not replayed or duplicated. `?projectId=` resolves the run under the T203 mirror root instead of the serve root.
 
 With `?stream=true` the response stays open and polls every 500 ms (so a run started in another process still streams). After a `done` or `failed` event is sent — including one found in the initial replay — the route writes `event: end\ndata: {}\n\n`, clears the poll timer and ends the response; a `paused` event does not close it. A vanished events file (`ENOENT`) or a closed client also stops the poll.
+
+## Live feed (`api/live/*`, T441)
+
+Live UI data (run lists, drawer, run detail) arrives over one multiplexed cursor feed instead of
+per-view polling: `GET /api/live/events` (SSE) plus `GET /api/live/poll?since=&wait=` (long-poll twin)
+on the same event ids, both served from `server/utils/live-events.ts` + `server/utils/live-runs.ts`.
+See [webui/live.md](webui/live.md) for the cursor/ring contract, the shared run-snapshot ticker, the
+env knobs and the client `sse -> poll -> offline` ladder.
 
 ## Worker mode (T205)
 
