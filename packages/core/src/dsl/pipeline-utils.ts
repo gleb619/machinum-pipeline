@@ -52,6 +52,17 @@ export function isPipeline(value: unknown): value is Pipeline {
   return typeof candidate.id === 'string' && Array.isArray(candidate.steps)
 }
 
+/** Reject non-pipeline template arguments of `definePipeline(config, ...templates)`. */
+export function assertTemplates(templates: readonly unknown[]): void {
+  for (const [index, template] of templates.entries()) {
+    if (!isPipeline(template)) {
+      throw new TypeError(
+        `definePipeline: templates[${index}] must be an object with a string id and a steps array`,
+      )
+    }
+  }
+}
+
 let warnedAboutPipelineId = false
 
 /** One-shot warning: pipeline ids cannot be inferred from the stack under bun. */

@@ -40,8 +40,8 @@ import { renderLogItem } from './log-render.js'
 import {
   type PipelineConfig,
   RAW_PIPELINE,
+  assertTemplates,
   getCallerFileId,
-  isPipeline,
   withVoidTarget,
 } from './pipeline-utils.js'
 
@@ -82,13 +82,7 @@ export function definePipeline<I = unknown, O = unknown>(
   config?: PipelineConfig,
   ...templates: Pipeline[]
 ): PipelineBuilder<I, O> {
-  for (const [index, template] of templates.entries()) {
-    if (!isPipeline(template)) {
-      throw new TypeError(
-        `definePipeline: templates[${index}] must be an object with a string id and a steps array`,
-      )
-    }
-  }
+  assertTemplates(templates)
   return new PipelineBuilder<I, O>({
     id: config?.id ?? getCallerFileId(),
     retry: config?.retry ?? DEFAULT_RETRY,
@@ -140,14 +134,14 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
     return this._onError
   }
   get steps(): PipelineStep[] {
-    return this.materialize().steps
+    return this.build().steps
   }
   /**
    * Registered tool-invocation interceptors, or `undefined` when none were registered —
    * the Runner then inherits the parent pipeline's interceptors (nested pipelines included).
    */
   get interceptors(): readonly PipelineInterceptor[] | undefined {
-    return this.materialize().interceptors
+    return this.build().interceptors
   }
 
   constructor(config: {
@@ -165,15 +159,11 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
   }
 
   build(): Pipeline {
-    return this.materialize()
+    return materializePipeline(this.fields(), this._templates, this._defaultSlot)
   }
 
   finalize(): Pipeline {
     return this.build()
-  }
-
-  private materialize(): Pipeline {
-    return materializePipeline(this.fields(), this._templates, this._defaultSlot)
   }
 
   [RAW_PIPELINE](): Pipeline {
