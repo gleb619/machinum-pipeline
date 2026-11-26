@@ -1,5 +1,16 @@
 {
   "imports": ["./mt.local.json"],
+  "meta": {
+    "slot": "main"
+  },
+  "slots": {
+    "git": {
+      "from": "./slots/git.ts",
+      "pipelines": ["*"],
+      "exclude": [],
+      "enabled": false
+    }
+  },
   "pipelines": [
     "pipelines/normalization.ts",
     "pipelines/preparation.ts",

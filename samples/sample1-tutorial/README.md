@@ -20,6 +20,7 @@ line-by-line translation, the LLM tool gallery, and the secret-backend demo.
 | `pipe09-llm-tools.ts` | One tiny pipeline per LLM tool (summary, notes, entities, NER, vocabulary, metadata, schema, typo-fix, glossary, statdata, stat-dict-translate, proofread) |
 | `pipe10-secrets.ts` | Vault ref resolution with the built-in `embed:` backend (key length only, never the key) |
 | `pipe12-filters.ts` | `filter://` steps: a named builtin (`.subflow('filter://odd')`), the `.filter()` inline sugar, and a `pipe()` child with `filter://gt/3` |
+| `pipe13-slots.ts` | Slot template: `definePipeline(config, gitPipe)` runs a plain pipe inside a git flow (message tool + in-place scoped commit) |
 
 Everything runs offline: the default LLM backend is `mock`. The lorem-ipsum fixtures are generated
 by `prepare-input.ts`; the HTTP pipe and the gallery use the real `books/book1` chapters.
@@ -33,11 +34,22 @@ the `import '@mt/filters'` side-effect import — `mt run` registers the builtin
 explicit import keeps the module self-contained. Run it with `pnpm run runner:12`; the full filter API, semantics and the
 builtin catalogue live in [docs/steering/filters.md](../../docs/steering/filters.md).
 
+## Slot example
+
+`pipelines/pipe13-slots.ts` shows the explicit slot form: the host writes plain `range://` →
+`md://` steps and knows nothing about git, while `definePipeline(config, gitPipe)` fills the
+template's `git://?slot=main` holes with the host endpoints and adds the commit-message tool plus
+the in-place, pathspec-scoped commit on close. `mt.json` can bind the same template to every pipe
+instead (`slots.git`, no source change — see `sample2-practical`). `chapters/slots.md` is
+gitignored here, so a run inside the checkout journals to `.mt/history.jsonl` instead of
+committing; run the pipe from a throwaway git repo to see one commit per run. `pnpm run runner:13`
+runs it; the test does the throwaway-repo variant.
+
 ## Directory layout
 
 ```text
 samples/sample1-tutorial/
-├── pipelines/pipe01-…pipe10-….ts   # the lesson
+├── pipelines/pipe01-…pipe13-….ts   # the lesson
 ├── lib/                            # fixtures, LLM pick, report/translate helpers
 ├── waypoints/my-target.ts          # sample-owned URI scheme
 ├── fixtures/                       # generated + committed glossary

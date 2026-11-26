@@ -91,6 +91,31 @@ editing the `chapters` entry of `uris` in mt.json. On the stock
 threshold; `tests/filtering.test.ts` injects empty, stub and 3x-sized chapters to exercise the drops
 and the split hand-off.
 
+## Slot git binding (`slots.git`)
+
+No pipeline file in this sample mentions git. `mt.json` names one template module and the pipes
+it wraps:
+
+```json
+"meta": { "slot": "main" },
+"slots": {
+  "git": { "from": "./slots/git.ts", "pipelines": ["*"], "exclude": [], "enabled": false }
+}
+```
+
+`slots/git.ts` is the editable template `mt init` writes once. Its `git://?slot=main` endpoints
+are holes: `loadRunnable()` fills each one with a matching pipe's real source/target and splices
+the template's commit-message tool in before the target. The target then writes in place and, on
+close, commits only that pipe's output root with `mt(<pipelineId>): …`. Pipes that end in a
+subflow whose child owns the target (`summary`, `ner`, `glossary`, `glossaryIndex`, all of
+`translation`) have no root `.to()`, so they stay plain.
+
+`enabled` is `false` in the shipped file: the sample's outputs are gitignored here, and turning
+it on would make every sample run journal (or commit, for `chapters/filtered/`) into the
+repository you are reading. `tests/slots-git.test.ts` copies the sample into a throwaway git repo,
+flips the flag on and checks one scoped commit per pipe run, chained reads, and the
+`.mt/history.jsonl` fallback outside a repository.
+
 ## How to run
 
 ```bash
