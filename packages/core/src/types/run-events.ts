@@ -181,6 +181,15 @@ export interface RunnerSeed {
  * Runner constructor options — provenance recorded into state.json so a run can be
  * resumed (`mt resume <runId>`) without the operator remembering the pipeline file.
  */
+
+/**
+ * Minimum severity kept by one run's logger (console copy + `logs/<step>.log`).
+ *
+ * `silent` drops every line. Unset keeps the legacy behaviour: every info/warn/error line is
+ * written, debug lines reach the log file and (only with `MT_DEBUG`) the console.
+ */
+export type RunLogLevel = 'debug' | 'info' | 'warn' | 'error' | 'silent'
+
 export interface RunnerOptions {
   pipelineFile?: string
   pipelineName?: string
@@ -190,6 +199,12 @@ export interface RunnerOptions {
   events?: RunEventListener[]
   /** Console and per-step log format; `json` emits one JSON object per line. */
   logFormat?: LogFormat
+  /**
+   * Minimum severity kept by this run's logger. Unset keeps the process-wide behaviour
+   * (`MT_DEBUG` for console debug, every line in the per-step file). Run-scoped: it never
+   * changes the level of another run in the same process.
+   */
+  logLevel?: RunLogLevel
   /** Stop after a selected step and persist the exchange that left it (replay-to-step). */
   debug?: RunnerDebugOptions
   /** Seed the first exchange of the root source (graph "Run" sheet args/JSON input). */

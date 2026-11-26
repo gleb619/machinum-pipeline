@@ -1,5 +1,5 @@
 import { formatJsonLogLine, formatLogLine } from '../../logging.js'
-import type { Logger, RunnerOptions } from '../../types.js'
+import type { Logger, RunLogLevel, RunnerOptions } from '../../types.js'
 
 /** Minimal store surface the runner logger needs; keeps this module free of `Store` internals. */
 export interface LogStore {
@@ -62,21 +62,48 @@ function writeLog(
   })
 }
 
+/** Severity order used by {@link RunLogLevel}; `silent` sits past every emitted level. */
+const RUN_LOG_RANK: Readonly<Record<RunLogLevel, number>> = {
+  debug: 0,
+  info: 1,
+  warn: 2,
+  error: 3,
+  silent: 4,
+}
+
+type EmittedLevel = Exclude<RunLogLevel, 'silent'>
+
+/**
+ * Keep one level for the per-step log file. With no run level configured every line is kept
+ * (legacy): `MT_DEBUG` only ever filtered the console copy, never the file.
+ */
+function fileAllows(host: LogHost, level: EmittedLevel): boolean {
+  const configured = host.options.logLevel
+  if (configured === undefined) return true
+  return RUN_LOG_RANK[level] >= RUN_LOG_RANK[configured]
+}
+
+/**
+ * Keep one level for the console copy. An explicit `logLevel: 'debug'` turns debug on without
+ * `MT_DEBUG`; with no run level the process-wide `MT_DEBUG` gate stays in charge.
+ */
+function consoleAllows(host: LogHost, level: EmittedLevel): boolean {
+  if (level === 'debug' && host.options.logLevel === undefined) return Boolean(process.env.MT_DEBUG)
+  return fileAllows(host, level)
+}
+
 /** Logger scoped to one step: console lines plus `runs/<id>/logs/<step>.log`. */
 export function createRunnerLogger(host: LogHost, stepId?: string): Logger {
   const emit =
-    (level: 'info' | 'warn' | 'error' | 'debug', consoleFn: (...args: unknown[]) => void) =>
+    (level: EmittedLevel, consoleFn: (...args: unknown[]) => void) =>
     (message: string, meta?: Record<string, unknown>): void => {
-      consoleFn(formatRunnerLine(host, level, message, meta))
-      if (stepId) writeLog(host, stepId, level, message, meta)
+      if (consoleAllows(host, level)) consoleFn(formatRunnerLine(host, level, message, meta))
+      if (stepId && fileAllows(host, level)) writeLog(host, stepId, level, message, meta)
     }
   return {
     info: emit('info', console.log),
     warn: emit('warn', console.warn),
     error: emit('error', console.error),
-    debug: (message, meta) => {
-      if (process.env.MT_DEBUG) console.debug(formatRunnerLine(host, 'debug', message, meta))
-      if (stepId) writeLog(host, stepId, 'debug', message, meta)
-    },
+    debug: emit('debug', console.debug),
   }
 }

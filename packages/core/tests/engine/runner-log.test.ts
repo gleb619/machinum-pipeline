@@ -38,6 +38,20 @@ const loggingTool: Tool<unknown, unknown> = {
   },
 }
 
+/** Logs one line per severity so a test can see which lines an explicit level keeps. */
+const levelsTool: Tool<unknown, unknown> = {
+  name: 'levels',
+  version: '1.0.0',
+  description: 'Writes one log line per severity through the run logger.',
+  invoke: async (env, ctx) => {
+    ctx.run.logger.debug('debug-level line')
+    ctx.run.logger.info('info-level line')
+    ctx.run.logger.warn('warn-level line')
+    ctx.run.logger.error('error-level line')
+    return env
+  },
+}
+
 const originalEnsureDir = Store.prototype.ensureDir
 const originalAppend = Store.prototype.append
 
@@ -67,6 +81,28 @@ function pipeline(): Pipeline {
       { type: 'target', config: { uri: 'log-target://out' } },
     ],
   }
+}
+
+function levelsPipeline(): Pipeline {
+  return {
+    id: 'levels-pipeline',
+    retry: defaultRetry,
+    onError: 'fail-run',
+    steps: [
+      { type: 'source', config: { uri: 'log-source://in' } },
+      { type: 'tool', config: { name: levelsTool.name, tool: levelsTool } },
+      { type: 'target', config: { uri: 'log-target://out' } },
+    ],
+  }
+}
+
+/** Content of the tool step log of one run, or `null` when the run wrote none. */
+async function levelsLog(runId: string | null): Promise<string | null> {
+  if (!runId) return null
+  const logsDir = join(projectRoot, '.mt', 'runs', runId, 'logs')
+  const files = await readdir(logsDir).catch(() => [] as string[])
+  const file = files.find((name) => /^tool-levels-\d+\.log$/.test(name))
+  return file === undefined ? null : readFile(join(logsDir, file), 'utf8')
 }
 
 /**
@@ -196,6 +232,45 @@ describe('runner log writes', () => {
       )
       expect(content).not.toContain('[INFO]')
     })
+  })
+
+  it('applies an explicit run log level to the step log and the console', async () => {
+    sourceItems.push({ id: 'ex-level', variables: [], item: 'a', meta: {} })
+    const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const consoleDebug = vi.spyOn(console, 'debug').mockImplementation(() => {})
+
+    const debugRunner = new Runner(levelsPipeline(), context(), { logLevel: 'debug' })
+    await debugRunner.start()
+    await vi.waitFor(async () => {
+      expect(await levelsLog(debugRunner.getRunId())).toContain('debug-level line')
+    })
+    // Explicit debug also turns the console copy on without MT_DEBUG.
+    expect(consoleDebug).toHaveBeenCalledWith(expect.stringContaining('debug-level line'))
+
+    vi.clearAllMocks()
+    const errorRunner = new Runner(levelsPipeline(), context(), { logLevel: 'error' })
+    await errorRunner.start()
+    await vi.waitFor(async () => {
+      expect(await levelsLog(errorRunner.getRunId())).toContain('error-level line')
+    })
+    const errorContent = (await levelsLog(errorRunner.getRunId())) ?? ''
+    expect(errorContent).not.toContain('info-level line')
+    expect(errorContent).not.toContain('warn-level line')
+    expect(errorContent).not.toContain('debug-level line')
+    expect(consoleLog).not.toHaveBeenCalled()
+    expect(consoleWarn).not.toHaveBeenCalled()
+    expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('error-level line'))
+
+    vi.clearAllMocks()
+    const silentRunner = new Runner(levelsPipeline(), context(), { logLevel: 'silent' })
+    await silentRunner.start()
+    expect(await levelsLog(silentRunner.getRunId())).toBeNull()
+    expect(consoleLog).not.toHaveBeenCalled()
+    expect(consoleWarn).not.toHaveBeenCalled()
+    expect(consoleError).not.toHaveBeenCalled()
+    expect(consoleDebug).not.toHaveBeenCalled()
   })
 
   it('finishes the run when the per-step log write fails', async () => {

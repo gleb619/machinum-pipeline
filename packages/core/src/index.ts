@@ -231,6 +231,7 @@ export type {
   RunEvent,
   RunEventListener,
   RunEventType,
+  RunLogLevel,
   RunEvents,
   RunState,
   RunStateData,
