@@ -3,7 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
-import type { DebugSnapshot, GlobalContext, Pipeline, RunStateData, Tool } from '../../src/types.js'
+import type {
+  DebugSnapshot,
+  GlobalContext,
+  Pipeline,
+  RunStateData,
+  Source,
+  Tool,
+} from '../../src/types.js'
 
 const fastRetry = { max: 0, backoffMs: 0, strategy: 'fixed' as const }
 
@@ -83,7 +90,34 @@ describe('Runner replay-to-step (debug.stopAfterStep)', () => {
     expect(debug.exchange.meta).toEqual({})
     expect(Array.isArray(debug.exchange.variables)).toBe(true)
     expect(typeof debug.at).toBe('string')
+
+    // The snapshot shows both sides of the step: what entered and what left it.
+    expect(debug.step).toMatchObject({ name: 'second', index: 2, type: 'tool' })
+    expect(typeof debug.step.stepId).toBe('string')
+    expect(debug.after).toEqual(debug.exchange)
+    expect(debug.before.item).toBe('a')
+    expect(debug.after.item).toBe('a|b')
+    expect(debug.before.id).toBe(debug.after.id)
+    expect(debug.durationMs).toBeGreaterThanOrEqual(0)
   })
+
+  /** A source that yields two fixed items; no target, so the engine appends a void target. */
+  function sourcePipeline(): Pipeline {
+    const source: Source<string> = {
+      uri: 'debug-source://items',
+      lifestyle: 'long-lived',
+      async *start() {
+        yield { item: 'one', meta: {} }
+        yield { item: 'two', meta: {} }
+      },
+    }
+    return {
+      id: 'p-debug-source',
+      retry: fastRetry,
+      onError: 'fail-run',
+      steps: [{ type: 'source', config: { uri: source.uri, instance: source } }],
+    }
+  }
 
   it('resumes a replay-paused run and finishes it', async () => {
     const first = new Runner(threeToolPipeline(), ctx(root), { debug: { stopAfterStep: 2 } })
@@ -94,6 +128,34 @@ describe('Runner replay-to-step (debug.stopAfterStep)', () => {
     const resumed = new Runner(threeToolPipeline(), ctx(root))
     await resumed.resume(runId)
 
+    expect((await readState(root, runId)).state).toBe('done')
+  })
+
+  it('pauses after a source step (no tool interceptor) and snapshots its first envelope', async () => {
+    const runner = new Runner(sourcePipeline(), ctx(root), { debug: { stopAfterStep: 1 } })
+    await runner.start()
+    const runId = runner.getRunId() as string
+
+    expect((await readState(root, runId)).state).toBe('paused')
+
+    const debug = await readDebug(root, runId)
+    expect(debug.pipelineId).toBe('p-debug-source')
+    expect(debug.stepIndex).toBe(1)
+    expect(debug.step).toMatchObject({ index: 1, type: 'source' })
+    expect(debug.exchange).toEqual(debug.after)
+    expect(debug.after.item).toBe('one')
+    expect(debug.before).toEqual(debug.after)
+    expect(debug.durationMs).toBeGreaterThanOrEqual(0)
+  })
+
+  it('resumes a source-step replay and finishes it', async () => {
+    const first = new Runner(sourcePipeline(), ctx(root), { debug: { stopAfterStep: 1 } })
+    await first.start()
+    const runId = first.getRunId() as string
+    expect((await readState(root, runId)).state).toBe('paused')
+
+    const resumed = new Runner(sourcePipeline(), ctx(root))
+    await resumed.resume(runId)
     expect((await readState(root, runId)).state).toBe('done')
   })
 })

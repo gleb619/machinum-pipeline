@@ -29,6 +29,7 @@ import {
   withBatchReturn,
 } from './batch.js'
 import { assertForkBranches, assertNestedPipeline } from './guards.js'
+import { callerLoc } from './loc.js'
 import { type PipelineConfig, getCallerFileId, withVoidTarget } from './pipeline-utils.js'
 
 /**
@@ -147,7 +148,7 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
    * .from('jsonl://./input.jsonl')
    */
   from<T>(source: Source<T> | string): PipelineBuilder<T, O> {
-    this._steps.push({
+    this.pushStep({
       type: 'source',
       config: this.resolveEndpoint(source, (uri) => registry.resolveSource<T>(uri)),
     })
@@ -184,7 +185,7 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
   ): PipelineBuilder<R, O> {
     const params = typeof paramsOrOverrides === 'function' ? paramsOrOverrides : undefined
     const overrides = typeof paramsOrOverrides === 'object' ? paramsOrOverrides : undefined
-    this._steps.push({
+    this.pushStep({
       type: 'tool',
       config: {
         name: tool.name,
@@ -214,7 +215,7 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
    * .to('md://./output.md')
    */
   to<T>(target: Target<T> | string): PipelineBuilder<I, O> {
-    this._steps.push({
+    this.pushStep({
       type: 'target',
       config: this.resolveEndpoint(target, (uri) => registry.resolveTarget<T>(uri)),
     })
@@ -222,7 +223,7 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
   }
 
   flatMap<R>(fn: (item: I) => Promise<R[]>): PipelineBuilder<R, O> {
-    this._steps.push({ type: 'flatmap', config: { fn } })
+    this.pushStep({ type: 'flatmap', config: { fn } })
     return this as unknown as PipelineBuilder<R, O>
   }
 
@@ -253,7 +254,7 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
       )
     }
     const name = `inline:${this._id}#${this._steps.length}`
-    this._steps.push({
+    this.pushStep({
       type: 'filter',
       config: { name, uri: name, predicate: predicate as InlineFilterPredicate },
     })
@@ -276,7 +277,7 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
    */
   fork(...pipelines: readonly Pipeline[]): PipelineBuilder<I, O> {
     assertForkBranches('.fork(...pipelines)', pipelines)
-    this._steps.push({ type: 'fork', config: { pipelines: [...pipelines], parallel: true } })
+    this.pushStep({ type: 'fork', config: { pipelines: [...pipelines], parallel: true } })
     return this
   }
 
@@ -294,7 +295,7 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
   forkSync(...pipelines: readonly Pipeline[]): PipelineBuilder<I, O> {
     assertForkBranches('.forkSync(...pipelines)', pipelines)
     for (const pipeline of pipelines) {
-      this._steps.push({ type: 'fork', config: { pipeline } })
+      this.pushStep({ type: 'fork', config: { pipeline } })
     }
     return this
   }
@@ -385,13 +386,13 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
       const op = `.subflow('${arg}', pipeline)`
       assertNestedPipeline(op, 'pipeline', maybePipeline)
       const splitter = registry.resolveSplitter<unknown>(arg)
-      this._steps.push({
+      this.pushStep({
         type: 'split',
         config: { splitter, splitterType: arg, pipeline: withVoidTarget(maybePipeline) },
       })
       return this as unknown as PipelineBuilder<unknown, O>
     }
-    this._steps.push({ type: 'subflow', config: { pipeline: arg } })
+    this.pushStep({ type: 'subflow', config: { pipeline: arg } })
     return this as unknown as PipelineBuilder<unknown, O>
   }
 
@@ -413,7 +414,7 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
     // DEFAULT_BATCH_SIZE; an explicit ?size= / ?batchSize= is resolved here and always wins.
     const explicitSize = parsed.query.size !== undefined || parsed.query.batchSize !== undefined
     assertBatchPipeline(op, pipeline)
-    this._steps.push({
+    this.pushStep({
       type: 'batch',
       config: {
         size: explicitSize ? size : undefined,
@@ -447,7 +448,7 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
       ref: tryResolveFilter(parsed, op),
       params: parsed.params,
     }
-    this._steps.push({ type: 'filter', config: { ...stepConfig } })
+    this.pushStep({ type: 'filter', config: { ...stepConfig } })
     return this
   }
 
@@ -458,7 +459,7 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
    * on a non-promise is a no-op), so logging/metrics taps need no `async`.
    */
   tap(fn: (ex: Exchange<I>) => void | Promise<void>): PipelineBuilder<I, O> {
-    this._steps.push({ type: 'tap', config: { fn } })
+    this.pushStep({ type: 'tap', config: { fn } })
     return this
   }
 
@@ -515,6 +516,16 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
     return this.tap((ex) => {
       log[severity](`[${label}] ${ex.id} ${renderLogItem(ex.item, truncate)}`)
     })
+  }
+
+  /**
+   * Append one step, tagging it with the DSL call site that produced it. `callerLoc()` skips
+   * this file (and the rest of `packages/core/src/dsl`), so the captured frame is the user's
+   * `.from()` / `.use()` / `.subflow()` line in the pipeline module.
+   */
+  private pushStep(step: Omit<PipelineStep, 'loc'>): void {
+    const loc = callerLoc()
+    this._steps.push(loc ? { ...step, loc } : step)
   }
 
   /**

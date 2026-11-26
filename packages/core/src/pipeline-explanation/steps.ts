@@ -61,6 +61,7 @@ function explainStep(
     eventStepId: stepIdPattern,
     description: '',
     cardinality: '1 → 1',
+    ...(step.loc ? { loc: { ...step.loc } } : {}),
   }
 
   switch (step.type) {

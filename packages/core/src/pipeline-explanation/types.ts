@@ -1,5 +1,5 @@
 import type { ErrorPolicy } from '../contexts.js'
-import type { PipelineStep, RetryPolicy, ToolArg } from '../types.js'
+import type { PipelineStep, RetryPolicy, StepLoc, ToolArg } from '../types.js'
 
 /** Wire-safe view of one runtime annotation attached to a tool or filter. */
 export interface AnnotationInfo {
@@ -64,6 +64,8 @@ export interface ExplainedStep {
   size?: number
   /** Nested pipelines (fork/subflow/batch scope). */
   nested?: ExplainedPipeline[]
+  /** DSL call site of the step (absent for synthetic injected steps). */
+  loc?: StepLoc
 }
 
 export interface ExplainedPipeline {

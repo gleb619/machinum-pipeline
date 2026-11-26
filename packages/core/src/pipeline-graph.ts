@@ -1,7 +1,7 @@
 import type { ErrorPolicy } from './contexts.js'
 import type { ExplainedPipeline, ExplainedStep } from './pipeline-explanation.js'
 import type { AnnotationInfo } from './pipeline-explanation/types.js'
-import type { PipelineStep, RetryPolicy, ToolArg } from './types.js'
+import type { PipelineStep, RetryPolicy, StepLoc, ToolArg } from './types.js'
 
 /**
  * Read-only graph model of one declared pipeline, built from the explanation (which comes from the
@@ -96,8 +96,8 @@ export interface PipelineGraphNode {
   branches?: PipelineGraphBranch[]
   /** Nested pipeline of a `subflow`/`batch` step; absent on every other node. */
   container?: PipelineGraphContainer
-  /** Reserved for a future source location; v1 never emits it (runtime modules carry no AST). */
-  loc?: { line: number; column?: number }
+  /** Runtime-captured DSL call site of the step (file + 1-based line/column). */
+  loc?: StepLoc
 }
 
 export interface PipelineGraphEdge {
@@ -208,6 +208,7 @@ function detailsOf(step: ExplainedStep): Partial<PipelineGraphNode> {
     version?: string
     args?: readonly ToolArgInfo[]
     annotations?: readonly AnnotationInfo[]
+    loc?: StepLoc
   } = {}
   if (step.description) details.description = step.description
   if (step.uri) details.uri = step.uri
@@ -221,6 +222,7 @@ function detailsOf(step: ExplainedStep): Partial<PipelineGraphNode> {
   if (step.annotations) {
     details.annotations = step.annotations.map((annotation) => ({ ...annotation }))
   }
+  if (step.loc) details.loc = { ...step.loc }
   return details
 }
 

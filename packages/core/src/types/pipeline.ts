@@ -126,6 +126,21 @@ export interface BufferWriter {
 }
 
 /**
+ * Runtime-captured source location of one pipeline step: the DSL call site that appended it.
+ * Captured from the call stack at module load (`callerLoc()`), so the webui graph and the
+ * editor can map a cursor line back to a step. Synthetic steps injected by the DSL
+ * (`void://`, `batch://return`) carry no location.
+ */
+export interface StepLoc {
+  /** Absolute path of the source file, when it could be parsed from the stack. */
+  file?: string
+  /** 1-based line number of the DSL call. */
+  line: number
+  /** 1-based column number of the DSL call, when available. */
+  column?: number
+}
+
+/**
  * A single step in a pipeline.
  *
  * Fork steps use one of the two {@link ForkStepConfig} shapes. A `batch` step is engine-internal:
@@ -148,6 +163,8 @@ export interface PipelineStep {
     | 'subflow'
     | 'filter'
   config: Record<string, unknown>
+  /** DSL call site that appended this step; absent for synthetic (injected) steps. */
+  loc?: StepLoc
 }
 
 /**

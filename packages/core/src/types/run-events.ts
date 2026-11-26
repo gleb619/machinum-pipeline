@@ -92,21 +92,46 @@ export interface RunnerDebugOptions {
 }
 
 /**
+ * Exchange as captured in a replay snapshot. Deliberately narrower than {@link Exchange}:
+ * `items` is runtime-only and never persisted.
+ */
+export interface DebugExchange {
+  id: string
+  item: unknown
+  meta: ExchangeMeta
+  variables: Variable[]
+}
+
+/** Metadata of the engine step a replay paused after. */
+export interface DebugStepInfo {
+  stepId: string
+  name: string
+  /** 1-based engine step index (same number the graph UI uses). */
+  index: number
+  type?: string
+}
+
+/**
  * Snapshot persisted to `.mt/runs/<runId>/debug.json` when `stopAfterStep` is reached.
  *
  * `stepIndex` is the 1-based engine step index that just finished; `exchange` is the
- * output of that step (the `next(ex)` result of its around interceptor).
+ * output of that step (the `next(ex)` result of its around interceptor) — kept as an
+ * alias of `after` for back-compat with older snapshots and readers.
  */
 export interface DebugSnapshot {
   runId: string
   pipelineId: string
   stepIndex: number
-  exchange: {
-    id: string
-    item: unknown
-    meta: ExchangeMeta
-    variables: Variable[]
-  }
+  /** Alias of {@link DebugSnapshot.after}. */
+  exchange: DebugExchange
+  /** The step that just ran. */
+  step: DebugStepInfo
+  /** Exchange that entered the step (`ex` passed to `next()`), or the step's input envelope. */
+  before: DebugExchange
+  /** Exchange that left the step (`next(ex)` result); equals `exchange`. */
+  after: DebugExchange
+  /** Wall-clock time the step took, in milliseconds (0 for untimed generic steps). */
+  durationMs: number
   at: string
 }
 

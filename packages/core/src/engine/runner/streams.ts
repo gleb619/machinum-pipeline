@@ -10,8 +10,8 @@ import type {
   Splitter,
 } from '../../types.js'
 import { registry } from '../../uri.js'
+import { RunnerDebug } from './debug.js'
 import { seedFirstEnvelope } from './seed.js'
-import { RunnerState } from './state.js'
 import {
   emptyEnvelope,
   fanOut,
@@ -25,7 +25,7 @@ import type { EnvelopeStream } from './types.js'
  * Stream construction: turns a pipeline's step list into an envelope stream and tracks step
  * completion. Nested/step-specific streams are implemented by the derived classes.
  */
-export abstract class RunnerStreams extends RunnerState {
+export abstract class RunnerStreams extends RunnerDebug {
   /**
    * Build the envelope stream for a pipeline's steps.
    *
@@ -83,6 +83,12 @@ export abstract class RunnerStreams extends RunnerState {
         runContext.checkpoint.depth === 0
           ? [...interceptors, this.debugInterceptor(stepIndex)]
           : interceptors
+      // Steps without a tool interceptor replay through the generic first-envelope seam.
+      const stopAfterThisStep =
+        this.options.debug?.stopAfterStep === stepIndex &&
+        step.type !== 'tool' &&
+        runContext.checkpoint.depth === 0 &&
+        !this.debugStopReached
 
       this.logger(stepId).debug(`Configuring pipeline stream for step: ${step.type} (${stepId})`)
 
@@ -144,9 +150,32 @@ export abstract class RunnerStreams extends RunnerState {
           break
         }
         case 'target': {
-          await this.writeTarget(step, stepId, stream, runContext, cursorNode, recordCursor)
+          // A target consumes its stream eagerly, so there is no yielded envelope to hook.
+          // Track the last envelope written and pause after the write instead.
+          let lastWritten: Envelope<unknown> | undefined
+          let targetStream = stream
+          if (stopAfterThisStep && targetStream) {
+            const pending = targetStream
+            targetStream = (async function* () {
+              for await (const env of pending) {
+                lastWritten = env
+                yield env
+              }
+            })()
+          }
+          await this.writeTarget(step, stepId, targetStream, runContext, cursorNode, recordCursor)
           await this.emitEvent('step-done', stepId)
           this.schedulePersist()
+          if (stopAfterThisStep && lastWritten) {
+            const snapshotEnv = lastWritten
+            await this.stopForDebug(
+              stepIndex,
+              this.debugStepInfo(step, stepId, stepIndex),
+              snapshotEnv,
+              snapshotEnv,
+              0,
+            )
+          }
           break
         }
         case 'batch': {
@@ -263,6 +292,13 @@ export abstract class RunnerStreams extends RunnerState {
       // A stream-shaped step ends where its consumer stops pulling, so the boundary is
       // only observable on the stream itself — record it as the envelopes run out.
       if (stream && stream !== upstream) {
+        if (stopAfterThisStep) {
+          stream = this.debugStepSeam(
+            stepIndex,
+            this.debugStepInfo(step, stepId, stepIndex),
+            stream,
+          )
+        }
         if (stepInterceptors !== interceptors) stream = this.haltAfterDebug(stream)
         stream = this.trackStep(stepId, stream, stepStats)
       }
