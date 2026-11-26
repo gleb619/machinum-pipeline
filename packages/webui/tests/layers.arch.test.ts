@@ -33,7 +33,14 @@ async function mtImports(): Promise<string[]> {
 
 describe('backend import layers (architectural)', () => {
   it('imports only @mt/core, @mt/plugins and @mt/router/standalone', async () => {
-    const allowed = new Set(['@mt/core', '@mt/plugins', '@mt/router/standalone'])
+    // `@mt/core/types.js` is a published subpath of @mt/core (see its package.json exports);
+    // the webui uses it for type-only imports of run trace snapshots.
+    const allowed = new Set([
+      '@mt/core',
+      '@mt/core/types.js',
+      '@mt/plugins',
+      '@mt/router/standalone',
+    ])
     const offenders = (await mtImports()).filter((specifier) => !allowed.has(specifier))
     expect(offenders).toEqual([])
   })

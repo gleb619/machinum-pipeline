@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { access } from 'node:fs/promises'
 import { join, relative } from 'node:path'
-import type { Pipeline } from '@mt/core'
+import type { Pipeline, Process } from '@mt/core'
 import {
   Runner,
   collectPipelines,
   createConsoleLogger,
-  defineProcess,
   importPipelineModule,
   isNativeAddonError,
   isProcess,
@@ -110,10 +109,8 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    const selected = body.pipelineName
-      ? selectByName(pipelineModule, body.pipelineName)
-      : selectDefault(pipelineModule)
-    if (!isPipelineLike(selected)) {
+    const target = resolveRunTarget(pipelineModule, body.pipelineName || undefined)
+    if (target === undefined) {
       throw createError({
         statusCode: 400,
         statusMessage: body.pipelineName
@@ -121,12 +118,13 @@ export default defineEventHandler(async (event) => {
           : `Invalid pipeline module: ${declaredPath} (must export default definePipeline(...))`,
       })
     }
+    const { pipeline } = target
 
     const globalContext = await loadGlobalContext(projectRoot)
 
-    const runner = new Runner(selected, globalContext, {
+    const runner = new Runner(pipeline, globalContext, {
       pipelineFile: relative(projectRoot, resolvedPath),
-      pipelineName: body.pipelineName,
+      pipelineName: target.exportName,
       ...(stopAfter ? { debug: { stopAfterStep: stopAfter.stepIndex } } : {}),
       ...(seed ? { seed } : {}),
       // WebUI/TUI launches trace steps by default (the run UI shows timings + before/after).
@@ -159,23 +157,56 @@ export default defineEventHandler(async (event) => {
     // client's first SSE connect does not race the file creation.
     await waitForFile(join(projectRoot, '.mt', 'runs', runId, 'events.jsonl'))
 
-    return { runId, projectId: body.projectId }
+    return {
+      runId,
+      projectId: body.projectId,
+      pipelineId: pipeline.id,
+      pipelineName: target.exportName ?? pipeline.id,
+    }
   } catch (err) {
     if (body.projectId !== undefined && claimed) releaseProjectRun(body.projectId)
     throw err
   }
 })
 
+/** A runnable pipeline resolved from a pipeline module. */
+interface RunTarget {
+  pipeline: Pipeline
+  /**
+   * Export key recorded as run provenance (`mt resume`). For a process child this is the
+   * pipeline's own export when present, otherwise the process export (resume finds the child
+   * by id inside it).
+   */
+  exportName?: string
+}
+
 /**
- * Default run for a pipeline file: the default/`pipeline` export when it is a runnable, otherwise
- * every exported pipeline as an implicit sync process (same fallback as `loadRunnable`).
+ * Resolve the runnable pipeline of a module.
+ *
+ * A module may export a pipeline (`definePipeline`), a process (`defineProcess`) grouping
+ * several pipelines, or plain named pipelines. The webui runs exactly one pipeline per run, so
+ * a process resolves to its first child - or to the child selected by `pipelineName`.
  */
-function selectDefault(mod: Record<string, unknown>): unknown {
-  const primary = mod.default ?? mod.pipeline
-  if (isPipelineLike(primary) || isProcess(primary)) return primary
-  const pipelines = collectPipelines(mod)
-  if (pipelines.length === 0) return undefined
-  return defineProcess(pipelines, { id: 'module-process' })
+function resolveRunTarget(
+  mod: Record<string, unknown>,
+  pipelineName?: string,
+): RunTarget | undefined {
+  return pipelineName === undefined
+    ? resolveDefaultTarget(mod)
+    : resolveNamedTarget(mod, pipelineName)
+}
+
+/** Default run: the `default`/`pipeline` export, else the first exported pipeline. */
+function resolveDefaultTarget(mod: Record<string, unknown>): RunTarget | undefined {
+  const primaryKey = 'default' in mod ? 'default' : 'pipeline' in mod ? 'pipeline' : undefined
+  if (primaryKey !== undefined) {
+    const primary = mod[primaryKey]
+    if (isPipelineLike(primary)) return { pipeline: primary, exportName: primaryKey }
+    if (isProcess(primary)) return firstPipeline(mod, primary, primaryKey)
+  }
+  const first = collectPipelines(mod)[0]
+  if (first === undefined) return undefined
+  return { pipeline: first, exportName: exportKeyOf(mod, first) }
 }
 
 /**
@@ -183,15 +214,40 @@ function selectDefault(mod: Record<string, unknown>): unknown {
  * (`pipe03-tool-chain`), not the export name (`toolChainPipeline`), so accept both: an exact
  * export key, an exported pipeline with that id, or a child of an exported process.
  */
-function selectByName(mod: Record<string, unknown>, name: string): unknown {
+function resolveNamedTarget(
+  mod: Record<string, unknown>,
+  name: string,
+): RunTarget | undefined {
   const direct = mod[name]
-  if (isPipelineLike(direct) || isProcess(direct)) return direct
-  for (const value of Object.values(mod)) {
-    if (isPipelineLike(value) && value.id === name) return value
+  if (isPipelineLike(direct)) return { pipeline: direct, exportName: name }
+  if (isProcess(direct)) return firstPipeline(mod, direct, name)
+  for (const [key, value] of Object.entries(mod)) {
+    if (isPipelineLike(value) && value.id === name) return { pipeline: value, exportName: key }
     if (isProcess(value)) {
       const child = value.pipelines.find((pipeline) => pipeline.id === name)
-      if (child) return child
+      if (child !== undefined) {
+        return { pipeline: child, exportName: exportKeyOf(mod, child) ?? key }
+      }
     }
+  }
+  return undefined
+}
+
+/** First pipeline of a process, preferring its own export key over the process export. */
+function firstPipeline(
+  mod: Record<string, unknown>,
+  proc: Process,
+  processKey: string,
+): RunTarget | undefined {
+  const first = proc.pipelines[0]
+  if (first === undefined) return undefined
+  return { pipeline: first, exportName: exportKeyOf(mod, first) ?? processKey }
+}
+
+/** Export key holding `pipeline` by identity, if the module re-exports it directly. */
+function exportKeyOf(mod: Record<string, unknown>, pipeline: Pipeline): string | undefined {
+  for (const [key, value] of Object.entries(mod)) {
+    if (value === pipeline) return key
   }
   return undefined
 }
