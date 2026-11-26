@@ -92,7 +92,10 @@ export const LIVE_DEFAULTS: LiveTimings = {
   failureThreshold: 2,
 }
 
-const DEFAULT_BASE = 'api/live/'
+// Root-relative on purpose: the studio is served under `/mt/p/<project>/`, so a relative
+// base would resolve against the page path (`/mt/p/<project>/api/live/...`) and 404.
+// Every other API call in the app is `/api/...`; keep the live transport consistent.
+const DEFAULT_BASE = '/api/live/'
 const DEFAULT_STORAGE_KEY = 'mt-live-tier'
 
 function defaultStorage(): LiveStorage | null {

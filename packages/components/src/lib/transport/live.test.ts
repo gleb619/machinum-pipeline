@@ -115,6 +115,30 @@ describe('live transport ladder', () => {
     transport.stop()
   })
 
+  it('keeps the live endpoints at the origin root under a nested studio route', async () => {
+    // Regression: a relative base resolved against `/mt/p/<project>/` produced
+    // `/mt/p/<project>/api/live/events` and 404'd, so live updates never arrived.
+    const base = document.createElement('base')
+    base.href = 'http://localhost/mt/p/sample1-tutorial/'
+    document.head.append(base)
+    try {
+      const server = fakeServer(async () => new Response(streamOf([]), { status: 200 }))
+      const transport = createLiveTransport({
+        fetchImpl: server.fetchImpl,
+        storage: memoryStorage(),
+        topics: ['runs'],
+        timings: TIMINGS,
+      })
+      transport.start()
+      await settle()
+
+      expect(server.calls[0]?.url.pathname).toBe('/api/live/events')
+      transport.stop()
+    } finally {
+      base.remove()
+    }
+  })
+
   it('treats an sse stream that dies mid-stream as a failure and downgrades to poll', async () => {
     let setups = 0
     const server = fakeServer(async () => {
