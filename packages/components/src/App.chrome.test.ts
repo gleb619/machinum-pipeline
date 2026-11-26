@@ -300,6 +300,68 @@ describe('App chrome', () => {
     wrapper.unmount()
   })
 
+  it('keeps the sidebar panel on the route screen across hash navigation and reopen', async () => {
+    window.localStorage.setItem(
+      'mt-ui-settings',
+      JSON.stringify({
+        mode: 'editor',
+        split: 60,
+        sidebar: { collapsed: false, panel: 'pipelines' },
+        editor: { autosave: 'manual' },
+        policies: {},
+      }),
+    )
+    window.history.replaceState(null, '', '/#/runs/abcdef12-3456')
+    const wrapper = mount(App)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="sidebar-runs-filter"]').exists()).toBe(true)
+
+    // The reported repro: a run tab is active, then the user hash-navigates to Pipelines.
+    window.location.hash = '#/pipelines'
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="sidebar-pipelines-list"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="sidebar-runs"]').exists()).toBe(false)
+    expect(wrapper.get('[aria-label="Pipelines"][role="tab"]').attributes('aria-selected')).toBe(
+      'true',
+    )
+
+    // Clicking the already-active rail screen collapses; reopening restores *its* panel.
+    const rail = wrapper.get('[aria-label="Pipelines"][role="tab"]')
+    await rail.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="sidebar"]').classes()).toContain('w-12')
+
+    await rail.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="sidebar"]').classes()).toContain('w-72')
+    expect(wrapper.find('[data-testid="sidebar-pipelines-list"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="sidebar-runs"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('renders a Run not found stub and a warning toast for an unknown run id', async () => {
+    const missingRunId = '9384a2a3-5834-4902-a276-e8164d535a41'
+    window.history.replaceState(null, '', `/#/runs/${missingRunId}`)
+    const wrapper = mount(App)
+    await flushPromises()
+
+    const stub = wrapper.get('[data-testid="run-not-found"]')
+    expect(stub.text()).toContain(missingRunId)
+    expect(stub.text()).toContain('Run not found')
+    // The previous screen body must not leak through under a stale Runs tab.
+    expect(wrapper.find('[data-testid="pipelines-list"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="toast-row"]').text()).toContain('was not found')
+
+    await wrapper.get('[data-testid="run-not-found-back"]').trigger('click')
+    await flushPromises()
+    expect(window.location.hash).toBe('#/runs')
+    expect(wrapper.find('[data-testid="runs-view"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="run-not-found"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('opens the tool-run tab from the drawer Details event', async () => {
     window.history.replaceState(null, '', '/#/p/samples/demo.ts')
     const wrapper = mount(App)

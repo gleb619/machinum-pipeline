@@ -253,21 +253,62 @@ const activeRoute = computed<ViewName | null>(() => {
   return tab.id.startsWith('run:') ? 'runs' : null
 })
 
+/** Ids started from this shell: known before the next `/api/runs` refresh lands (`startPipeline`). */
+const startedRunIds = new Set<string>()
+
 /**
- * Keep the sidebar panel in sync with the route: a `run:` tab must not keep showing the Pipelines
- * list just because that was the last persisted panel (the rail already lights Runs).
+ * T438: a `run:` tab whose id is not in the current project's run list keeps its tab (see
+ * `pruneUnknown`) and renders a "Run not found" stub instead of silently showing another
+ * screen's body. `undefined` means the list is still loading, so nothing is missing yet.
  */
-watch(activeRoute, (route) => {
-  if (route !== 'runs') return
-  if (ui.sidebar.panel !== 'pipelines' && ui.sidebar.panel !== null) return
-  uiStore.set({ sidebar: { panel: 'runs' } })
+const missingRunId = computed<string | null>(() => {
+  const runId = activeRunId.value
+  const known = runIds.value
+  if (!runId || known === undefined || startedRunIds.has(runId)) return null
+  return known.includes(runId) ? null : runId
 })
+
+/** One toast per stale id: re-activating the same tab must not spam the notification centre. */
+const notifiedMissingRuns = new Set<string>()
+
+watch(
+  missingRunId,
+  (runId) => {
+    if (!runId || notifiedMissingRuns.has(runId)) return
+    notifiedMissingRuns.add(runId)
+    const message = `Run ${runId} was not found in this project.`
+    showToast(message, 'warning')
+    notifications.push({
+      severity: 'warning',
+      title: 'Run not found',
+      message,
+      source: 'runs',
+      transient: true,
+    })
+  },
+  { immediate: true },
+)
 
 /** `declared` of the active `pipeline:` tab; the editor and graph panes only exist for those. */
 const activePipeline = computed<string | null>(() => {
   const id = activeTab.value?.id
   return id?.startsWith('pipeline:') ? id.slice('pipeline:'.length) : null
 })
+
+/**
+ * Keep the sidebar panel in sync with the route: the panel body must always match the screen the
+ * rail marks selected (T438). This applies to every rail screen, not just `runs` — navigating
+ * from a run back to `#/pipelines` used to leave the Runs panel in place, and clicking the
+ * already-active rail item could not repair it because that click only toggles the drawer.
+ */
+watch(
+  activeRoute,
+  (route) => {
+    if (!route || ui.sidebar.panel === route) return
+    uiStore.set({ sidebar: { panel: route } })
+  },
+  { immediate: true },
+)
 
 /** Projects next to the serve root; the selector is hidden unless there are two. */
 const projects = ref<ProjectOption[]>([])
@@ -382,6 +423,7 @@ async function startPipeline(
   const pipelineName = options.pipelineName
   try {
     const { runId } = await startRun(declared, options)
+    startedRunIds.add(runId)
     const suffix = pipelineName ? ` (${pipelineName})` : ''
     showToast(`Run started${suffix}: ${runId}`, 'success')
     notifications.push({
@@ -826,9 +868,13 @@ function onHashChange(): void {
   workspace.setState({ tabs: [...current.tabs, tab], activeId: route.id })
 }
 
-/** §10.9 rule 8: unknown ids (renamed pipeline, pruned run) are dropped. */
+/**
+ * §10.9 rule 8: a renamed pipeline tab is dropped. A `run:` tab is deliberately kept when the id
+ * is unknown — T438 renders a "Run not found" stub inside the tab (plus a toast) instead of
+ * silently falling back to another screen while the URL still points at the run.
+ */
 function pruneUnknown(): void {
-  const known = { pipelines: pipelineIds.value, runs: runIds.value }
+  const known = { pipelines: pipelineIds.value }
   const current = state.value
   const kept = current.tabs.filter((tab) => tab.kind === 'view' || isKnownTab(tab, known))
   if (kept.length === current.tabs.length) return
@@ -985,7 +1031,26 @@ onBeforeUnmount(() => {
                   />
                 </KeepAlive>
                 <div v-if="!activePipeline" class="h-full overflow-auto p-4">
-                  <KeepAlive :max="KEEP_ALIVE_MAX">
+                  <div
+                    v-if="missingRunId"
+                    data-testid="run-not-found"
+                    class="max-w-md space-y-2 rounded border border-gray-300 bg-white p-4"
+                  >
+                    <p class="text-sm font-medium text-gray-900">Run not found</p>
+                    <p class="text-xs text-gray-600">
+                      Run <code class="font-mono text-gray-800">{{ missingRunId }}</code> is not
+                      registered in this project.
+                    </p>
+                    <button
+                      type="button"
+                      data-testid="run-not-found-back"
+                      class="rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"
+                      @click="onOpenScreen('runs')"
+                    >
+                      Back to Runs
+                    </button>
+                  </div>
+                  <KeepAlive v-else :max="KEEP_ALIVE_MAX">
                     <component
                       :is="activeComponent"
                       :key="activeTab?.id ?? 'view:pipelines'"

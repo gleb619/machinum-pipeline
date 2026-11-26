@@ -220,10 +220,21 @@ describe('Sidebar', () => {
     expect(wrapper.emitted('open-screen')).toEqual([['runs']])
   })
 
-  it('collapses the panel when the active screen is clicked again', async () => {
-    const wrapper = mountSidebar({ activeView: 'pipelines' })
-    await wrapper.find('button[aria-label="Pipelines"]').trigger('click')
+  it('collapses on an active click and re-asserts that screen panel when reopened', async () => {
+    // T438: the panel was last on Runs; the rail still marks Pipelines as the active screen.
+    const wrapper = mountSidebar({ panel: 'runs', activeView: 'pipelines' })
+    const rail = wrapper.get('button[aria-label="Pipelines"]')
+
+    await rail.trigger('click')
+    expect(wrapper.emitted('open-screen')).toEqual([['pipelines']])
+    expect(wrapper.emitted('select-panel')).toEqual([['pipelines']])
     expect(wrapper.emitted('toggle')).toEqual([[true]])
+
+    // The shell answers with `collapsed: true`; reopening the drawer must restore this panel.
+    await wrapper.setProps({ collapsed: true })
+    await rail.trigger('click')
+    expect(wrapper.emitted('select-panel')).toEqual([['pipelines'], ['pipelines']])
+    expect(wrapper.emitted('toggle')).toEqual([[true], [false]])
   })
 
   it('expands to another screen panel', async () => {

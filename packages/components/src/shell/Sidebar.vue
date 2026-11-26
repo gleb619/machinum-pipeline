@@ -234,15 +234,21 @@ function toggle(): void {
   else emit('toggle', !props.collapsed)
 }
 
-/** §10.2: the active icon toggles the panel, another icon expands to its own panel. */
+/**
+ * §10.2: the active icon toggles the panel, another icon expands to its own panel.
+ *
+ * T438: the panel selection is emitted on *every* click, including the active screen. Clicking
+ * the active icon only collapses the drawer, so without this re-assertion reopening it kept
+ * whichever panel was persisted last (e.g. Runs) instead of the screen the rail marks selected.
+ */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onRailClick(name: ViewName): void {
   emit('open-screen', name)
+  emit('select-panel', name)
   if (name === props.activeView) {
     emit('toggle', !props.collapsed)
     return
   }
-  emit('select-panel', name)
   if (props.collapsed) emit('toggle', false)
 }
 
