@@ -1,4 +1,10 @@
-import type { InspectCheckpointNode, InspectDocument } from './chrome-api'
+import type {
+  DebugExchange,
+  DebugSnapshot,
+  InspectCheckpointNode,
+  InspectDocument,
+  InspectStepTiming,
+} from './chrome-api'
 
 /**
  * Compact run summary served by `GET /api/runs/:id`.
@@ -26,6 +32,27 @@ export interface FlattenedCheckpointStep {
   stepId: string
   state: string
   error?: string
+  startedAt?: string
+  finishedAt?: string
+  durationMs?: number
+  logFile?: string
+}
+
+/** Run states the flow overlay understands; unknown engine states degrade to `pending`. */
+export type RunNodeState = 'pending' | 'running' | 'done' | 'failed' | 'paused'
+
+const RUN_STATES: ReadonlySet<string> = new Set<RunNodeState>([
+  'pending',
+  'running',
+  'done',
+  'failed',
+  'paused',
+])
+
+/** One row of the Info pane's step timing list. */
+export interface RunStepTiming extends FlattenedCheckpointStep {
+  /** 1-based position in the checkpoint pre-order walk. */
+  index: number
 }
 
 /** Aggregate counts for the checkpoint tree header. */
@@ -65,6 +92,10 @@ export function flattenCheckpoint(
     stepId: node.stepId,
     state: node.state,
     ...(node.error === undefined ? {} : { error: node.error }),
+    ...(node.startedAt === undefined ? {} : { startedAt: node.startedAt }),
+    ...(node.finishedAt === undefined ? {} : { finishedAt: node.finishedAt }),
+    ...(node.durationMs === undefined ? {} : { durationMs: node.durationMs }),
+    ...(node.logFile === undefined ? {} : { logFile: node.logFile }),
   })
   for (const child of node.children ?? []) flattenCheckpoint(child, depth + 1, out)
   return out
@@ -80,6 +111,77 @@ export function checkpointSummary(
     done: steps.filter((step) => step.state === 'done').length,
     failed: steps.filter((step) => step.state === 'failed').length,
   }
+}
+
+/** Clamp an arbitrary engine state onto the flow overlay vocabulary. */
+export function normalizeRunState(state: string): RunNodeState {
+  return RUN_STATES.has(state) ? (state as RunNodeState) : 'pending'
+}
+
+/**
+ * Node-id → run-state map for the flow overlay.
+ *
+ * Engine checkpoint ids match graph node ids (`<pipeline>#<1-based step>`), so the map can be fed
+ * straight into `GraphPane.runStates`. Explicit `doc.steps` rows win over the checkpoint tree.
+ */
+export function runStateMap(doc: InspectDocument | null | undefined): Record<string, RunNodeState> {
+  const out: Record<string, RunNodeState> = {}
+  for (const step of flattenCheckpoint(doc?.checkpoint)) {
+    out[step.stepId] = normalizeRunState(step.state)
+  }
+  for (const step of doc?.steps ?? []) {
+    out[step.stepId] = normalizeRunState(step.state)
+  }
+  return out
+}
+
+/**
+ * Flattened step timings for the Info pane.
+ *
+ * Prefers the backend `steps` array and falls back to the checkpoint tree (which carries the same
+ * fields when the engine recorded them).
+ */
+export function stepTimings(doc: InspectDocument | null | undefined): RunStepTiming[] {
+  const source: Array<InspectStepTiming | FlattenedCheckpointStep> =
+    doc?.steps && doc.steps.length > 0 ? doc.steps : flattenCheckpoint(doc?.checkpoint)
+  return source.map((step, index) => {
+    const depth = 'depth' in step ? step.depth : 0
+    return {
+      index,
+      depth,
+      stepId: step.stepId,
+      state: step.state,
+      ...('error' in step && step.error !== undefined ? { error: step.error } : {}),
+      ...(step.startedAt === undefined ? {} : { startedAt: step.startedAt }),
+      ...(step.finishedAt === undefined ? {} : { finishedAt: step.finishedAt }),
+      ...(step.durationMs === undefined ? {} : { durationMs: step.durationMs }),
+      ...(step.logFile === undefined ? {} : { logFile: step.logFile }),
+    }
+  })
+}
+
+/** File names to show as chips: explicit `logFiles` first, otherwise the timings' `logFile`s. */
+export function logFileNames(doc: InspectDocument | null | undefined): string[] {
+  const explicit = (doc?.logFiles ?? []).map((file) =>
+    typeof file === 'string' ? file : file.name,
+  )
+  if (explicit.length > 0) return explicit
+  const files = new Set<string>()
+  for (const timing of stepTimings(doc)) if (timing.logFile) files.add(timing.logFile)
+  return [...files]
+}
+
+/** Duration of a finished step (or `—` when the backend did not record one). */
+export function formatStepDuration(timing: RunStepTiming, now = Date.now()): string {
+  if (timing.durationMs !== undefined && Number.isFinite(timing.durationMs)) {
+    return formatMillis(Math.max(0, timing.durationMs))
+  }
+  if (timing.startedAt) {
+    const start = Date.parse(timing.startedAt)
+    const end = timing.finishedAt ? Date.parse(timing.finishedAt) : now
+    if (Number.isFinite(start) && Number.isFinite(end)) return formatMillis(end - start)
+  }
+  return '—'
 }
 
 /** A step counts as reached once the engine recorded a non-pending state for it. */
@@ -152,6 +254,139 @@ export function inspectToMarkdown(doc: InspectDocument): string {
 }
 
 /**
+ * Split a replay snapshot into the exchange entering the step and the one leaving it.
+ *
+ * Legacy snapshots only persist the post-step exchange; the `after` side then falls back to it and
+ * the `before` side stays undefined so the drawer can say so explicitly.
+ */
+export function debugSides(snapshot: DebugSnapshot): {
+  before?: DebugExchange
+  after?: DebugExchange
+} {
+  const after = snapshot.after ?? snapshot.exchange
+  return {
+    ...(snapshot.before === undefined ? {} : { before: snapshot.before }),
+    ...(after === undefined ? {} : { after }),
+  }
+}
+
+/**
+ * Agent-readable runtime explanation of one run (`run-detail-inspect` drawer).
+ *
+ * Mirrors `mt explain`'s tone but with runtime facts: step chain with state/duration/log file,
+ * the debug before/after exchanges, checkpoint summary, dead letters and the aggregated log tail.
+ * Everything is plain Markdown consumed by `MarkdownLog`; dynamic values are forced onto one line
+ * so a log line can never break the document structure.
+ */
+export function inspectToRunExplain(doc: InspectDocument): string {
+  const shortId = doc.runId.slice(0, 8)
+  const summary = checkpointSummary(doc.checkpoint)
+  const timings = stepTimings(doc)
+  const duration = formatElapsed(
+    doc.startedAt,
+    Number.isFinite(Date.parse(doc.updatedAt)) ? Date.parse(doc.updatedAt) : Date.now(),
+  )
+  const debug = doc.debug ?? null
+  const sides = debug ? debugSides(debug) : {}
+  const lines: string[] = [
+    `# Run explain — ${oneLine(shortId)}`,
+    '',
+    `**Run id:** ${oneLine(doc.runId)}`,
+    `**Pipeline:** ${oneLine(doc.pipelineId)}`,
+    `**Pipeline file:** ${oneLine(doc.pipelineFile ?? 'unknown')}`,
+    `**State:** ${oneLine(doc.state)}`,
+    `**Started:** ${oneLine(doc.startedAt)}`,
+    `**Updated:** ${oneLine(doc.updatedAt)}`,
+    `**Duration:** ${duration}`,
+    `**Checkpoint:** ${summary.done}/${summary.total} steps done${
+      summary.failed > 0 ? ` · ${summary.failed} failed` : ''
+    }`,
+    `**Log files:** ${
+      logFileNames(doc).length > 0
+        ? logFileNames(doc)
+            .map((file) => oneLine(file))
+            .join(', ')
+        : 'none'
+    }`,
+    '',
+    '## Step chain',
+    '',
+  ]
+
+  if (timings.length === 0) {
+    lines.push('No steps recorded yet.', '')
+  } else {
+    for (const timing of timings) {
+      const durationLabel = formatStepDuration(timing)
+      lines.push(
+        `### ${timing.index + 1}. ${oneLine(timing.stepId)} — ${oneLine(timing.state)} · ${durationLabel}`,
+      )
+      lines.push(`- depth: ${timing.depth}`)
+      if (timing.startedAt) lines.push(`- started: ${oneLine(timing.startedAt)}`)
+      if (timing.finishedAt) lines.push(`- finished: ${oneLine(timing.finishedAt)}`)
+      if (timing.logFile) lines.push(`- log: ${oneLine(timing.logFile)}`)
+      if (debug && timing.index === debug.stepIndex - 1) {
+        lines.push('', '**Input (before)**', '', textFence(prettyJson(sides.before)))
+        lines.push('', '**Output (after)**', '', textFence(prettyJson(sides.after)))
+      }
+      lines.push('')
+    }
+  }
+
+  if (debug && timings.length === 0) {
+    lines.push(
+      '## Replay snapshot',
+      '',
+      `Paused after step ${debug.stepIndex}${debug.step ? ` (${oneLine(debug.step)})` : ''}.`,
+      '',
+      '**Input (before)**',
+      '',
+      textFence(prettyJson(sides.before)),
+      '',
+      '**Output (after)**',
+      '',
+      textFence(prettyJson(sides.after)),
+      '',
+    )
+  }
+
+  const checkpoint =
+    timings.length === 0
+      ? 'No checkpoint yet.'
+      : timings
+          .map((step) => {
+            const prefix = '  '.repeat(step.depth)
+            const error =
+              'error' in step && typeof step.error === 'string' ? ` — ${oneLine(step.error)}` : ''
+            return `${prefix}- ${oneLine(step.state)} ${oneLine(step.stepId)}${error}`
+          })
+          .join('\n')
+  lines.push(
+    '## Checkpoint tree',
+    '',
+    checkpoint,
+    '',
+    '## Dead letters',
+    '',
+    doc.deadLetters.length === 0
+      ? 'None.'
+      : doc.deadLetters
+          .map(
+            (entry) =>
+              `- ${oneLine(entry.stepId)} (${oneLine(entry.timestamp)}): ` +
+              `${oneLine(entry.error.name)}: ${oneLine(entry.error.message)}`,
+          )
+          .join('\n'),
+    '',
+    '## Log tail',
+    '',
+    textFence(doc.logTail.join('\n')),
+    '',
+  )
+  return lines.join('\n')
+}
+
+/**
  * Pretty-print an arbitrary JSON value for a `<pre>` block.
  *
  * Snapshot payloads come from a paused run, so anything is possible: `undefined`, bigints,
@@ -181,8 +416,12 @@ export function prettyJson(value: unknown): string {
 export function formatElapsed(startIso: string, now = Date.now()): string {
   const start = new Date(startIso).getTime()
   if (!Number.isFinite(start) || !Number.isFinite(now)) return '—'
+  return formatMillis(now - start)
+}
 
-  const elapsedMs = Math.max(0, Math.floor(now - start))
+/** Human duration for a millisecond count; `0` reads as `0ms`. */
+export function formatMillis(value: number): string {
+  const elapsedMs = Math.max(0, Math.floor(value))
   if (elapsedMs < 1000) return `${elapsedMs}ms`
 
   const totalSeconds = Math.floor(elapsedMs / 1000)
@@ -214,9 +453,15 @@ function pad(value: number): string {
 }
 
 function logFence(lines: readonly string[]): string {
-  const longestRun = lines.reduce((longest, line) => {
-    const runs = line.match(/`+/g) ?? []
-    return runs.reduce((max, run) => Math.max(max, run.length), longest)
-  }, 0)
+  return fenceFor(lines.join('\n'))
+}
+
+function textFence(text: string): string {
+  const fence = fenceFor(text)
+  return `${fence}text\n${text}\n${fence}`
+}
+
+function fenceFor(text: string): string {
+  const longestRun = (text.match(/`+/g) ?? []).reduce((max, run) => Math.max(max, run.length), 0)
   return '`'.repeat(Math.max(3, longestRun + 1))
 }

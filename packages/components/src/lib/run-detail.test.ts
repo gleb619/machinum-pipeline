@@ -2,13 +2,28 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { InspectDocument } from './chrome-api'
 import {
   checkpointSummary,
+  debugSides,
   fetchRunInfo,
   filterLogLines,
   formatElapsed,
+  formatMillis,
+  formatStepDuration,
   inspectToMarkdown,
+  inspectToRunExplain,
   isReachedState,
+  logFileNames,
+  normalizeRunState,
   prettyJson,
+  runStateMap,
+  stepTimings,
 } from './run-detail'
+
+const DEBUG_EXCHANGE = {
+  id: 'exchange-1',
+  item: { text: 'hello' },
+  meta: { chapterId: 'ch-1' },
+  variables: [],
+}
 
 const DOCUMENT: InspectDocument = {
   runId: 'abcdef12-3456',
@@ -171,5 +186,196 @@ describe('filterLogLines', () => {
 
   it('returns no lines when nothing matches', () => {
     expect(filterLogLines(lines, 'missing')).toEqual([])
+  })
+})
+
+describe('run duration helpers', () => {
+  it('formats millisecond spans through one shared formatter', () => {
+    expect(formatMillis(0)).toBe('0ms')
+    expect(formatMillis(950)).toBe('950ms')
+    expect(formatMillis(12_000)).toBe('12s')
+    expect(formatMillis(125_000)).toBe('2m 05s')
+    expect(formatMillis(7_200_000)).toBe('2h')
+  })
+
+  it('prefers recorded step duration and falls back to timestamps', () => {
+    expect(
+      formatStepDuration({
+        index: 0,
+        depth: 0,
+        stepId: 'p#1',
+        state: 'done',
+        durationMs: 1_500,
+      }),
+    ).toBe('1s')
+    expect(
+      formatStepDuration(
+        {
+          index: 1,
+          depth: 0,
+          stepId: 'p#2',
+          state: 'running',
+          startedAt: '2026-01-01T00:00:00.000Z',
+        },
+        Date.parse('2026-01-01T00:00:30.000Z'),
+      ),
+    ).toBe('30s')
+    expect(formatStepDuration({ index: 2, depth: 0, stepId: 'p#3', state: 'pending' })).toBe('—')
+  })
+})
+
+describe('runStateMap', () => {
+  const doc: InspectDocument = {
+    ...DOCUMENT,
+    checkpoint: {
+      stepId: 'demo#1',
+      state: 'done',
+      children: [
+        { stepId: 'demo#2', state: 'running' },
+        { stepId: 'demo#3', state: 'weird' },
+      ],
+    },
+  }
+
+  it('maps checkpoint ids onto graph node ids and clamps unknown states', () => {
+    expect(runStateMap(doc)).toEqual({
+      'demo#1': 'done',
+      'demo#2': 'running',
+      'demo#3': 'pending',
+    })
+    expect(normalizeRunState('failed')).toBe('failed')
+    expect(normalizeRunState('exploded')).toBe('pending')
+    expect(runStateMap(null)).toEqual({})
+  })
+
+  it('lets explicit step rows win over the checkpoint tree', () => {
+    const explicit: InspectDocument = {
+      ...doc,
+      steps: [{ stepId: 'demo#2', state: 'done', durationMs: 20 }],
+    }
+    expect(runStateMap(explicit)['demo#2']).toBe('done')
+  })
+})
+
+describe('stepTimings', () => {
+  it('prefers the backend steps array and keeps timing fields', () => {
+    const doc: InspectDocument = {
+      ...DOCUMENT,
+      steps: [
+        {
+          stepId: 'demo#1',
+          state: 'done',
+          startedAt: '2026-01-01T00:00:00.000Z',
+          finishedAt: '2026-01-01T00:00:01.000Z',
+          durationMs: 1_000,
+          logFile: 'logs/demo#1.log',
+        },
+      ],
+    }
+    expect(stepTimings(doc)).toEqual([
+      {
+        index: 0,
+        depth: 0,
+        stepId: 'demo#1',
+        state: 'done',
+        startedAt: '2026-01-01T00:00:00.000Z',
+        finishedAt: '2026-01-01T00:00:01.000Z',
+        durationMs: 1_000,
+        logFile: 'logs/demo#1.log',
+      },
+    ])
+  })
+
+  it('falls back to the checkpoint tree with depth', () => {
+    const timings = stepTimings(DOCUMENT)
+    expect(timings.map((step) => [step.stepId, step.depth])).toEqual([
+      ['source', 0],
+      ['tool', 1],
+    ])
+    expect(timings[1]?.error).toBe('boom')
+  })
+})
+
+describe('logFileNames', () => {
+  it('normalises summary objects and plain strings, falling back to timing log files', () => {
+    expect(
+      logFileNames({
+        ...DOCUMENT,
+        logFiles: [{ name: 'a.log', lines: 1, bytes: 2 }, 'b.log'],
+      }),
+    ).toEqual(['a.log', 'b.log'])
+    expect(
+      logFileNames({
+        ...DOCUMENT,
+        logFiles: [],
+        steps: [{ stepId: 'p#1', state: 'done', logFile: 'logs/p#1.log' }],
+      }),
+    ).toEqual(['logs/p#1.log'])
+  })
+})
+
+describe('debugSides', () => {
+  it('falls back to the legacy exchange as the after side', () => {
+    const legacy = {
+      runId: 'r',
+      pipelineId: 'p',
+      stepIndex: 1,
+      at: '2026-01-01T00:00:00.000Z',
+      exchange: DEBUG_EXCHANGE,
+    }
+    expect(debugSides(legacy).after).toBe(DEBUG_EXCHANGE)
+    expect(debugSides(legacy).before).toBeUndefined()
+  })
+
+  it('keeps the explicit before/after pair', () => {
+    const pair = {
+      runId: 'r',
+      pipelineId: 'p',
+      stepIndex: 2,
+      at: '2026-01-01T00:00:00.000Z',
+      before: DEBUG_EXCHANGE,
+      after: { ...DEBUG_EXCHANGE, id: 'after' },
+      exchange: { ...DEBUG_EXCHANGE, id: 'legacy' },
+    }
+    expect(debugSides(pair).before?.id).toBe('exchange-1')
+    expect(debugSides(pair).after?.id).toBe('after')
+  })
+})
+
+describe('inspectToRunExplain', () => {
+  it('renders run facts, step chain, debug exchanges, dead letters and log tail', () => {
+    const doc: InspectDocument = {
+      ...DOCUMENT,
+      pipelineFile: 'pipelines/demo.ts',
+      logFiles: ['logs/source.log', 'logs/tool.log'],
+      steps: [
+        { stepId: 'source', state: 'done', durationMs: 12, logFile: 'logs/source.log' },
+        { stepId: 'tool', state: 'paused', durationMs: 1_200, logFile: 'logs/tool.log' },
+      ],
+      debug: {
+        runId: 'abcdef12-3456',
+        pipelineId: 'demo-pipe',
+        stepIndex: 2,
+        step: 'tool',
+        durationMs: 1_200,
+        before: DEBUG_EXCHANGE,
+        after: { ...DEBUG_EXCHANGE, id: 'exchange-after' },
+        at: '2026-01-01T00:00:06.000Z',
+      },
+    }
+    const text = inspectToRunExplain(doc)
+
+    expect(text).toContain('# Run explain — abcdef12')
+    expect(text).toContain('**Pipeline file:** pipelines/demo.ts')
+    expect(text).toContain('**Checkpoint:** 1/2 steps done · 1 failed')
+    expect(text).toContain('**Log files:** logs/source.log, logs/tool.log')
+    expect(text).toContain('### 1. source — done · 12ms')
+    expect(text).toContain('### 2. tool — paused · 1s')
+    expect(text).toContain('**Input (before)**')
+    expect(text).toContain('exchange-1')
+    expect(text).toContain('exchange-after')
+    expect(text).toContain('## Checkpoint tree')
+    expect(text).toContain('bad envelope')
+    expect(text).toContain('[ERROR] boom')
   })
 })

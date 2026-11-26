@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { GraphToolArg } from '../graph/api'
+import type { ToolRunResult } from '../lib/api'
+import ToolRunView from '../views/ToolRunView.vue'
 // biome-ignore lint/style/useImportType: used as a component in the template
 import JsonInputEditor from './JsonInputEditor.vue'
 
 const DEFAULT_INPUT = '{\n  "item": null,\n  "meta": {},\n  "variables": {}\n}'
+
+type Phase = 'form' | 'waiting' | 'result'
 
 const props = defineProps<{
   node: {
@@ -16,16 +20,19 @@ const props = defineProps<{
   /** Pipeline or container the node belongs to, shown in the drawer's brief block. */
   container?: string | null
   open: boolean
-  /** Tool nodes can hand the drawer over to a standalone tool-run tab. */
-  showDetails?: boolean
-  /** True once a tool run produced a result; the Details button stays disabled until then. */
-  detailsEnabled?: boolean
+  /** Phase-2 payload: the standalone tool-run result the graph already invoked. */
+  result?: ToolRunResult | null
+  /** Phase-2 failure text, shown in place of the result. */
+  error?: string | null
+  /** Id of the run the summary describes; falls back to `result.id`. */
+  toolRunId?: string | null
 }>()
 
 const emit = defineEmits<{
   'update:open': [open: boolean]
   run: [payload: { args?: Record<string, string>; json?: string }]
   details: []
+  toast: [message: string]
 }>()
 
 const args = computed(() => props.node?.args ?? [])
@@ -52,6 +59,13 @@ const GEN_WORDS = [
 ] as const
 const json = ref(DEFAULT_INPUT)
 const editor = ref<InstanceType<typeof JsonInputEditor> | null>(null)
+/**
+ * `form` collects the input, `waiting` holds the drawer open while the graph invokes the tool,
+ * `result` shows the summary plus the embedded `ToolRunView`.
+ */
+const phase = ref<Phase>('form')
+/** Exchange the submitted form expands to, so phase 2 can show what the tool consumed. */
+const submittedInput = ref<unknown>(undefined)
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const argCountLabel = computed(() => {
@@ -66,12 +80,24 @@ const title = computed(() => {
   return `Run ${name}${version}`
 })
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const runId = computed(() => props.result?.id ?? props.toolRunId ?? null)
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function formatBytes(value: number | undefined): string {
+  if (value === undefined) return '\u2014'
+  if (value < 1024) return `${value} B`
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} kB`
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`
+}
+
 function reset(): void {
   genCount.value = 0
   const next: Record<string, string> = {}
   for (const arg of args.value) next[arg.name] = arg.default ?? ''
   values.value = next
   json.value = DEFAULT_INPUT
+  submittedInput.value = undefined
 }
 
 function close(): void {
@@ -149,16 +175,52 @@ function generate(): void {
   editor.value?.validate()
 }
 
+/** Display-only expansion of the args form into the exchange envelope the tool will consume. */
+function exchangeFromArgs(input: Record<string, string>): Record<string, unknown> {
+  const envelope: {
+    item?: unknown
+    meta: Record<string, unknown>
+    variables: Array<{ name: string; value: string }>
+  } = { meta: {}, variables: [] }
+  for (const arg of args.value) {
+    const value = input[arg.name] ?? ''
+    if (arg.target === 'item') envelope.item = value
+    else if (arg.target === 'meta') envelope.meta[arg.name] = value
+    else envelope.variables.push({ name: arg.name, value })
+  }
+  return envelope
+}
+
+/**
+ * Phase 1 → phase 2 in place: the drawer stays open while the graph invokes the tool (or the
+ * pipeline) and renders the outcome it hands back through `result` / `error`.
+ */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function submit(): void {
   if (args.value.length > 0) {
+    submittedInput.value = exchangeFromArgs(values.value)
+    phase.value = 'waiting'
     emit('run', { args: { ...values.value } })
-    close()
     return
   }
   if (!editor.value?.validate()) return
+  submittedInput.value = parseJson(json.value)
+  phase.value = 'waiting'
   emit('run', { json: json.value })
-  close()
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    return text
+  }
+}
+
+/** Phase 2 → phase 1, keeping the last values so a retry is one edit away. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function again(): void {
+  phase.value = 'form'
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -169,12 +231,45 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
+const nodeKey = computed(() =>
+  [props.node?.name ?? '', props.node?.version ?? '', props.pipelineName ?? ''].join('|'),
+)
+/** True when the supplied result was produced by the selected node's own tool. */
+const resultMatchesNode = computed(() => {
+  const result = props.result
+  if (!result) return false
+  return !props.node || result.toolName === props.node.name
+})
+
 watch(
-  () => [props.open, props.node] as const,
-  ([open]) => {
-    if (open) reset()
+  nodeKey,
+  () => {
+    reset()
+    phase.value = 'form'
   },
   { immediate: true },
+)
+
+watch(
+  () => [props.open, props.result ?? null, props.error ?? null] as const,
+  ([open, result, error]) => {
+    if (!open) return
+    if (result && (phase.value === 'waiting' || resultMatchesNode.value)) {
+      phase.value = 'result'
+      return
+    }
+    // A failure is only shown for the run this drawer started: a stale error from another
+    // node must never greet a fresh form.
+    if (error && phase.value === 'waiting') phase.value = 'result'
+  },
+  { immediate: true },
+)
+
+watch(
+  () => props.open,
+  (open) => {
+    if (open && !props.result && !props.error) phase.value = 'form'
+  },
 )
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
@@ -195,6 +290,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       role="dialog"
       aria-modal="true"
       :aria-label="title"
+      :data-phase="phase"
       class="relative z-10 flex h-full w-[420px] max-w-[92vw] flex-col border-l border-gray-300 bg-white text-[11px] text-gray-700 shadow-2xl"
     >
       <header class="flex items-start justify-between gap-2 border-b border-gray-200 px-3 py-2">
@@ -217,13 +313,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </header>
 
       <dl
+        v-if="phase === 'form'"
         data-testid="graph-run-dialog-brief"
         class="flex flex-wrap gap-x-3 gap-y-1 border-b border-gray-100 px-3 py-2 text-[10px] text-gray-500"
       >
         <div class="flex min-w-0 items-baseline gap-1">
           <dt class="text-gray-400">node</dt>
           <dd data-testid="graph-run-dialog-brief-node" class="truncate font-medium text-gray-700">
-            {{ node?.name ?? '—' }}
+            {{ node?.name ?? '\u2014' }}
           </dd>
         </div>
         <div v-if="node?.version" class="flex items-baseline gap-1">
@@ -249,13 +346,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </div>
       </dl>
 
-      <div class="min-h-0 flex-1 overflow-auto px-3 py-2">
+      <div v-if="phase === 'form'" class="min-h-0 flex-1 overflow-auto px-3 py-2">
         <div v-if="args.length > 0" class="flex flex-col gap-1.5">
-          <label
-            v-for="arg in args"
-            :key="arg.name"
-            class="flex flex-col gap-0.5"
-          >
+          <label v-for="arg in args" :key="arg.name" class="flex flex-col gap-0.5">
             <span class="flex items-baseline gap-1">
               <span class="font-medium text-gray-800">{{ arg.name }}</span>
               <span v-if="arg.required" class="text-red-600" title="Required">*</span>
@@ -280,43 +373,140 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </div>
       </div>
 
-      <footer class="flex justify-end gap-1.5 border-t border-gray-200 px-3 py-2">
-        <button
-          type="button"
-          data-testid="graph-run-generate"
-          class="mr-auto rounded border border-gray-300 bg-white px-2 py-1 text-[11px] text-gray-600 hover:bg-gray-100"
-          title="Fill with lorem-ipsum test values"
-          @click="generate"
+      <div v-else class="min-h-0 flex-1 overflow-auto px-3 py-2">
+        <div
+          v-if="!result && !error"
+          data-testid="graph-run-dialog-pending"
+          class="flex items-center gap-2 text-[11px] text-gray-500"
         >
-          Generate
-        </button>
-        <button
-          type="button"
-          data-testid="graph-run-dialog-cancel"
-          class="rounded border border-gray-300 bg-gray-50 px-2 py-1 text-[11px] text-gray-700 hover:bg-gray-100"
-          @click="close"
-        >
-          Cancel
-        </button>
-        <button
-          v-if="showDetails"
-          type="button"
-          data-testid="graph-run-dialog-details"
-          class="rounded border border-gray-300 bg-white px-2 py-1 text-[11px] text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:border-gray-200 disabled:bg-gray-50 disabled:text-gray-400"
-          :disabled="!detailsEnabled"
-          :title="detailsEnabled ? 'Open the tool run details' : 'Run the tool first'"
-          @click="emit('details')"
-        >
-          Details
-        </button>
-        <button
-          type="button"
-          data-testid="graph-run-dialog-submit"
-          class="rounded border border-green-300 bg-green-50 px-2 py-1 text-[11px] font-medium text-green-700 hover:bg-green-100"
-          @click="submit"
-        >
-          Run
-        </button>
+          <span
+            class="h-3 w-3 animate-spin rounded-full border-2 border-gray-300 border-t-gray-600"
+            aria-hidden="true"
+          />
+          Starting\u2026
+        </div>
+
+        <template v-else>
+          <p
+            v-if="error"
+            data-testid="graph-run-dialog-error"
+            class="rounded border border-red-200 bg-red-50 p-2 text-[11px] whitespace-pre-wrap break-words text-red-700"
+          >
+            {{ error }}
+          </p>
+
+          <template v-if="result">
+            <dl
+              data-testid="graph-run-dialog-summary"
+              class="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 rounded border border-gray-200 bg-gray-50 px-2 py-1.5 font-mono text-[10px]"
+            >
+              <dt class="text-gray-400">tool</dt>
+              <dd data-testid="graph-run-summary-tool" class="truncate text-gray-800">
+                {{ result.toolName }}
+              </dd>
+              <template v-if="result.toolVersion">
+                <dt class="text-gray-400">version</dt>
+                <dd data-testid="graph-run-summary-version" class="text-gray-800">
+                  {{ result.toolVersion }}
+                </dd>
+              </template>
+              <dt class="text-gray-400">pipeline</dt>
+              <dd
+                data-testid="graph-run-summary-pipeline"
+                class="truncate text-gray-800"
+                :title="result.pipelineId"
+              >
+                {{ result.pipelineId }}
+              </dd>
+              <dt class="text-gray-400">duration</dt>
+              <dd data-testid="graph-run-summary-duration" class="tabular-nums text-gray-800">
+                {{ result.durationMs }}ms
+              </dd>
+              <dt class="text-gray-400">input</dt>
+              <dd data-testid="graph-run-summary-input-bytes" class="tabular-nums text-gray-800">
+                {{ formatBytes(result.inputBytes) }}
+              </dd>
+              <dt class="text-gray-400">output</dt>
+              <dd data-testid="graph-run-summary-output-bytes" class="tabular-nums text-gray-800">
+                {{ formatBytes(result.outputBytes) }}
+              </dd>
+              <dt class="text-gray-400">logs</dt>
+              <dd data-testid="graph-run-summary-logs" class="tabular-nums text-gray-800">
+                {{ result.logCount ?? result.logs.length }}
+              </dd>
+              <template v-if="runId">
+                <dt class="text-gray-400">run</dt>
+                <dd data-testid="graph-run-summary-run" class="truncate text-gray-500" :title="runId">
+                  {{ runId }}
+                </dd>
+              </template>
+            </dl>
+
+            <div class="mt-2">
+              <ToolRunView compact :result="result" :input="submittedInput" @toast="emit('toast', $event)" />
+            </div>
+          </template>
+        </template>
+      </div>
+
+      <footer class="flex items-center justify-end gap-1.5 border-t border-gray-200 px-3 py-2">
+        <template v-if="phase === 'form'">
+          <button
+            type="button"
+            data-testid="graph-run-generate"
+            class="mr-auto rounded border border-gray-300 bg-white px-2 py-1 text-[11px] text-gray-600 hover:bg-gray-100"
+            title="Fill with lorem-ipsum test values"
+            @click="generate"
+          >
+            Generate
+          </button>
+          <button
+            type="button"
+            data-testid="graph-run-dialog-cancel"
+            class="rounded border border-gray-300 bg-gray-50 px-2 py-1 text-[11px] text-gray-700 hover:bg-gray-100"
+            @click="close"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            data-testid="graph-run-dialog-submit"
+            class="rounded border border-green-300 bg-green-50 px-2 py-1 text-[11px] font-medium text-green-700 hover:bg-green-100"
+            @click="submit"
+          >
+            Run
+          </button>
+        </template>
+
+        <template v-else>
+          <button
+            type="button"
+            data-testid="graph-run-dialog-again"
+            class="mr-auto rounded border border-gray-300 bg-white px-2 py-1 text-[11px] text-gray-600 hover:bg-gray-100"
+            title="Back to the input form"
+            @click="again"
+          >
+            \u2190 Again
+          </button>
+          <button
+            v-if="result"
+            type="button"
+            data-testid="graph-run-dialog-details"
+            class="rounded border border-gray-300 bg-white px-2 py-1 text-[11px] text-gray-600 hover:bg-gray-100"
+            title="Open the tool run tab"
+            @click="emit('details')"
+          >
+            Details
+          </button>
+          <button
+            type="button"
+            data-testid="graph-run-dialog-done"
+            class="rounded border border-gray-300 bg-gray-50 px-2 py-1 text-[11px] text-gray-700 hover:bg-gray-100"
+            @click="close"
+          >
+            Close
+          </button>
+        </template>
       </footer>
     </section>
   </div>

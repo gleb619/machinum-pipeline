@@ -6,7 +6,9 @@
  * `settings.ui.editor.autosave` policy.
  */
 
+import type { PipelineGraphNode } from '../graph/api'
 import type { AutosaveMode } from '../lib/ui-settings'
+import type { EditorCursorStep } from './editor-run-actions'
 
 export interface EditorPaneProps {
   /** Pipeline `declared` name (the canonical `mt.json` spelling). */
@@ -22,6 +24,16 @@ export interface EditorPaneProps {
    * run request succeeds.
    */
   autosave?: AutosaveMode
+  /**
+   * Selected pipeline export when the file declares more than one. Threaded into the
+   * `run-step`/`replay-step` payload; omitted for a single-pipeline file.
+   */
+  pipelineName?: string
+  /**
+   * Graph nodes for the declared file. The pane fetches `GET /api/pipelines/graph` itself when
+   * absent (cached per declared), so the VS Code webview can reuse the same cursor mapping.
+   */
+  graphNodes?: readonly PipelineGraphNode[]
 }
 
 /**
@@ -41,6 +53,11 @@ export interface EditorPaneFooterState {
   problems: number
   /** Last save failure; cleared by the next edit or a successful save. */
   error: string
+  /**
+   * A graph step is mapped under the Monaco caret, so Run/Replay are available. Optional so a
+   * partial footer snapshot (tests, VS Code host) stays assignable.
+   */
+  hasStep?: boolean
 }
 
 /** Imperative methods exposed through a template `ref`. */
@@ -57,6 +74,17 @@ export interface EditorPaneHandle {
   find(): void
   /** Jump to the next Monaco marker. */
   problems(): void
+  /**
+   * Run / replay the step under the caret. The pane only emits `run-step`/`replay-step`; App owns
+   * the API call (and adds `stopAfter` for a replay).
+   *
+   * Optional only so minimal pane doubles (VS Code webview host, header stubs) that mirror the
+   * buffer API stay assignable; the Studio pane always provides them.
+   */
+  runAtCursor?(): void
+  replayAtCursor?(): void
+  /** Reactive step under the caret, or `null` when the caret is not on a step. */
+  readonly cursorStep?: EditorCursorStep | null
   /** Reactive snapshot for the workspace-header footer. */
   footer: EditorPaneFooterState
 }

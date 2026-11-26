@@ -8,6 +8,12 @@ export interface InspectCheckpointNode {
   stepId: string
   state: string
   error?: string
+  /** Wall-clock timing when the engine recorded it (optional on older state files). */
+  startedAt?: string
+  finishedAt?: string
+  durationMs?: number
+  /** Relative log file for this step (`logs/<step>.log`). */
+  logFile?: string
   children?: InspectCheckpointNode[]
 }
 
@@ -44,13 +50,41 @@ export interface DebugSnapshot {
   runId: string
   pipelineId: string
   stepIndex: number
-  exchange: DebugExchange
+  /** Human step name/label when the backend can resolve it. */
+  step?: string
+  /** Exchange entering the step. Older snapshots only carry the post-step `exchange`. */
+  before?: DebugExchange
+  /** Exchange leaving the step. Falls back to `exchange` on older snapshots. */
+  after?: DebugExchange
+  /** Legacy post-step exchange; still used as the `after` fallback. */
+  exchange?: DebugExchange
+  durationMs?: number
   at: string
+}
+
+/** One per-step log file reported by `GET /api/runs/:id/inspect`. */
+export interface InspectLogFile {
+  /** Basename, e.g. `run.log` or `<stepId>.log`. */
+  name: string
+  lines: number
+  bytes: number
+}
+
+/** One row of the aggregated step timing list (backend addition; optional). */
+export interface InspectStepTiming {
+  stepId: string
+  state: string
+  startedAt?: string
+  finishedAt?: string
+  durationMs?: number
+  logFile?: string
 }
 
 export interface InspectDocument {
   runId: string
   pipelineId: string
+  /** `mt.json` relative path of the pipeline module, used to render the run flow graph. */
+  pipelineFile?: string
   state: string
   startedAt: string
   updatedAt: string
@@ -58,6 +92,10 @@ export interface InspectDocument {
   /** `null` for a normal run; present when the run paused on a replay-to-step stop. */
   debug?: DebugSnapshot | null
   logTail: string[]
+  /** Per-step log files (`logs/<step>.log`) present for this run. */
+  logFiles?: Array<InspectLogFile | string>
+  /** Aggregated step timings; falls back to the checkpoint tree when absent. */
+  steps?: InspectStepTiming[]
   deadLetters: InspectDeadLetter[]
   files: string[]
 }

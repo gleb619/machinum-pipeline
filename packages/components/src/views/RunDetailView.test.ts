@@ -5,20 +5,52 @@ import RunDetailView from './RunDetailView.vue'
 
 vi.mock('../lib/chrome-api', () => ({ fetchInspect: vi.fn() }))
 
+vi.mock('./RunFlowPane.vue', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    default: defineComponent({
+      name: 'RunFlowPaneStub',
+      props: {
+        pipelineFile: { type: String, default: null },
+        runStates: { type: Object, default: () => ({}) },
+        focusStepId: { type: String, default: null },
+      },
+      setup(props) {
+        return () =>
+          h('div', {
+            'data-testid': 'run-flow-stub',
+            'data-pipeline': props.pipelineFile ?? '',
+            'data-focus': props.focusStepId ?? '',
+            'data-states': JSON.stringify(props.runStates),
+          })
+      },
+    }),
+  }
+})
+
 const fetchInspectMock = vi.mocked(fetchInspect)
 
 const DOCUMENT: InspectDocument = {
   runId: 'abcdef12-3456',
   pipelineId: 'demo-pipe',
+  pipelineFile: 'pipelines/demo.ts',
   state: 'done',
   startedAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:01:04.000Z',
   checkpoint: {
-    stepId: 'source',
+    stepId: 'demo-pipe#1',
     state: 'done',
-    children: [{ stepId: 'tool', state: 'done' }],
+    children: [{ stepId: 'demo-pipe#2', state: 'done' }],
   },
-  logTail: ['[INFO] start', '[INFO] done'],
+  steps: [
+    { stepId: 'demo-pipe#1', state: 'done', durationMs: 12, logFile: 'logs/demo#1.log' },
+    { stepId: 'demo-pipe#2', state: 'done', durationMs: 1_200, logFile: 'logs/demo#2.log' },
+  ],
+  logTail: ['demo#1.log: [INFO] start', 'demo#2.log: [INFO] done'],
+  logFiles: [
+    { name: 'demo#1.log', lines: 2, bytes: 80 },
+    { name: 'demo#2.log', lines: 1, bytes: 42 },
+  ],
   deadLetters: [],
   files: ['run.log', 'state.json'],
 }
@@ -26,21 +58,20 @@ const DOCUMENT: InspectDocument = {
 const DEBUG: DebugSnapshot = {
   runId: 'abcdef12-3456',
   pipelineId: 'demo-pipe',
-  stepIndex: 3,
-  exchange: {
-    id: 'exchange-7',
+  stepIndex: 2,
+  step: 'chapterValidator',
+  durationMs: 1_200,
+  before: {
+    id: 'exchange-before',
     item: { text: 'hello world' },
     meta: { chapterId: 'ch-1' },
-    variables: [
-      {
-        id: 'var-1',
-        name: 'summary',
-        qualifier: 'new',
-        value: 'short',
-        timestamp: '2026-01-01T00:00:05.000Z',
-        ephemeral: false,
-      },
-    ],
+    variables: [],
+  },
+  after: {
+    id: 'exchange-after',
+    item: { text: 'hello world!' },
+    meta: { chapterId: 'ch-1' },
+    variables: [],
   },
   at: '2026-01-01T00:00:06.000Z',
 }
@@ -69,21 +100,133 @@ describe('RunDetailView', () => {
     wrapper.unmount()
   })
 
-  it('renders the header and the Markdown report after loading', async () => {
+  it('defaults to the split mode when the pipeline file is known', async () => {
     const wrapper = mountView()
     await flushPromises()
 
     expect(fetchInspectMock).toHaveBeenCalledWith('abcdef12-3456')
-    const header = wrapper.get('header').text()
-    expect(header).toContain('Run abcdef12-3456')
-    expect(header).toContain('DONE')
-    expect(header).toContain('demo-pipe')
-    expect(wrapper.find('[data-testid="run-detail-loading"]').exists()).toBe(false)
+    expect(wrapper.get('header').text()).toContain('Run abcdef12-3456')
+    expect(wrapper.get('header').text()).toContain('DONE')
+    expect(wrapper.get('[data-testid="run-mode-split"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[data-testid="run-flow-stub"]').attributes('data-pipeline')).toBe(
+      'pipelines/demo.ts',
+    )
+    expect(wrapper.get('[data-testid="run-detail-pipeline-link"]').attributes('href')).toBe(
+      '#/p/pipelines/demo.ts',
+    )
+    wrapper.unmount()
+  })
 
-    const log = wrapper.get('[data-testid="markdown-log"]')
-    expect(log.get('h1').text()).toBe('Run abcdef12')
-    expect(log.get('pre code').text()).toContain('[INFO] start')
-    expect(log.text()).toContain('None.')
+  it('falls back to Info when the run names no pipeline file', async () => {
+    fetchInspectMock.mockResolvedValue({ ...DOCUMENT, pipelineFile: undefined })
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="run-mode-info"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[data-testid="run-flow-stub"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="run-mode-split"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="run-mode-flow"]').attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('switches between info, split and flow modes', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    const info = wrapper.get('[data-testid="run-detail-info"]')
+
+    expect((info.element as HTMLElement).style.display).toBe('')
+    await wrapper.get('[data-testid="run-mode-flow"]').trigger('click')
+    expect((info.element as HTMLElement).style.display).toBe('none')
+    expect(wrapper.get('[data-testid="run-mode-flow"]').attributes('aria-pressed')).toBe('true')
+
+    await wrapper.get('[data-testid="run-mode-info"]').trigger('click')
+    expect((info.element as HTMLElement).style.display).toBe('')
+    expect(wrapper.find('[data-testid="run-flow-stub"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows the checkpoint tree, step timings and aggregated logs', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="run-detail-checkpoint-summary"]').text()).toContain('2 / 2')
+    expect(wrapper.find('[data-testid="run-detail-step-demo-pipe#2"]').exists()).toBe(true)
+    const timing = wrapper.get('[data-testid="run-detail-timing-demo-pipe#2"]')
+    expect(timing.text()).toContain('demo-pipe#2')
+    expect(timing.text()).toContain('1s')
+    expect(wrapper.get('[data-testid="run-detail-log-lines"]').text()).toContain('[INFO] done')
+    expect(wrapper.get('[data-testid="run-detail-log-file-demo-1-log"]').text()).toBe('demo#1.log')
+    wrapper.unmount()
+  })
+
+  it('filters logs and can focus a timing row in the flow', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="run-detail-timing-demo-pipe#2"]').trigger('click')
+    expect(wrapper.get('[data-testid="run-flow-stub"]').attributes('data-focus')).toBe(
+      'demo-pipe#2',
+    )
+
+    await wrapper.get('[data-testid="run-detail-log-filter"]').setValue('start')
+    expect(wrapper.get('[data-testid="run-detail-log-lines"]').text()).toContain('[INFO] start')
+    expect(wrapper.get('[data-testid="run-detail-log-lines"]').text()).not.toContain('done')
+
+    await wrapper.get('[data-testid="run-detail-log-file-demo-2-log"]').trigger('click')
+    expect(
+      (wrapper.get('[data-testid="run-detail-log-filter"]').element as HTMLInputElement).value,
+    ).toBe('demo#2.log')
+    wrapper.unmount()
+  })
+
+  it('renders the replay snapshot before and after with pretty/raw views', async () => {
+    fetchInspectMock.mockResolvedValue({ ...DOCUMENT, debug: DEBUG })
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="run-detail-debug-step"]').text()).toContain('step 2')
+    expect(wrapper.get('[data-testid="run-detail-debug-step"]').text()).toContain(
+      'chapterValidator',
+    )
+    expect(wrapper.get('[data-testid="run-detail-debug-before-item"]').text()).toContain(
+      'hello world',
+    )
+    expect(wrapper.get('[data-testid="run-detail-debug-after-item"]').text()).toContain(
+      'hello world!',
+    )
+
+    await wrapper.get('[data-testid="run-detail-debug-view-raw"]').trigger('click')
+    expect(wrapper.get('[data-testid="run-detail-debug-before-item"]').text()).toBe(
+      '{"text":"hello world"}',
+    )
+    wrapper.unmount()
+  })
+
+  it('copies the run id from the header', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="run-detail-copy-id"]').trigger('click')
+    await flushPromises()
+
+    expect(writeText).toHaveBeenCalledWith('abcdef12-3456')
+    expect(wrapper.text()).toContain('Run id copied')
+    wrapper.unmount()
+  })
+
+  it('opens the runtime explain drawer from Inspect', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="run-inspect-drawer"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="run-detail-inspect"]').trigger('click')
+
+    const drawer = wrapper.get('[data-testid="run-inspect-drawer"]')
+    expect(drawer.get('[data-testid="markdown-log"]').text()).toContain('Run explain')
+    await drawer.get('[data-testid="run-inspect-close"]').trigger('click')
+    expect(wrapper.find('[data-testid="run-inspect-drawer"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -98,7 +241,7 @@ describe('RunDetailView', () => {
 
     expect(fetchInspectMock).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[data-testid="run-detail-error"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="markdown-log"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="run-detail-info"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -113,26 +256,21 @@ describe('RunDetailView', () => {
     wrapper.unmount()
   })
 
-  it('copies the generated Markdown through the clipboard', async () => {
+  it('copies the Markdown report through the clipboard', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText },
-    })
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
     const wrapper = mountView()
     await flushPromises()
 
     await wrapper.get('[data-testid="run-detail-copy"]').trigger('click')
     await flushPromises()
 
-    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('# Run abcdef12'))
-    expect(wrapper.text()).toContain('Copied')
+    expect(writeText).toHaveBeenCalledTimes(1)
+    expect(String(writeText.mock.calls[0]?.[0])).toContain('# Run abcdef12')
     wrapper.unmount()
   })
 
-  it('reports a failed copy without throwing', async () => {
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
-    Object.defineProperty(document, 'execCommand', { configurable: true, value: undefined })
+  it('reports an unavailable clipboard instead of throwing', async () => {
     const wrapper = mountView()
     await flushPromises()
 
@@ -140,166 +278,6 @@ describe('RunDetailView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Copy failed')
-    wrapper.unmount()
-  })
-
-  it('expands the compact inspect panel with checkpoint, dead letters and log', async () => {
-    const withLetters: InspectDocument = {
-      ...DOCUMENT,
-      deadLetters: [
-        {
-          timestamp: '2026-01-01T00:00:30.000Z',
-          stepId: 'tool',
-          error: { name: 'Error', message: 'boom' },
-        },
-      ],
-    }
-    fetchInspectMock.mockResolvedValue(withLetters)
-    const wrapper = mountView()
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="run-detail-inspect-panel"]').exists()).toBe(false)
-    const inspect = wrapper.get('[data-testid="run-detail-inspect"]')
-    expect(inspect.attributes('aria-expanded')).toBe('false')
-    await inspect.trigger('click')
-
-    expect(wrapper.find('[data-testid="run-detail-inspect-panel"]').exists()).toBe(true)
-    expect(inspect.attributes('aria-expanded')).toBe('true')
-    const checkpoint = wrapper.get('[data-testid="run-detail-inspect-checkpoint"]').text()
-    expect(checkpoint).toContain('source')
-    expect(checkpoint).toContain('tool')
-    expect(wrapper.get('[data-testid="run-detail-inspect-dead-letters"]').text()).toContain('boom')
-    expect(wrapper.get('[data-testid="run-detail-inspect-log"]').text()).toContain('[INFO] start')
-
-    await inspect.trigger('click')
-    expect(wrapper.find('[data-testid="run-detail-inspect-panel"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('shows the replay-to-step snapshot above the inspect toggle', async () => {
-    fetchInspectMock.mockResolvedValue({ ...DOCUMENT, state: 'paused', debug: DEBUG })
-    const wrapper = mountView()
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="run-detail-inspect-panel"]').exists()).toBe(false)
-    const panel = wrapper.get('[data-testid="run-detail-debug"]')
-    expect(panel.get('[data-testid="run-detail-debug-step"]').text()).toContain('demo-pipe')
-    expect(panel.get('[data-testid="run-detail-debug-step"]').text()).toContain('3')
-    expect(panel.get('[data-testid="run-detail-debug-at"]').text()).toBe('2026-01-01T00:00:06.000Z')
-    expect(panel.get('[data-testid="run-detail-debug-item"]').text()).toContain(
-      '"text": "hello world"',
-    )
-    expect(panel.get('[data-testid="run-detail-debug-meta"]').text()).toContain(
-      '"chapterId": "ch-1"',
-    )
-    expect(panel.get('[data-testid="run-detail-debug-variables"]').text()).toContain(
-      '"name": "summary"',
-    )
-    wrapper.unmount()
-  })
-
-  it('hides the debug panel for a normal run', async () => {
-    fetchInspectMock.mockResolvedValue({ ...DOCUMENT, debug: null })
-    const wrapper = mountView()
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="run-detail-debug"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('hides the debug panel when inspect omits the field', async () => {
-    const wrapper = mountView()
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="run-detail-debug"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('shows the elapsed duration with the raw range in the title', async () => {
-    const wrapper = mountView()
-    await flushPromises()
-
-    const duration = wrapper.get('[data-testid="run-detail-duration"]')
-    expect(duration.text()).toBe('1m 04s')
-    expect(duration.attributes('title')).toBe('2026-01-01T00:00:00.000Z → 2026-01-01T00:01:04.000Z')
-    wrapper.unmount()
-  })
-
-  it('filters the log lines and reports an empty match', async () => {
-    const wrapper = mountView()
-    await flushPromises()
-    await wrapper.get('[data-testid="run-detail-inspect"]').trigger('click')
-
-    const filter = wrapper.get('[data-testid="run-detail-log-filter"]')
-    await filter.setValue('done')
-
-    let log = wrapper.get('[data-testid="run-detail-inspect-log"]')
-    expect(log.get('pre').text()).toBe('[INFO] done')
-    expect(log.find('[data-testid="run-detail-log-empty"]').exists()).toBe(false)
-
-    await filter.setValue('zzz')
-    log = wrapper.get('[data-testid="run-detail-inspect-log"]')
-    expect(log.find('pre').exists()).toBe(false)
-    expect(log.get('[data-testid="run-detail-log-empty"]').text()).toContain('No matching')
-    wrapper.unmount()
-  })
-
-  it('renders the checkpoint tree with a summary and not-reached markers', async () => {
-    fetchInspectMock.mockResolvedValue({
-      ...DOCUMENT,
-      checkpoint: {
-        stepId: 'source',
-        state: 'done',
-        children: [
-          { stepId: 'tool', state: 'pending' },
-          { stepId: 'bad', state: 'failed', error: 'boom' },
-        ],
-      },
-    })
-    const wrapper = mountView()
-    await flushPromises()
-    await wrapper.get('[data-testid="run-detail-inspect"]').trigger('click')
-
-    const summary = wrapper.get('[data-testid="run-detail-checkpoint-summary"]').text()
-    expect(summary).toContain('1 / 3')
-    expect(summary).toContain('1 failed')
-
-    const reached = wrapper.get('[data-testid="run-detail-step-source"]')
-    expect(reached.attributes('title')).toBeUndefined()
-
-    const pending = wrapper.get('[data-testid="run-detail-step-tool"]')
-    expect(pending.attributes('title')).toBe('Not reached')
-    expect(pending.classes()).toContain('text-gray-400')
-    expect(pending.attributes('style')).toContain('padding-left: 12px')
-
-    const failed = wrapper.get('[data-testid="run-detail-step-bad"]')
-    expect(failed.attributes('title')).toBeUndefined()
-    expect(failed.text()).toContain('boom')
-    wrapper.unmount()
-  })
-
-  it('shows a checkpoint empty state when no tree was persisted', async () => {
-    fetchInspectMock.mockResolvedValue({ ...DOCUMENT, checkpoint: null })
-    const wrapper = mountView()
-    await flushPromises()
-    await wrapper.get('[data-testid="run-detail-inspect"]').trigger('click')
-
-    expect(wrapper.find('[data-testid="run-detail-checkpoint-summary"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="run-detail-checkpoint-empty"]').text()).toContain(
-      'No checkpoint',
-    )
-    wrapper.unmount()
-  })
-
-  it('closes the inspect panel when the run id changes', async () => {
-    const wrapper = mountView()
-    await flushPromises()
-    await wrapper.get('[data-testid="run-detail-inspect"]').trigger('click')
-    expect(wrapper.find('[data-testid="run-detail-inspect-panel"]').exists()).toBe(true)
-
-    await wrapper.setProps({ runId: 'second-run' })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="run-detail-inspect-panel"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })

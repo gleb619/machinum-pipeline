@@ -196,6 +196,8 @@ interface ToolRunEntry {
 }
 const toolRuns = ref<Record<string, ToolRunEntry>>({})
 const lastToolRunId = ref<string | null>(null)
+const lastToolResult = ref<ToolRunResult | null>(null)
+const lastToolError = ref<string | null>(null)
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const activeComponent = computed<Component>(() => {
@@ -243,6 +245,16 @@ const activeRoute = computed<ViewName | null>(() => {
   if (!tab || tab.kind !== 'doc') return activeView.value
   if (activePipeline.value) return 'pipelines'
   return tab.id.startsWith('run:') ? 'runs' : null
+})
+
+/**
+ * Keep the sidebar panel in sync with the route: a `run:` tab must not keep showing the Pipelines
+ * list just because that was the last persisted panel (the rail already lights Runs).
+ */
+watch(activeRoute, (route) => {
+  if (route !== 'runs') return
+  if (ui.sidebar.panel !== 'pipelines' && ui.sidebar.panel !== null) return
+  uiStore.set({ sidebar: { panel: 'runs' } })
 })
 
 /** `declared` of the active `pipeline:` tab; the editor and graph panes only exist for those. */
@@ -413,6 +425,26 @@ function onGraphRun(
   })
 }
 
+/**
+ * Monaco footer Run: the footer exposes the step under the cursor; the pane never calls the run
+ * API. A tool step still starts the owning pipeline — the graph drawer owns tool-arg runs.
+ */
+function onEditorRunStep(payload: { declared: string; pipelineName?: string }): void {
+  void startPipeline(payload.declared, { pipelineName: payload.pipelineName })
+}
+
+/** Monaco footer Replay: start the owning pipeline and pause after the cursor step. */
+function onEditorReplayStep(payload: {
+  declared: string
+  pipelineName?: string
+  stepIndex: number
+}): void {
+  void startPipeline(payload.declared, {
+    pipelineName: payload.pipelineName,
+    stopAfter: { stepIndex: payload.stepIndex },
+  })
+}
+
 /** Graph node menu: replay starts a fresh run and pauses after the selected step. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onGraphReplay(
@@ -468,10 +500,12 @@ async function onGraphToolRun(payload: {
     input,
     ...(payload.pipelineName ? { pipelineName: payload.pipelineName } : {}),
   }
+  lastToolError.value = null
   try {
     const result = await runTool(request)
     toolRuns.value = { ...toolRuns.value, [result.id]: { result, input } }
     lastToolRunId.value = result.id
+    lastToolResult.value = result
     showToast(`Tool ${result.toolName} ran in ${result.durationMs}ms`, 'success')
     notifications.push({
       severity: 'success',
@@ -479,8 +513,10 @@ async function onGraphToolRun(payload: {
       message: result.id,
       source: 'tool',
     })
-    workspace.openTab(toolTab(result.id))
+    // The drawer owns phase 2; the tool tab stays available behind its Details button.
   } catch (failure) {
+    lastToolResult.value = null
+    lastToolError.value = errorText(failure)
     notifyFailure('Tool run failed', failure, 'tool', {
       label: 'Retry',
       run: () => void onGraphToolRun(payload),
@@ -937,6 +973,8 @@ onBeforeUnmount(() => {
                     :autosave="ui.editor.autosave"
                     @dirty-change="(dirty) => onPipelineDirty(activePipeline, dirty)"
                     @toast="onEditorToast"
+                    @run-step="onEditorRunStep"
+                    @replay-step="onEditorReplayStep"
                   />
                 </KeepAlive>
                 <div v-if="!activePipeline" class="h-full overflow-auto p-4">
@@ -969,11 +1007,14 @@ onBeforeUnmount(() => {
                   :declared="activePipeline"
                   @select-step="(loc) => editorRef?.revealLine(loc.line)"
                   :tool-run-id="lastToolRunId"
+                  :tool-result="lastToolResult"
+                  :tool-error="lastToolError"
                   @run-pipeline="onGraphRun"
                   @run-tool="onGraphToolRun"
                   @open-tool-run="onOpenToolRun"
                   @replay-pipeline="onGraphReplay"
                   @policy-change="onPolicyChange"
+                  @toast="onToast"
                 />
                 <div v-else class="h-full overflow-auto p-4 text-sm text-gray-500">
                   Open a pipeline to see its step graph.

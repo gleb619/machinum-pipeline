@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import type { GraphToolArg } from '../graph/api'
+import type { ToolRunResult } from '../lib/api'
 import GraphRunDialog from './GraphRunDialog.vue'
 
 const ARGS: GraphToolArg[] = [
@@ -19,6 +20,19 @@ const ARGS: GraphToolArg[] = [
     description: 'Fail on warnings',
   },
 ]
+
+const RESULT: ToolRunResult = {
+  id: 'tool-abc',
+  toolName: 'translate',
+  pipelineId: 'books',
+  toolVersion: '2.1.0',
+  output: { id: 'ex-1', variables: [{ name: 'lang', value: 'de' }] },
+  durationMs: 7,
+  inputBytes: 42,
+  outputBytes: 128,
+  logCount: 2,
+  logs: ['2026-01-01T00:00:00.000Z [INFO] translating', '2026-01-01T00:00:00.100Z [INFO] done'],
+}
 
 interface DialogNode {
   name: string
@@ -46,7 +60,7 @@ describe('GraphRunDialog', () => {
     expect(wrapper.find('[data-testid="json-input-editor"]').exists()).toBe(false)
   })
 
-  it('emits args and closes on submit', async () => {
+  it('emits args and keeps the drawer open in a pending state', async () => {
     const wrapper = dialog({ name: 'translate', args: ARGS })
 
     await wrapper.get('[data-testid="graph-run-arg-lang"]').setValue('de')
@@ -54,6 +68,93 @@ describe('GraphRunDialog', () => {
     await wrapper.get('[data-testid="graph-run-dialog-submit"]').trigger('click')
 
     expect(wrapper.emitted('run')).toEqual([[{ args: { lang: 'de', strict: 'true' } }]])
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+    expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('waiting')
+    expect(wrapper.get('[data-testid="graph-run-dialog-pending"]').text()).toContain('Starting')
+    expect(wrapper.find('[data-testid="graph-run-dialog-details"]').exists()).toBe(false)
+  })
+
+  it('switches phase 1 to phase 2 in place once the parent supplies a result', async () => {
+    const wrapper = dialog({ name: 'translate', args: ARGS })
+    await wrapper.get('[data-testid="graph-run-dialog-submit"]').trigger('click')
+    expect(wrapper.find('[data-testid="graph-run-dialog-summary"]').exists()).toBe(false)
+
+    await wrapper.setProps({ result: RESULT })
+
+    const dialogEl = wrapper.get('[data-testid="graph-run-dialog"]')
+    expect(dialogEl.attributes('data-phase')).toBe('result')
+    expect(wrapper.find('[data-testid="graph-run-dialog-pending"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="graph-run-dialog-summary"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="graph-run-summary-tool"]').text()).toBe('translate')
+    expect(wrapper.get('[data-testid="graph-run-summary-version"]').text()).toBe('2.1.0')
+    expect(wrapper.get('[data-testid="graph-run-summary-pipeline"]').text()).toBe('books')
+    expect(wrapper.get('[data-testid="graph-run-summary-duration"]').text()).toBe('7ms')
+    expect(wrapper.get('[data-testid="graph-run-summary-input-bytes"]').text()).toBe('42 B')
+    expect(wrapper.get('[data-testid="graph-run-summary-output-bytes"]').text()).toBe('128 B')
+    expect(wrapper.get('[data-testid="graph-run-summary-logs"]').text()).toBe('2')
+    expect(wrapper.get('[data-testid="graph-run-summary-run"]').text()).toBe('tool-abc')
+
+    // The tab view is embedded in the drawer (compact: no page header).
+    const view = wrapper.get('[data-testid="graph-run-dialog"] [data-testid="tool-run-view"]')
+    expect(view.text()).toContain('Output exchange')
+    expect(wrapper.find('[data-testid="tool-run-duration"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="tool-run-output"]').text()).toContain('ex-1')
+  })
+
+  it('shows the drawer-scoped input exchange in the embedded tool run view', async () => {
+    const wrapper = mount(GraphRunDialog, {
+      props: { node: { name: 'translate', args: ARGS }, open: true },
+    })
+    await wrapper.get('[data-testid="graph-run-arg-lang"]').setValue('de')
+    await wrapper.get('[data-testid="graph-run-dialog-submit"]').trigger('click')
+    await wrapper.setProps({ result: RESULT })
+
+    const input = JSON.parse(wrapper.get('[data-testid="tool-run-input"]').text()) as {
+      meta: { lang: string }
+      item?: string
+    }
+    expect(input.meta.lang).toBe('de')
+  })
+
+  it('renders a failure in place and offers Again/Close only', async () => {
+    const wrapper = dialog({ name: 'translate', args: [] })
+    await wrapper.get('[data-testid="graph-run-dialog-submit"]').trigger('click')
+    await wrapper.setProps({ error: "Tool 'translate' failed: kaboom" })
+
+    expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('result')
+    expect(wrapper.get('[data-testid="graph-run-dialog-error"]').text()).toContain('kaboom')
+    expect(wrapper.find('[data-testid="graph-run-dialog-summary"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="tool-run-view"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="graph-run-dialog-details"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="graph-run-dialog-again"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="graph-run-dialog-done"]').exists()).toBe(true)
+  })
+
+  it('returns to phase 1 through Again and resets when the node changes', async () => {
+    const wrapper = mount(GraphRunDialog, {
+      props: { node: { name: 'translate', args: ARGS }, open: true, result: RESULT },
+    })
+    expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('result')
+
+    await wrapper.get('[data-testid="graph-run-dialog-again"]').trigger('click')
+    expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('form')
+    expect(wrapper.find('[data-testid="graph-run-dialog-summary"]').exists()).toBe(false)
+    // Values survive the round-trip so a retry is one edit away.
+    expect(
+      (wrapper.get('[data-testid="graph-run-arg-lang"]').element as HTMLInputElement).value,
+    ).toBe('en')
+
+    await wrapper.setProps({ result: null })
+    await wrapper.setProps({ node: { name: 'summarize', args: [] } })
+    expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('form')
+    expect(wrapper.find('[data-testid="json-input-editor"]').exists()).toBe(true)
+  })
+
+  it('closes through the phase-2 Close button', async () => {
+    const wrapper = mount(GraphRunDialog, {
+      props: { node: { name: 'translate', args: [] }, open: true, result: RESULT },
+    })
+    await wrapper.get('[data-testid="graph-run-dialog-done"]').trigger('click')
     expect(wrapper.emitted('update:open')).toEqual([[false]])
   })
 
@@ -70,7 +171,8 @@ describe('GraphRunDialog', () => {
     expect(wrapper.emitted('run')).toEqual([
       [{ json: '{"item":"hello","meta":{},"variables":{}}' }],
     ])
-    expect(wrapper.emitted('update:open')).toEqual([[false]])
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+    expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('waiting')
   })
 
   it('blocks submit and shows the inline error for invalid JSON', async () => {
@@ -101,9 +203,14 @@ describe('GraphRunDialog', () => {
   it('places the Generate button left of Cancel and fills every arg with varying test values', async () => {
     const wrapper = dialog({ name: 'translate', args: ARGS })
     const footer = wrapper.get('[data-testid="graph-run-dialog"] footer')
-    const order = (footer.element as HTMLElement).children
-    expect(order[0]?.getAttribute('data-testid')).toBe('graph-run-generate')
-    expect(order[1]?.getAttribute('data-testid')).toBe('graph-run-dialog-cancel')
+    const order = [...(footer.element as HTMLElement).children].map((child) =>
+      child.getAttribute('data-testid'),
+    )
+    expect(order).toEqual([
+      'graph-run-generate',
+      'graph-run-dialog-cancel',
+      'graph-run-dialog-submit',
+    ])
 
     const generate = wrapper.get('[data-testid="graph-run-generate"]')
     await generate.trigger('click')
@@ -198,47 +305,27 @@ describe('GraphRunDialog', () => {
     expect(wrapper.get('[data-testid="graph-run-dialog-brief-args"]').text()).toBe('2 args')
   })
 
-  it('offers a Details button next to Run only for a tool node and gates it on a result', async () => {
-    const plain = dialog({ name: 'translate', args: [] })
-    expect(plain.find('[data-testid="graph-run-dialog-details"]').exists()).toBe(false)
+  it('offers Details only in phase 2 and emits details to open the run tab', async () => {
+    const form = dialog({ name: 'translate', args: [] })
+    expect(form.find('[data-testid="graph-run-dialog-details"]').exists()).toBe(false)
+    expect(form.find('[data-testid="graph-run-dialog-again"]').exists()).toBe(false)
 
-    const pending = mount(GraphRunDialog, {
-      props: { node: { name: 'translate', args: [] }, open: true, showDetails: true },
-    })
-    const button = pending.get('[data-testid="graph-run-dialog-details"]')
-    expect(button.attributes('disabled')).toBeDefined()
-    expect(button.attributes('title')).toBe('Run the tool first')
-    await button.trigger('click')
-    expect(pending.emitted('details')).toBeUndefined()
-
-    // The button sits immediately before Run (after Generate and Cancel).
-    const footer = pending.get('[data-testid="graph-run-dialog"] footer')
-    const order = [...(footer.element as HTMLElement).children].map((child) =>
-      child.getAttribute('data-testid'),
-    )
-    expect(order).toEqual([
-      'graph-run-generate',
-      'graph-run-dialog-cancel',
-      'graph-run-dialog-details',
-      'graph-run-dialog-submit',
-    ])
-  })
-
-  it('emits details once a tool run produced a result', async () => {
     const wrapper = mount(GraphRunDialog, {
-      props: {
-        node: { name: 'translate', args: [] },
-        open: true,
-        showDetails: true,
-        detailsEnabled: true,
-      },
+      props: { node: { name: 'translate', args: [] }, open: true, result: RESULT },
     })
+    const footer = wrapper.get('[data-testid="graph-run-dialog"] footer')
+    expect(
+      [...(footer.element as HTMLElement).children].map((child) =>
+        child.getAttribute('data-testid'),
+      ),
+    ).toEqual(['graph-run-dialog-again', 'graph-run-dialog-details', 'graph-run-dialog-done'])
+
     const button = wrapper.get('[data-testid="graph-run-dialog-details"]')
     expect(button.attributes('disabled')).toBeUndefined()
-    expect(button.attributes('title')).toBe('Open the tool run details')
-
     await button.trigger('click')
     expect(wrapper.emitted('details')).toEqual([[]])
+    // The drawer never opens the tab itself: the parent does.
+    expect(wrapper.find('[data-testid="tool-run-view"]').exists()).toBe(true)
   })
 
   it('stays closed when the open prop is false', () => {

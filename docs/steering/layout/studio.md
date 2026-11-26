@@ -110,6 +110,9 @@ Keys: `Ctrl+Enter` run, `Ctrl+S` save, `Ctrl+B` sidebar, `Ctrl+J` focus graph, `
   slashes, so it travels as a query parameter, never as one URL segment); v1 may be read-only.
 - Editor owns the source of truth; graph never writes back. Saves respect
   `settings.ui.editor.autosave`; the workspace-header actions and `Ctrl/Cmd+S` always save immediately. The old pane footer is gone.
+- Run / Replay at the cursor live in the same header actions (`Ctrl/Cmd+Enter` runs, `Ctrl/Cmd+Shift+Enter`
+  replays to the step). The line→step mapping is a pure helper (`panes/editor-run-actions.ts`) fed by
+  `PipelineGraphNode.loc`; the VS Code extension reuses the same helper and handle commands.
 - The pane is only mounted on a `pipeline:` tab. Every other tab keeps the main pane full width in
   all three layout modes, so a `run:` / `router:` / `workers:` / `info` screen never shows the flow
   pane or a stale editor.
@@ -150,6 +153,15 @@ and the default theme once; override colours with the §5 palette.
   its call site in the editor (`editor.revealLineInCenter`) when `step.loc` is present.
 - **Resize**: `ResizeObserver` on the pane, debounced 150 ms, then `fitView`. Container needs explicit height.
 - Components: Background (dots), Controls (bottom-left), MiniMap (bottom-right, hidden under 1100 px).
+
+### 10.5b Run detail
+
+A run tab mirrors the pipeline workspace: Info / Split / Flow modes. The info side shows state,
+duration, checkpoint tree, step timings, file chips for `logs/*.log`, the merged log tail and the
+replay snapshot (`before`/`after` exchange). The flow side embeds the read-only graph with per-node
+run states; running nodes pulse and edges animate while the run is live. `run-detail-inspect` opens a
+right drawer with the agent-readable run explain (same Markdown style as pipeline Explain), not an
+inline toggle.
 
 ### 10.6 Splitter
 

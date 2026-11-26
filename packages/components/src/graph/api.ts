@@ -80,7 +80,7 @@ export interface PipelineGraphNode {
   readonly args?: readonly GraphToolArg[]
   /** Runtime annotations of a tool/filter step. */
   readonly annotations?: readonly GraphAnnotation[]
-  readonly loc?: StepLocation
+  readonly loc?: StepLocation & { readonly file?: string }
   /** Parallel lanes of a `fork` step, one per nested pipeline. */
   readonly branches?: readonly PipelineGraphBranch[]
   /** Nested pipeline of a `subflow`/`batch` step. */

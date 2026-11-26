@@ -11,7 +11,16 @@ import {
   watch,
   watchEffect,
 } from 'vue'
+import { fetchPipelineGraph } from '../graph/api'
 import { savePipelineSource } from '../lib/api'
+import {
+  type EditorCursorStep,
+  type EditorGraphNode,
+  type EditorStepPayload,
+  cursorStepAt,
+  replayAction,
+  runAction,
+} from './editor-run-actions'
 import { EDITOR_TEXT } from './editor-text'
 import { type EditorTheme, documentTheme, editorTheme, observeDocumentTheme } from './editor-theme'
 import { fetchSource } from './source'
@@ -37,6 +46,10 @@ import type {
  * The pane renders no chrome of its own: the save/format/find/problems/revert footer lives in the
  * workspace header and talks to this pane through {@link EditorPaneHandle} (`footer` snapshot +
  * action methods).
+ *
+ * Run/Replay from the editor use the same contract as the graph node menu: the cursor line maps
+ * to a graph step (`editor-run-actions.ts`), and the pane emits `run-step`/`replay-step` — it never
+ * calls the run API itself, so App owns save-before-run and `stopAfter`.
  */
 const EditorLoading = defineComponent({
   name: 'EditorLoading',
@@ -81,6 +94,8 @@ const emit = defineEmits<{
   change: [text: string]
   'dirty-change': [dirty: boolean]
   toast: [message: string]
+  'run-step': [payload: EditorStepPayload]
+  'replay-step': [payload: EditorStepPayload]
 }>()
 
 const SOURCE_DEBOUNCE_MS = 500
@@ -94,6 +109,7 @@ const error = ref('')
 const saveError = ref('')
 const saving = ref(false)
 const problems = ref(0)
+const cursorLine = ref<number | null>(null)
 const theme = ref<EditorTheme>(editorTheme(documentTheme()))
 const editor = ref<PipelineCodeEditorHandle | null>(null)
 const dirty = computed(() => phase.value === 'ready' && text.value !== savedText.value)
@@ -108,6 +124,23 @@ const footer = reactive<EditorPaneFooterState>({
   disabled: true,
   problems: 0,
   error: '',
+  hasStep: false,
+})
+
+/** Graph nodes for this file: supplied by the caller or fetched once per declared pipeline. */
+const fetchedGraphNodes = ref<readonly EditorGraphNode[]>([])
+const graphCache = new Map<string, readonly EditorGraphNode[]>()
+let graphGeneration = 0
+
+const graphNodes = computed<readonly EditorGraphNode[]>(
+  () => props.graphNodes ?? fetchedGraphNodes.value,
+)
+
+/** Step under the caret; `null` while the caret is off a step or the graph is unknown. */
+const cursorStep = computed<EditorCursorStep | null>(() => {
+  const line = cursorLine.value
+  if (line === null) return null
+  return cursorStepAt(graphNodes.value, line)
 })
 
 watchEffect(() => {
@@ -116,6 +149,7 @@ watchEffect(() => {
   footer.disabled = phase.value !== 'ready'
   footer.problems = problems.value
   footer.error = saveError.value
+  footer.hasStep = phase.value === 'ready' && cursorStep.value !== null
 })
 
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -172,6 +206,27 @@ async function run(declared: string, token: number): Promise<void> {
     error.value = messageOf(failure)
     loadedFor = null
     phase.value = 'error'
+  }
+}
+
+async function loadGraph(declared: string): Promise<void> {
+  const cached = graphCache.get(declared)
+  if (cached) {
+    fetchedGraphNodes.value = cached
+    return
+  }
+  const token = ++graphGeneration
+  try {
+    const response = await fetchPipelineGraph(declared)
+    // Cursor mapping needs every export of the file: the caret sits in one source, not one export.
+    const nodes: readonly EditorGraphNode[] = response.pipelines.flatMap(
+      (pipeline) => pipeline.nodes,
+    )
+    graphCache.set(declared, nodes)
+    if (token === graphGeneration && props.declared === declared) fetchedGraphNodes.value = nodes
+  } catch {
+    // A missing graph only disables Run/Replay; the editor itself keeps working.
+    if (token === graphGeneration && props.declared === declared) fetchedGraphNodes.value = []
   }
 }
 
@@ -236,10 +291,21 @@ watch(editor, (instance) => {
 
 watch(
   () => props.declared,
-  () => {
+  (declared) => {
     saveError.value = ''
     problems.value = 0
+    cursorLine.value = null
+    fetchedGraphNodes.value = declared ? (graphCache.get(declared) ?? []) : []
   },
+)
+
+watch(
+  () => [props.declared, props.active, props.graphNodes === undefined] as const,
+  ([declared, active, needsFetch]) => {
+    if (!needsFetch || !active || declared.length === 0) return
+    void loadGraph(declared)
+  },
+  { immediate: true },
 )
 
 function revealLine(line: number): void {
@@ -281,6 +347,49 @@ async function save(): Promise<void> {
   }
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onCursor(position: { line: number; col: number }): void {
+  cursorLine.value = position.line
+}
+
+/** Payload for the step under the caret, or `null` when the pane cannot address one. */
+function stepPayload(): EditorStepPayload | null {
+  const step = cursorStep.value
+  if (!step || phase.value !== 'ready' || saving.value) return null
+  return runAction({ declared: props.declared, step, pipelineName: props.pipelineName })
+}
+
+function runAtCursor(): void {
+  const payload = stepPayload()
+  if (payload) emit('run-step', payload)
+}
+
+function replayAtCursor(): void {
+  const step = cursorStep.value
+  if (!step || phase.value !== 'ready' || saving.value) return
+  emit(
+    'replay-step',
+    replayAction({ declared: props.declared, step, pipelineName: props.pipelineName }),
+  )
+}
+
+/**
+ * Ctrl/Cmd+Enter runs the step under the caret; Ctrl/Cmd+Shift+Enter replays to it.
+ *
+ * Monaco owns `Ctrl+S` inside its own action registry; these two live on the pane so the same
+ * mapping works with any focused child (the VS Code webview calls the exposed handle instead).
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onKeydown(event: KeyboardEvent): void {
+  if (!(event.ctrlKey || event.metaKey) || event.key !== 'Enter') return
+  const step = cursorStep.value
+  if (!step || phase.value !== 'ready' || saving.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  if (event.shiftKey) replayAtCursor()
+  else runAtCursor()
+}
+
 function revert(): void {
   if (phase.value !== 'ready' || !dirty.value) return
   text.value = savedText.value
@@ -318,6 +427,11 @@ defineExpose<EditorPaneHandle>({
   format: () => runEditorAction('format'),
   find: () => runEditorAction('find'),
   problems: () => runEditorAction('problems'),
+  runAtCursor,
+  replayAtCursor,
+  get cursorStep() {
+    return cursorStep.value
+  },
   footer,
 })
 </script>
@@ -327,6 +441,7 @@ defineExpose<EditorPaneHandle>({
     data-testid="editor-pane"
     class="editor-pane relative h-full w-full overflow-hidden"
     :aria-label="EDITOR_TEXT.ariaLabel"
+    @keydown.capture="onKeydown"
   >
     <div class="relative min-h-0 flex-1 overflow-hidden">
       <div
@@ -357,6 +472,7 @@ defineExpose<EditorPaneHandle>({
         :dirty="dirty"
         @update:value="onEditorChange"
         @save="save"
+        @cursor="onCursor"
         @markers="problems = $event"
       />
     </div>

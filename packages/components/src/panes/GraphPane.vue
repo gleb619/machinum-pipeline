@@ -39,7 +39,9 @@ import {
   nodeTypes,
   toStepNodeData,
 } from '../graph/nodes'
+import type { ToolRunResult } from '../lib/api'
 import { TEXT } from '../lib/contract'
+import type { RunNodeState } from '../lib/run-detail'
 import GraphRunDialog from './GraphRunDialog.vue'
 import type { GraphPaneHandle } from './types'
 
@@ -57,6 +59,16 @@ const props = defineProps<{
   declared?: string | null
   /** Id of the last successful standalone tool run, so the drawer can open its details tab. */
   toolRunId?: string | null
+  /** Latest standalone tool-run result; the drawer switches to its phase-2 summary and view. */
+  toolResult?: ToolRunResult | null
+  /** Latest tool-run failure; the drawer shows it in place of a result. */
+  toolError?: string | null
+  /** Runtime overlay: graph node id → checkpoint state (run detail view). */
+  runStates?: Record<string, RunNodeState>
+  /** Runtime overlay: node to highlight (step selected in the run Info pane). */
+  focusStepId?: string | null
+  /** Observer mode: node Run/Replay and the run dialog are disabled. */
+  readOnly?: boolean
 }>()
 
 type RetryStrategy = 'fixed' | 'linear' | 'exp'
@@ -71,6 +83,8 @@ const emit = defineEmits<{
   /** Tool-node Run: invoke one tool standalone (`mt tool` path), never the whole pipeline. */
   'run-tool': [payload: { pipelineName?: string; toolName: string; json?: string }]
   'open-tool-run': [toolRunId: string]
+  /** Clipboard acknowledgement from the drawer's embedded `ToolRunView`. */
+  toast: [message: string]
   'replay-pipeline': [payload: { pipelineName?: string; stopAfter?: { stepIndex: number } }]
   'policy-change': [
     payload: {
@@ -128,6 +142,48 @@ const nodeCountLabel = computed(() => {
 })
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const isEmpty = computed(() => graph.value !== null && graph.value.nodes.length === 0)
+/** Edges animate while at least one step is live. */
+const flowActive = computed(() =>
+  Object.values(props.runStates ?? {}).some((state) => state === 'running'),
+)
+
+/** Exact node-id match first, then a nested `::<id>` suffix (aggregate lanes). */
+function runStateFor(nodeId: string): RunNodeState | undefined {
+  const states = props.runStates
+  if (!states) return undefined
+  const direct = states[nodeId]
+  if (direct) return direct
+  for (const [id, state] of Object.entries(states)) {
+    if (nodeId.endsWith(`::${id}`)) return state
+  }
+  return undefined
+}
+
+function isFocused(nodeId: string): boolean {
+  const focus = props.focusStepId
+  if (!focus) return false
+  return nodeId === focus || nodeId.endsWith(`::${focus}`)
+}
+
+/** Add run-state/focus classes without touching the graph node shape itself. */
+function decorateRunNode(node: Node): Node {
+  if (node.type === 'group' || node.type === 'lane') return node
+  const state = runStateFor(node.id)
+  const focused = isFocused(node.id)
+  if (!state && !focused) return node
+  const classes = [node.class, state ? `run-state--${state}` : '', focused ? 'run-focus' : '']
+    .filter(Boolean)
+    .join(' ')
+  return {
+    ...node,
+    class: classes,
+    data: {
+      ...(node.data as Record<string, unknown>),
+      ...(state ? { runState: state } : {}),
+      ...(focused ? { focused: true } : {}),
+    },
+  } as Node
+}
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const hasDeclared = computed(() => Boolean(props.declared))
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -182,9 +238,6 @@ const flagsLabel = computed(() => {
 })
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedAnnotations = computed(() => selectedNode.value?.annotations ?? [])
-/** A tool step can be invoked standalone (`/api/tools/run`); its Run opens the tool drawer. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-const selectedIsTool = computed(() => selectedNode.value?.kind === 'tool')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedContainer = computed(() => {
   const container = selectedNode.value?.container
@@ -571,13 +624,14 @@ function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
 
   // Both literals are structurally Vue Flow nodes/edges; the casts keep vue-tsc out of the
   // library's recursive generics (TS2589) without weakening the runtime shape.
-  nodes.value = nextNodes
+  const active = flowActive.value
+  nodes.value = nextNodes.map(decorateRunNode)
   edges.value = expanded.edges.map((edge, edgeIndex) => ({
     id: `${edge.source}->${edge.target}:${edgeIndex}`,
     source: ownerToGroup.get(edge.source) ?? edge.source,
     target: ownerToGroup.get(edge.target) ?? edge.target,
     type: 'smoothstep',
-    animated: false,
+    animated: active,
     selectable: false,
     focusable: false,
     updatable: false,
@@ -688,7 +742,7 @@ function stepIndexOf(nodeId: string): number | undefined {
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function runSelected(): void {
-  if (!selectedNode.value) return
+  if (props.readOnly || !selectedNode.value) return
   runDialogOpen.value = true
 }
 
@@ -726,13 +780,14 @@ function onRunSubmit(payload: { args?: Record<string, string>; json?: string }):
 /** Drawer "Details" on a tool node: reopen the run tab produced by the last successful invoke. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function openToolRun(): void {
-  if (props.toolRunId) emit('open-tool-run', props.toolRunId)
+  const id = props.toolRunId ?? props.toolResult?.id
+  if (id) emit('open-tool-run', id)
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function replaySelected(): void {
   const node = selectedNode.value
-  if (!node) return
+  if (props.readOnly || !node) return
   const payload: { pipelineName?: string; stopAfter?: { stepIndex: number } } = actionPayload()
   // The aggregate graph has no single runnable pipeline; keep the process-wide fallback.
   if (!isAggregate.value) {
@@ -755,6 +810,14 @@ watch(
     void reload(declared, true)
   },
   { immediate: true },
+)
+
+watch(
+  () => [props.runStates, props.focusStepId] as const,
+  () => {
+    if (graph.value) applyGraph(graph.value, false)
+  },
+  { deep: true },
 )
 
 onMounted(() => {
@@ -1087,7 +1150,7 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
           </div>
         </section>
 
-        <div class="mt-2 grid grid-cols-2 gap-1">
+        <div v-if="!readOnly" class="mt-2 grid grid-cols-2 gap-1">
           <button
             type="button"
             data-testid="graph-action-run"
@@ -1155,12 +1218,14 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
       :node="selectedNode"
       :pipeline-name="runPipelineName"
       :container="selectedContainer?.label ?? selectedPipelineName"
-      :show-details="selectedIsTool"
-      :details-enabled="Boolean(toolRunId)"
+      :tool-run-id="toolRunId"
+      :result="toolResult ?? null"
+      :error="toolError ?? null"
       :open="runDialogOpen"
       @update:open="runDialogOpen = $event"
       @run="onRunSubmit"
       @details="openToolRun"
+      @toast="emit('toast', $event)"
     />
   </div>
 </template>
@@ -1181,6 +1246,37 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
 
 .graph-surface :deep(.vue-flow__node) {
   font: inherit;
+}
+
+.graph-surface :deep(.vue-flow__node.run-state--done > div:first-child) {
+  border-color: rgb(var(--green-400));
+}
+
+.graph-surface :deep(.vue-flow__node.run-state--failed > div:first-child) {
+  border-color: rgb(var(--red-400));
+}
+
+.graph-surface :deep(.vue-flow__node.run-state--paused > div:first-child) {
+  border-color: rgb(var(--amber-400));
+}
+
+.graph-surface :deep(.vue-flow__node.run-state--running > div:first-child) {
+  border-color: rgb(var(--blue-500));
+  animation: graph-run-pulse 1.6s ease-in-out infinite;
+}
+
+.graph-surface :deep(.vue-flow__node.run-focus > div:first-child) {
+  box-shadow: 0 0 0 2px rgb(var(--blue-400) / 0.55);
+}
+
+@keyframes graph-run-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(var(--blue-400) / 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgb(var(--blue-400) / 0);
+  }
 }
 
 .graph-surface :deep(.vue-flow__node-group) {

@@ -154,7 +154,7 @@ describe('App chrome', () => {
     await flushPromises()
 
     expect(vi.mocked(fetchInspect)).toHaveBeenCalledWith('abcdef12-3456')
-    expect(wrapper.find('[data-testid="run-detail-inspect-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="run-inspect-drawer"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -269,16 +269,34 @@ describe('App chrome', () => {
       input: { item: 'x' },
       pipelineName: 'stats',
     })
-    expect(wrapper.get('[data-testid="tool-run-input"]').text()).toContain('"item": "x"')
     expect(wrapper.get('[data-testid="toast-row"]').text()).toContain('Tool upper ran in 3ms')
+    // Phase 2 lives in the still-open graph drawer; the tool tab is only opened from Details.
+    const graph = wrapper.findComponent(GraphPane)
+    expect(graph.props('toolRunId')).toBe('tool-1')
+    expect(graph.props('toolResult')?.id).toBe('tool-1')
+    expect(wrapper.find('[data-testid="tool-run-input"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
 
-    // Returning to the pipeline tab re-mounts the graph with the id the drawer gates Details on.
-    const pipelineTab = wrapper
-      .findAll('[aria-label="Workspace tabs"] [role="tab"]')
-      .find((tab) => tab.text().includes('demo.ts'))
-    await pipelineTab?.trigger('click')
+  it('switches the sidebar panel to Runs when a run tab becomes active', async () => {
+    window.localStorage.setItem(
+      'mt-ui-settings',
+      JSON.stringify({
+        mode: 'editor',
+        split: 60,
+        sidebar: { collapsed: false, panel: 'pipelines' },
+        editor: { autosave: 'manual' },
+        policies: {},
+      }),
+    )
+    window.history.replaceState(null, '', '/#/runs/abcdef12-3456')
+    const wrapper = mount(App)
     await flushPromises()
-    expect(wrapper.findComponent(GraphPane).props('toolRunId')).toBe('tool-1')
+
+    expect(wrapper.find('[data-testid="sidebar-runs-filter"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="sidebar-pipelines-list"]').exists()).toBe(false)
+    const stored = JSON.parse(window.localStorage.getItem('mt-ui-settings') ?? '{}')
+    expect(stored.sidebar.panel).toBe('runs')
     wrapper.unmount()
   })
 

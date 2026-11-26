@@ -162,8 +162,16 @@ export interface ToolRunResult {
   id: string
   toolName: string
   pipelineId: string
+  /** `Tool.version` of the invoked tool, when the route could report it. */
+  toolVersion?: string
   output: unknown
   durationMs: number
+  /** UTF-8 byte length of the JSON-encoded exchange the tool received. */
+  inputBytes?: number
+  /** UTF-8 byte length of the JSON-encoded persisted output. */
+  outputBytes?: number
+  /** Number of log lines the tool emitted. */
+  logCount?: number
   logs: string[]
 }
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  type ToolRunResult,
   fetchRouterPanel,
   listPipelines,
   listRuns,
@@ -102,21 +103,33 @@ describe('savePipelineSource', () => {
 })
 
 describe('runTool', () => {
-  const result = {
+  const result: ToolRunResult = {
     id: 'tool-1',
     toolName: 'upper',
     pipelineId: 'demo',
+    toolVersion: '1.0.0',
     output: { id: 'ex-1', variables: [] },
     durationMs: 4,
+    inputBytes: 12,
+    outputBytes: 30,
+    logCount: 1,
     logs: ['[INFO] upper invoked'],
   }
 
   it('POSTs the declared/toolName/input envelope to /api/tools/run', async () => {
     const fetchMock = stubFetch(response(result))
 
-    await expect(
-      runTool({ declared: 'samples/demo.ts', toolName: 'upper', input: { item: 'x' } }),
-    ).resolves.toEqual(result)
+    const body = await runTool({
+      declared: 'samples/demo.ts',
+      toolName: 'upper',
+      input: { item: 'x' },
+    })
+    // The metrics the drawer's phase-2 summary reads survive the round-trip.
+    expect(body).toEqual(result)
+    expect(body.inputBytes).toBe(12)
+    expect(body.outputBytes).toBe(30)
+    expect(body.logCount).toBe(1)
+    expect(body.toolVersion).toBe('1.0.0')
     expect(fetchMock).toHaveBeenCalledWith('/api/tools/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

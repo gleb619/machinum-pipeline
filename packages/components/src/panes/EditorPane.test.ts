@@ -8,6 +8,7 @@ import { fetchSource } from './source'
 import type { EditorPaneHandle } from './types'
 
 const mocks = vi.hoisted(() => ({
+  fetchPipelineGraph: vi.fn(),
   revealLine: vi.fn(),
   focus: vi.fn(),
   format: vi.fn(),
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('./source', () => ({ fetchSource: vi.fn() }))
+vi.mock('../graph/api', () => ({ fetchPipelineGraph: mocks.fetchPipelineGraph }))
 vi.mock('../lib/api', () => ({ savePipelineSource: mocks.savePipelineSource }))
 
 vi.mock('./PipelineCodeEditor.vue', async () => {
@@ -30,7 +32,7 @@ vi.mock('./PipelineCodeEditor.vue', async () => {
         theme: { type: String, required: true },
         dirty: { type: Boolean, default: false },
       },
-      emits: ['update:value', 'change', 'save', 'markers'],
+      emits: ['update:value', 'change', 'save', 'markers', 'cursor'],
       setup(props, { expose }) {
         expose({
           revealLine: mocks.revealLine,
@@ -55,6 +57,13 @@ vi.mock('./PipelineCodeEditor.vue', async () => {
 })
 
 const fetchMock = vi.mocked(fetchSource)
+const graphMock = mocks.fetchPipelineGraph
+
+/** Minimal graph for the cursor mapping: a `source` on line 2 and a `tool` on line 4. */
+const GRAPH_NODES = [
+  { id: 'pipelines/a.ts#1', kind: 'source', name: 'file://', step: 'source', loc: { line: 2 } },
+  { id: 'pipelines/a.ts#2', kind: 'tool', name: 'wordCounter', step: 'tool', loc: { line: 4 } },
+] as const
 
 function sourceText(text: string) {
   return { declared: 'pipelines/a.ts', path: '/project/pipelines/a.ts', text }
@@ -78,6 +87,14 @@ function child(wrapper: Awaited<ReturnType<typeof loaded>>) {
   return wrapper.findComponent({ name: 'PipelineCodeEditor' })
 }
 
+async function moveCursor(
+  wrapper: Awaited<ReturnType<typeof loaded>>,
+  line: number,
+): Promise<void> {
+  child(wrapper).vm.$emit('cursor', { line, col: 1 })
+  await settle()
+}
+
 /** The pane handle the workspace header reads (`footer` snapshot + actions). */
 function handle(wrapper: { vm: unknown }): EditorPaneHandle {
   return wrapper.vm as unknown as EditorPaneHandle
@@ -91,6 +108,8 @@ async function edit(wrapper: Awaited<ReturnType<typeof loaded>>, text: string): 
 beforeEach(() => {
   vi.useFakeTimers()
   fetchMock.mockReset()
+  graphMock.mockReset()
+  graphMock.mockResolvedValue({ declared: 'pipelines/a.ts', pipelines: [] })
   for (const mock of Object.values(mocks)) mock.mockReset()
   document.documentElement.removeAttribute(THEME_ATTRIBUTE)
 })
@@ -392,6 +411,118 @@ describe('EditorPane', () => {
       disabled: false,
       problems: 0,
       error: '',
+      hasStep: false,
     })
+  })
+
+  it('maps the Monaco caret to the step at that line', async () => {
+    const wrapper = await loaded('a\nb\nc\nd', { graphNodes: GRAPH_NODES })
+
+    await moveCursor(wrapper, 1)
+    expect(handle(wrapper).cursorStep).toBeNull()
+    expect(handle(wrapper).footer.hasStep).toBe(false)
+
+    await moveCursor(wrapper, 4)
+    expect(handle(wrapper).cursorStep).toEqual({
+      stepIndex: 2,
+      line: 4,
+      name: 'wordCounter',
+      kind: 'tool',
+      toolName: 'wordCounter',
+    })
+    expect(handle(wrapper).footer.hasStep).toBe(true)
+  })
+
+  it('emits run-step/replay-step for the step under the caret', async () => {
+    const wrapper = await loaded('a\nb\nc\nd', {
+      graphNodes: GRAPH_NODES,
+      pipelineName: 'chain',
+    })
+    await moveCursor(wrapper, 4)
+
+    handle(wrapper).runAtCursor?.()
+    handle(wrapper).replayAtCursor?.()
+
+    expect(wrapper.emitted('run-step')).toEqual([
+      [
+        {
+          declared: 'pipelines/a.ts',
+          stepIndex: 2,
+          pipelineName: 'chain',
+          toolName: 'wordCounter',
+        },
+      ],
+    ])
+    expect(wrapper.emitted('replay-step')).toEqual([
+      [
+        {
+          declared: 'pipelines/a.ts',
+          stepIndex: 2,
+          pipelineName: 'chain',
+          toolName: 'wordCounter',
+        },
+      ],
+    ])
+  })
+
+  it('stays silent when the caret is not on a step', async () => {
+    const wrapper = await loaded('a\nb\nc\nd', { graphNodes: GRAPH_NODES })
+    await moveCursor(wrapper, 1)
+
+    handle(wrapper).runAtCursor?.()
+    handle(wrapper).replayAtCursor?.()
+
+    expect(wrapper.emitted('run-step')).toBeUndefined()
+    expect(wrapper.emitted('replay-step')).toBeUndefined()
+  })
+
+  it('fetches the graph once per declared pipeline when nodes are not supplied', async () => {
+    graphMock.mockResolvedValue({
+      declared: 'pipelines/a.ts',
+      pipelines: [{ name: 'a', nodes: [...GRAPH_NODES], edges: [] }],
+    })
+    const wrapper = await loaded('a\nb\nc\nd')
+    await settle()
+    expect(graphMock).toHaveBeenCalledTimes(1)
+    expect(graphMock).toHaveBeenCalledWith('pipelines/a.ts')
+
+    await moveCursor(wrapper, 4)
+    expect(handle(wrapper).cursorStep?.stepIndex).toBe(2)
+
+    await wrapper.setProps({ declared: 'pipelines/b.ts' })
+    await vi.advanceTimersByTimeAsync(500)
+    await settle()
+    expect(graphMock).toHaveBeenLastCalledWith('pipelines/b.ts')
+  })
+
+  it('keeps a failed graph fetch from breaking the editor', async () => {
+    graphMock.mockRejectedValue(new Error('graph unavailable'))
+    const wrapper = await loaded('a\nb')
+    await settle()
+
+    await moveCursor(wrapper, 2)
+    expect(handle(wrapper).cursorStep).toBeNull()
+    handle(wrapper).runAtCursor?.()
+    expect(wrapper.emitted('run-step')).toBeUndefined()
+    expect(wrapper.find('[data-testid="editor-code"]').exists()).toBe(true)
+  })
+
+  it('runs from Ctrl/Cmd+Enter and replays from Ctrl/Cmd+Shift+Enter', async () => {
+    const wrapper = await loaded('a\nb\nc\nd', { graphNodes: GRAPH_NODES })
+    const pane = wrapper.get('[data-testid="editor-pane"]')
+
+    await pane.trigger('keydown', { key: 'Enter', ctrlKey: true })
+    expect(wrapper.emitted('run-step')).toBeUndefined()
+
+    await moveCursor(wrapper, 4)
+    await pane.trigger('keydown', { key: 'Enter', ctrlKey: true })
+    await pane.trigger('keydown', { key: 'Enter', metaKey: true, shiftKey: true })
+
+    expect(wrapper.emitted('run-step')).toEqual([
+      [{ declared: 'pipelines/a.ts', stepIndex: 2, toolName: 'wordCounter' }],
+    ])
+    expect(wrapper.emitted('replay-step')).toEqual([
+      [{ declared: 'pipelines/a.ts', stepIndex: 2, toolName: 'wordCounter' }],
+    ])
   })
 })

@@ -8,6 +8,9 @@ import { EDITOR_TEXT } from './editor-text'
  * It mirrors the status bar's 24 px height so the chrome keeps one spacing language. The footer is
  * presentational: `EditorPane` owns the source/saved state and runs the Monaco commands, and the
  * workspace header renders this component (`embedded`) instead of the bottom of the editor pane.
+ *
+ * Run/Replay sit before Save because they act on the step under the caret; both stay disabled
+ * until the pane maps a graph step (`hasStep`), so the row never offers a dead action.
  */
 const props = withDefaults(
   defineProps<{
@@ -18,13 +21,23 @@ const props = withDefaults(
     problems?: number
     /** Last save failure; cleared by the next edit or successful save. */
     error?: string
+    /** A graph step is mapped under the editor caret; enables Run/Replay. */
+    hasStep?: boolean
     /**
      * Rendered inside the workspace header row: no own border/background, fills the free space and
      * may shrink instead of pushing the header controls out of view.
      */
     embedded?: boolean
   }>(),
-  { dirty: false, saving: false, disabled: false, problems: 0, error: '', embedded: false },
+  {
+    dirty: false,
+    saving: false,
+    disabled: false,
+    problems: 0,
+    error: '',
+    hasStep: false,
+    embedded: false,
+  },
 )
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -34,7 +47,14 @@ const rootClass = computed(() =>
     : 'h-6 shrink-0 flex items-center gap-1 border-t border-gray-300 bg-gray-100 px-2 text-[11px] text-gray-600',
 )
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const RUN_ACTION = { label: '▶ Run', title: 'Run step (Ctrl+Enter)' }
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const REPLAY_ACTION = { label: '↻ Replay', title: 'Replay to this step (Ctrl+Shift+Enter)' }
+
 const emit = defineEmits<{
+  run: []
+  replay: []
   save: []
   format: []
   find: []
@@ -75,6 +95,28 @@ function command(action: 'format' | 'find' | 'problems'): void {
       >{{ status }}</span
     >
 
+    <button
+      type="button"
+      data-testid="editor-run"
+      class="rounded px-1.5 py-0.5 hover:bg-gray-200 disabled:opacity-40"
+      :disabled="disabled || saving || !hasStep"
+      :title="RUN_ACTION.title"
+      :aria-label="RUN_ACTION.title"
+      @click="emit('run')"
+    >
+      {{ RUN_ACTION.label }}
+    </button>
+    <button
+      type="button"
+      data-testid="editor-replay"
+      class="rounded px-1.5 py-0.5 hover:bg-gray-200 disabled:opacity-40"
+      :disabled="disabled || saving || !hasStep"
+      :title="REPLAY_ACTION.title"
+      :aria-label="REPLAY_ACTION.title"
+      @click="emit('replay')"
+    >
+      {{ REPLAY_ACTION.label }}
+    </button>
     <button
       type="button"
       data-testid="editor-save"
