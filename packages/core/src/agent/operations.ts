@@ -154,7 +154,7 @@ export async function mtRun(args: AgentToolArgs, ctx: AgentToolContext): Promise
   const file = requiredStr(args, 'pipeline', 'mt_run')
   const name = str(args, 'name')
   await registerConfiguredFilters(ctx.cwd)
-  const runnable = await loadRunnable(projectPath(ctx, file), name)
+  const runnable = await loadRunnable(projectPath(ctx, file), name, { projectRoot: ctx.cwd })
   const global = await loadGlobalContext(ctx.cwd)
 
   if (isProcess(runnable)) {

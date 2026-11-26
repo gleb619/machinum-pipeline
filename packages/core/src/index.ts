@@ -391,8 +391,21 @@ export {
   PipelineBuilder,
   DEFAULT_BATCH_SIZE,
 } from './dsl.js'
-export { DEFAULT_SLOT, applyTemplate } from './slots.js'
+export { DEFAULT_SLOT, applyTemplate, canBindTemplate } from './slots.js'
 export type { SlotTemplateOptions } from './slots.js'
+export {
+  applySlotBinding,
+  applySlotBindings,
+  bindingsForPipeline,
+  loadSlotBindings,
+  parseSlotName,
+  parseSlotsConfig,
+} from './slot-binding.js'
+export type {
+  LoadedSlotBinding,
+  SlotBindingSettings,
+  SlotBindings,
+} from './slot-binding.js'
 export { createBatchScope } from './batch-scope.js'
 export type { LogLevel, ProcessInstall, ToolFn } from './dsl.js'
 export { itemArg, metaArg, variableArg } from './tool-args.js'
@@ -476,7 +489,11 @@ export type {
   PipelineNodeKind,
 } from './pipeline-graph.js'
 export { collectPipelines, loadRunnable } from './runnable-loader.js'
-export type { LoadRunnableOptions, Runnable } from './runnable-loader.js'
+export type {
+  CollectPipelinesOptions,
+  LoadRunnableOptions,
+  Runnable,
+} from './runnable-loader.js'
 export {
   parseFiltersConfig,
   registerConfiguredFilters,

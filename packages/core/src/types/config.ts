@@ -49,9 +49,34 @@ export interface MtConfig {
   settings?: Settings
   /** Named URI aliases (e.g. `{ "en": "md://./chapters/en" }`), surfaced as `settings.uris` */
   uris?: Record<string, string>
+  /** Project metadata: `slot` names the default slot for template holes (default `'main'`). */
+  meta?: MetaConfig
+  /**
+   * Slot templates applied to matching pipelines by `loadRunnable()`.
+   * Declaration order is outermost-first; a string is shorthand for `{ from }`.
+   */
+  slots?: Record<string, string | SlotBindingConfig>
   pipelines?: string[]
   /** Lifecycle hook pipeline modules (see {@link LifecycleScripts}). */
   scripts?: LifecycleScripts
+}
+
+/** `mt.json -> meta`. */
+export interface MetaConfig {
+  /** Default slot name for host endpoints and template holes without `?slot=` (default `'main'`). */
+  slot?: string
+}
+
+/** `mt.json -> slots.<name>` object form. */
+export interface SlotBindingConfig {
+  /** Project-(mt.json-)relative `.ts`/`.js` template module. */
+  from: string
+  /** Pipeline-id globs the template applies to (default `["*"]`). */
+  pipelines?: string[]
+  /** Pipeline-id globs to leave plain (takes precedence over `pipelines`). */
+  exclude?: string[]
+  /** `false` skips the binding without removing it (default `true`). */
+  enabled?: boolean
 }
 
 /** `mt.json -> remote`: default sync peer for `mt remote sync` and future remote runs. */

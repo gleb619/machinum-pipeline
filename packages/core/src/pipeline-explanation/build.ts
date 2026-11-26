@@ -28,7 +28,10 @@ export async function buildExplanation(
 ): Promise<PipelineExplanation> {
   // Project-scoped mt.json filters resolve at definition time inside the pipeline module.
   await registerConfiguredFilters(projectRoot)
-  const runnable = await loadRunnable(resolve(projectRoot, pipelineFile), pipelineName, options)
+  const runnable = await loadRunnable(resolve(projectRoot, pipelineFile), pipelineName, {
+    ...options,
+    projectRoot,
+  })
   const config = await readMtConfig(projectRoot)
   const settings = settingsOf(config)
   const defaults = effectiveDefaults(config)

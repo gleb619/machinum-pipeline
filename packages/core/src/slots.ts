@@ -176,6 +176,26 @@ function fillHole(
   return { uri: withInner(hole.uri, realUri) }
 }
 
+function noHoleError(op: string, id: string): TypeError {
+  return new TypeError(
+    `${op}: template '${id}' declares no slot hole — add ?slot=<name> to its .from()/.to() URI, or use a bare slot://?slot=<name> hole`,
+  )
+}
+
+/** True when the host endpoint for `role` is a real URI belonging to `slot`. */
+function hostEndpointSlotMatches(
+  steps: readonly PipelineStep[],
+  role: 'source' | 'target',
+  slot: string,
+  defaultSlot: string,
+): boolean {
+  const step = steps.find((candidate) => candidate.type === role)
+  const uri = step?.config.uri
+  if (typeof uri !== 'string' || uri.startsWith(SLOT_HOLE_SCHEME)) return false
+  const { slot: selected } = stripSlotParam(uri)
+  return (selected || defaultSlot) === slot
+}
+
 /** Steps a template contributes between its endpoints (its "tail"). */
 function templateTail(steps: readonly PipelineStep[]): PipelineStep[] {
   const sourceIndex = steps.findIndex((step) => step.type === 'source')
@@ -219,9 +239,7 @@ export function applyTemplate(
   const sourceHole = readHole(op, view, 'source', templateSteps[templateSourceIndex], defaultSlot)
   const targetHole = readHole(op, view, 'target', templateSteps[templateTargetIndex], defaultSlot)
   if (!sourceHole && !targetHole) {
-    throw new TypeError(
-      `${op}: template '${view.id}' declares no slot hole — add ?slot=<name> to its .from()/.to() URI, or use a bare slot://?slot=<name> hole`,
-    )
+    throw noHoleError(op, view.id)
   }
 
   const hostSteps = host.steps
@@ -281,6 +299,44 @@ export function applyTemplate(
     interceptors: interceptors.length > 0 ? interceptors : undefined,
     envDefaults: host.envDefaults,
   }
+}
+
+/**
+ * Whether `applyTemplate(host, template)` can run without error, for auto-binding.
+ *
+ * Returns `false` (instead of throwing) when the host has no endpoint for a slot the
+ * template declares: `mt.json` bindings are opt-in, so such a host stays plain.
+ * Structural template problems (no hole, malformed hole) still throw.
+ */
+export function canBindTemplate(
+  host: Pipeline,
+  template: Pipeline,
+  options: SlotTemplateOptions = {},
+): boolean {
+  const op = 'canBindTemplate'
+  if (!isPipeline(host)) {
+    throw new TypeError(`${op}: host must be an object with a string id and a steps array`)
+  }
+  const view = typeof template === 'object' && template !== null ? templateView(template) : template
+  if (!isPipeline(view)) {
+    throw new TypeError(`${op}: template must be an object with a string id and a steps array`)
+  }
+  const defaultSlot = options.defaultSlot ?? DEFAULT_SLOT
+  const templateSteps = view.steps
+  const templateSourceIndex = templateSteps.findIndex((step) => step.type === 'source')
+  const templateTargetIndex = templateSteps.findIndex((step) => step.type === 'target')
+  const sourceHole = readHole(op, view, 'source', templateSteps[templateSourceIndex], defaultSlot)
+  const targetHole = readHole(op, view, 'target', templateSteps[templateTargetIndex], defaultSlot)
+  if (!sourceHole && !targetHole) throw noHoleError(op, view.id)
+
+  const hostSteps = host.steps
+  if (sourceHole && !hostEndpointSlotMatches(hostSteps, 'source', sourceHole.slot, defaultSlot)) {
+    return false
+  }
+  if (targetHole && !hostEndpointSlotMatches(hostSteps, 'target', targetHole.slot, defaultSlot)) {
+    return false
+  }
+  return true
 }
 
 /**
