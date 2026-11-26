@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { Pane } from 'splitpanes'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.vue'
-import { runTool } from './lib/api'
+import { runTool, startRun } from './lib/api'
 import { fetchInspect, runInstall } from './lib/chrome-api'
 import EditorPane from './panes/EditorPane.vue'
 import GraphPane from './panes/GraphPane.vue'
@@ -392,6 +392,69 @@ describe('App chrome', () => {
     expect(toast.attributes('data-severity')).toBe('error')
     expect(toast.text()).toContain("Tool 'upper' failed: kaboom")
     expect(wrapper.find('[data-testid="tool-run-view"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('runs the whole pipeline from the editor CodeLens Run pipe', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    wrapper
+      .findComponent(EditorPane)
+      .vm.$emit('run-pipeline', { declared: 'samples/demo.ts', pipelineName: 'stats' })
+    await flushPromises()
+
+    expect(vi.mocked(startRun)).toHaveBeenCalledWith('samples/demo.ts', { pipelineName: 'stats' })
+    expect(wrapper.get('[data-testid="toast-row"]').text()).toContain('Run started (stats): run-1')
+    wrapper.unmount()
+  })
+
+  it('runs a tool step from the editor CodeLens and opens its tool-run tab', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    wrapper.findComponent(EditorPane).vm.$emit('run-step', {
+      declared: 'samples/demo.ts',
+      stepIndex: 2,
+      pipelineName: 'stats',
+      toolName: 'upper',
+      kind: 'tool',
+      args: [
+        { name: 'text', target: 'item', required: true, default: 'hi' },
+        { name: 'tag', target: 'variable' },
+      ],
+    })
+    await flushPromises()
+
+    expect(vi.mocked(runTool)).toHaveBeenCalledWith({
+      declared: 'samples/demo.ts',
+      toolName: 'upper',
+      pipelineName: 'stats',
+      input: { item: 'hi', meta: {}, variables: [{ name: 'tag', value: '' }] },
+    })
+    expect(wrapper.find('[data-testid="tool-run-view"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('replays from the editor CodeLens with stopAfter pointing at the step', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    wrapper.findComponent(EditorPane).vm.$emit('replay-step', {
+      declared: 'samples/demo.ts',
+      pipelineName: 'stats',
+      stepIndex: 3,
+      kind: 'flatMap',
+    })
+    await flushPromises()
+
+    expect(vi.mocked(startRun)).toHaveBeenCalledWith('samples/demo.ts', {
+      pipelineName: 'stats',
+      stopAfter: { stepIndex: 3 },
+    })
     wrapper.unmount()
   })
 })

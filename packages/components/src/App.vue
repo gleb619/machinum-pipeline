@@ -36,6 +36,7 @@ import { type AutosaveMode, type UiMode, createUiSettingsStore } from './lib/ui-
 import EditorPane from './panes/EditorPane.vue'
 import GraphPane from './panes/GraphPane.vue'
 import RunDrawer from './panes/RunDrawer.vue'
+import type { EditorStepArg, EditorStepPayload } from './panes/editor-run-actions'
 import type { EditorPaneHandle, GraphPaneHandle } from './panes/types'
 import HotkeyHost from './shell/HotkeyHost.vue'
 import PlaceholderPane from './shell/PlaceholderPane.vue'
@@ -474,19 +475,53 @@ function onGraphRun(
 }
 
 /**
- * Monaco footer Run: the footer exposes the step under the cursor; the pane never calls the run
- * API. A tool step still starts the owning pipeline — the graph drawer owns tool-arg runs.
+ * Turn a tool step's declared arguments into the exchange envelope the standalone tool contract
+ * expects (`{ item?, meta?, variables? }`), mirroring the graph drawer's args form.
  */
-function onEditorRunStep(payload: { declared: string; pipelineName?: string }): void {
+function editorToolInput(args: readonly EditorStepArg[]): unknown {
+  const envelope: {
+    item: unknown
+    meta: Record<string, unknown>
+    variables: Array<{ name: string; value: string }>
+  } = { item: null, meta: {}, variables: [] }
+  for (const arg of args) {
+    const value = arg.default ?? ''
+    if (arg.target === 'item') envelope.item = value
+    else if (arg.target === 'meta') envelope.meta[arg.name] = value
+    else envelope.variables.push({ name: arg.name, value })
+  }
+  return envelope
+}
+
+/**
+ * Editor CodeLens "Run pipe"/"Run": the whole declared pipeline (or the process child the tab
+ * declares). The pane never calls the run API; App owns the request.
+ */
+function onEditorRunPipeline(payload: { declared: string; pipelineName?: string }): void {
   void startPipeline(payload.declared, { pipelineName: payload.pipelineName })
 }
 
-/** Monaco footer Replay: start the owning pipeline and pause after the cursor step. */
-function onEditorReplayStep(payload: {
-  declared: string
-  pipelineName?: string
-  stepIndex: number
-}): void {
+/**
+ * Editor CodeLens "Run step"/caret Run. A tool step runs standalone through the same
+ * `run-tool` entry point the graph node menu uses (declared defaults prefilled) and its result
+ * opens in the tool-run view; structural steps start the owning pipeline.
+ */
+async function onEditorRunStep(payload: EditorStepPayload): Promise<void> {
+  if (payload.toolName) {
+    const toolRunId = await onGraphToolRun({
+      declared: payload.declared,
+      ...(payload.pipelineName ? { pipelineName: payload.pipelineName } : {}),
+      toolName: payload.toolName,
+      json: JSON.stringify(editorToolInput(payload.args ?? [])),
+    })
+    if (toolRunId) workspace.openTab(toolTab(toolRunId))
+    return
+  }
+  void startPipeline(payload.declared, { pipelineName: payload.pipelineName })
+}
+
+/** Editor CodeLens "Replay to here": start the owning pipeline and pause after that step. */
+function onEditorReplayStep(payload: EditorStepPayload): void {
   void startPipeline(payload.declared, {
     pipelineName: payload.pipelineName,
     stopAfter: { stepIndex: payload.stepIndex },
@@ -526,21 +561,26 @@ function onPolicyChange(payload: {
   uiStore.set({ policies: { ...current, nodes } })
 }
 
-/** Tool-node Run: parse the drawer JSON and invoke the tool through `POST /api/tools/run`. */
+/**
+ * Tool-node Run: parse the drawer JSON and invoke the tool through `POST /api/tools/run`.
+ * Returns the tool-run id so the editor CodeLens can open its view tab (the graph drawer shows
+ * the same result in place).
+ */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 async function onGraphToolRun(payload: {
+  declared?: string
   pipelineName?: string
   toolName: string
   json?: string
-}): Promise<void> {
-  const declared = activePipeline.value
-  if (!declared) return
+}): Promise<string | null> {
+  const declared = payload.declared ?? activePipeline.value
+  if (!declared) return null
   let input: unknown
   try {
     input = JSON.parse(payload.json ?? '{}')
   } catch {
     notifyFailure('Tool run failed', new Error('Invalid JSON input'), 'tool')
-    return
+    return null
   }
   const request = {
     declared,
@@ -562,6 +602,7 @@ async function onGraphToolRun(payload: {
       source: 'tool',
     })
     // The drawer owns phase 2; the tool tab stays available behind its Details button.
+    return result.id
   } catch (failure) {
     lastToolResult.value = null
     lastToolError.value = errorText(failure)
@@ -569,6 +610,7 @@ async function onGraphToolRun(payload: {
       label: 'Retry',
       run: () => void onGraphToolRun(payload),
     })
+    return null
   }
 }
 
@@ -1026,6 +1068,7 @@ onBeforeUnmount(() => {
                     :autosave="ui.editor.autosave"
                     @dirty-change="(dirty) => onPipelineDirty(activePipeline, dirty)"
                     @toast="onEditorToast"
+                    @run-pipeline="onEditorRunPipeline"
                     @run-step="onEditorRunStep"
                     @replay-step="onEditorReplayStep"
                   />

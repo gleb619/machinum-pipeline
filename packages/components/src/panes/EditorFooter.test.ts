@@ -31,7 +31,6 @@ describe('EditorFooter', () => {
   it('exposes one test id per editor action and the marker count', () => {
     const wrapper = mount(EditorFooter, { props: { problems: 4 } })
     for (const id of [
-      'editor-replay',
       'editor-save',
       'editor-format',
       'editor-find',
@@ -69,37 +68,21 @@ describe('EditorFooter', () => {
     expect(wrapper.emitted('revert')).toHaveLength(1)
   })
 
-  it('places Replay before Save with the shared shortcut in its title', () => {
+  it('no longer offers the always-disabled Replay button', () => {
     const wrapper = mount(EditorFooter, { props: { hasStep: true } })
-    const buttons = wrapper
+    expect(wrapper.find('[data-testid="editor-replay"]').exists()).toBe(false)
+    // The pane's CodeLens rows own Run/Replay now; the footer keeps only buffer actions.
+    const ids = wrapper
       .findAll('[data-testid^="editor-"]')
       .filter((node) => node.element.tagName === 'BUTTON')
-    const ids = buttons.map((node) => node.attributes('data-testid'))
-    expect(ids.indexOf('editor-replay')).toBeLessThan(ids.indexOf('editor-save'))
-    expect(wrapper.get('[data-testid="editor-replay"]').text()).toBe('↻ Replay')
-    expect(wrapper.get('[data-testid="editor-replay"]').attributes('title')).toBe(
-      'Replay to this step (Ctrl+Shift+Enter)',
-    )
-  })
-
-  it('disables Replay without a cursor step or while loading or saving', async () => {
-    const noStep = mount(EditorFooter)
-    expect(noStep.get('[data-testid="editor-replay"]').attributes('disabled')).toBeDefined()
-
-    const enabled = mount(EditorFooter, { props: { hasStep: true } })
-    expect(enabled.get('[data-testid="editor-replay"]').attributes('disabled')).toBeUndefined()
-
-    await enabled.setProps({ saving: true })
-    expect(enabled.get('[data-testid="editor-replay"]').attributes('disabled')).toBeDefined()
-
-    await enabled.setProps({ saving: false, disabled: true })
-    expect(enabled.get('[data-testid="editor-replay"]').attributes('disabled')).toBeDefined()
-  })
-
-  it('forwards Replay clicks', async () => {
-    const wrapper = mount(EditorFooter, { props: { hasStep: true } })
-    await wrapper.get('[data-testid="editor-replay"]').trigger('click')
-    expect(wrapper.emitted('replay')).toHaveLength(1)
+      .map((node) => node.attributes('data-testid'))
+    expect(ids).toEqual([
+      'editor-save',
+      'editor-format',
+      'editor-find',
+      'editor-problems',
+      'editor-revert',
+    ])
   })
 
   it('drops its own chrome and fills the row when embedded in the workspace header', () => {

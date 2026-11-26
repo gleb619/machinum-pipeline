@@ -2,13 +2,15 @@
 import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
 import TsWorker from 'monaco-editor/language/typescript/ts.worker?worker'
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { EditorTypingsPayload } from '../lib/editor-typings-api'
 import {
   editorTypingUri,
   fetchEditorTypings,
   readCachedEditorTypings,
 } from '../lib/editor-typings-api'
+import { registerEditorCodeLens, setEditorLenses } from './editor-codelens'
+import { type EditorLens, type EditorLensAction, applyLensEdit } from './editor-run-actions'
 import type { EditorTheme } from './editor-theme'
 import {
   MT_CORE_TYPINGS_FALLBACK,
@@ -29,15 +31,23 @@ import type { PipelineCodeEditorHandle } from './types'
  * are registered as `file:///node_modules/...` extra libs; the curated string is only the
  * fallback for a cold offline start. See `./editor-typings.ts` for the model URI / `paths` bridge.
  */
-const props = withDefaults(defineProps<{ value: string; theme: EditorTheme; dirty?: boolean }>(), {
-  dirty: false,
-})
+const props = withDefaults(
+  defineProps<{
+    value: string
+    theme: EditorTheme
+    dirty?: boolean
+    /** VS-Code-like inline actions, one row per pipeline step line (see `buildEditorLenses`). */
+    lenses?: readonly EditorLens[]
+  }>(),
+  { dirty: false, lenses: () => [] },
+)
 const emit = defineEmits<{
   cursor: [payload: { line: number; col: number }]
   'update:value': [text: string]
   change: [text: string]
   save: []
   markers: [count: number]
+  'lens-action': [action: EditorLensAction]
 }>()
 
 globalThis.MonacoEnvironment = {
@@ -158,17 +168,74 @@ function markerCount(): number {
   return monaco.editor.getModelMarkers({ resource: current.uri }).length
 }
 
+function countLineBreaks(value: string): number {
+  let count = 0
+  for (const char of value) {
+    if (char === '\n') count += 1
+  }
+  return count
+}
+
 function updateMarkers(): void {
   emit('markers', markerCount())
 }
 
+/**
+ * CodeLens rows live in a module singleton (`editor-codelens.ts`): Monaco registers them per
+ * language, and every kept-alive pane shares one model URI. The pane only decides which instance
+ * owns the shared model and publishes its rows. Lenses are pure decorations — no model edits, so
+ * undo/redo and the dirty flow are untouched.
+ */
+
+/**
+ * Lens lines this instance owns; shifted by edits, replaced when the graph re-registers.
+ *
+ * Every pane renders its own Monaco instance but they share one model URI, so only the pane that
+ * is currently on screen may publish lens rows and receive clicks (`KeepAlive` re-activation
+ * claims ownership).
+ */
+const ownerToken = {}
+let lensOwner: object | null = null
+let liveLenses: readonly EditorLens[] = []
+let lensRefreshTimer: ReturnType<typeof setTimeout> | undefined
+
+function ownsLenses(): boolean {
+  return lensOwner === ownerToken
+}
+
+function refreshLenses(): void {
+  if (!ownsLenses()) return
+  if (lensRefreshTimer !== undefined) clearTimeout(lensRefreshTimer)
+  lensRefreshTimer = setTimeout(() => {
+    lensRefreshTimer = undefined
+    if (!ownsLenses()) return
+    setEditorLenses(liveLenses, (action) => emit('lens-action', action))
+  }, 250)
+}
+
+/** This pane is the visible one: publish its rows and route lens clicks to its events. */
+function claimLenses(): void {
+  lensOwner = ownerToken
+  if (lensRefreshTimer !== undefined) clearTimeout(lensRefreshTimer)
+  lensRefreshTimer = undefined
+  setEditorLenses(liveLenses, (action) => emit('lens-action', action))
+}
+
+function releaseLenses(): void {
+  if (!ownsLenses()) return
+  lensOwner = null
+  setEditorLenses([], null)
+}
+
 function createEditor(): void {
   if (!host.value) return
+  registerEditorCodeLens()
   model = editorModel(props.value)
   const instance = monaco.editor.create(host.value, {
     model,
     theme: props.theme,
     automaticLayout: true,
+    codeLens: true,
     minimap: { enabled: false },
     scrollBeyondLastLine: false,
     renderLineHighlight: 'none',
@@ -179,13 +246,23 @@ function createEditor(): void {
     tabSize: 2,
   })
   editor = instance
+  liveLenses = props.lenses
+  claimLenses()
 
   instance.onDidChangeCursorPosition((event) => {
     emit('cursor', { line: event.position.lineNumber, col: event.position.column })
   })
-  instance.onDidChangeModelContent(() => {
+  instance.onDidChangeModelContent((event) => {
     if (applyingExternal) return
     const next = instance.getValue()
+    for (const change of event.changes) {
+      liveLenses = applyLensEdit(liveLenses, {
+        startLine: change.range.startLineNumber,
+        endLine: change.range.endLineNumber,
+        insertedLines: countLineBreaks(change.text),
+      })
+    }
+    if (event.changes.length > 0) refreshLenses()
     emit('update:value', next)
     emit('change', next)
     updateMarkers()
@@ -224,6 +301,11 @@ onMounted(() => {
   mountWhenStyled()
 })
 
+// Tab switch back to a kept-alive pane: that pane owns the shared model and its lens rows.
+onActivated(() => {
+  if (editor) claimLenses()
+})
+
 watch(
   () => [props.value, props.dirty] as const,
   ([next, dirty]) => {
@@ -235,6 +317,15 @@ watch(
       applyingExternal = false
     }
     updateMarkers()
+  },
+)
+
+watch(
+  () => props.lenses,
+  (next) => {
+    liveLenses = next ?? []
+    if (!ownsLenses()) return
+    claimLenses()
   },
 )
 
@@ -275,6 +366,10 @@ defineExpose<PipelineCodeEditorHandle>({ revealLine, focus, format, find, nextMa
 onBeforeUnmount(() => {
   if (frame !== undefined) cancelAnimationFrame(frame)
   frame = undefined
+  if (lensRefreshTimer !== undefined) clearTimeout(lensRefreshTimer)
+  lensRefreshTimer = undefined
+  releaseLenses()
+  liveLenses = []
   markerSubscription?.dispose()
   markerSubscription = undefined
   editor?.dispose()
@@ -321,5 +416,24 @@ onBeforeUnmount(() => {
 .code-editor-host :deep(.monaco-editor) {
   width: 100%;
   height: 100%;
+}
+
+/*
+ * Low-contrast CodeLens row: always visible (VS Code shows lenses permanently) but quiet, so it
+ * never competes with the code. Hover lifts it to the editor's normal link colour.
+ */
+.code-editor-host :deep(.codelens-decoration) {
+  font-size: 11px;
+  line-height: 16px;
+  opacity: 0.75;
+}
+
+.code-editor-host :deep(.codelens-decoration > a) {
+  color: rgb(110, 118, 129);
+}
+
+.code-editor-host :deep(.codelens-decoration > a:hover) {
+  color: rgb(37, 99, 235);
+  opacity: 1;
 }
 </style>

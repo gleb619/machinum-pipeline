@@ -31,8 +31,9 @@ vi.mock('./PipelineCodeEditor.vue', async () => {
         value: { type: String, required: true },
         theme: { type: String, required: true },
         dirty: { type: Boolean, default: false },
+        lenses: { type: Array, default: () => [] },
       },
-      emits: ['update:value', 'change', 'save', 'markers', 'cursor'],
+      emits: ['update:value', 'change', 'save', 'markers', 'cursor', 'lens-action'],
       setup(props, { expose }) {
         expose({
           revealLine: mocks.revealLine,
@@ -450,6 +451,7 @@ describe('EditorPane', () => {
           stepIndex: 2,
           pipelineName: 'chain',
           toolName: 'wordCounter',
+          kind: 'tool',
         },
       ],
     ])
@@ -460,6 +462,7 @@ describe('EditorPane', () => {
           stepIndex: 2,
           pipelineName: 'chain',
           toolName: 'wordCounter',
+          kind: 'tool',
         },
       ],
     ])
@@ -507,6 +510,74 @@ describe('EditorPane', () => {
     expect(wrapper.find('[data-testid="editor-code"]').exists()).toBe(true)
   })
 
+  it('hands the graph steps to Monaco as CodeLens rows', async () => {
+    const wrapper = await loaded('a\nb\nc\nd', { graphNodes: GRAPH_NODES })
+    const lenses = child(wrapper).props('lenses') as ReadonlyArray<{
+      line: number
+      actions: ReadonlyArray<{ kind: string; label: string }>
+    }>
+    expect(lenses.map((lens) => lens.line)).toEqual([2, 4])
+    expect(lenses[1]?.actions.map((action) => action.label)).toEqual([
+      '▶ Run step',
+      '⟲ Replay to here',
+    ])
+  })
+
+  it('turns a CodeLens click into run-pipeline / run-step / replay-step', async () => {
+    const wrapper = await loaded('a\nb\nc\nd', {
+      graphNodes: GRAPH_NODES,
+      pipelineName: 'chain',
+    })
+    const step = {
+      stepIndex: 2,
+      line: 4,
+      name: 'wordCounter',
+      kind: 'tool',
+      toolName: 'wordCounter',
+    }
+
+    child(wrapper).vm.$emit('lens-action', { kind: 'run-pipe', label: '▶ Run pipe', title: '' })
+    child(wrapper).vm.$emit('lens-action', {
+      kind: 'run-step',
+      label: '▶ Run step',
+      title: '',
+      step,
+    })
+    child(wrapper).vm.$emit('lens-action', {
+      kind: 'replay',
+      label: '⟲ Replay to here',
+      title: '',
+      step,
+    })
+    await settle()
+
+    expect(wrapper.emitted('run-pipeline')).toEqual([
+      [{ declared: 'pipelines/a.ts', pipelineName: 'chain' }],
+    ])
+    expect(wrapper.emitted('run-step')).toEqual([
+      [
+        {
+          declared: 'pipelines/a.ts',
+          stepIndex: 2,
+          pipelineName: 'chain',
+          toolName: 'wordCounter',
+          kind: 'tool',
+        },
+      ],
+    ])
+    expect(wrapper.emitted('replay-step')).toEqual([
+      [
+        {
+          declared: 'pipelines/a.ts',
+          stepIndex: 2,
+          pipelineName: 'chain',
+          toolName: 'wordCounter',
+          kind: 'tool',
+        },
+      ],
+    ])
+  })
+
   it('runs from Ctrl/Cmd+Enter and replays from Ctrl/Cmd+Shift+Enter', async () => {
     const wrapper = await loaded('a\nb\nc\nd', { graphNodes: GRAPH_NODES })
     const pane = wrapper.get('[data-testid="editor-pane"]')
@@ -519,10 +590,10 @@ describe('EditorPane', () => {
     await pane.trigger('keydown', { key: 'Enter', metaKey: true, shiftKey: true })
 
     expect(wrapper.emitted('run-step')).toEqual([
-      [{ declared: 'pipelines/a.ts', stepIndex: 2, toolName: 'wordCounter' }],
+      [{ declared: 'pipelines/a.ts', stepIndex: 2, toolName: 'wordCounter', kind: 'tool' }],
     ])
     expect(wrapper.emitted('replay-step')).toEqual([
-      [{ declared: 'pipelines/a.ts', stepIndex: 2, toolName: 'wordCounter' }],
+      [{ declared: 'pipelines/a.ts', stepIndex: 2, toolName: 'wordCounter', kind: 'tool' }],
     ])
   })
 })
