@@ -1,4 +1,4 @@
-# T402 — webui: status-sse details popover
+# T402 — webui: status-sse details content (logs/errors)
 
 ## Keywords
 
@@ -6,7 +6,8 @@ Keywords: webui, pwa, offline, spa, status bar
 
 ## Goal
 
-Make `data-testid="status-sse"` actionable: a compact anchored popover with connection state, run details, latest logs and errors.
+Split with T442: the anchored popover is **dropped**; T442 owns the modal shell and transport info.
+T402 supplies only the content rendered inside it: run info, log tail, errors.
 
 ## Time
 
@@ -15,12 +16,11 @@ Estimated: -
 
 ## Steps
 
-- [ ] Wrap the status element in a `relative` anchor; open an absolutely positioned panel (`bottom-full right-0`, bounded width/height, internal scroll).
-- [ ] Show SSE/online state, active run id/state and last inspect tail (`GET /api/runs/:id/inspect`).
+- [ ] Show active run id/state and last inspect tail (`GET /api/runs/:id/inspect`).
 - [ ] Show dead letters/errors and a copyable last-error line; empty states are explicit.
-- [ ] Close on Escape/outside click; assert no document scrollbar growth in a layout test.
+- [ ] Mount as a section of the T442 modal (start only after T442 lands).
 
 ## Done when
 
-- Clicking `status-sse` opens a panel inside the viewport, shows logs/errors, and adds no page scrollbar.
-<!-- provenance: row=c54f3a0e6308 -->
+- The T442 modal shows run info, log tail and errors with explicit empty states; tests cover each state.
+<!-- provenance: row=8f0421f7bf65 -->
