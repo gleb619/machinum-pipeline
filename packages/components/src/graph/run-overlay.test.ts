@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildRunOverlay, nodeStepIndex, stepIdIndex } from './run-overlay'
+import { buildRunOverlay, nodeStepIndex, stepIdForNode, stepIdIndex } from './run-overlay'
 
 const STEPS = [
   { id: 'source-source-1', index: 1 },
@@ -16,6 +16,29 @@ describe('run overlay id parsing', () => {
     expect(nodeStepIndex('fork#3::branch#1')).toBe(1)
     expect(nodeStepIndex('lane:0:practical-extract-en')).toBeUndefined()
     expect(nodeStepIndex('group:practical-extract-en#4')).toBe(4)
+  })
+})
+
+describe('stepIdForNode graph-id → engine-id resolution', () => {
+  it('matches a step id directly or through its nested owner prefix', () => {
+    expect(stepIdForNode('source-source-1', STEPS)).toBe('source-source-1')
+    expect(stepIdForNode('pipe::source-source-1', STEPS)).toBe('source-source-1')
+  })
+
+  it('resolves a unique index and keeps the caller fallback when indices collide', () => {
+    expect(stepIdForNode('practical-extract-en#2', STEPS)).toBe('target-target-2')
+    expect(stepIdForNode('practical-extract-en#9', STEPS)).toBeUndefined()
+    expect(
+      stepIdForNode('practical-extract-en#2', [
+        { id: 'tool-a-1', index: 2 },
+        { id: 'tool-b-2', index: 2 },
+      ]),
+    ).toBeUndefined()
+  })
+
+  it('returns nothing without a trace', () => {
+    expect(stepIdForNode('practical-extract-en#2', undefined)).toBeUndefined()
+    expect(stepIdForNode('practical-extract-en#2', [])).toBeUndefined()
   })
 })
 

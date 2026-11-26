@@ -202,6 +202,87 @@ describe('GraphPane run overlay (engine ids → graph ids)', () => {
     expect(scrolledNode()?.getAttribute('data-id')).toBe('practical-extract-en#3')
   })
 
+  it('selects a run-flow node without opening the step inspector', async () => {
+    const wrapper = mount(GraphPane, {
+      props: {
+        declared: 'pipelines/basic.ts',
+        readOnly: true,
+        runStates: { 'source-source-1': 'done', 'tool-word-counter-2': 'done' },
+        steps: STEPS,
+      },
+    })
+    await settle()
+
+    await wrapper.get('[data-testid="node-practical-extract-en#2"]').trigger('click')
+    expect(wrapper.find('[data-testid="graph-details"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="graph-details"]').text()).toContain('tool')
+    expect(wrapper.emitted('select-node')).toEqual([
+      [{ nodeId: 'practical-extract-en#2', name: 'tool', kind: 'tool' }],
+    ])
+    // Selection alone never opens the drawer: the panel's Details button owns that.
+    expect(wrapper.emitted('open-details')).toBeUndefined()
+  })
+
+  it('opens the step inspector from the details panel once, with the engine step id', async () => {
+    const wrapper = mount(GraphPane, {
+      props: {
+        declared: 'pipelines/basic.ts',
+        readOnly: true,
+        runStates: { 'source-source-1': 'done', 'tool-word-counter-2': 'done' },
+        steps: STEPS,
+      },
+    })
+    await settle()
+
+    await wrapper.get('[data-testid="node-practical-extract-en#2"]').trigger('click')
+    const open = wrapper.get('[data-testid="graph-details-open"]')
+    expect(open.attributes('disabled')).toBeUndefined()
+    expect(open.text()).toBe('Details')
+    await open.trigger('click')
+    expect(wrapper.emitted('open-details')).toEqual([
+      [
+        {
+          nodeId: 'practical-extract-en#2',
+          stepId: 'tool-word-counter-2',
+          pipelineName: 'practical-extract-en',
+        },
+      ],
+    ])
+  })
+
+  it('disables Details on an editor graph that has no run trace', async () => {
+    const wrapper = mount(GraphPane, {
+      props: { declared: 'pipelines/basic.ts' },
+    })
+    await settle()
+
+    await wrapper.get('[data-testid="node-practical-extract-en#2"]').trigger('click')
+    const open = wrapper.get('[data-testid="graph-details-open"]')
+    expect(open.attributes('disabled')).toBeDefined()
+    await open.trigger('click')
+    expect(wrapper.emitted('open-details')).toBeUndefined()
+  })
+
+  it('selects a keyboard-focused node with Enter or Space, still without the drawer', async () => {
+    const wrapper = mount(GraphPane, {
+      props: {
+        declared: 'pipelines/basic.ts',
+        readOnly: true,
+        runStates: { 'tool-word-counter-2': 'done' },
+        steps: STEPS,
+      },
+    })
+    await settle()
+
+    const second = wrapper.get('[data-testid="node-practical-extract-en#2"]')
+    await second.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.find('[data-testid="graph-details"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="graph-details-close"]').trigger('click')
+    await second.trigger('keydown', { key: ' ' })
+    expect(wrapper.find('[data-testid="graph-details"]').exists()).toBe(true)
+    expect(wrapper.emitted('open-details')).toBeUndefined()
+  })
+
   it('falls back to the engine id seq for runs recorded before the trace existed', async () => {
     const wrapper = mount(GraphPane, {
       props: {

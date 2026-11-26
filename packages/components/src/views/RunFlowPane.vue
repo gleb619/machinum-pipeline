@@ -27,8 +27,10 @@ defineProps<{
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const emit = defineEmits<{
-  /** A flow node was picked: opens the run's per-step inspector. */
+  /** A flow node was picked: selection only, the panel shows its details. */
   'select-node': [payload: { nodeId: string; name: string; kind: string }]
+  /** The details panel's Details button: opens the run's per-step inspector. */
+  'open-details': [payload: { nodeId: string; stepId: string; pipelineName?: string }]
 }>()
 </script>
 
@@ -45,6 +47,7 @@ const emit = defineEmits<{
       hide-pipeline-selector
       read-only
       @select-node="emit('select-node', $event)"
+      @open-details="emit('open-details', $event)"
     />
     <div
       v-else

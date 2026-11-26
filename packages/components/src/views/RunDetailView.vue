@@ -303,11 +303,16 @@ function closeStep(): void {
   stepOpen.value = false
 }
 
-/** Flow node click: same focus as the timing rows, plus the trace inspector. */
+/** Flow node click: highlight the node only; the details panel's button opens the inspector. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onFlowSelect(payload: { nodeId: string }): void {
   focusStepId.value = payload.nodeId
-  openStep(payload.nodeId)
+}
+
+/** Details button in the flow panel: exactly a timing-row click (focus + step inspector). */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onFlowDetails(payload: { stepId: string }): void {
+  selectStep(payload.stepId)
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -1159,6 +1164,7 @@ onBeforeUnmount(() => {
           :focus-step-id="focusStepId"
           :steps="stepIndexRefs"
           @select-node="onFlowSelect"
+          @open-details="onFlowDetails"
         />
       </div>
     </div>

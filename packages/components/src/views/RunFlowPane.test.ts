@@ -17,20 +17,40 @@ vi.mock('../panes/GraphPane.vue', async () => {
         focusStepId: { type: String, default: null },
         readOnly: { type: Boolean, default: false },
       },
-      emits: ['select-node'],
+      emits: ['select-node', 'open-details'],
       setup(props, { emit }) {
         return () =>
-          h('div', {
-            'data-testid': 'graph-stub',
-            'data-declared': props.declared,
-            'data-pipeline': props.initialPipeline ?? '',
-            'data-locked': props.lockedPipeline ?? '',
-            'data-selector-hidden': String(props.hidePipelineSelector),
-            'data-focus': props.focusStepId ?? '',
-            'data-states': JSON.stringify(props.runStates),
-            'data-readonly': String(props.readOnly),
-            onClick: () => emit('select-node', { nodeId: 'demo#2', name: 'tool', kind: 'tool' }),
-          })
+          h(
+            'div',
+            {
+              'data-testid': 'graph-stub',
+              'data-declared': props.declared,
+              'data-pipeline': props.initialPipeline ?? '',
+              'data-locked': props.lockedPipeline ?? '',
+              'data-selector-hidden': String(props.hidePipelineSelector),
+              'data-focus': props.focusStepId ?? '',
+              'data-states': JSON.stringify(props.runStates),
+              'data-readonly': String(props.readOnly),
+              onClick: () => emit('select-node', { nodeId: 'demo#2', name: 'tool', kind: 'tool' }),
+            },
+            [
+              h(
+                'button',
+                {
+                  'data-testid': 'graph-details-open-stub',
+                  onClick: (event: MouseEvent) => {
+                    event.stopPropagation()
+                    emit('open-details', {
+                      nodeId: 'demo#2',
+                      stepId: 'tool-demo-2',
+                      pipelineName: 'demo',
+                    })
+                  },
+                },
+                'Details',
+              ),
+            ],
+          )
       },
     }),
   }
@@ -59,6 +79,15 @@ describe('RunFlowPane', () => {
     expect(wrapper.emitted('select-node')).toEqual([
       [{ nodeId: 'demo#2', name: 'tool', kind: 'tool' }],
     ])
+  })
+
+  it('forwards the details panel button as an open-details event', async () => {
+    const wrapper = mount(RunFlowPane, { props: { pipelineFile: 'pipelines/demo.ts' } })
+    await wrapper.get('[data-testid="graph-details-open-stub"]').trigger('click')
+    expect(wrapper.emitted('open-details')).toEqual([
+      [{ nodeId: 'demo#2', stepId: 'tool-demo-2', pipelineName: 'demo' }],
+    ])
+    expect(wrapper.emitted('select-node')).toBeUndefined()
   })
 
   it('renders a read-only graph for the run pipeline file', () => {

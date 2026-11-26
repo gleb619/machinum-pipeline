@@ -39,7 +39,12 @@ import {
   nodeTypes,
   toStepNodeData,
 } from '../graph/nodes'
-import { type RunStepRef, buildRunOverlay, nodeStepIndex } from '../graph/run-overlay'
+import {
+  type RunStepRef,
+  buildRunOverlay,
+  nodeStepIndex,
+  stepIdForNode,
+} from '../graph/run-overlay'
 import type { ToolRunResult } from '../lib/api'
 import { TEXT } from '../lib/contract'
 import type { RunNodeState } from '../lib/run-detail'
@@ -52,8 +57,9 @@ import type { GraphPaneHandle } from './types'
  * Fetches every pipeline graph in the active tab's runnable (a `defineProcess` has several),
  * lays the selected one out left-to-right with dagre, and fits the view only after Vue Flow has
  * measured the nodes. A process opens on "All pipelines", one read-only lane per child; the
- * compact header can narrow it to a single pipeline. Clicking a node opens its details and
- * reveals the call site; the pane never edits the pipeline or calls the run API itself.
+ * compact header can narrow it to a single pipeline. Clicking a node selects it (the panel shows
+ * its details); the run flow opens the step inspector from the panel's Details button. The pane
+ * never edits the pipeline or calls the run API itself.
  */
 const props = defineProps<{
   /** `declared` of the active `pipeline:` tab; `null` for every other tab. */
@@ -91,8 +97,10 @@ const ERROR_POLICIES: readonly GraphErrorPolicy[] = ['fail-run', 'skip-item', 'd
 
 const emit = defineEmits<{
   'select-step': [loc: StepLocation]
-  /** Node selection with its graph id (run flow opens the per-step inspector). */
+  /** Node selection with its graph id (no drawer: the panel's Details button opens it). */
   'select-node': [payload: { nodeId: string; name: string; kind: string }]
+  /** Details button: open the run's per-step inspector for the selected node. */
+  'open-details': [payload: { nodeId: string; stepId: string; pipelineName?: string }]
   'run-pipeline': [payload: { pipelineName?: string; args?: Record<string, string>; json?: string }]
   /** Tool-node Run: invoke one tool standalone (`mt tool` path), never the whole pipeline. */
   'run-tool': [payload: { pipelineName?: string; toolName: string; json?: string }]
@@ -244,6 +252,16 @@ const flagsLabel = computed(() => {
 })
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedAnnotations = computed(() => selectedNode.value?.annotations ?? [])
+/**
+ * Engine step id the Details button opens. Without a run trace the node has no runtime entry
+ * (the editor graph), so the button is disabled. Ambiguous trace indices fall back to the graph
+ * id; the run view then shows its "no trace for this step" state instead of a wrong step.
+ */
+const detailsStepId = computed(() => {
+  const node = selectedNode.value
+  if (!node || !props.steps || props.steps.length === 0) return null
+  return stepIdForNode(node.id, props.steps) ?? node.id
+})
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedContainer = computed(() => {
   const container = selectedNode.value?.container
@@ -738,15 +756,50 @@ function retry(): void {
   void reload(props.declared ?? null)
 }
 
+/** Select a node: panel details + call site, never the run step drawer. */
+function selectNode(node: PipelineGraphNode, loc?: StepLocation): void {
+  selectedNode.value = node
+  resetPolicy(node)
+  emit('select-node', { nodeId: node.id, name: node.name, kind: node.kind })
+  if (loc) emit('select-step', loc)
+}
+
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onNodeClick(event: NodeMouseEvent): void {
   const node = nodeIndex.get(event.node.id)
   if (!node) return
-  selectedNode.value = node
-  resetPolicy(node)
-  emit('select-node', { nodeId: node.id, name: node.name, kind: node.kind })
   const data = event.node.data as StepNodeData | undefined
-  if (data?.loc) emit('select-step', data.loc)
+  selectNode(node, data?.loc)
+}
+
+/**
+ * Enter/Space on a keyboard-focused node selects it, mirroring a click. Vue Flow hands focus to
+ * the node wrapper (`[data-id="<node id>"]`); the drawer stays closed either way.
+ */
+function onPaneKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  const target = event.target as HTMLElement | null
+  const host = target?.closest?.('[data-id]') as HTMLElement | null
+  const nodeId = host?.getAttribute('data-id')
+  if (!nodeId) return
+  const node = nodeIndex.get(nodeId)
+  if (!node) return
+  event.preventDefault()
+  selectNode(node)
+}
+
+/** Panel Details: run flow opens the per-step inspector for this node. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function openSelectedDetails(): void {
+  const node = selectedNode.value
+  const stepId = detailsStepId.value
+  if (!node || !stepId) return
+  const pipelineName = actionPayload().pipelineName
+  emit('open-details', {
+    nodeId: node.id,
+    stepId,
+    ...(pipelineName ? { pipelineName } : {}),
+  })
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -900,6 +953,7 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
     data-testid="graph-pane"
     class="graph-surface relative flex h-full min-h-[320px] w-full flex-col overflow-hidden rounded-md border border-gray-300 bg-gray-50"
     style="height: 100%"
+    @keydown.capture="onPaneKeydown"
   >
     <div
       v-if="hasGraph"
@@ -1208,6 +1262,21 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
             </div>
           </div>
         </section>
+
+        <button
+          type="button"
+          data-testid="graph-details-open"
+          class="mt-2 w-full rounded border border-gray-300 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:border-gray-200 disabled:bg-gray-50 disabled:text-gray-400"
+          :disabled="!detailsStepId"
+          :title="
+            detailsStepId
+              ? 'Open the step inspector for this node'
+              : 'No runtime entry for this node (open a run flow)'
+          "
+          @click="openSelectedDetails"
+        >
+          Details
+        </button>
 
         <div v-if="!readOnly" class="mt-2 grid grid-cols-2 gap-1">
           <button

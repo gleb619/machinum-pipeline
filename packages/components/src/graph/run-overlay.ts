@@ -32,6 +32,26 @@ export function nodeStepIndex(nodeId: string): number | undefined {
   return Number.isInteger(index) && index > 0 ? index : undefined
 }
 
+/**
+ * Graph node id → engine step id for the run inspector.
+ *
+ * Direct and nested (`<owner>::<id>`) matches win. Otherwise the node's 1-based index resolves
+ * the step; an index shared by two trace rows (fork branches, nested pipelines restart at 1) is
+ * ambiguous, so the caller keeps the node id instead of opening the wrong step.
+ */
+export function stepIdForNode(
+  nodeId: string,
+  steps: readonly RunStepRef[] | undefined,
+): string | undefined {
+  if (!steps || steps.length === 0) return undefined
+  const direct = steps.find((step) => nodeId === step.id || nodeId.endsWith(`::${step.id}`))
+  if (direct) return direct.id
+  const index = nodeStepIndex(nodeId)
+  if (index === undefined) return undefined
+  const matches = steps.filter((step) => step.index === index)
+  return matches.length === 1 ? matches[0]?.id : undefined
+}
+
 export interface RunOverlayInput {
   /** Engine step id → checkpoint/trace state. */
   readonly runStates?: Record<string, RunNodeState> | undefined

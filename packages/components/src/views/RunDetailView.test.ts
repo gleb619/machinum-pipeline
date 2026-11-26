@@ -23,8 +23,14 @@ vi.mock('./RunFlowPane.vue', async () => {
         runStates: { type: Object, default: () => ({}) },
         focusStepId: { type: String, default: null },
       },
-      emits: ['select-node'],
+      emits: ['select-node', 'open-details'],
       setup(props, { emit }) {
+        const details = () =>
+          emit('open-details', {
+            nodeId: 'demo-pipe#2',
+            stepId: 'demo-pipe#2',
+            pipelineName: 'demo-chain',
+          })
         return () =>
           h('div', {
             'data-testid': 'run-flow-stub',
@@ -34,6 +40,7 @@ vi.mock('./RunFlowPane.vue', async () => {
             'data-focus': props.focusStepId ?? '',
             'data-states': JSON.stringify(props.runStates),
             onClick: () => emit('select-node', { nodeId: 'demo-pipe#2', name: 'x', kind: 'tool' }),
+            onDblclick: details,
           })
       },
     }),
@@ -231,12 +238,10 @@ describe('RunDetailView', () => {
     const wrapper = mountView()
     await flushPromises()
     const info = wrapper.get('[data-testid="run-detail-info-pane"]')
-
     expect((info.element as HTMLElement).style.display).toBe('')
     await wrapper.get('[data-testid="run-mode-flow"]').trigger('click')
     expect((info.element as HTMLElement).style.display).toBe('none')
     expect(wrapper.get('[data-testid="run-mode-flow"]').attributes('aria-pressed')).toBe('true')
-
     await wrapper.get('[data-testid="run-mode-info"]').trigger('click')
     expect((info.element as HTMLElement).style.display).toBe('')
     expect(wrapper.find('[data-testid="run-flow-stub"]').exists()).toBe(false)
@@ -246,7 +251,6 @@ describe('RunDetailView', () => {
   it('shows the checkpoint tree, step timings and aggregated logs', async () => {
     const wrapper = mountView()
     await flushPromises()
-
     expect(wrapper.get('[data-testid="run-detail-checkpoint-summary"]').text()).toContain('2 / 2')
     await wrapper.get('[data-testid="run-detail-checkpoint-toggle"]').trigger('click')
     expect(wrapper.find('[data-testid="run-detail-step-demo-pipe#2"]').exists()).toBe(true)
@@ -267,7 +271,6 @@ describe('RunDetailView', () => {
     expect(toggle.attributes('aria-expanded')).toBe('false')
     expect(wrapper.find('[data-testid="run-detail-checkpoint-body"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="run-detail-checkpoint-summary"]').exists()).toBe(true)
-
     await toggle.trigger('click')
     expect(toggle.attributes('aria-expanded')).toBe('true')
     expect(wrapper.find('[data-testid="run-detail-checkpoint-body"]').exists()).toBe(true)
@@ -285,7 +288,6 @@ describe('RunDetailView', () => {
     expect(summary).toContain('1m 04s')
     expect(summary).toContain('2026-01-01 00:00')
     expect(wrapper.text()).not.toContain('Pipeline file')
-
     await toggle.trigger('click')
     expect(toggle.attributes('aria-expanded')).toBe('true')
     expect(wrapper.get('[data-testid="run-detail-info"]').text()).toContain('Pipeline file')
@@ -296,7 +298,6 @@ describe('RunDetailView', () => {
     fetchInspectMock.mockResolvedValue({ ...DOCUMENT, pipelineName: 'default' })
     const wrapper = mountView()
     await flushPromises()
-
     expect(wrapper.find('header span.font-mono.truncate').exists()).toBe(false)
     expect(wrapper.get('header').text()).not.toContain('default')
     wrapper.unmount()
@@ -318,7 +319,6 @@ describe('RunDetailView', () => {
     fetchInspectMock.mockResolvedValue({ ...DOCUMENT, pipelineFile: undefined })
     const wrapper = mountView()
     await flushPromises()
-
     expect(
       wrapper.get('[data-testid="run-detail-pipeline-link"]').attributes('disabled'),
     ).toBeDefined()
@@ -336,7 +336,6 @@ describe('RunDetailView', () => {
     const merged = wrapper.get('[data-testid="run-detail-logs-merged"]').text()
     expect(merged).toContain('[INFO] start')
     expect(merged).not.toContain('done')
-
     await all.trigger('click')
     expect(all.attributes('aria-pressed')).toBe('false')
     expect(wrapper.find('[data-testid="run-detail-logs-merged"]').exists()).toBe(false)
@@ -345,7 +344,6 @@ describe('RunDetailView', () => {
     expect(
       (wrapper.get('[data-testid="run-detail-log-filter"]').element as HTMLInputElement).value,
     ).toBe('demo#2.log')
-
     await wrapper.get('[data-testid="run-detail-timing-demo-pipe#2"]').trigger('click')
     expect(wrapper.get('[data-testid="run-flow-stub"]').attributes('data-focus')).toBe(
       'demo-pipe#2',
@@ -354,7 +352,6 @@ describe('RunDetailView', () => {
       'bg-blue-50',
     )
     expect(wrapper.find('[data-testid="run-step-details"]').exists()).toBe(true)
-
     await wrapper.get('[data-testid="run-detail-timing-demo-pipe#1"]').trigger('click')
     expect(wrapper.get('[data-testid="run-flow-stub"]').attributes('data-focus')).toBe(
       'demo-pipe#1',
@@ -379,7 +376,6 @@ describe('RunDetailView', () => {
     fetchInspectMock.mockResolvedValue(TRACE_ONLY_TIMING)
     const wrapper = mountView()
     await flushPromises()
-
     expect(wrapper.get('[data-testid="run-detail-timing-duration-demo-pipe#1"]').text()).toBe(
       '49ms',
     )
@@ -396,7 +392,6 @@ describe('RunDetailView', () => {
     fetchInspectMock.mockResolvedValue(TRACED)
     const wrapper = mountView()
     await flushPromises()
-
     await wrapper.get('[data-testid="run-detail-checkpoint-toggle"]').trigger('click')
     expect(wrapper.find('[data-testid="run-detail-step-demo-pipe#2"]').exists()).toBe(false)
     const trace = wrapper.get('[data-testid="run-detail-steps-trace"]')
@@ -409,12 +404,17 @@ describe('RunDetailView', () => {
     wrapper.unmount()
   })
 
-  it('opens the step inspector from a flow node with before/after exchanges', async () => {
+  it('selects a flow node without a drawer, then opens the inspector from Details', async () => {
     fetchInspectMock.mockResolvedValue(TRACED)
     const wrapper = mountView()
     await flushPromises()
-
     await wrapper.get('[data-testid="run-flow-stub"]').trigger('click')
+    expect(wrapper.get('[data-testid="run-flow-stub"]').attributes('data-focus')).toBe(
+      'demo-pipe#2',
+    )
+    // Selection alone highlights the node: the step drawer waits for the panel's button.
+    expect(wrapper.find('[data-testid="run-step-details"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="run-flow-stub"]').trigger('dblclick')
     expect(wrapper.get('[data-testid="run-flow-stub"]').attributes('data-focus')).toBe(
       'demo-pipe#2',
     )
