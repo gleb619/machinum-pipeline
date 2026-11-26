@@ -16,6 +16,10 @@ export interface RunInfo {
   id: string
   state: string
   started?: string
+  /** Friendly pipe label from `GET /api/runs` (file basename, else export name, else id). */
+  pipelineName?: string
+  /** Declared pipeline file behind `pipelineName`, when the run recorded one. */
+  pipelineFile?: string
 }
 
 export interface RouterDashboard {

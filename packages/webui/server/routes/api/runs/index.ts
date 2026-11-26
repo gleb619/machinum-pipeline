@@ -1,5 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { RunStateData } from '@mt/core'
 import { defineEventHandler } from 'h3'
 import { serveRootOf } from '../../../utils/sync-root.js'
@@ -8,6 +8,24 @@ interface RunInfo {
   id: string
   state: string
   started?: string
+  /** Friendly pipe label for the row (file basename, else export name, else pipeline id). */
+  pipelineName?: string
+  /** Declared pipeline file, used as the row tooltip when the run recorded one. */
+  pipelineFile?: string
+}
+
+/**
+ * The run list labels a run by its pipe. `pipelineFile` is the declared relative path the run was
+ * started from (e.g. `pipelines/pipe01-beginning.ts`), so its basename is the friendliest label;
+ * older runs may only carry the export name or a pipeline id.
+ */
+function pipelineLabel(state: RunStateData): string | undefined {
+  if (typeof state.pipelineFile === 'string' && state.pipelineFile !== '') {
+    return basename(state.pipelineFile)
+  }
+  if (typeof state.pipelineName === 'string' && state.pipelineName !== '') return state.pipelineName
+  if (typeof state.pipelineId === 'string' && state.pipelineId !== '') return state.pipelineId
+  return undefined
 }
 
 export default defineEventHandler(async (event) => {
@@ -21,10 +39,15 @@ export default defineEventHandler(async (event) => {
         try {
           const stateRaw = await readFile(statePath, 'utf-8')
           const state = JSON.parse(stateRaw) as RunStateData
+          const pipelineName = pipelineLabel(state)
           runs.push({
             id: entry.name,
             state: state.state || 'unknown',
             started: state.startedAt,
+            ...(pipelineName === undefined ? {} : { pipelineName }),
+            ...(typeof state.pipelineFile === 'string' && state.pipelineFile !== ''
+              ? { pipelineFile: state.pipelineFile }
+              : {}),
           })
         } catch {
           runs.push({ id: entry.name, state: 'unknown' })

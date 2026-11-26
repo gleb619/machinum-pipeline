@@ -120,7 +120,13 @@ onBeforeUnmount(() => {
             run.started
           }}</span>
         </div>
-        <div class="ml-4 flex shrink-0 gap-2">
+        <div class="ml-4 flex shrink-0 items-center gap-2">
+          <span
+            v-if="run.pipelineName"
+            class="max-w-[10rem] truncate font-mono text-[11px] leading-none text-gray-500"
+            :title="run.pipelineFile ?? run.pipelineName"
+            data-testid="run-pipeline-name"
+          >{{ run.pipelineName }}</span>
           <button
             v-if="run.state === 'running'"
             class="shrink-0 rounded-md bg-yellow-400 px-2 py-1 text-xs font-medium text-gray-50 hover:opacity-90 active:opacity-80 transition-opacity"

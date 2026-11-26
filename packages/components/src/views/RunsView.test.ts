@@ -138,6 +138,32 @@ describe('RunsView rows', () => {
     pipes.unmount()
   })
 
+  it('prints the pipe name beside the date and omits it when the run has none', async () => {
+    listRunsMock.mockResolvedValue([
+      {
+        id: 'r-1',
+        state: 'done',
+        started: '2026-11-24T10:00:00Z',
+        pipelineName: 'pipe01-beginning.ts',
+        pipelineFile: 'pipelines/pipe01-beginning.ts',
+      },
+      run('r-2', 'done', '2026-11-24T10:00:00Z'),
+    ])
+    const wrapper = mount(RunsView)
+    await drain()
+
+    const named = wrapper.get('[data-testid="run-row-r-1"] [data-testid="run-pipeline-name"]')
+    expect(named.text()).toBe('pipe01-beginning.ts')
+    expect(named.attributes('title')).toBe('pipelines/pipe01-beginning.ts')
+    expect(named.classes()).toEqual(
+      expect.arrayContaining(['font-mono', 'text-[11px]', 'text-gray-500', 'truncate']),
+    )
+    expect(
+      wrapper.get('[data-testid="run-row-r-2"]').find('[data-testid="run-pipeline-name"]').exists(),
+    ).toBe(false)
+    wrapper.unmount()
+  })
+
   it('shows Pause only while running and Resume only while paused', async () => {
     listRunsMock.mockResolvedValue([
       run('r-1', 'running'),
