@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { InspectDocument } from '../lib/chrome-api'
+import { type PipelineExplanation, fetchExplanation } from '../lib/explain-api'
 import { inspectToRunExplain } from '../lib/run-detail'
 import MarkdownLog from '../panes/MarkdownLog.vue'
 
 /**
- * Runtime "explain" drawer for one run.
+ * `Inspect` drawer for one run: the pipeline explanation (same model as the Explain drawer) plus
+ * the runtime facts of this execution.
  *
- * Same visual language as the pipeline Explain drawer, but the report is agent-readable runtime
- * detail: step chain with state/durations/log files, debug before/after exchanges, checkpoint
- * summary, dead letters and the aggregated log tail. The view owns fetching; this is presentational.
+ * The explanation is fetched lazily when the drawer opens, keyed on the run's `pipelineFile`. A
+ * failed fetch never blocks the drawer: the report degrades to runtime-only with a one-line
+ * notice. Everything the run recorded (steps, timings, exchanges, logs, checkpoint) is local.
  */
 const props = defineProps<{
   /** Inspect document of the active run (`null` while loading). */
@@ -20,10 +22,41 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: [] }>()
 
+const explanation = ref<PipelineExplanation | null>(null)
+const explanationError = ref<string | null>(null)
+let explainSeq = 0
+
 const copyMessage = ref('')
 let copyTimer: ReturnType<typeof setTimeout> | undefined
 
-const markdown = computed(() => (props.doc ? inspectToRunExplain(props.doc) : ''))
+const markdown = computed(() =>
+  props.doc
+    ? inspectToRunExplain(props.doc, {
+        explanation: explanation.value,
+        explanationError: explanationError.value,
+      })
+    : '',
+)
+
+async function loadExplanation(): Promise<void> {
+  const declared = props.doc?.pipelineFile?.trim()
+  if (!declared) {
+    explanation.value = null
+    explanationError.value = null
+    return
+  }
+  const seq = ++explainSeq
+  explanationError.value = null
+  try {
+    const response = await fetchExplanation(declared)
+    if (seq !== explainSeq) return
+    explanation.value = response.explanation
+  } catch (err) {
+    if (seq !== explainSeq) return
+    explanation.value = null
+    explanationError.value = err instanceof Error ? err.message : 'Failed to explain pipeline'
+  }
+}
 
 function close(): void {
   emit('close')
@@ -84,10 +117,18 @@ function flashCopy(message: string): void {
 }
 
 watch(
-  () => props.open,
-  (open) => {
-    if (!open) copyMessage.value = ''
+  () => [props.open, props.doc?.pipelineFile] as const,
+  ([open]) => {
+    if (!open) {
+      explainSeq += 1
+      explanation.value = null
+      explanationError.value = null
+      copyMessage.value = ''
+      return
+    }
+    void loadExplanation()
   },
+  { immediate: true },
 )
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
@@ -103,7 +144,7 @@ onBeforeUnmount(() => {
     data-testid="run-inspect-drawer"
     role="dialog"
     aria-modal="true"
-    aria-label="Run explanation"
+    aria-label="Run inspect"
     class="fixed inset-0 z-40 flex justify-end"
   >
     <div class="absolute inset-0 bg-gray-900/20" aria-hidden="true" @click="close" />
@@ -113,7 +154,11 @@ onBeforeUnmount(() => {
     >
       <header class="flex h-10 shrink-0 items-center justify-between border-b border-gray-300 px-3">
         <div class="flex min-w-0 items-center gap-2">
-          <span class="text-xs font-semibold uppercase tracking-wide text-gray-600">Explain</span>
+          <span
+            data-testid="run-inspect-title"
+            class="text-xs font-semibold uppercase tracking-wide text-gray-600"
+            >Inspect</span
+          >
           <code class="truncate font-mono text-[11px] text-gray-500">
             {{ doc ? `run ${doc.runId.slice(0, 8)}` : 'run' }}
           </code>
@@ -132,7 +177,7 @@ onBeforeUnmount(() => {
           <button
             type="button"
             data-testid="run-inspect-close"
-            aria-label="Close run explanation"
+            aria-label="Close run inspect"
             title="Close (Esc)"
             class="flex h-7 w-7 items-center justify-center rounded text-gray-500 hover:bg-gray-200 hover:text-gray-900"
             @click="close"

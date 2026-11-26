@@ -82,7 +82,7 @@ describe('fetchRunInfo', () => {
 })
 
 describe('inspectToMarkdown', () => {
-  it('renders the summary, nested checkpoint, dead letter and fenced log', () => {
+  it('renders the summary and the nested checkpoint only', () => {
     const markdown = inspectToMarkdown(DOCUMENT)
 
     expect(markdown).toContain('# Run abcdef12')
@@ -92,13 +92,18 @@ describe('inspectToMarkdown', () => {
     expect(markdown).toContain('## Checkpoint')
     expect(markdown).toContain('- done source')
     expect(markdown).toContain('  - failed tool — boom')
-    expect(markdown).toContain('## Dead letters')
-    expect(markdown).toContain('Error: bad envelope')
-    expect(markdown).toContain('## Log')
-    expect(markdown).toContain('```text\n[INFO] start\n[ERROR] boom\n```')
   })
 
-  it('uses None. and a no-checkpoint line for empty sections', () => {
+  it('keeps dead letters and the log tail out of the human report', () => {
+    const markdown = inspectToMarkdown(DOCUMENT)
+
+    expect(markdown).not.toContain('Dead letters')
+    expect(markdown).not.toContain('bad envelope')
+    expect(markdown).not.toContain('[INFO] start')
+    expect(markdown).not.toContain('## Log')
+  })
+
+  it('uses a no-checkpoint line for an empty tree', () => {
     const markdown = inspectToMarkdown({
       ...DOCUMENT,
       checkpoint: null,
@@ -107,12 +112,7 @@ describe('inspectToMarkdown', () => {
     })
 
     expect(markdown).toContain('## Checkpoint\n\nNo checkpoint yet.')
-    expect(markdown).toContain('## Dead letters\n\nNone.')
-  })
-
-  it('grows the fence when a log line contains a backtick run', () => {
-    const markdown = inspectToMarkdown({ ...DOCUMENT, logTail: ['before', '```'] })
-    expect(markdown).toContain('````text\nbefore\n```\n````')
+    expect(markdown.trimEnd().endsWith('No checkpoint yet.')).toBe(true)
   })
 })
 
@@ -347,8 +347,8 @@ describe('debugSides', () => {
 })
 
 describe('inspectToRunExplain', () => {
-  it('renders run facts, step chain, debug exchanges, dead letters and log tail', () => {
-    const doc: InspectDocument = {
+  function explainDoc(): InspectDocument {
+    return {
       ...DOCUMENT,
       pipelineFile: 'pipelines/demo.ts',
       logFiles: ['logs/source.log', 'logs/tool.log'],
@@ -367,20 +367,131 @@ describe('inspectToRunExplain', () => {
         at: '2026-01-01T00:00:06.000Z',
       },
     }
-    const text = inspectToRunExplain(doc)
+  }
 
-    expect(text).toContain('# Run explain — abcdef12')
+  it('renders run facts, per-step blocks and the paused exchanges', () => {
+    const text = inspectToRunExplain(explainDoc(), { now: Date.parse('2026-01-01T00:01:04.000Z') })
+
+    expect(text).toContain('# Run explain & inspect — abcdef12')
     expect(text).toContain('**Pipeline file:** pipelines/demo.ts')
     expect(text).toContain('**Checkpoint:** 1/2 steps done · 1 failed')
     expect(text).toContain('**Log files:** logs/source.log, logs/tool.log')
-    expect(text).toContain('### 1. source — done · 12ms')
-    expect(text).toContain('### 2. tool — paused · 1s')
+    expect(text).toContain('## Step 1 — source')
+    expect(text).toContain('**state:** done · **duration:** 12ms')
+    expect(text).toContain('  - **tool** (`tool` · step) — failed · 1s')
+    expect(text).toContain('    - error: boom')
+    expect(text).toContain('    - log: logs/tool.log')
     expect(text).toContain('**Input (before)**')
     expect(text).toContain('exchange-1')
     expect(text).toContain('exchange-after')
     expect(text).toContain('## Checkpoint tree')
-    expect(text).toContain('bad envelope')
-    expect(text).toContain('[ERROR] boom')
+  })
+
+  it('keeps dead letters and the log tail out of the inspect report', () => {
+    const text = inspectToRunExplain(explainDoc())
+
+    expect(text).not.toContain('Dead letters')
+    expect(text).not.toContain('bad envelope')
+    expect(text).not.toContain('[ERROR] boom')
+    expect(text).not.toContain('## Log tail')
+  })
+
+  it('renders sizes, meta keys and nested steps indented under their parent', () => {
+    const doc = explainDoc()
+    doc.trace = [
+      {
+        stepId: 'batch',
+        name: 'batch',
+        index: 1,
+        type: 'subflow',
+        state: 'done',
+        durationMs: 900,
+        before: DEBUG_EXCHANGE,
+        after: { ...DEBUG_EXCHANGE, id: 'batch-out', item: ['a', 'b'] },
+      },
+      {
+        stepId: 'batch-child',
+        name: 'wordCounter',
+        index: 2,
+        type: 'tool',
+        state: 'done',
+        durationMs: 300,
+        before: DEBUG_EXCHANGE,
+        after: DEBUG_EXCHANGE,
+      },
+    ]
+    doc.checkpoint = {
+      stepId: 'batch',
+      state: 'done',
+      children: [{ stepId: 'batch-child', state: 'done', logFile: 'logs/batch-child.log' }],
+    }
+    doc.logFiles = [{ name: 'batch-child.log', lines: 3, bytes: 512 }]
+
+    const text = inspectToRunExplain(doc)
+
+    expect(text).toContain('## Step 1 — batch')
+    expect(text).toContain('- input: `exchange-1` · 1 item · 16 chars / 16 B · meta: chapterId')
+    expect(text).toMatch(/- output: `batch-out` · 2 items · \d+ chars \/ \d+ B · meta: chapterId/)
+    expect(text).toContain('  - **wordCounter** (`batch-child` · tool) — done · 300ms')
+    expect(text).toContain('    - log: batch-child.log (3 lines, 512 B)')
+  })
+
+  it('embeds the pipeline explanation when it is available', () => {
+    const text = inspectToRunExplain(explainDoc(), {
+      explanation: {
+        schemaVersion: 1,
+        command: 'explain',
+        file: 'pipelines/demo.ts',
+        project: { name: 'demo', root: '/demo' },
+        runnable: {
+          kind: 'pipeline',
+          id: 'demo',
+          pipelineCount: 1,
+          pipelines: [
+            {
+              id: 'demo',
+              retry: { max: 3, backoffMs: 100, strategy: 'exponential' },
+              onError: 'fail',
+              stepCount: 1,
+              steps: [
+                {
+                  index: 1,
+                  type: 'tool',
+                  name: 'wordCounter',
+                  stepIdName: 'word-counter',
+                  stepIdPattern: 'tool-word-counter-1',
+                  description: 'Counts words per chapter.',
+                  cardinality: '1 → 1',
+                  uri: 'filter://word-counter',
+                },
+              ],
+            },
+          ],
+        },
+        defaults: {
+          retry: { max: 3, backoffMs: 100, strategy: 'exponential' },
+          onError: 'fail',
+          concurrency: 4,
+        },
+        defaultsNote: 'Defaults come from mt.json.',
+        warnings: [],
+      },
+    })
+
+    expect(text).toContain('## Pipeline explanation')
+    expect(text).toContain('**File:** `pipelines/demo.ts`')
+    expect(text).toContain('Counts words per chapter.')
+    expect(text).toContain('1 → 1')
+  })
+
+  it('degrades to runtime only with a one-line notice when explain fails', () => {
+    const text = inspectToRunExplain(explainDoc(), {
+      explanationError: 'HTTP 500',
+    })
+
+    expect(text).toContain('Pipeline explanation unavailable: HTTP 500')
+    expect(text).toContain('## Steps')
+    expect(text).toContain('## Step 1 — source')
   })
 })
 

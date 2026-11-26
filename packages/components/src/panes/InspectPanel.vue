@@ -5,8 +5,9 @@ import { type InspectCheckpointNode, type InspectDocument, fetchInspect } from '
 /**
  * Inspect drawer for the active `run:` tab — the browser view of `mt inspect <runId>`.
  *
- * Read-only: run state, checkpoint tree, the tail of `run.log` and dead letters. The server
- * parses the files; this component only renders the document.
+ * Read-only: run state and the checkpoint tree. Dead letters and the log tail stay in the JSON
+ * payload (`run-detail-inspect` renders them from the same document); this view is a stub kept
+ * for the shared-layout contract.
  */
 const props = defineProps<{
   /** Active run id; empty when the workspace has no `run:` tab. */
@@ -185,30 +186,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <p v-else class="mt-1 text-[11px] text-gray-500">No checkpoint yet.</p>
         </section>
 
-        <section class="border-b border-gray-200 px-3 py-2">
-          <h3 class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">
-            Dead letters
-          </h3>
-          <ul v-if="document.deadLetters.length > 0" class="mt-1 space-y-1 text-[11px]">
-            <li v-for="(entry, index) in document.deadLetters" :key="index" class="truncate">
-              <span class="font-mono text-gray-500">{{ entry.stepId }}</span>
-              <span class="ml-1 text-red-600">{{ entry.error.message }}</span>
-            </li>
-          </ul>
-          <p v-else class="mt-1 text-[11px] text-gray-500">None.</p>
-        </section>
-
-        <section class="px-3 py-2">
-          <h3 class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">
-            Log tail
-          </h3>
-          <pre
-            v-if="document.logTail.length > 0"
-            class="mt-1 max-h-64 overflow-auto rounded border border-gray-200 bg-white p-2 font-mono text-[10px] leading-snug text-gray-700"
-            >{{ document.logTail.join('\n') }}</pre
-          >
-          <p v-else class="mt-1 text-[11px] text-gray-500">No log lines.</p>
-        </section>
       </div>
     </aside>
   </div>

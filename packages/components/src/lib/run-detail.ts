@@ -6,6 +6,10 @@ import type {
   InspectStepTiming,
   RunStepTrace,
 } from './chrome-api'
+import type { PipelineExplanation } from './explain-api'
+import { explanationToMarkdown, formatMillis, inspectStepsMarkdown } from './run-inspect'
+
+export { formatMillis } from './run-inspect'
 
 /**
  * Compact run summary served by `GET /api/runs/:id`.
@@ -263,9 +267,9 @@ export function filterLogLines(lines: readonly string[], query: string): string[
 /**
  * Render the inspect document as a small, self-contained Markdown report.
  *
- * Dynamic fields are forced onto one line so they cannot break the document structure. The log
- * fence grows when the tail itself contains a backtick run, so pasted logs cannot close the block
- * early.
+ * Used by the run page's Copy action, not by the Inspect drawer: dead letters and the aggregated
+ * log tail stay in the JSON payload for agents, but are no longer serialised into the human
+ * report.
  */
 export function inspectToMarkdown(doc: InspectDocument): string {
   const shortId = doc.runId.slice(0, 8)
@@ -280,18 +284,6 @@ export function inspectToMarkdown(doc: InspectDocument): string {
             return `${prefix}- ${oneLine(step.state)} ${oneLine(step.stepId)}${error}`
           })
           .join('\n')
-  const deadLetters =
-    doc.deadLetters.length === 0
-      ? 'None.'
-      : doc.deadLetters
-          .map(
-            (entry) =>
-              `- ${oneLine(entry.stepId)} (${oneLine(entry.timestamp)}): ` +
-              `${oneLine(entry.error.name)}: ${oneLine(entry.error.message)}`,
-          )
-          .join('\n')
-  const fence = logFence(doc.logTail)
-  const log = doc.logTail.join('\n')
 
   return [
     `# Run ${oneLine(shortId)}`,
@@ -303,16 +295,6 @@ export function inspectToMarkdown(doc: InspectDocument): string {
     '## Checkpoint',
     '',
     checkpoint,
-    '',
-    '## Dead letters',
-    '',
-    deadLetters,
-    '',
-    '## Log',
-    '',
-    `${fence}text`,
-    log,
-    fence,
     '',
   ].join('\n')
 }
@@ -334,120 +316,119 @@ export function debugSides(snapshot: DebugSnapshot): {
   }
 }
 
+/** Lazy pipeline-explanation payload for {@link inspectToRunExplain}. */
+export interface RunInspectOptions {
+  /** `GET /api/pipelines/explain` model for the run's `pipelineFile` (absent when skipped). */
+  explanation?: PipelineExplanation | null
+  /** One-line reason the explanation could not be fetched; the drawer degrades to runtime only. */
+  explanationError?: string | null
+  /** Clock used for the elapsed duration (tests pin it). */
+  now?: number
+}
+
 /**
- * Agent-readable runtime explanation of one run (`run-detail-inspect` drawer).
+ * Agent-readable `Inspect` report: the pipeline explanation (same model as `mt explain`) plus the
+ * runtime facts of this execution.
  *
- * Mirrors `mt explain`'s tone but with runtime facts: step chain with state/duration/log file,
- * the debug before/after exchanges, checkpoint summary, dead letters and the aggregated log tail.
- * Everything is plain Markdown consumed by `MarkdownLog`; dynamic values are forced onto one line
- * so a log line can never break the document structure.
+ * Shape: summary -> `## Pipeline explanation` -> `## Steps` (one block per executed step with
+ * timing/sizes/logs and nested children indented) -> `## Checkpoint tree` -> optional replay
+ * snapshot. Dead letters and the log tail stay in the JSON payload only.
  */
-export function inspectToRunExplain(doc: InspectDocument): string {
+export function inspectToRunExplain(doc: InspectDocument, options: RunInspectOptions = {}): string {
   const shortId = doc.runId.slice(0, 8)
   const summary = checkpointSummary(doc.checkpoint)
-  const timings = stepTimings(doc)
-  const duration = formatElapsed(
-    doc.startedAt,
-    Number.isFinite(Date.parse(doc.updatedAt)) ? Date.parse(doc.updatedAt) : Date.now(),
-  )
-  const debug = doc.debug ?? null
-  const sides = debug ? debugSides(debug) : {}
+  const now = options.now ?? Date.now()
+  const end = Number.isFinite(Date.parse(doc.updatedAt)) ? Date.parse(doc.updatedAt) : now
+  const checkpoint = flattenCheckpoint(doc.checkpoint)
   const lines: string[] = [
-    `# Run explain — ${oneLine(shortId)}`,
+    `# Run explain & inspect — ${oneLine(shortId)}`,
     '',
     `**Run id:** ${oneLine(doc.runId)}`,
     `**Pipeline:** ${oneLine(doc.pipelineId)}`,
     `**Pipeline file:** ${oneLine(doc.pipelineFile ?? 'unknown')}`,
+    ...(doc.pipelineName === undefined ? [] : [`**Pipeline name:** ${oneLine(doc.pipelineName)}`]),
     `**State:** ${oneLine(doc.state)}`,
     `**Started:** ${oneLine(doc.startedAt)}`,
     `**Updated:** ${oneLine(doc.updatedAt)}`,
-    `**Duration:** ${duration}`,
+    `**Duration:** ${formatElapsed(doc.startedAt, end)}`,
     `**Checkpoint:** ${summary.done}/${summary.total} steps done${
       summary.failed > 0 ? ` · ${summary.failed} failed` : ''
     }`,
-    `**Log files:** ${
-      logFileNames(doc).length > 0
-        ? logFileNames(doc)
-            .map((file) => oneLine(file))
-            .join(', ')
-        : 'none'
-    }`,
+    `**Log files:** ${logFileLabel(doc)}`,
     '',
-    '## Step chain',
+    '## Pipeline explanation',
     '',
-  ]
-
-  if (timings.length === 0) {
-    lines.push('No steps recorded yet.', '')
-  } else {
-    for (const timing of timings) {
-      const durationLabel = formatStepDuration(timing)
-      lines.push(
-        `### ${timing.index + 1}. ${oneLine(timing.stepId)} — ${oneLine(timing.state)} · ${durationLabel}`,
-      )
-      lines.push(`- depth: ${timing.depth}`)
-      if (timing.startedAt) lines.push(`- started: ${oneLine(timing.startedAt)}`)
-      if (timing.finishedAt) lines.push(`- finished: ${oneLine(timing.finishedAt)}`)
-      if (timing.logFile) lines.push(`- log: ${oneLine(timing.logFile)}`)
-      if (debug && timing.index === debug.stepIndex - 1) {
-        lines.push('', '**Input (before)**', '', textFence(prettyJson(sides.before)))
-        lines.push('', '**Output (after)**', '', textFence(prettyJson(sides.after)))
-      }
-      lines.push('')
-    }
-  }
-
-  if (debug && timings.length === 0) {
-    lines.push(
-      '## Replay snapshot',
-      '',
-      `Paused after step ${debug.stepIndex}${debug.step ? ` (${oneLine(debug.step)})` : ''}.`,
-      '',
-      '**Input (before)**',
-      '',
-      textFence(prettyJson(sides.before)),
-      '',
-      '**Output (after)**',
-      '',
-      textFence(prettyJson(sides.after)),
-      '',
-    )
-  }
-
-  const checkpoint =
-    timings.length === 0
-      ? 'No checkpoint yet.'
-      : timings
-          .map((step) => {
-            const prefix = '  '.repeat(step.depth)
-            const error =
-              'error' in step && typeof step.error === 'string' ? ` — ${oneLine(step.error)}` : ''
-            return `${prefix}- ${oneLine(step.state)} ${oneLine(step.stepId)}${error}`
-          })
-          .join('\n')
-  lines.push(
+    ...explanationLines(doc, options),
+    '',
+    '## Steps',
+    '',
+    inspectStepsMarkdown(doc),
+    '',
     '## Checkpoint tree',
     '',
-    checkpoint,
-    '',
-    '## Dead letters',
-    '',
-    doc.deadLetters.length === 0
-      ? 'None.'
-      : doc.deadLetters
-          .map(
-            (entry) =>
-              `- ${oneLine(entry.stepId)} (${oneLine(entry.timestamp)}): ` +
-              `${oneLine(entry.error.name)}: ${oneLine(entry.error.message)}`,
-          )
+    checkpoint.length === 0
+      ? 'No checkpoint yet.'
+      : checkpoint
+          .map((step) => {
+            const prefix = '  '.repeat(step.depth)
+            const error = step.error === undefined ? '' : ` — ${oneLine(step.error)}`
+            return `${prefix}- ${oneLine(step.state)} ${oneLine(step.stepId)}${error}`
+          })
           .join('\n'),
     '',
-    '## Log tail',
-    '',
-    textFence(doc.logTail.join('\n')),
-    '',
-  )
+    ...replayLines(doc),
+  ]
   return lines.join('\n')
+}
+
+function explanationLines(doc: InspectDocument, options: RunInspectOptions): string[] {
+  if (options.explanation) return explanationToMarkdown(options.explanation).split('\n')
+  if (options.explanationError) {
+    return [`Pipeline explanation unavailable: ${oneLine(options.explanationError)}`]
+  }
+  if (!doc.pipelineFile) {
+    return ['Pipeline file not recorded for this run; runtime data only.']
+  }
+  return ['Pipeline explanation is loading…']
+}
+
+function logFileLabel(doc: InspectDocument): string {
+  const files = doc.logFiles ?? []
+  if (files.length === 0) return 'none'
+  const shown = files
+    .slice(0, 12)
+    .map((file) =>
+      typeof file === 'string'
+        ? oneLine(file)
+        : `${oneLine(file.name)} (${file.lines} lines, ${file.bytes} B)`,
+    )
+    .join(', ')
+  return files.length > 12 ? `${shown} … ${files.length - 12} more` : shown
+}
+
+/** Paused-step exchanges, unless the trace already shows them in the step block above. */
+function replayLines(doc: InspectDocument): string[] {
+  const debug = doc.debug
+  if (!debug) return []
+  const covered = (doc.trace ?? []).some(
+    (row) => row.index === debug.stepIndex && row.before !== undefined && row.after !== undefined,
+  )
+  if (covered) return []
+  const sides = debugSides(debug)
+  return [
+    '## Replay snapshot',
+    '',
+    `Paused after step ${debug.stepIndex}${debug.step ? ` (${oneLine(debug.step)})` : ''}.`,
+    '',
+    '**Input (before)**',
+    '',
+    textFence(prettyJson(sides.before)),
+    '',
+    '**Output (after)**',
+    '',
+    textFence(prettyJson(sides.after)),
+    '',
+  ]
 }
 
 /**
@@ -483,41 +464,8 @@ export function formatElapsed(startIso: string, now = Date.now()): string {
   return formatMillis(now - start)
 }
 
-/** Human duration for a millisecond count; `0` reads as `0ms`. */
-export function formatMillis(value: number): string {
-  const elapsedMs = Math.max(0, Math.floor(value))
-  if (elapsedMs < 1000) return `${elapsedMs}ms`
-
-  const totalSeconds = Math.floor(elapsedMs / 1000)
-  if (totalSeconds < 60) return `${totalSeconds}s`
-
-  const seconds = totalSeconds % 60
-  const totalMinutes = Math.floor(totalSeconds / 60)
-  if (totalMinutes < 60) {
-    return seconds === 0 ? `${totalMinutes}m` : `${totalMinutes}m ${pad(seconds)}s`
-  }
-
-  const minutes = totalMinutes % 60
-  const totalHours = Math.floor(totalMinutes / 60)
-  if (totalHours < 24) {
-    return minutes === 0 ? `${totalHours}h` : `${totalHours}h ${pad(minutes)}m`
-  }
-
-  const days = Math.floor(totalHours / 24)
-  const hours = totalHours % 24
-  return hours === 0 ? `${days}d` : `${days}d ${hours}h`
-}
-
 function oneLine(value: string): string {
   return value.replace(/\r\n?|\n/g, ' ').trim()
-}
-
-function pad(value: number): string {
-  return String(value).padStart(2, '0')
-}
-
-function logFence(lines: readonly string[]): string {
-  return fenceFor(lines.join('\n'))
 }
 
 function textFence(text: string): string {
