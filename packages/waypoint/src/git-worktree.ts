@@ -87,5 +87,20 @@ annotateWaypoint(createGitTarget, {
   direction: 'target',
 })
 
+annotateWaypoint(createGitWorktreeSource, {
+  id: 'WT006',
+  name: 'git worktree source',
+  description: 'Worktree-mode git source (git://<path>?via=<scheme>); the git scheme dispatches here.',
+  schemes: ['git'],
+  direction: 'source',
+})
+annotateWaypoint(createGitWorktreeTarget, {
+  id: 'WT006',
+  name: 'git worktree target',
+  description: 'Worktree-mode git target (git://<path>?via=<scheme>&commit=on-close).',
+  schemes: ['git'],
+  direction: 'target',
+})
+
 registry.registerSource('git', createGitSource)
 registry.registerTarget('git', createGitTarget)
