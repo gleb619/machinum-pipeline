@@ -1,7 +1,7 @@
 {
   "name": "sample1-tutorial",
   "version": "1.0.0",
-  "description": "Machinum Pipeline tutorial sample \u2014 ten numbered pipes from a minimal from\u2192use\u2192to run to offline LLM tooling",
+  "description": "Machinum Pipeline tutorial sample — ten numbered pipes from a minimal from→use→to run to offline LLM tooling",
   "type": "module",
   "scripts": {
     "prepare-input": "tsx prepare-input.ts",
@@ -25,7 +25,8 @@
     "cleanup": "rm -rf chapters/*.md chapters/en/*.md chapters/ru/*.md chapters/schema chapters/en-tagged chapters/ladder-chapters/*.md chapters/chapter-views chapters/packaged chapters/book chapters/translate-* chapters/glossary.json chapters/glossary.graph.json chapters/titles.json chapters/waypoint-log.jsonl chapters/secrets-demo.jsonl fixtures/chapter1.md fixtures/chapter-series.md fixtures/gallery/*.md fixtures/typos/*.md jsonl/*.jsonl jsonl/latches out out-git/*.jsonl worktree.jsonl worktrees .mt .mt-translate-prompts.jsonl .demo/result.jsonl .demo/input.jsonl .demo/secrets.embed.json",
     "lint": "biome check .",
     "test": "vitest run",
-    "lint:parity": "tsx lint-parity.ts chapters/en-tagged chapters/ru"
+    "lint:parity": "tsx lint-parity.ts chapters/en-tagged chapters/ru",
+    "typecheck": "tsc -p . --noEmit"
   },
   "dependencies": {
     "@mt/cli": "workspace:*",
@@ -35,8 +36,10 @@
     "@mt/waypoint": "workspace:*"
   },
   "devDependencies": {
+    "@types/node": "^20.14.0",
     "lorem-ipsum": "^3.0.0",
     "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
     "vitest": "^3.0.0"
   },
   "engines": {

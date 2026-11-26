@@ -1,7 +1,7 @@
 {
   "name": "sample2-practical",
   "version": "1.0.0",
-  "description": "Machinum Pipeline practical sample \u2014 prepare a real EN\u2192RU book translation (titles, glossary, summaries, chapters, assembled book)",
+  "description": "Machinum Pipeline practical sample — prepare a real EN→RU book translation (titles, glossary, summaries, chapters, assembled book)",
   "type": "module",
   "scripts": {
     "runner:normalization": "NODE_OPTIONS='--import tsx' mt run ./pipelines/normalization.ts",
@@ -32,7 +32,8 @@
     "example": "pnpm run runner",
     "cleanup": "rm -rf chapters/en chapters/ru chapters/schema chapters/book chapters/filtered chapters/titles.json chapters/glossary.json .mt .mt-translate-prompts.jsonl",
     "lint": "biome check .",
-    "test": "vitest run --no-file-parallelism"
+    "test": "vitest run --no-file-parallelism",
+    "typecheck": "tsc -p . --noEmit"
   },
   "dependencies": {
     "@mt/cli": "workspace:*",
@@ -42,7 +43,9 @@
     "@mt/waypoint": "workspace:*"
   },
   "devDependencies": {
+    "@types/node": "^20.14.0",
     "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
     "vitest": "^3.0.0"
   },
   "engines": {

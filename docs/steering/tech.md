@@ -94,7 +94,9 @@ pnpm lint:size          # file-size gate (scripts/lint-file-size.ts), both kinds
                         # oversized file = original path becomes a barrel + same-named dir of focused modules
 pnpm lint:size:ts       # ts size gate only (`--kind ts`)
 pnpm format             # Biome auto-fix
-pnpm typecheck          # tsc across workspace
+pnpm typecheck          # tsc across workspace + `pnpm typecheck:samples`
+pnpm typecheck:samples  # tsc for every `samples/*` module (pipelines, lib, scripts, tests) via
+                        # samples/tsconfig.base.json — strict + noUncheckedIndexedAccess, no emit
 pnpm test               # All tests (Vitest)
 pnpm test --filter=@mt/core          # Single package
 pnpm --filter=@mt/tools exec vitest run src/chapter-validator.ts  # Single file
@@ -108,7 +110,7 @@ bun packages/mt/scripts/build-bin.ts --target bun-linux-arm64   # cross build ->
 
 ## CI, Release, Docker
 
-- `.github/workflows/ci.yml` (push to `main` + PRs): lint, typecheck, test, binary build + `smoke:bin`, `skill-drift`
+- `.github/workflows/ci.yml` (push to `main` + PRs): lint, typecheck (workspace **and** `samples/*`), test, binary build + `smoke:bin`, `skill-drift`
   (`node packages/cli/scripts/gen-skill.mjs --check`), shellcheck (`docs/install.sh`, `docker/entrypoint.sh`),
   hadolint + image build (`MT_SOURCE=local`, no push). `pnpm test` never runs GPU tests (`test:gpu` is a separate
   vitest config); GPU gate stays manual before FF-merge. Shared setup: `.github/actions/setup`.
