@@ -97,18 +97,9 @@ vi.mock('./lib/api', () => ({
     logs: [],
   }),
 }))
+// The shell owns the app-wide transport; these tests never open a socket.
 vi.mock('./lib/transport/live-runs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./lib/transport/live-runs')>()),
-  subscribeLiveRuns: () => () => {},
-  onLiveState: () => () => {},
-  liveTier: () => 'sse',
-}))
-
-// The shell owns the app-wide transport; these tests never open a socket.
-vi.mock('./lib/transport/live-runs', () => ({
-  runsTransport: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() })),
-  resetRunsTransport: vi.fn(),
-  runsFromEvent: vi.fn(() => []),
   subscribeLiveRuns: vi.fn(() => () => {}),
   onLiveState: vi.fn(() => () => {}),
   liveTier: vi.fn(() => 'sse'),
