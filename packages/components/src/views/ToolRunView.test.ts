@@ -42,7 +42,7 @@ describe('ToolRunView', () => {
     expect(wrapper.get('[data-testid="tool-run-logs"]').text()).toContain('upper invoked')
   })
 
-  it('starts in raw mode and switches to the highlighted JSON and tree views', async () => {
+  it('starts in raw mode and switches to the semantic Pretty and Tree views', async () => {
     const wrapper = mount(ToolRunView, { props: { result: RESULT, input: INPUT } })
 
     const output = () => wrapper.get('[data-testid="tool-run-output"]')
@@ -50,17 +50,19 @@ describe('ToolRunView', () => {
     expect(output().find('[data-testid="json-tree"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="tool-run-mode-raw"]').attributes('aria-pressed')).toBe('true')
 
-    await wrapper.get('[data-testid="tool-run-mode-rendered"]').trigger('click')
-    expect(output().attributes('data-mode')).toBe('rendered')
-    expect(wrapper.get('[data-testid="tool-run-mode-rendered"]').attributes('aria-pressed')).toBe(
+    await wrapper.get('[data-testid="tool-run-mode-pretty"]').trigger('click')
+    expect(output().attributes('data-mode')).toBe('pretty')
+    expect(wrapper.get('[data-testid="tool-run-mode-pretty"]').attributes('aria-pressed')).toBe(
       'true',
     )
-    // Highlighting never changes the text, only its colouring.
-    expect(JSON.parse(output().text())).toEqual(RESULT.output)
-    const coloured = output().findAll('span')
-    expect(coloured.length).toBeGreaterThan(3)
-    expect(coloured.some((span) => span.classes().includes('text-emerald-700'))).toBe(true)
-    expect(coloured.some((span) => span.classes().includes('text-sky-700'))).toBe(true)
+    // Pretty is a semantic view: <dl> for objects, <ol> for arrays, typed leaves.
+    const pretty = output().get('[data-testid="json-pretty"]')
+    expect(pretty.text()).toContain('ex-1')
+    expect(pretty.find('[data-testid="json-pretty-object"]').exists()).toBe(true)
+    expect(pretty.findAll('[data-testid="json-pretty-key"]').length).toBeGreaterThanOrEqual(2)
+    const leaves = pretty.findAll('[data-testid="json-pretty-value"]')
+    expect(leaves.some((leaf) => leaf.classes().includes('text-emerald-700'))).toBe(true)
+    expect(leaves.some((leaf) => leaf.attributes('data-kind') === 'string')).toBe(true)
 
     await wrapper.get('[data-testid="tool-run-mode-tree"]').trigger('click')
     expect(output().attributes('data-mode')).toBe('tree')
@@ -114,5 +116,34 @@ describe('ToolRunView', () => {
 
     expect(wrapper.get('[data-testid="tool-run-view"]').text()).toContain('no longer in memory')
     expect(wrapper.find('[data-testid="tool-run-output"]').exists()).toBe(false)
+  })
+
+  it('offers Again at the very end, which asks the parent to reopen the form', async () => {
+    const wrapper = mount(ToolRunView, { props: { result: RESULT, input: INPUT } })
+    const view = wrapper.get('[data-testid="tool-run-view"]')
+    const last = [...(view.element as HTMLElement).children].at(-1) as HTMLElement
+    expect(last.querySelector('[data-testid="tool-run-again"]')).not.toBeNull()
+
+    await wrapper.get('[data-testid="tool-run-again"]').trigger('click')
+    expect(wrapper.emitted('again')).toEqual([[]])
+    // Again never re-runs by itself: no API call, no result mutation.
+    expect(wrapper.find('[data-testid="tool-run-output"]').exists()).toBe(true)
+  })
+
+  it('lets the output pane own the remaining height instead of a fixed max-height', () => {
+    const wrapper = mount(ToolRunView, { props: { result: RESULT, input: INPUT, compact: true } })
+    const output = wrapper.get('[data-testid="tool-run-output"]')
+
+    expect(output.classes()).toEqual(expect.arrayContaining(['flex-1', 'min-h-0', 'overflow-auto']))
+    expect(output.classes()).not.toContain('max-h-64')
+    expect(wrapper.get('[data-testid="tool-run-view"]').classes()).toEqual(
+      expect.arrayContaining(['h-full', 'min-h-0', 'flex-col']),
+    )
+  })
+
+  it('renders no literal \\u escape in any label or title', () => {
+    const wrapper = mount(ToolRunView, { props: { result: RESULT, input: INPUT } })
+    const html = wrapper.html()
+    expect(html).not.toMatch(/\\u[0-9a-fA-F]{4}/)
   })
 })

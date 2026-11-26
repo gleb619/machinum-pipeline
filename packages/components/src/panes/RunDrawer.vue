@@ -3,7 +3,13 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { type InspectCheckpointNode, type InspectDocument, fetchInspect } from '../lib/chrome-api'
 import { stateColor, stateLabel } from '../lib/contract'
 import { copyText } from '../lib/notifications'
-import { type FlattenedCheckpointStep, type RunDetailInfo, fetchRunInfo } from '../lib/run-detail'
+import {
+  type FlattenedCheckpointStep,
+  type RunDetailInfo,
+  debugSides,
+  fetchRunInfo,
+} from '../lib/run-detail'
+import JsonPrettyView from '../views/JsonPrettyView.vue'
 
 /** Run drawer refresh cadence while the run is pending or running. */
 const POLL_MS = 1_000
@@ -43,6 +49,20 @@ const debug = computed(() => inspect.value?.debug ?? null)
 const logCount = computed<number | null>(
   () => run.value?.logTail?.length ?? inspect.value?.logTail.length ?? null,
 )
+/** Replay-to-step stop: the exchange entering and leaving the paused step. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const pausedSides = computed(() => (debug.value ? debugSides(debug.value) : {}))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const pausedStepName = computed(() => {
+  // `step` is a name on legacy snapshots and a `{ stepId, name, index, type }` record on new ones.
+  const step: unknown = debug.value?.step
+  if (typeof step === 'string') return step
+  if (step !== null && typeof step === 'object') {
+    const name = (step as { name?: unknown }).name
+    if (typeof name === 'string') return name
+  }
+  return null
+})
 
 function shortId(value: string): string {
   return value.slice(0, 8)
@@ -212,6 +232,7 @@ onBeforeUnmount(() => {
       role="dialog"
       aria-modal="true"
       :aria-label="heading"
+      :data-phase="run?.state ?? (loading ? 'pending' : 'unknown')"
     >
       <header class="flex h-10 shrink-0 items-center justify-between border-b border-gray-300 px-3">
         <span class="min-w-0 truncate text-xs font-semibold uppercase tracking-wide text-gray-600">{{
@@ -234,10 +255,22 @@ onBeforeUnmount(() => {
         class="min-h-0 flex-1 overflow-y-auto px-3 py-3"
         :aria-busy="loading"
       >
-        <div v-if="loading && !run" class="space-y-2" data-testid="run-drawer-loading">
-          <div class="h-4 w-2/3 animate-pulse rounded bg-gray-200" />
-          <div class="h-3 w-full animate-pulse rounded bg-gray-200" />
-          <div class="h-16 w-full animate-pulse rounded bg-gray-200" />
+        <div v-if="loading && !run" data-testid="run-drawer-loading">
+          <p
+            data-testid="run-drawer-pending"
+            class="mb-2 flex items-center gap-2 text-[11px] text-gray-500"
+          >
+            <span
+              class="h-3 w-3 animate-spin rounded-full border-2 border-gray-300 border-t-gray-600"
+              aria-hidden="true"
+            />
+            Waiting for the run to start…
+          </p>
+          <div class="space-y-2">
+            <div class="h-4 w-2/3 animate-pulse rounded bg-gray-200" />
+            <div class="h-3 w-full animate-pulse rounded bg-gray-200" />
+            <div class="h-16 w-full animate-pulse rounded bg-gray-200" />
+          </div>
         </div>
 
         <div
@@ -284,7 +317,43 @@ onBeforeUnmount(() => {
             :title="`${debug.pipelineId} · step ${debug.stepIndex} · ${debug.at}`"
           >
             Paused after step {{ debug.stepIndex }} of {{ debug.pipelineId }}
+            <span v-if="pausedStepName" class="font-mono">· {{ pausedStepName }}</span>
           </p>
+
+          <section
+            v-if="debug"
+            data-testid="run-drawer-paused"
+            class="mt-2 space-y-2 rounded border border-amber-200 bg-amber-50/40 p-2"
+          >
+            <div>
+              <h4 class="text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                Before (input)
+              </h4>
+              <div
+                data-testid="run-drawer-step-before"
+                class="mt-1 max-h-44 overflow-auto rounded border border-amber-200 bg-white p-1.5"
+              >
+                <JsonPrettyView v-if="pausedSides.before" :value="pausedSides.before" />
+                <p v-else data-testid="run-drawer-step-before-empty" class="text-[11px] text-gray-500">
+                  Not captured by this snapshot.
+                </p>
+              </div>
+            </div>
+            <div>
+              <h4 class="text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                After (output)
+              </h4>
+              <div
+                data-testid="run-drawer-step-after"
+                class="mt-1 max-h-44 overflow-auto rounded border border-amber-200 bg-white p-1.5"
+              >
+                <JsonPrettyView v-if="pausedSides.after" :value="pausedSides.after" />
+                <p v-else data-testid="run-drawer-step-after-empty" class="text-[11px] text-gray-500">
+                  Not captured by this snapshot.
+                </p>
+              </div>
+            </div>
+          </section>
 
           <section class="mt-3 border-t border-gray-200 pt-2">
             <h3 class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">

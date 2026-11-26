@@ -29,6 +29,8 @@ import {
   traceStepRows,
 } from '../lib/run-detail'
 import { pipelineTab, tabToHash } from '../workspace/routes'
+import JsonPrettyView from './JsonPrettyView.vue'
+import JsonTreeView from './JsonTreeView.vue'
 import RunFlowPane from './RunFlowPane.vue'
 import RunInspectDrawer from './RunInspectDrawer.vue'
 
@@ -51,7 +53,7 @@ const inspectOpen = ref(false)
 const logFilter = ref('')
 const logsAll = ref(true)
 const debugView = ref<'pretty' | 'raw'>('pretty')
-const stepView = ref<'pretty' | 'raw'>('pretty')
+const stepView = ref<'pretty' | 'raw' | 'tree'>('pretty')
 const stepOpen = ref(false)
 const selectedStepId = ref<string | null>(null)
 const mode = ref<RunMode>('info')
@@ -137,6 +139,28 @@ const stepSummary = computed(() => {
     done: rows.filter((row) => row.state === 'done').length,
     failed: rows.filter((row) => row.state === 'failed').length,
   }
+})
+/**
+ * Step panel value renderer: semantic `Pretty` (`<dl>`/`<ol>`), compact `Tree`, or `Raw` text.
+ * Same three modes as the tool-run view, so run | replay | tool detailisation read alike.
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const stepValueComponent = computed(() =>
+  stepView.value === 'tree' ? JsonTreeView : JsonPrettyView,
+)
+/** Run (or process export) the step belongs to — the panel's context line. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const stepRunName = computed(() => doc.value?.pipelineName ?? doc.value?.pipelineId ?? '—')
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const stepTimingLabel = computed(() => {
+  const row = stepTrace.value
+  if (!row) return '—'
+  const started = row.startedAt ? row.startedAt.slice(11, 19) : null
+  const ended = row.endedAt ? row.endedAt.slice(11, 19) : null
+  const span = started ? `${started}${ended ? ` → ${ended}` : ''}` : ''
+  const duration = row.durationMs === undefined ? null : formatMillis(row.durationMs)
+  if (span && duration) return `${span} (${duration})`
+  return span || duration || '—'
 })
 const stepTrace = computed<RunStepTrace | null>(() => {
   const stepId = selectedStepId.value
@@ -271,11 +295,6 @@ function exchangeText(
 ) {
   const value = exchange?.[part]
   return view === 'pretty' ? prettyJson(value) : rawJson(value)
-}
-
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-function stepText(exchange: DebugExchange | undefined, part: 'item' | 'meta' | 'variables') {
-  return exchangeText(exchange, part, stepView.value)
 }
 
 function syncTick(): void {
@@ -930,7 +949,9 @@ onBeforeUnmount(() => {
             <dl class="grid grid-cols-2 gap-x-3 gap-y-1">
               <div class="min-w-0">
                 <dt class="text-[10px] uppercase tracking-wide text-gray-400">Step</dt>
-                <dd class="truncate font-mono">{{ stepTrace.name }}</dd>
+                <dd data-testid="run-step-name" class="truncate font-mono">
+                  {{ stepTrace.name }}
+                </dd>
               </div>
               <div class="min-w-0">
                 <dt class="text-[10px] uppercase tracking-wide text-gray-400">Type</dt>
@@ -950,6 +971,18 @@ onBeforeUnmount(() => {
                       ? '—'
                       : formatMillis(stepTrace.durationMs)
                   }}
+                </dd>
+              </div>
+              <div class="min-w-0">
+                <dt class="text-[10px] uppercase tracking-wide text-gray-400">Run</dt>
+                <dd data-testid="run-step-run-name" class="truncate font-mono" :title="stepRunName">
+                  {{ stepRunName }}
+                </dd>
+              </div>
+              <div class="min-w-0">
+                <dt class="text-[10px] uppercase tracking-wide text-gray-400">Timing</dt>
+                <dd data-testid="run-step-timing" class="truncate font-mono tabular-nums">
+                  {{ stepTimingLabel }}
                 </dd>
               </div>
             </dl>
@@ -973,6 +1006,19 @@ onBeforeUnmount(() => {
               </button>
               <button
                 type="button"
+                data-testid="run-step-view-tree"
+                class="rounded border px-1 py-0.5"
+                :class="
+                  stepView === 'tree'
+                    ? 'border-gray-400 bg-white text-gray-800'
+                    : 'border-gray-200 text-gray-500'
+                "
+                @click="stepView = 'tree'"
+              >
+                Tree
+              </button>
+              <button
+                type="button"
                 data-testid="run-step-view-raw"
                 class="rounded border px-1 py-0.5"
                 :class="
@@ -992,24 +1038,42 @@ onBeforeUnmount(() => {
                   Before (input)
                 </h3>
                 <template v-if="stepSides.before">
-                  <h4 class="mt-1 text-[10px] uppercase text-gray-400">Item</h4>
-                  <pre
-                    data-testid="run-step-before-item"
-                    class="mt-0.5 max-h-40 overflow-auto rounded border border-gray-200 bg-white p-1.5 font-mono"
-                    >{{ stepText(stepSides.before, 'item') }}</pre
-                  >
-                  <h4 class="mt-1 text-[10px] uppercase text-gray-400">Meta</h4>
-                  <pre
-                    data-testid="run-step-before-meta"
-                    class="mt-0.5 max-h-24 overflow-auto rounded border border-gray-200 bg-white p-1.5 font-mono"
-                    >{{ stepText(stepSides.before, 'meta') }}</pre
-                  >
-                  <h4 class="mt-1 text-[10px] uppercase text-gray-400">Variables</h4>
-                  <pre
-                    data-testid="run-step-before-variables"
-                    class="mt-0.5 max-h-24 overflow-auto rounded border border-gray-200 bg-white p-1.5 font-mono"
-                    >{{ stepText(stepSides.before, 'variables') }}</pre
-                  >
+                <h4 class="mt-1 text-[10px] uppercase text-gray-400">Item</h4>
+                <div
+                  data-testid="run-step-before-item"
+                  class="mt-0.5 max-h-56 overflow-auto rounded border border-gray-200 bg-white p-1.5"
+                >
+                  <pre v-if="stepView === 'raw'" class="font-mono">{{ rawJson(stepSides.before.item) }}</pre>
+                  <component
+                    :is="stepValueComponent"
+                    v-else
+                    :value="stepSides.before.item"
+                  />
+                </div>
+                <h4 class="mt-1 text-[10px] uppercase text-gray-400">Meta</h4>
+                <div
+                  data-testid="run-step-before-meta"
+                  class="mt-0.5 max-h-32 overflow-auto rounded border border-gray-200 bg-white p-1.5"
+                >
+                  <pre v-if="stepView === 'raw'" class="font-mono">{{ rawJson(stepSides.before.meta) }}</pre>
+                  <component
+                    :is="stepValueComponent"
+                    v-else
+                    :value="stepSides.before.meta"
+                  />
+                </div>
+                <h4 class="mt-1 text-[10px] uppercase text-gray-400">Variables</h4>
+                <div
+                  data-testid="run-step-before-variables"
+                  class="mt-0.5 max-h-32 overflow-auto rounded border border-gray-200 bg-white p-1.5"
+                >
+                  <pre v-if="stepView === 'raw'" class="font-mono">{{ rawJson(stepSides.before.variables) }}</pre>
+                  <component
+                    :is="stepValueComponent"
+                    v-else
+                    :value="stepSides.before.variables"
+                  />
+                </div>
                 </template>
                 <p v-else data-testid="run-step-before-empty" class="mt-1 text-gray-500">
                   Not captured.
@@ -1020,30 +1084,49 @@ onBeforeUnmount(() => {
                   After (output)
                 </h3>
                 <template v-if="stepSides.after">
-                  <h4 class="mt-1 text-[10px] uppercase text-gray-400">Item</h4>
-                  <pre
-                    data-testid="run-step-after-item"
-                    class="mt-0.5 max-h-40 overflow-auto rounded border border-gray-200 bg-white p-1.5 font-mono"
-                    >{{ stepText(stepSides.after, 'item') }}</pre
-                  >
-                  <h4 class="mt-1 text-[10px] uppercase text-gray-400">Meta</h4>
-                  <pre
-                    data-testid="run-step-after-meta"
-                    class="mt-0.5 max-h-24 overflow-auto rounded border border-gray-200 bg-white p-1.5 font-mono"
-                    >{{ stepText(stepSides.after, 'meta') }}</pre
-                  >
-                  <h4 class="mt-1 text-[10px] uppercase text-gray-400">Variables</h4>
-                  <pre
-                    data-testid="run-step-after-variables"
-                    class="mt-0.5 max-h-24 overflow-auto rounded border border-gray-200 bg-white p-1.5 font-mono"
-                    >{{ stepText(stepSides.after, 'variables') }}</pre
-                  >
+                <h4 class="mt-1 text-[10px] uppercase text-gray-400">Item</h4>
+                <div
+                  data-testid="run-step-after-item"
+                  class="mt-0.5 max-h-56 overflow-auto rounded border border-gray-200 bg-white p-1.5"
+                >
+                  <pre v-if="stepView === 'raw'" class="font-mono">{{ rawJson(stepSides.after.item) }}</pre>
+                  <component
+                    :is="stepValueComponent"
+                    v-else
+                    :value="stepSides.after.item"
+                  />
+                </div>
+                <h4 class="mt-1 text-[10px] uppercase text-gray-400">Meta</h4>
+                <div
+                  data-testid="run-step-after-meta"
+                  class="mt-0.5 max-h-32 overflow-auto rounded border border-gray-200 bg-white p-1.5"
+                >
+                  <pre v-if="stepView === 'raw'" class="font-mono">{{ rawJson(stepSides.after.meta) }}</pre>
+                  <component
+                    :is="stepValueComponent"
+                    v-else
+                    :value="stepSides.after.meta"
+                  />
+                </div>
+                <h4 class="mt-1 text-[10px] uppercase text-gray-400">Variables</h4>
+                <div
+                  data-testid="run-step-after-variables"
+                  class="mt-0.5 max-h-32 overflow-auto rounded border border-gray-200 bg-white p-1.5"
+                >
+                  <pre v-if="stepView === 'raw'" class="font-mono">{{ rawJson(stepSides.after.variables) }}</pre>
+                  <component
+                    :is="stepValueComponent"
+                    v-else
+                    :value="stepSides.after.variables"
+                  />
+                </div>
                 </template>
                 <p v-else data-testid="run-step-after-empty" class="mt-1 text-gray-500">
                   Not captured.
                 </p>
               </div>
             </div>
+
           </template>
           <p v-else data-testid="run-step-empty" class="text-gray-500">
             No trace for this step (launch the run with tracing enabled).

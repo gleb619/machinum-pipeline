@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { ToolRunResult } from '../lib/api'
 import { copyText } from '../lib/notifications'
+import JsonPrettyView from './JsonPrettyView.vue'
 import JsonTreeView from './JsonTreeView.vue'
 
 /**
@@ -10,15 +11,16 @@ import JsonTreeView from './JsonTreeView.vue'
  * The graph drawer invokes one tool through `POST /api/tools/run` (the `mt tool` code path) and
  * shows the result in place, then hands the same result to this view in a `tool:<id>` tab.
  * Everything here is read-only: the input exchange, the persisted output projection and the
- * tool's captured log lines, each copyable and each viewable as raw text, highlighted JSON or a
- * collapsible tree. `compact` drops the page header for the drawer.
+ * tool's captured log lines, each copyable and each viewable as raw text, semantic JSON
+ * (`Pretty`, `<dl>`/`<ol>`) or a compact collapsible tree. `compact` drops the page header for
+ * the drawer, where the output pane owns all remaining height and scrolls on its own.
  */
-type ViewMode = 'raw' | 'rendered' | 'tree'
+type ViewMode = 'raw' | 'pretty' | 'tree'
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const MODES: ReadonlyArray<{ id: ViewMode; label: string }> = [
   { id: 'raw', label: 'Raw' },
-  { id: 'rendered', label: 'JSON' },
+  { id: 'pretty', label: 'Pretty' },
   { id: 'tree', label: 'Tree' },
 ]
 
@@ -26,11 +28,11 @@ const props = defineProps<{
   result?: ToolRunResult | null
   /** Exchange the tool consumed; kept alongside the result because the API returns output only. */
   input?: unknown
-  /** Drawer variant: no page header/padding, panes plus the mode switch only. */
+  /** Drawer variant: no page header, output grows to fill the drawer. */
   compact?: boolean
 }>()
 
-const emit = defineEmits<{ toast: [message: string] }>()
+const emit = defineEmits<{ toast: [message: string]; again: [] }>()
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const mode = ref<ViewMode>('raw')
@@ -53,43 +55,8 @@ function formatBytes(value: number | undefined): string {
   return `${(value / (1024 * 1024)).toFixed(1)} MB`
 }
 
-interface Token {
-  readonly text: string
-  readonly cls: string | null
-}
-
-/** Keys, strings, numbers, booleans and null; whitespace and punctuation stay plain text. */
-const TOKEN_PATTERN =
-  /("(?:\\.|[^"\\])*")(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|\b(true|false)\b|\b(null)\b/g
-
-function highlight(text: string): Token[] {
-  const tokens: Token[] = []
-  let last = 0
-  for (const match of text.matchAll(TOKEN_PATTERN)) {
-    const index = match.index ?? 0
-    if (index > last) tokens.push({ text: text.slice(last, index), cls: null })
-    const whole = match[0]
-    const [, str, colon, num, bool] = match
-    if (str !== undefined) {
-      tokens.push({ text: str, cls: colon === undefined ? 'text-emerald-700' : 'text-sky-700' })
-      if (colon !== undefined) tokens.push({ text: colon, cls: null })
-    } else if (num !== undefined) {
-      tokens.push({ text: whole, cls: 'text-amber-700' })
-    } else {
-      tokens.push({ text: whole, cls: bool === undefined ? 'text-gray-400' : 'text-purple-700' })
-    }
-    last = index + whole.length
-  }
-  if (last < text.length) tokens.push({ text: text.slice(last), cls: null })
-  return tokens
-}
-
 const inputText = computed(() => pretty(props.input))
 const outputText = computed(() => pretty(props.result?.output))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-const inputTokens = computed(() => highlight(inputText.value))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-const outputTokens = computed(() => highlight(outputText.value))
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 async function copy(text: string): Promise<void> {
@@ -101,13 +68,13 @@ async function copy(text: string): Promise<void> {
 <template>
   <section
     data-testid="tool-run-view"
-    class="flex min-h-0 flex-col text-[11px] text-gray-700"
-    :class="compact ? 'gap-1.5' : 'h-full overflow-auto p-3'"
+    class="flex h-full min-h-0 flex-col text-[11px] text-gray-700"
+    :class="compact ? 'gap-1.5' : 'gap-2 p-3'"
   >
     <template v-if="result">
       <header
         v-if="!compact"
-        class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-gray-200 pb-2"
+        class="flex shrink-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-gray-200 pb-2"
       >
         <h2 class="text-xs font-semibold text-gray-900">{{ result.toolName }}</h2>
         <span
@@ -138,7 +105,7 @@ async function copy(text: string): Promise<void> {
         </span>
       </header>
 
-      <div class="flex items-center justify-between gap-2">
+      <div class="flex shrink-0 items-center justify-between gap-2">
         <span class="text-[10px] uppercase tracking-wide text-gray-400">Exchange</span>
         <div
           data-testid="tool-run-modes"
@@ -165,7 +132,7 @@ async function copy(text: string): Promise<void> {
         </div>
       </div>
 
-      <section class="mt-1">
+      <section class="flex min-h-0 shrink-0 flex-col">
         <div class="flex items-center justify-between gap-2">
           <h3 class="text-[10px] uppercase tracking-wide text-gray-400">Input exchange</h3>
           <button
@@ -181,26 +148,19 @@ async function copy(text: string): Promise<void> {
         <div
           data-testid="tool-run-input"
           :data-mode="mode"
-          class="mt-1 max-h-64 overflow-auto rounded border border-gray-200 bg-gray-50 p-2"
+          class="mt-1 max-h-40 shrink-0 overflow-auto rounded border border-gray-200 bg-gray-50 p-2"
         >
           <pre
             v-if="mode === 'raw'"
             class="font-mono text-[10px] leading-relaxed text-gray-700"
           >{{ inputText }}</pre>
-          <pre
-            v-else-if="mode === 'rendered'"
-            class="font-mono text-[10px] leading-relaxed text-gray-700"
-          ><span
-              v-for="(token, index) in inputTokens"
-              :key="index"
-              :class="token.cls ?? undefined"
-            >{{ token.text }}</span></pre>
+          <JsonPrettyView v-else-if="mode === 'pretty'" :value="input" />
           <JsonTreeView v-else :value="input" />
         </div>
       </section>
 
-      <section class="mt-2">
-        <div class="flex items-center justify-between gap-2">
+      <section class="mt-1 flex min-h-0 flex-1 flex-col">
+        <div class="flex shrink-0 items-center justify-between gap-2">
           <h3 class="text-[10px] uppercase tracking-wide text-gray-400">Output exchange</h3>
           <button
             type="button"
@@ -215,31 +175,36 @@ async function copy(text: string): Promise<void> {
         <div
           data-testid="tool-run-output"
           :data-mode="mode"
-          class="mt-1 max-h-64 overflow-auto rounded border border-gray-200 bg-gray-50 p-2"
+          class="mt-1 min-h-0 flex-1 overflow-auto rounded border border-gray-200 bg-gray-50 p-2"
         >
           <pre
             v-if="mode === 'raw'"
             class="font-mono text-[10px] leading-relaxed text-gray-700"
           >{{ outputText }}</pre>
-          <pre
-            v-else-if="mode === 'rendered'"
-            class="font-mono text-[10px] leading-relaxed text-gray-700"
-          ><span
-              v-for="(token, index) in outputTokens"
-              :key="index"
-              :class="token.cls ?? undefined"
-            >{{ token.text }}</span></pre>
+          <JsonPrettyView v-else-if="mode === 'pretty'" :value="result.output" />
           <JsonTreeView v-else :value="result.output" />
         </div>
       </section>
 
-      <section v-if="result.logs.length > 0" class="mt-3">
+      <section v-if="result.logs.length > 0" class="mt-2 shrink-0">
         <h3 class="text-[10px] uppercase tracking-wide text-gray-400">Logs</h3>
         <pre
           data-testid="tool-run-logs"
-          class="mt-1 max-h-48 overflow-auto rounded border border-gray-200 bg-gray-50 p-2 font-mono text-[10px] leading-relaxed text-gray-600"
+          class="mt-1 max-h-24 overflow-auto rounded border border-gray-200 bg-gray-50 p-2 font-mono text-[10px] leading-relaxed text-gray-600"
         >{{ result.logs.join('\n') }}</pre>
       </section>
+
+      <div class="flex shrink-0 justify-end pt-1">
+        <button
+          type="button"
+          data-testid="tool-run-again"
+          class="rounded border border-gray-300 bg-white px-2 py-1 text-[11px] text-gray-600 hover:bg-gray-100"
+          title="Reopen the run form with these inputs (does not run)"
+          @click="emit('again')"
+        >
+          Again
+        </button>
+      </div>
     </template>
 
     <p v-else data-testid="tool-run-empty" class="text-gray-500">

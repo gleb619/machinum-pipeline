@@ -339,10 +339,31 @@ describe('RunDetailView', () => {
     expect(wrapper.get('[data-testid="run-step-before-item"]').text()).toContain('hello world')
     expect(wrapper.get('[data-testid="run-step-after-item"]').text()).toContain('hello world!')
 
+    // The panel carries the run's name and the step timing, like the tool drawer does.
+    expect(wrapper.get('[data-testid="run-step-run-name"]').text()).toBe('demo-chain')
+    expect(wrapper.get('[data-testid="run-step-timing"]').text()).toContain('1s')
+    expect(wrapper.get('[data-testid="run-step-view-pretty"]').attributes('class')).toContain(
+      'border-gray-400',
+    )
+
+    // Pretty is the semantic <dl> renderer, the same component the tool drawer uses.
+    expect(
+      wrapper.find('[data-testid="run-step-before-item"] [data-testid="json-pretty"]').exists(),
+    ).toBe(true)
+
+    await wrapper.get('[data-testid="run-step-view-tree"]').trigger('click')
+    expect(
+      wrapper.find('[data-testid="run-step-before-item"] [data-testid="json-tree"]').exists(),
+    ).toBe(true)
+    expect(wrapper.get('[data-testid="run-step-view-tree"]').attributes('class')).toContain(
+      'border-gray-400',
+    )
+
     await wrapper.get('[data-testid="run-step-view-raw"]').trigger('click')
     expect(wrapper.get('[data-testid="run-step-before-item"]').text()).toBe(
       '{"text":"hello world"}',
     )
+    expect(wrapper.find('[data-testid="run-step-before-item"] pre').exists()).toBe(true)
     await wrapper.get('[data-testid="run-step-close"]').trigger('click')
     expect(wrapper.find('[data-testid="run-step-details"]').exists()).toBe(false)
     wrapper.unmount()

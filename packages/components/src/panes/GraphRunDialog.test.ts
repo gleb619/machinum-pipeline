@@ -332,4 +332,72 @@ describe('GraphRunDialog', () => {
     const wrapper = dialog({ name: 'translate', args: [] }, false)
     expect(wrapper.find('[data-testid="graph-run-dialog"]').exists()).toBe(false)
   })
+
+  it('clears the previous phase-2 block on Again and does not resurface it on re-submit', async () => {
+    const wrapper = mount(GraphRunDialog, {
+      props: { node: { name: 'translate', args: ARGS }, open: true, result: RESULT },
+    })
+    await wrapper.get('[data-testid="graph-run-dialog-again"]').trigger('click')
+
+    // Again drops every phase-2 artefact at once.
+    expect(wrapper.find('[data-testid="graph-run-dialog-summary"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="graph-run-dialog-error"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="graph-run-dialog-pending"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="tool-run-view"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('form')
+
+    // Re-submitting while the parent still holds the old result shows `pending`, not the old one.
+    await wrapper.get('[data-testid="graph-run-dialog-submit"]').trigger('click')
+    expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('waiting')
+    expect(wrapper.find('[data-testid="graph-run-dialog-pending"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="graph-run-dialog-summary"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="graph-run-dialog-error"]').exists()).toBe(false)
+
+    // A genuinely new result (new id) brings phase 2 back.
+    await wrapper.setProps({ result: { ...RESULT, id: 'tool-next' } })
+    expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('result')
+    expect(wrapper.get('[data-testid="graph-run-summary-run"]').text()).toBe('tool-next')
+  })
+
+  it('does not let a stale error resurface after Again', async () => {
+    const wrapper = dialog({ name: 'translate', args: [] })
+    await wrapper.get('[data-testid="graph-run-dialog-submit"]').trigger('click')
+    await wrapper.setProps({ error: 'boom' })
+    expect(wrapper.find('[data-testid="graph-run-dialog-error"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="graph-run-dialog-again"]').trigger('click')
+    expect(wrapper.find('[data-testid="graph-run-dialog-error"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="graph-run-dialog-submit"]').trigger('click')
+    expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('waiting')
+    expect(wrapper.find('[data-testid="graph-run-dialog-pending"]').exists()).toBe(true)
+  })
+
+  it('renders the Again arrow as a glyph, never as a literal escape', async () => {
+    const wrapper = mount(GraphRunDialog, {
+      props: { node: { name: 'translate', args: ARGS }, open: true, result: RESULT },
+    })
+    const again = wrapper.get('[data-testid="graph-run-dialog-again"]')
+    expect(again.text()).toContain('←')
+    expect(wrapper.html()).not.toMatch(/\\u[0-9a-fA-F]{4}/)
+  })
+
+  it('forwards the embedded ToolRunView Again to the form without re-running', async () => {
+    const wrapper = mount(GraphRunDialog, {
+      props: { node: { name: 'translate', args: ARGS }, open: true, result: RESULT },
+    })
+    await wrapper
+      .get('[data-testid="tool-run-view"] [data-testid="tool-run-again"]')
+      .trigger('click')
+
+    expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('form')
+    expect(wrapper.emitted('run')).toBeUndefined()
+  })
+
+  it('keeps the pending glyph as a real ellipsis', async () => {
+    const wrapper = dialog({ name: 'translate', args: [] })
+    await wrapper.get('[data-testid="graph-run-dialog-submit"]').trigger('click')
+    const pending = wrapper.get('[data-testid="graph-run-dialog-pending"]')
+    expect(pending.text()).toContain('Starting…')
+    expect(pending.text()).not.toContain('\\u')
+  })
 })

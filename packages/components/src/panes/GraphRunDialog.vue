@@ -66,6 +66,16 @@ const editor = ref<InstanceType<typeof JsonInputEditor> | null>(null)
 const phase = ref<Phase>('form')
 /** Exchange the submitted form expands to, so phase 2 can show what the tool consumed. */
 const submittedInput = ref<unknown>(undefined)
+/**
+ * Identity of the result/error the user already saw or dismissed. A phase-2 block only appears
+ * when the parent hands back something *new*, so `Again` + `Run` never greets the user with the
+ * previous run's summary while the fresh one is still pending.
+ */
+const seenResultId = ref<string | null>(null)
+const seenError = ref<string | null>(null)
+/** Phase-2 payload actually on screen; props only feed it through the watcher. */
+const shownResult = ref<ToolRunResult | null>(null)
+const shownError = ref<string | null>(null)
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const argCountLabel = computed(() => {
@@ -81,7 +91,7 @@ const title = computed(() => {
 })
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const runId = computed(() => props.result?.id ?? props.toolRunId ?? null)
+const runId = computed(() => shownResult.value?.id ?? props.toolRunId ?? null)
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function formatBytes(value: number | undefined): string {
@@ -98,6 +108,14 @@ function reset(): void {
   values.value = next
   json.value = DEFAULT_INPUT
   submittedInput.value = undefined
+}
+
+/** Mark whatever the parent currently holds as stale so it cannot resurface on the next phase. */
+function dismissPrevious(): void {
+  seenResultId.value = props.result?.id ?? null
+  seenError.value = props.error ?? null
+  shownResult.value = null
+  shownError.value = null
 }
 
 function close(): void {
@@ -198,12 +216,14 @@ function exchangeFromArgs(input: Record<string, string>): Record<string, unknown
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function submit(): void {
   if (args.value.length > 0) {
+    dismissPrevious()
     submittedInput.value = exchangeFromArgs(values.value)
     phase.value = 'waiting'
     emit('run', { args: { ...values.value } })
     return
   }
   if (!editor.value?.validate()) return
+  dismissPrevious()
   submittedInput.value = parseJson(json.value)
   phase.value = 'waiting'
   emit('run', { json: json.value })
@@ -220,6 +240,8 @@ function parseJson(text: string): unknown {
 /** Phase 2 → phase 1, keeping the last values so a retry is one edit away. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function again(): void {
+  dismissPrevious()
+  submittedInput.value = undefined
   phase.value = 'form'
 }
 
@@ -254,13 +276,28 @@ watch(
   () => [props.open, props.result ?? null, props.error ?? null] as const,
   ([open, result, error]) => {
     if (!open) return
-    if (result && (phase.value === 'waiting' || resultMatchesNode.value)) {
+    const resultId = result?.id ?? null
+    if (
+      result &&
+      resultId !== seenResultId.value &&
+      (phase.value === 'waiting' || resultMatchesNode.value)
+    ) {
+      shownResult.value = result
+      shownError.value = null
       phase.value = 'result'
       return
     }
     // A failure is only shown for the run this drawer started: a stale error from another
     // node must never greet a fresh form.
-    if (error && phase.value === 'waiting') phase.value = 'result'
+    if (
+      error &&
+      error !== seenError.value &&
+      (phase.value === 'waiting' || phase.value === 'result')
+    ) {
+      shownError.value = error
+      shownResult.value = null
+      phase.value = 'result'
+    }
   },
   { immediate: true },
 )
@@ -268,7 +305,11 @@ watch(
 watch(
   () => props.open,
   (open) => {
-    if (open && !props.result && !props.error) phase.value = 'form'
+    if (!open) return
+    if (props.result || props.error) return
+    shownResult.value = null
+    shownError.value = null
+    phase.value = 'form'
   },
 )
 
@@ -373,66 +414,70 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </div>
       </div>
 
-      <div v-else class="min-h-0 flex-1 overflow-auto px-3 py-2">
+      <div
+        v-else
+        class="flex min-h-0 flex-1 flex-col gap-2 px-3 py-2"
+        :class="shownResult ? 'overflow-hidden' : 'overflow-auto'"
+      >
         <div
-          v-if="!result && !error"
+          v-if="!shownResult && !shownError"
           data-testid="graph-run-dialog-pending"
-          class="flex items-center gap-2 text-[11px] text-gray-500"
+          class="flex shrink-0 items-center gap-2 text-[11px] text-gray-500"
         >
           <span
             class="h-3 w-3 animate-spin rounded-full border-2 border-gray-300 border-t-gray-600"
             aria-hidden="true"
           />
-          Starting\u2026
+          Starting…
         </div>
 
         <template v-else>
           <p
-            v-if="error"
+            v-if="shownError"
             data-testid="graph-run-dialog-error"
-            class="rounded border border-red-200 bg-red-50 p-2 text-[11px] whitespace-pre-wrap break-words text-red-700"
+            class="shrink-0 rounded border border-red-200 bg-red-50 p-2 text-[11px] whitespace-pre-wrap break-words text-red-700"
           >
-            {{ error }}
+            {{ shownError }}
           </p>
 
-          <template v-if="result">
+          <template v-if="shownResult">
             <dl
               data-testid="graph-run-dialog-summary"
-              class="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 rounded border border-gray-200 bg-gray-50 px-2 py-1.5 font-mono text-[10px]"
+              class="grid shrink-0 grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 rounded border border-gray-200 bg-gray-50 px-2 py-1.5 font-mono text-[10px]"
             >
               <dt class="text-gray-400">tool</dt>
               <dd data-testid="graph-run-summary-tool" class="truncate text-gray-800">
-                {{ result.toolName }}
+                {{ shownResult.toolName }}
               </dd>
-              <template v-if="result.toolVersion">
+              <template v-if="shownResult.toolVersion">
                 <dt class="text-gray-400">version</dt>
                 <dd data-testid="graph-run-summary-version" class="text-gray-800">
-                  {{ result.toolVersion }}
+                  {{ shownResult.toolVersion }}
                 </dd>
               </template>
               <dt class="text-gray-400">pipeline</dt>
               <dd
                 data-testid="graph-run-summary-pipeline"
                 class="truncate text-gray-800"
-                :title="result.pipelineId"
+                :title="shownResult.pipelineId"
               >
-                {{ result.pipelineId }}
+                {{ shownResult.pipelineId }}
               </dd>
               <dt class="text-gray-400">duration</dt>
               <dd data-testid="graph-run-summary-duration" class="tabular-nums text-gray-800">
-                {{ result.durationMs }}ms
+                {{ shownResult.durationMs }}ms
               </dd>
               <dt class="text-gray-400">input</dt>
               <dd data-testid="graph-run-summary-input-bytes" class="tabular-nums text-gray-800">
-                {{ formatBytes(result.inputBytes) }}
+                {{ formatBytes(shownResult.inputBytes) }}
               </dd>
               <dt class="text-gray-400">output</dt>
               <dd data-testid="graph-run-summary-output-bytes" class="tabular-nums text-gray-800">
-                {{ formatBytes(result.outputBytes) }}
+                {{ formatBytes(shownResult.outputBytes) }}
               </dd>
               <dt class="text-gray-400">logs</dt>
               <dd data-testid="graph-run-summary-logs" class="tabular-nums text-gray-800">
-                {{ result.logCount ?? result.logs.length }}
+                {{ shownResult.logCount ?? shownResult.logs.length }}
               </dd>
               <template v-if="runId">
                 <dt class="text-gray-400">run</dt>
@@ -442,8 +487,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </template>
             </dl>
 
-            <div class="mt-2">
-              <ToolRunView compact :result="result" :input="submittedInput" @toast="emit('toast', $event)" />
+            <div class="mt-2 min-h-0 flex-1">
+              <ToolRunView
+                compact
+                class="h-full"
+                :result="shownResult"
+                :input="submittedInput"
+                @toast="emit('toast', $event)"
+                @again="again"
+              />
             </div>
           </template>
         </template>
@@ -486,10 +538,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             title="Back to the input form"
             @click="again"
           >
-            \u2190 Again
+            ← Again
           </button>
           <button
-            v-if="result"
+            v-if="shownResult"
             type="button"
             data-testid="graph-run-dialog-details"
             class="rounded border border-gray-300 bg-white px-2 py-1 text-[11px] text-gray-600 hover:bg-gray-100"

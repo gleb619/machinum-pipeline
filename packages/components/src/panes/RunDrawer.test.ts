@@ -180,6 +180,49 @@ describe('RunDrawer', () => {
     const summary = wrapper.get('[data-testid="run-drawer-debug"]')
     expect(summary.text()).toContain('Paused after step 2')
     expect(summary.text()).toContain('demo-pipe')
+    expect(wrapper.get('[aria-label="Run abcdef12"]').attributes('data-phase')).toBe('paused')
+
+    // The paused exchange is shown in place, not only summarised.
+    const after = wrapper.get('[data-testid="run-drawer-step-after"]')
+    expect(after.find('[data-testid="json-pretty"]').exists()).toBe(true)
+    expect(after.text()).toContain('exchange-2')
+    // The legacy snapshot only persisted the post-step exchange.
+    expect(wrapper.get('[data-testid="run-drawer-step-before-empty"]').text()).toContain(
+      'Not captured',
+    )
+    wrapper.unmount()
+  })
+
+  it('opens in a pending phase before the first run record resolves', async () => {
+    fetchRunInfoMock.mockReset()
+    fetchRunInfoMock.mockReturnValue(new Promise(() => {}))
+    const wrapper = mountDrawer()
+    await drain()
+
+    expect(wrapper.get('[data-testid="run-drawer"]').attributes('aria-busy')).toBe('true')
+    const aside = wrapper.get('[aria-label="Run abcdef12"]')
+    expect(aside.attributes('data-phase')).toBe('pending')
+    expect(wrapper.get('[data-testid="run-drawer-pending"]').text()).toContain(
+      'Waiting for the run to start',
+    )
+    wrapper.unmount()
+  })
+
+  it('names the paused step from the new structured step record', async () => {
+    fetchRunInfoMock.mockResolvedValue(run('paused'))
+    fetchInspectMock.mockResolvedValue({
+      ...INSPECT,
+      state: 'paused',
+      debug: {
+        ...DEBUG,
+        step: { stepId: 'tool-word-counter-3', name: 'word-counter', index: 2, type: 'tool' },
+      } as unknown as DebugSnapshot,
+    })
+    const wrapper = mountDrawer()
+    await drain()
+
+    expect(wrapper.get('[data-testid="run-drawer-debug"]').text()).toContain('word-counter')
+    expect(wrapper.get('[data-testid="run-drawer-debug"]').text()).not.toContain('[object Object]')
     wrapper.unmount()
   })
 
