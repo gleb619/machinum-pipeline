@@ -24,12 +24,13 @@
     "clean": "rm -rf dist .turbo"
   },
   "dependencies": {
-    "@mt/webui": "workspace:*",
     "@mt/core": "workspace:*",
     "@mt/filters": "workspace:*",
+    "@mt/mcp": "workspace:*",
     "@mt/plugins": "workspace:*",
     "@mt/router": "workspace:*",
-    "@mt/waypoint": "workspace:*"
+    "@mt/waypoint": "workspace:*",
+    "@mt/webui": "workspace:*"
   },
   "devDependencies": {
     "@mt/tools": "workspace:*",

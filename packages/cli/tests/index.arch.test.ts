@@ -71,6 +71,12 @@ describe('CLI command registry (architectural)', () => {
     expect(src).toMatch(/await import\(['"]\.\/commands\/agent\.js['"]\)/)
   })
 
+  it('CLI index registers mcp command (lazily)', async () => {
+    const src = await readCliIndex()
+    expect(src).toMatch(/case\s+['"]mcp['"]/)
+    expect(src).toMatch(/await import\(['"]\.\/commands\/mcp\.js['"]\)/)
+  })
+
   it('CLI index registers worker command', async () => {
     const src = await readCliIndex()
     expect(src).toMatch(/case\s+['"]worker['"]/)

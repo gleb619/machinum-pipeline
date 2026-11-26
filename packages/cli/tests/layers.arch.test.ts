@@ -9,12 +9,20 @@ const srcDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'src')
 const ALLOWED = new Set([
   '@mt/core',
   '@mt/filters',
+  '@mt/mcp/server',
   '@mt/plugins',
   '@mt/tools',
   '@mt/waypoint',
   '@mt/webui/standalone',
   '@mt/router/standalone',
 ])
+
+/** Server packages the CLI reaches through one entry point each. */
+const SERVER_ENTRIES: Record<string, string> = {
+  '@mt/webui': '@mt/webui/standalone',
+  '@mt/router': '@mt/router/standalone',
+  '@mt/mcp': '@mt/mcp/server',
+}
 
 interface ImportRef {
   file: string
@@ -61,19 +69,19 @@ describe('CLI import layers (architectural)', () => {
 
   it('reaches the server packages only through their standalone entry point', async () => {
     const refs = await mtImports()
-    for (const pkg of ['@mt/webui', '@mt/router']) {
+    for (const [pkg, entry] of Object.entries(SERVER_ENTRIES)) {
       const serverRefs = refs.filter((ref) => ref.specifier.startsWith(pkg))
       expect(serverRefs.length).toBeGreaterThan(0)
       for (const ref of serverRefs) {
-        expect(ref.specifier).toBe(`${pkg}/standalone`)
+        expect(ref.specifier).toBe(entry)
       }
     }
   })
 
   it('imports the server packages lazily, so the CLI starts without h3/SQLite', async () => {
     const refs = await mtImports()
-    const serverRefs = refs.filter(
-      (ref) => ref.specifier.startsWith('@mt/webui') || ref.specifier.startsWith('@mt/router'),
+    const serverRefs = refs.filter((ref) =>
+      Object.keys(SERVER_ENTRIES).some((pkg) => ref.specifier.startsWith(pkg)),
     )
     for (const ref of serverRefs) {
       expect(ref.dynamic).toBe(true)

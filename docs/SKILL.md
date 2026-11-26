@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.43.0 | 2026-11-25 -->
+<!-- skill-version: 1.44.0 | 2026-11-26 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters}.md -->
 
 # mt (machinum-pipeline) for coding agents
@@ -316,6 +316,7 @@ All commands run from the project root. Exit code 0 ok, 1 error/usage (messages 
 | `mt remote sync [--push\|--pull] [--dry-run] [--prune] [--force] [--watch] [--url <url>] [--token-ref <ENV_OR_REF>] [--run <runId>] [--allow-version-mismatch]` | sync project sources to a remote `mt serve` mirror, or pull a run's outputs + `.mt/runs/<id>/`; `--watch` = push dev loop (300 ms debounce); conflict refuses unless `--force` |
 | `mt router [--port N] [--host H] [--mock] [--log-dir D] [-d]` | standalone keyless LLM gateway, API-only (also embedded in `mt serve`); token only via `MT_ROUTER_TOKEN` |
 | `mt agent [-p <text>] [--mode assist\|book] [--model <id>] [--cwd <dir>] [--json]` | chat with the mt agent over this project (Pi session + mt tools, below); no `-p` = REPL |
+| `mt mcp` | start the MCP server over stdio (JSON-RPC 2.0 on stdin/stdout): `initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read`; the project root is `MT_PROJECT_ROOT` or the cwd; `agent_init`/`agent_prompt` expose the mt agent to the client |
 | `mt vault <sub>` | secrets, see below |
 | `mt skill [...]` | print/install this file, see below |
 | `mt --help`, `mt --version` | |
@@ -370,6 +371,8 @@ mt agent -p "list runs" --json                 # every AgentEvent as one JSON li
   `The mt agent needs the optional dependencies …` — everything else (`mt run`, `mt serve`, …) still works.
 - The single-file binary does **not** embed Pi; `mt agent` there always reports that optional-dependency
   error. Use the npm install of `mt` for the agent.
+- The same agent is reachable over MCP: `mt mcp` serves `agent_init` (create the session, `mode`
+  `book` by default) and `agent_prompt` (one turn → `{ text, tools }`).
 
 ### Project sync with a remote `mt serve` (T203)
 

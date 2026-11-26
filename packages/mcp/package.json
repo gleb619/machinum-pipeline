@@ -3,12 +3,24 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "main": "./dist/handlers.js",
+  "types": "./dist/handlers.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/handlers.d.ts",
+      "import": "./dist/handlers.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
+    }
+  },
   "bin": {
-    "mt-mcp": "./src/server.ts"
+    "mt-mcp": "./dist/server.js"
   },
   "scripts": {
     "dev": "tsx src/server.ts",
-    "build": "tsc",
+    "build": "rm -rf dist *.tsbuildinfo && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

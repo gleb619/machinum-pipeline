@@ -131,4 +131,99 @@ tools exposed as Pi `customTools` and Pi's built-in tools disabled
 The agent layer must also inject the dummy provider key (`AuthStorage` runtime
 override) for keyless endpoints, and keep the Pi import lazy so an install without
 the optional dependencies still loads `@mt/core`.
+
+## Live verification (T419, 2026-11-26)
+
+Both agent surfaces were driven live against local ollama `deepseek-v4.1-flash:cloud`
+(`http://localhost:11434/v1`) through the project-scoped vault entry `agent`
+(`.mt/vault.json`, provider `ollama`) — the user's global vault was not touched.
+
+### Webui chat (`MT_AGENT_WEB=1 mt serve`)
+
+```bash
+MT_AGENT_WEB=1 node packages/cli/dist/index.js serve --port 3419 --no-router
+curl -X POST http://localhost:3419/api/agent/sessions -H "Authorization: Bearer $MT_SERVE_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"mode":"book"}'
+curl -N http://localhost:3419/api/agent/sessions/<id>/events      # SSE
+curl -X POST http://localhost:3419/api/agent/sessions/<id>/prompt -H "Authorization: Bearer $MT_SERVE_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"List the pipelines declared in this project using the mt_list tool, then state the count."}'
+```
+
+The SSE stream carried the whole turn:
+
+```text
+event: agent_start
+event: text_delta  "I'll list the project's pipelines."
+event: tool_start  {"id":"call_tqjl9pmh","name":"mt_list","args":{"runs":false}}
+event: tool_end    {"name":"mt_list","ok":true,"output":"Pipelines:\n  (none declared in mt.json)"}
+event: text_delta  "**Count: 0.** …"
+event: agent_end
+```
+
+Notes:
+
+- `MT_SERVE_TOKEN` is exported in this environment, so every call needs the bearer
+  header — without it the API answers `401 {"error":"Unauthorized"}`.
+- The prompt body key is `text` (not `prompt`); `prompt` is rejected with
+  `400 "text must be a non-empty string"`.
+- The session defaults to `assist` mode, where Pi's built-in `bash`/`read` tools are
+  active and touch the host filesystem. `book` mode (`noTools: 'builtin'`) is the
+  sandboxed mode and is what the runs above used.
+
+### MCP tools (`mt mcp`, stdio JSON-RPC)
+
+`mt mcp` was a stub (`not yet implemented`), so the MCP surface had no CLI entry
+point at all — the server package existed but nothing started it. It is now wired
+(`packages/cli/src/commands/mcp.ts` → lazy `@mt/mcp/server`); see the defects
+below.
+
+```bash
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+  '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"agent_init","arguments":{"mode":"book"}}}' \
+  '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"agent_prompt","arguments":{"prompt":"List the pipelines declared in this project using the mt_list tool, then state the count."}}}' \
+  | node packages/cli/dist/index.js mcp
+```
+
+Answers: `initialize` → `serverInfo { name: 'mt-mcp', version: '0.1.0' }`;
+`tools/list` → `pipelines.list`, `pipelines.run`, `runs.list`, `runs.inspect`,
+`tools.invoke`, `book.read`, `chapter.read`, `agent_init`, `agent_prompt`;
+`agent_init` → `{ project, mode: 'book', ready: true }`; `agent_prompt` →
+
+```json
+{"text":"**Pipelines declared in `mt.json`: 0** …","tools":[{"name":"mt_list","ok":true,"output":"Pipelines:\n  (none declared in mt.json)"}]}
+```
+
+Stdout carried the JSON-RPC frames only; stderr stayed empty.
+
+### Defects found and fixed
+
+1. **The agent runtime dropped the assistant text of every turn after the first.**
+   The runtime mapped Pi's session events to `AgentEvent`, but read the text delta
+   from a top-level `delta` on `message_update` — Pi nests it under
+   `assistantMessageEvent` (`{ type: 'text_start' | 'text_delta' | 'text_end',
+   contentIndex, delta?, content? }`) — and relied on `turn_end` for the rest, so
+   only the first assistant message survived. The webui chat lost its final answer
+   and `agent_prompt` returned an empty `text`.
+   Fix: `packages/core/src/agent/session.ts` tracks the streamed text per content
+   index, resets the buffer on `turn_start`/`message_start`, delivers
+   `text_delta` pieces live, back-fills a block the provider sent without deltas
+   (`text_end`), and falls back to the `turn_end` message when the provider
+   streams no text at all. Covered by `packages/core/src/agent/session.test.ts`
+   (tool-loop turns, `turn_end` fallback, block without deltas).
+
+2. **`mt mcp` did not exist.** The CLI answered `mt mcp — not yet implemented` and
+   exited 1, so the MCP server (with `agent_init` / `agent_prompt`) could not be
+   reached from the CLI at all. Fix: new `packages/cli/src/commands/mcp.ts`
+   (lazy `import('@mt/mcp/server')`), the `case 'mcp'` branch in
+   `packages/cli/src/index.ts`, an `exports` map + `tsconfig.build.json` for
+   `@mt/mcp`, the `@mt/mcp` entry in the `mt` umbrella build (`assemble.mjs`),
+   and the CLI arch tests. `mt mcp` is now the documented entry point
+   (`docs/SKILL.md`, `docs/steering/mcp.md`).
+
+Both fixes are covered by unit tests: `packages/core/src/agent/session.test.ts`
+(7 tests), `packages/cli/tests/commands/mcp.test.ts` (drives the server over a
+stream), `packages/cli/tests/{index,layers}.arch.test.ts` (the lazy import and the
+`@mt/mcp/server` layering exception).
 <!-- provenance: row=6b2667081a77 -->

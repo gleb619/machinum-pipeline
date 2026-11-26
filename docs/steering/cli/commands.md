@@ -186,6 +186,15 @@ pulls every 5 s plus a final pull, and Ctrl+C → remote pause. They return `{ r
 - No `--token` flag: the bearer token is `MT_ROUTER_TOKEN` only, and the router's bind guard refuses a
   non-loopback `MT_ROUTER_HOST` / `--host` without it — see [router.md](../router.md#security-model-t119)
 
+### `src/commands/mcp.ts`
+
+`mt mcp` — lazy-imports `@mt/mcp/server` and calls `startMcpServer()`; the MCP server speaks
+line-delimited JSON-RPC 2.0 on stdin/stdout (`initialize`, `tools/list`, `tools/call`,
+`resources/list`, `resources/read`), stdout carries the protocol only, every notice goes to
+stderr. The project root is `MT_PROJECT_ROOT`, falling back to the cwd. `agent_init` /
+`agent_prompt` expose the mt agent to the client (see [mcp.md](../mcp.md)). The package is
+loaded lazily so the CLI starts without it.
+
 ### `src/commands/vault.ts`
 
 `mt vault` — `list` / `show` / `add` / `rm` / `path` / `init` over the `@mt/core` vault. Plaintext keys are never written: `add` moves `--api-key(s)` into the embedded store (`embed:<name>`), embed commands never prompt (default password fallback + warning). Writes go
@@ -255,6 +264,7 @@ packages/cli/tests/
 │   ├── run.remote.test.ts     # remote run e2e: push -> start -> SSE -> pull, failure, pause, resume
 │   ├── worker.e2e.test.ts     # worker e2e: register -> mirror -> child -> events -> crash -> drain/lost
 │   ├── router.arch.test.ts    # Arch: router command wiring + lazy @mt/router/standalone import
+│   ├── mcp.test.ts            # mt mcp: JSON-RPC over stdio (initialize, tools/list)
 │   └── serve.arch.test.ts     # serve command shape
 └── utils/
     ├── logger.test.ts         # DuplexLogger behaviour
@@ -263,6 +273,7 @@ packages/cli/tests/
 
 ## Dependency Rule
 
-`@mt/cli` imports from `@mt/core` only. `@mt/webui/standalone` (`mt serve`) and
-`@mt/router/standalone` (`mt router`) are reached through lazy `await import()` — never statically;
+`@mt/cli` imports from `@mt/core` only. `@mt/webui/standalone` (`mt serve`),
+`@mt/router/standalone` (`mt router`) and `@mt/mcp/server` (`mt mcp`) are reached through lazy
+`await import()` — never statically;
 `--detach` additionally re-executes the `mt` binary as a child process.

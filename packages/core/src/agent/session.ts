@@ -69,14 +69,20 @@ function messageText(event: PiSessionEvent): string {
   return contentText(event.content)
 }
 
-function deltaText(event: PiSessionEvent): string | undefined {
-  for (const key of ['delta', 'textDelta', 'deltaText']) {
-    const value = event[key]
-    if (typeof value === 'string' && value !== '') return value
-    const nested = record(value)
-    if (nested && typeof nested.text === 'string' && nested.text !== '') return nested.text
-  }
-  return undefined
+/** One text block of an assistant message, identified by its content index. */
+interface TextBlock {
+  /** Text already streamed for this block. */
+  streamed: string
+}
+
+/**
+ * The assistant-message event of a Pi `message_update`.
+ *
+ * Pi nests it under `assistantMessageEvent`: `{ type: 'text_start' | 'text_delta' |
+ * 'text_end', contentIndex, delta?, content? }`.
+ */
+function assistantUpdate(event: PiSessionEvent): Record<string, unknown> | undefined {
+  return record(event.assistantMessageEvent)
 }
 
 interface ToolEvent {
@@ -169,7 +175,10 @@ class PiAgentRuntime implements AgentRuntime {
   private running = false
   private ended = false
   private started = false
-  private streamed = ''
+  /** Text blocks of the assistant message being streamed, by content index. */
+  private readonly blocks = new Map<number, TextBlock>()
+  /** Text already emitted for the current assistant message. */
+  private message = ''
   private disposed = false
 
   constructor(
@@ -186,7 +195,7 @@ class PiAgentRuntime implements AgentRuntime {
     this.listener = onEvent
     this.ended = false
     this.started = false
-    this.streamed = ''
+    this.resetMessage()
     try {
       await this.session.prompt(text)
     } catch (error) {
@@ -247,12 +256,17 @@ class PiAgentRuntime implements AgentRuntime {
           this.emit({ type: 'agent_start' })
         }
         break
+      case 'turn_start':
+        // A new turn means a new assistant message: its text is tracked on its own.
+        this.resetMessage()
+        break
+      case 'message_start': {
+        const message = record(event.message)
+        if (message?.role === 'assistant') this.resetMessage()
+        break
+      }
       case 'message_update': {
-        const delta = deltaText(event)
-        if (delta !== undefined) {
-          this.streamed += delta
-          this.emit({ type: 'text_delta', text: delta })
-        }
+        this.onMessageUpdate(event)
         break
       }
       case 'tool_execution_start': {
@@ -273,15 +287,7 @@ class PiAgentRuntime implements AgentRuntime {
         break
       }
       case 'turn_end': {
-        const final = messageText(event)
-        if (final?.startsWith(this.streamed) && final.length > this.streamed.length) {
-          const tail = final.slice(this.streamed.length)
-          this.streamed = final
-          this.emit({ type: 'text_delta', text: tail })
-        } else if (final && this.streamed === '') {
-          this.streamed = final
-          this.emit({ type: 'text_delta', text: final })
-        }
+        this.onTurnEnd(event)
         break
       }
       case 'agent_end': {
@@ -292,5 +298,72 @@ class PiAgentRuntime implements AgentRuntime {
       default:
         break
     }
+  }
+
+  private resetMessage(): void {
+    this.blocks.clear()
+    this.message = ''
+  }
+
+  /** Stream one assistant text block: `text_delta` carries the piece, `text_end` the whole block. */
+  private onMessageUpdate(event: PiSessionEvent): void {
+    const update = assistantUpdate(event)
+    if (update === undefined) return
+    const index = typeof update.contentIndex === 'number' ? update.contentIndex : 0
+    if (update.type === 'text_start') {
+      this.blocks.set(index, { streamed: '' })
+      return
+    }
+    if (update.type === 'text_delta') {
+      const delta = typeof update.delta === 'string' ? update.delta : ''
+      if (delta === '') return
+      const block = this.blocks.get(index) ?? { streamed: '' }
+      block.streamed += delta
+      this.blocks.set(index, block)
+      this.message += delta
+      this.emitText(delta)
+      return
+    }
+    if (update.type === 'text_end') {
+      const content = typeof update.content === 'string' ? update.content : ''
+      const streamed = this.blocks.get(index)?.streamed ?? ''
+      if (content === streamed) return
+      // The provider sent the block without deltas: deliver what is missing.
+      const tail = content.startsWith(streamed) ? content.slice(streamed.length) : content
+      if (tail === '') return
+      this.blocks.set(index, { streamed: content })
+      this.message += tail
+      this.emitText(tail)
+    }
+  }
+
+  /**
+   * The turn ended: deliver its message text when nothing was streamed for it.
+   *
+   * Pi streams the text of every assistant message, but a provider without
+   * `message_update` events only shows up in the `turn_end` message.
+   */
+  private onTurnEnd(event: PiSessionEvent): void {
+    const final = messageText(event)
+    if (final === '') return
+    if (this.message === '') {
+      this.message = final
+      this.emitText(final)
+      return
+    }
+    if (final === this.message) return
+    if (final.startsWith(this.message)) {
+      const tail = final.slice(this.message.length)
+      this.message = final
+      this.emitText(tail)
+      return
+    }
+    // The turn message contradicts the stream: deliver it whole, the text was never delivered.
+    this.message = final
+    this.emitText(final)
+  }
+
+  private emitText(text: string): void {
+    this.emit({ type: 'text_delta', text })
   }
 }

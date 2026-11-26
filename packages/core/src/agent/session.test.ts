@@ -119,6 +119,17 @@ function streamedText(events: AgentEvent[]): string {
     .join('')
 }
 
+/** One Pi `message_update` carrying an assistant text block. */
+function textUpdate(
+  type: 'text_start' | 'text_delta' | 'text_end',
+  payload: object,
+): PiSessionEvent {
+  return {
+    type: 'message_update',
+    assistantMessageEvent: { type, contentIndex: 0, ...payload },
+  }
+}
+
 describe('createAgentRuntime', () => {
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'mt-agent-session-'))
@@ -133,7 +144,9 @@ describe('createAgentRuntime', () => {
       {
         prompt: async (emit) => {
           emit({ type: 'agent_start' })
-          emit({ type: 'message_update', delta: 'Hel' })
+          emit({ type: 'turn_start' })
+          emit(textUpdate('text_start', {}))
+          emit(textUpdate('text_delta', { delta: 'Hel' }))
           emit({ type: 'tool_execution_start', toolCallId: 't1', toolName: 'mt_list', args: {} })
           emit({
             type: 'tool_execution_end',
@@ -141,6 +154,7 @@ describe('createAgentRuntime', () => {
             toolName: 'mt_list',
             result: { content: [{ type: 'text', text: 'Pipelines: none' }] },
           })
+          emit(textUpdate('text_delta', { delta: 'lo' }))
           emit({ type: 'turn_end', message: { content: [{ type: 'text', text: 'Hello' }] } })
           emit({ type: 'agent_end' })
         },
@@ -166,6 +180,83 @@ describe('createAgentRuntime', () => {
     expect((sessionOptions?.customTools as unknown[]).length).toBe(5)
     expect(String(sessionOptions?.systemPrompt)).toContain('no filesystem')
     expect(fake.captured.keys).toEqual([['ollama', 'mt-agent-placeholder-key']])
+  })
+
+  it('delivers the text of every turn of a tool loop', async () => {
+    const { runtime } = await runtimeWith(
+      {
+        prompt: async (emit) => {
+          emit({ type: 'agent_start' })
+          // Turn 1: the model announces the tool call and calls it.
+          emit({ type: 'turn_start' })
+          emit({ type: 'message_start', message: { role: 'assistant' } })
+          emit(textUpdate('text_start', {}))
+          emit(textUpdate('text_delta', { delta: 'Let me look. ' }))
+          emit({ type: 'tool_execution_start', toolCallId: 't1', toolName: 'mt_list', args: {} })
+          emit({
+            type: 'tool_execution_end',
+            toolCallId: 't1',
+            toolName: 'mt_list',
+            result: { content: [{ type: 'text', text: 'Pipelines: none' }] },
+          })
+          emit({
+            type: 'turn_end',
+            message: { content: [{ type: 'text', text: 'Let me look. ' }] },
+          })
+          // Turn 2: the model answers.
+          emit({ type: 'turn_start' })
+          emit({ type: 'message_start', message: { role: 'assistant' } })
+          emit(textUpdate('text_start', {}))
+          emit(textUpdate('text_delta', { delta: 'No pipelines.' }))
+          emit({
+            type: 'turn_end',
+            message: { content: [{ type: 'text', text: 'No pipelines.' }] },
+          })
+          emit({ type: 'agent_end' })
+        },
+      },
+      'book',
+    )
+
+    const events: AgentEvent[] = []
+    await runtime.prompt('how many pipelines?', (event) => events.push(event))
+    expect(streamedText(events)).toBe('Let me look. No pipelines.')
+  })
+
+  it('falls back to the turn_end message when the provider streams no text', async () => {
+    const { runtime } = await runtimeWith(
+      {
+        prompt: async (emit) => {
+          emit({ type: 'agent_start' })
+          emit({ type: 'turn_end', message: { content: [{ type: 'text', text: 'Answer 1' }] } })
+          emit({ type: 'agent_end' })
+        },
+      },
+      'assist',
+    )
+
+    const events: AgentEvent[] = []
+    await runtime.prompt('one', (event) => events.push(event))
+    expect(streamedText(events)).toBe('Answer 1')
+  })
+
+  it('delivers a text block the provider sent without deltas', async () => {
+    const { runtime } = await runtimeWith(
+      {
+        prompt: async (emit) => {
+          emit({ type: 'agent_start' })
+          emit(textUpdate('text_start', {}))
+          emit(textUpdate('text_end', { content: 'Whole block.' }))
+          emit({ type: 'turn_end', message: { content: [{ type: 'text', text: 'Whole block.' }] } })
+          emit({ type: 'agent_end' })
+        },
+      },
+      'book',
+    )
+
+    const events: AgentEvent[] = []
+    await runtime.prompt('hi', (event) => events.push(event))
+    expect(streamedText(events)).toBe('Whole block.')
   })
 
   it('keeps built-in tools in assist mode and resets state per turn', async () => {

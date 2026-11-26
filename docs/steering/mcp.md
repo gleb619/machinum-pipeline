@@ -11,9 +11,9 @@ MCP (Model Context Protocol) server over **stdio only** — no HTTP. Wraps `@mt/
 Pure stdio JSON-RPC. No HTTP, no WebSocket. Launched as a subprocess by the MCP host:
 
 ```bash
-mt mcp           # via CLI
+mt mcp           # via CLI (lazy-imports @mt/mcp/server)
 # or directly:
-node packages/mcp/.output/server.js
+node packages/mcp/dist/server.js
 ```
 
 ## Exposed MCP Methods
@@ -41,6 +41,8 @@ Implemented in `src/handlers.ts`:
 | `tools.invoke` | `{ toolName, envelope }` | Invoke a processing tool directly | Done |
 | `book.read` | `{ path, content? }` | Read a book's frontmatter + chapter index | Done |
 | `chapter.read` | `{ path, num, lang? }` | Read a single chapter | Done |
+| `agent_init` | `{ mode?, model? }` | Create the mt agent session for this project (`book` mode by default) | Done |
+| `agent_prompt` | `{ prompt }` | Run one agent turn → `{ text, tools[] }` | Done |
 
 The implemented tools live in a single `TOOLS` registry in `src/handlers.ts`: `tools/list`
 returns its descriptors, `tools/call` dispatches through it. Unknown tool names and invalid
@@ -89,6 +91,14 @@ Tool semantics:
   `isError` result, never a JSON-RPC error. `resources/read` accepts `mt://book/<path>` and
   `mt://chapter/<path>?num=<n>[&lang=<code>]`; there the same failure is a JSON-RPC error, because
   a resource read has no `isError` channel.
+- `agent_init` / `agent_prompt` — the mt agent runtime over MCP. `agent_init` drops any cached
+  runtime for the project root and creates a fresh one (`mode` `book` by default, `model`
+  overrides the vault entry model); it answers `{ project, mode, model?, ready: true }`.
+  `agent_prompt` runs one turn and answers `{ text, tools: [{ name, ok, output }] }` — the
+  assistant text plus the trace of the finished tool calls; a failed turn adds `error`. Without a
+  prior `agent_init` the first `agent_prompt` creates a `book`-mode runtime. `book` mode runs the
+  mt tools only (`noTools: 'builtin'`), `assist` mode also gives Pi its built-in `bash`/`read`
+  tools, which touch the host filesystem.
 
 The project root of the server is `MT_PROJECT_ROOT`, falling back to the current working
 directory.
@@ -100,8 +110,18 @@ packages/mcp/src/
 ├── server.ts      # startMcpServer(): reads stdin, dispatches to handlers, writes stdout
 │                  # handleRequest(): JSON-RPC message router
 │                  # writeResponse(): serialises JSON-RPC response to stdout
-└── handlers.ts    # handleInitialize, handleToolsList, handleToolsCall,
-                   # handleResourcesList, handleResourcesRead
+├── handlers.ts    # handleInitialize, handleToolsList, handleToolsCall,
+│                  # handleResourcesList, handleResourcesRead
+└── handlers/
+    ├── registry.ts  # TOOLS: the tool descriptors + handlers tools/list and tools/call use
+    ├── agent.ts     # agent_init / agent_prompt: the mt agent runtime over MCP
+    ├── invoke.ts    # tools.invoke
+    ├── pipelines.ts # pipelines.list / pipelines.run
+    ├── runs.ts      # runs.list / runs.inspect
+    ├── resources.ts # resources/list, resources/read
+    ├── lifecycle.ts # run lifecycle helpers
+    ├── types.ts     # ToolEntry, handler signatures
+    └── util.ts      # argument readers
 ```
 
 ### `server.ts`
@@ -124,8 +144,14 @@ packages/mcp/tests/
 ├── server.arch.test.ts    # Arch: server exports, stdio wiring
 ├── methods.arch.test.ts   # Arch: all MCP methods implemented
 ├── layers.arch.test.ts    # Arch: @mt/mcp imports only @mt/core
+├── server.test.ts         # Behaviour: JSON-RPC over a stream
+├── handlers.test.ts       # Behaviour: method dispatch
 ├── tools.test.ts          # Behaviour: tool surface, dispatch, run state
-└── book-read.test.ts      # Behaviour: book.read / chapter.read + book/chapter resources
+├── tools.invoke.test.ts   # Behaviour: tools.invoke
+├── tools.invoke-unavailable.test.ts
+├── book-read.test.ts      # Behaviour: book.read / chapter.read + book/chapter resources
+├── agent.test.ts          # Behaviour: agent_init / agent_prompt
+└── background-run-drain.test.ts
 ```
 
 ## Dependency Rule

@@ -6,7 +6,7 @@ Path: `packages/cli/`
 
 The `mt` binary. Loads pipelines at runtime via `tsx`/`jiti` — no consumer build step required.
 Imports from `@mt/core`, `@mt/waypoint` and `@mt/filters` (both side-effect registrations) only;
-`@mt/webui/standalone` is imported lazily for `mt serve` (see
+`@mt/webui/standalone` is imported lazily for `mt serve` and `@mt/mcp/server` for `mt mcp` (see
 [import layers](tech.md#import-layer-rules-enforced)).
 
 ## Sections

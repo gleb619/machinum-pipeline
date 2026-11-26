@@ -92,10 +92,12 @@ export async function main(): Promise<void> {
       await agentCommand(args.slice(1))
       break
     }
-    case 'mcp':
-      console.error('mt mcp — not yet implemented')
-      process.exit(1)
+    case 'mcp': {
+      // Lazy-load: the MCP server package is only needed for `mt mcp`
+      const { mcpCommand } = await import('./commands/mcp.js')
+      await mcpCommand()
       break
+    }
     case '--help':
     case '-h':
     case '':

@@ -1,7 +1,7 @@
 {
   "name": "mt",
   "version": "0.1.0",
-  "description": "Machinum Pipeline — composable ETL engine for long-form text (library + CLI)",
+  "description": "Machinum Pipeline \u2014 composable ETL engine for long-form text (library + CLI)",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -75,16 +75,17 @@
     }
   },
   "devDependencies": {
-    "@mt/webui": "workspace:*",
     "@mt/cli": "workspace:*",
     "@mt/common": "workspace:*",
-    "@mt/core": "workspace:*",
     "@mt/components": "workspace:*",
+    "@mt/core": "workspace:*",
     "@mt/filters": "workspace:*",
+    "@mt/mcp": "workspace:*",
     "@mt/plugins": "workspace:*",
     "@mt/router": "workspace:*",
     "@mt/tools": "workspace:*",
     "@mt/waypoint": "workspace:*",
+    "@mt/webui": "workspace:*",
     "@types/node": "^20.14.0",
     "typescript": "^5.6.0",
     "vitest": "^2.1.0"

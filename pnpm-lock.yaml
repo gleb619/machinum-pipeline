@@ -53,6 +53,9 @@ importers:
       '@mt/filters':
         specifier: workspace:*
         version: link:../filters
+      '@mt/mcp':
+        specifier: workspace:*
+        version: link:../mcp
       '@mt/plugins':
         specifier: workspace:*
         version: link:../plugins

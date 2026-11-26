@@ -114,8 +114,9 @@ conventional commits. Tests co-located `*.test.ts`, `describe`/`it`. Full: steer
   Excluded from `pnpm test`. Unreachable server **fails loudly** - report it, never skip silently or claim pass.
 - **wrkflw guard** - before any FF-merge run `pnpm ci:local` (lint incl. docs md/mermaid gate +
   typecheck + wrkflw validate + Docker jobs; needs `wrkflw` + Docker), report one-line result. Failure to run = red. `pnpm ci:check` = fast validate-only loop.
-- **Import layers** - `cli/`/`webui/`/`mcp/` → `core/` only, never reverse (`cli/` may also import `waypoint/` and
-  lazy `webui/standalone` for `mt serve`; `webui/` may import `router/`); `components/` → webui API only;
+- **Import layers** - `cli/`/`webui/`/`mcp/` → `core/` only, never reverse (`cli/` may also import `waypoint/`,
+  lazy `webui/standalone` for `mt serve` and lazy `mcp/server` for `mt mcp`; `webui/` may import `router/`);
+  `components/` → webui API only;
   `router/` zero `@mt/*` deps; `tui/` HTTP-only; extensions via HTTP/MCP. See steering/structure.md.
 - **Package ownership** - reusable Tool implementations live only in `packages/tools/src`; Source/Target/URI-scheme
   implementations live only in `packages/waypoint/src`. `packages/core` defines the primitives. Do not add a new
