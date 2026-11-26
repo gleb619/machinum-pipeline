@@ -10,7 +10,7 @@ import type {
 } from '../../types.js'
 import { registry } from '../../uri.js'
 import { createCoreVoidTarget } from '../../void-target.js'
-import { findFirstNonDone, markFailed } from '../checkpoint.js'
+import { findFirstNonDone, markDone, markFailed } from '../checkpoint.js'
 import { acquireRunLock } from '../run-lock.js'
 import { drainStream } from './streams-helpers.js'
 import { RunnerTools } from './tools.js'
@@ -171,6 +171,10 @@ export class Runner extends RunnerTools {
       this.stateMachine.transition('resumed')
       this.stateMachine.transition('running')
     }
+    // Every step has drained: close the tree so the run detail shows a complete checkpoint
+    // instead of a `pending` root. A replay-paused run returns before this (root stays
+    // non-done, so `resume()` still finds work to do).
+    markDone(this.checkpoint)
     this.stateMachine.transition('done')
     await this.persistState()
     await this.flushPersists()

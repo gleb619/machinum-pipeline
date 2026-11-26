@@ -107,12 +107,30 @@ describe('checkpoint records one child per executed step', () => {
     const state = await readState(root, runner.getRunId() as string)
 
     expect(state.state).toBe('done')
+    expect(state.checkpoint.state).toBe('done')
     const nodes = stepNodes(state.checkpoint)
     expect(nodes.map((node) => [kind(node), node.state])).toEqual([
       ['source', 'done'],
       ['tool', 'done'],
       ['target', 'done'],
     ])
+  })
+
+  it('resuming a paused run closes the root checkpoint once it finishes', async () => {
+    const first = new Runner(linearPipeline(), ctx(root), { debug: { stopAfterStep: 1 } })
+    await first.start()
+    const runId = first.getRunId() as string
+    const paused = await readState(root, runId)
+    expect(paused.state).toBe('paused')
+    // A paused run must keep a non-done root so `resume()` still finds work to do.
+    expect(paused.checkpoint.state).not.toBe('done')
+
+    const second = new Runner(linearPipeline(), ctx(root))
+    await second.resume(runId)
+    const done = await readState(root, runId)
+    expect(done.state).toBe('done')
+    expect(done.checkpoint.state).toBe('done')
+    expect(stepNodes(done.checkpoint).map((node) => node.state)).toEqual(['done', 'done', 'done'])
   })
 
   it('paused run: steps 1..N are done and later steps are absent', async () => {
@@ -123,6 +141,7 @@ describe('checkpoint records one child per executed step', () => {
     const state = await readState(root, runner.getRunId() as string)
 
     expect(state.state).toBe('paused')
+    expect(state.checkpoint.state).not.toBe('done')
     const nodes = stepNodes(state.checkpoint)
     // Steps 1 and 2 ran to completion; step 3 was never pulled, so it must not show up at all.
     expect(nodes).toHaveLength(2)
@@ -137,6 +156,7 @@ describe('checkpoint records one child per executed step', () => {
     const state = await readState(root, runner.getRunId() as string)
 
     expect(state.state).toBe('paused')
+    expect(state.checkpoint.state).not.toBe('done')
     const nodes = stepNodes(state.checkpoint)
     expect(nodes.map((node) => [kind(node), node.state])).toEqual([['source', 'done']])
   })
@@ -173,6 +193,7 @@ describe('checkpoint records one child per executed step', () => {
     await runner.start()
     const state = await readState(root, runner.getRunId() as string)
 
+    expect(state.checkpoint.state).toBe('done')
     const nested = (state.checkpoint.children ?? []).filter((node) =>
       node.stepId.includes('/fork-'),
     )
