@@ -65,6 +65,8 @@ interface Subscriber {
 
 interface Session {
   view: AgentSessionView
+  /** Creation order; the history list is newest-first. */
+  seq: number
   runtime: AgentRuntime
   events: SequencedAgentEvent[]
   nextId: number
@@ -75,23 +77,27 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>()
+let nextSeq = 0
 
 function numberFromEnv(name: string, fallback: number): number {
   const raw = Number(process.env[name])
   return Number.isFinite(raw) && raw > 0 ? raw : fallback
 }
 
-/** `MT_AGENT_WEB=1` (or `true`) opts the admin server into the agent API. */
+/**
+ * The agent API is **on by default**; `MT_AGENT_WEB=0` (or `false`) is the only opt-out.
+ * `MT_AGENT_WEB=1` stays accepted for explicit compose files and older scripts.
+ */
 export function agentWebEnabled(): boolean {
-  const raw = process.env.MT_AGENT_WEB
-  return raw === '1' || raw === 'true'
+  const raw = process.env.MT_AGENT_WEB?.trim().toLowerCase()
+  return raw !== '0' && raw !== 'false'
 }
 
 export function assertAgentWebEnabled(): void {
   if (!agentWebEnabled()) {
     throw createError({
       statusCode: 403,
-      statusMessage: 'Agent API disabled; set MT_AGENT_WEB=1',
+      statusMessage: 'Agent API disabled; unset MT_AGENT_WEB=0 to enable it',
     })
   }
 }
@@ -212,6 +218,7 @@ export async function createAgentSession(
       createdAt: now,
       updatedAt: now,
     },
+    seq: ++nextSeq,
     runtime,
     events: [],
     nextId: 0,
@@ -223,6 +230,14 @@ export async function createAgentSession(
   sessions.set(session.view.id, session)
   touch(session)
   return copyView(session)
+}
+
+/** Live sessions, newest first — the chat drawer's history list. */
+export function listAgentSessions(): AgentSessionView[] {
+  assertAgentWebEnabled()
+  return [...sessions.values()]
+    .sort((left, right) => right.seq - left.seq)
+    .map((session) => copyView(session))
 }
 
 export function getAgentSession(id: string): AgentSessionView {

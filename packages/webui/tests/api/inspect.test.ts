@@ -178,9 +178,77 @@ describe('GET /api/runs/:id/inspect', () => {
       'tool-word-counter-3.log: second',
     ])
     expect(body.logFiles).toEqual([
-      { name: 'source-chapter-1.log', lines: 1, bytes: 6 },
-      { name: 'tool-word-counter-3.log', lines: 2, bytes: 13 },
+      { name: 'source-chapter-1.log', lines: 1, bytes: 6, content: 'hello\n' },
+      { name: 'tool-word-counter-3.log', lines: 2, bytes: 13, content: 'first\nsecond\n' },
     ])
+  })
+
+  it('surfaces pipelineName and parses steps.jsonl, skipping malformed lines', async () => {
+    const trace = [
+      {
+        stepId: 'source-chapter-1',
+        name: 'chapter',
+        index: 1,
+        type: 'source',
+        state: 'done',
+        startedAt: '2026-01-01T00:00:00.000Z',
+        endedAt: '2026-01-01T00:00:00.010Z',
+        durationMs: 10,
+        before: { id: 'ex-1', item: 'a', meta: {}, variables: [] },
+        after: { id: 'ex-1', item: 'a', meta: {}, variables: [] },
+      },
+      {
+        stepId: 'tool-word-counter-2',
+        name: 'word-counter',
+        index: 2,
+        type: 'tool',
+        state: 'failed',
+        startedAt: '2026-01-01T00:00:00.010Z',
+        endedAt: '2026-01-01T00:00:00.020Z',
+        durationMs: 10,
+        error: 'boom',
+      },
+    ]
+    const { handle } = await startProject({
+      '.mt/runs/run-inspect/state.json': stateJson({ pipelineName: 'chapter-chain' }),
+      '.mt/runs/run-inspect/steps.jsonl': `${trace
+        .map((entry) => JSON.stringify(entry))
+        .join('\n')}\n{"stepId":"broken","index":`,
+    })
+
+    const response = await fetch(`${handle.url}/api/runs/run-inspect/inspect`)
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as {
+      pipelineName?: string
+      trace: Array<{ stepId: string; state: string; index: number; error?: string }>
+    }
+    expect(body.pipelineName).toBe('chapter-chain')
+    expect(body.trace.map((entry) => [entry.stepId, entry.index, entry.state])).toEqual([
+      ['source-chapter-1', 1, 'done'],
+      ['tool-word-counter-2', 2, 'failed'],
+    ])
+    expect(body.trace[1]?.error).toBe('boom')
+  })
+
+  it('caps inline log content at 1 MB across files and marks the truncated file', async () => {
+    const big = 'x'.repeat(700 * 1024)
+    const { handle } = await startProject({
+      '.mt/runs/run-inspect/state.json': stateJson(),
+      '.mt/runs/run-inspect/logs/a.log': big,
+      '.mt/runs/run-inspect/logs/b.log': big,
+    })
+
+    const response = await fetch(`${handle.url}/api/runs/run-inspect/inspect`)
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as {
+      logFiles: Array<{ name: string; content: string; truncated?: boolean }>
+    }
+    expect(body.logFiles[0]?.name).toBe('a.log')
+    expect(body.logFiles[0]?.truncated).toBeUndefined()
+    expect(body.logFiles[0]?.content).toBe(big)
+    expect(body.logFiles[1]?.truncated).toBe(true)
+    expect(body.logFiles[1]?.content).toContain('[truncated: showing')
+    expect(body.logFiles[1]?.content.length).toBeLessThan(big.length)
   })
 
   it('caps the merged tail at 20 lines across step logs', async () => {

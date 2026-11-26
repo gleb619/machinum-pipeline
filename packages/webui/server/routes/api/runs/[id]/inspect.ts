@@ -4,6 +4,7 @@ import type { CheckpointNode } from '@mt/core'
 import type { DebugSnapshot } from '@mt/core/types.js'
 import { createError, defineEventHandler, getQuery, getRouterParam } from 'h3'
 import { projectRootFor, runDirOf } from '../../../../utils/run-dir.js'
+import { readRunTrace } from '../../../../utils/run-trace.js'
 
 /**
  * `GET /api/runs/:id/inspect` — the JSON form of `mt inspect <runId>`.
@@ -14,6 +15,8 @@ import { projectRootFor, runDirOf } from '../../../../utils/run-dir.js'
  */
 
 const LOG_TAIL = 20
+/** Total body budget the `logFiles[].content` fields may consume (1 MB). */
+const LOG_CONTENT_LIMIT = 1024 * 1024
 
 interface DeadLetterSummary {
   timestamp: string
@@ -58,17 +61,20 @@ export default defineEventHandler(async (event) => {
   const updatedAt = typeof state.updatedAt === 'string' ? state.updatedAt : startedAt
   const checkpoint = isCheckpoint(state.checkpoint) ? state.checkpoint : null
   const pipelineFile = typeof state.pipelineFile === 'string' ? state.pipelineFile : undefined
+  const pipelineName = typeof state.pipelineName === 'string' ? state.pipelineName : undefined
   const logs = await readLogs(runDir)
 
   return {
     runId,
     pipelineId,
     ...(pipelineFile ? { pipelineFile } : {}),
+    ...(pipelineName ? { pipelineName } : {}),
     state: stateName,
     startedAt,
     updatedAt,
     checkpoint,
     debug: await readDebugSnapshot(join(runDir, 'debug.json')),
+    trace: await readRunTrace(runDir),
     logTail: logs.logTail,
     logFiles: logs.logFiles,
     deadLetters: await readDeadLetters(join(runDir, 'dead-letter.jsonl')),
@@ -109,6 +115,9 @@ interface LogFileSummary {
   name: string
   lines: number
   bytes: number
+  /** Full body (capped across all files); `truncated` marks a file that did not fit. */
+  content: string
+  truncated?: boolean
 }
 
 /**
@@ -138,6 +147,7 @@ async function readLogs(
 
   const logFiles: LogFileSummary[] = []
   const tail: string[] = []
+  let remaining = LOG_CONTENT_LIMIT
   for (const source of sources) {
     let content: string
     try {
@@ -146,7 +156,23 @@ async function readLogs(
       continue
     }
     const lines = content.split(/\r?\n/).filter((line) => line.trim() !== '')
-    logFiles.push({ name: source.name, lines: lines.length, bytes: Buffer.byteLength(content) })
+    const bytes = Buffer.byteLength(content)
+    const entry: LogFileSummary = { name: source.name, lines: lines.length, bytes, content: '' }
+    if (remaining > 0) {
+      if (bytes <= remaining) {
+        entry.content = content
+        remaining -= bytes
+      } else {
+        // Cut on a byte boundary that fits the shared budget, then announce the cut.
+        entry.content = `${Buffer.from(content).subarray(0, remaining).toString('utf-8')}\n[truncated: showing ${remaining} of ${bytes} bytes]`
+        entry.truncated = true
+        remaining = 0
+      }
+    } else {
+      entry.content = `[truncated: showing 0 of ${bytes} bytes]`
+      entry.truncated = true
+    }
+    logFiles.push(entry)
     for (const line of lines.slice(-LOG_TAIL)) {
       tail.push(source.prefixed ? `${source.name}: ${line}` : line)
     }

@@ -48,6 +48,8 @@ interface StartRunBody {
   args?: Record<string, string>
   /** Graph "Run" sheet: JSON payload seeded into the first exchange of the root source. */
   input?: unknown
+  /** Per-step runtime trace. Enabled by default; send `trace: false` to opt out. */
+  trace?: boolean
 }
 
 export default defineEventHandler(async (event) => {
@@ -127,6 +129,8 @@ export default defineEventHandler(async (event) => {
       pipelineName: body.pipelineName,
       ...(stopAfter ? { debug: { stopAfterStep: stopAfter.stepIndex } } : {}),
       ...(seed ? { seed } : {}),
+      // WebUI/TUI launches trace steps by default (the run UI shows timings + before/after).
+      traceSteps: body.trace !== false,
     })
 
     // Fire-and-forget: start the run in background

@@ -77,7 +77,8 @@ describe('POST /api/runs/start resolves pipelineName by export key or id', () =>
 
   afterAll(async () => {
     await handle?.close()
-    await rm(dir, { recursive: true, force: true })
+    // The start route is fire-and-forget: a run can still be flushing its run dir here.
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
 
   async function postStart(pipelineName: string, stopAfter?: unknown): Promise<Response> {
@@ -137,7 +138,8 @@ describe('POST /api/runs/start replay-to-step (stopAfter)', () => {
 
   afterAll(async () => {
     await handle?.close()
-    await rm(dir, { recursive: true, force: true })
+    // The start route is fire-and-forget: a run can still be flushing its run dir here.
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
 
   async function postStart(stopAfter: unknown): Promise<Response> {

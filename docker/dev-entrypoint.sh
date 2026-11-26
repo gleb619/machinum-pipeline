@@ -43,12 +43,12 @@ NODE
 echo "[mt-dev] building workspace packages"
 pnpm exec turbo build
 
-# Seed the `agent` vault entry once when the agent is enabled (MT_AGENT_WEB=1, the compose
-# default): provider + default model, no key. The endpoint comes from MT_OLLAMA_URL.
+# Seed the `agent` vault entry once. The webui agent API is on by default, so this runs
+# unless MT_AGENT_WEB=0: provider + endpoint (MT_OLLAMA_URL) + default model, no key.
 # shellcheck source=docker/seed-agent-vault.sh
 if [ -r /usr/local/bin/mt-seed-agent-vault ]; then
   . /usr/local/bin/mt-seed-agent-vault
-  if agent_enabled; then
+  if agent_seed_enabled; then
     seed_agent_vault node /app/packages/cli/dist/index.js
   fi
 fi

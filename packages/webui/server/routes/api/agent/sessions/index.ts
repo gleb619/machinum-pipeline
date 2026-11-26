@@ -3,6 +3,7 @@ import {
   type AgentMode,
   assertAgentWebEnabled,
   createAgentSession,
+  listAgentSessions,
 } from '../../../../utils/agent-sessions.js'
 import { serveRootOf } from '../../../../utils/sync-root.js'
 
@@ -13,9 +14,13 @@ interface CreateSessionBody {
   vaultName?: string
 }
 
-/** `POST /api/agent/sessions` — start one agent session (T394). */
+/**
+ * `/api/agent/sessions` — `POST` starts one session (T394), `GET` lists the live ones
+ * newest first (chat drawer history).
+ */
 export default defineEventHandler(async (event) => {
   assertAgentWebEnabled()
+  if (event.method === 'GET') return listAgentSessions()
   if (event.method !== 'POST') {
     throw createError({ statusCode: 405, statusMessage: 'Method not allowed' })
   }

@@ -190,6 +190,25 @@ describe('agent API enabled (MT_AGENT_WEB=1, T394)', () => {
     expect(body).toContain('event: end')
   })
 
+  it('lists live sessions newest first', async () => {
+    const empty = await fetch(`${handle.url}/api/agent/sessions`)
+    expect(empty.status).toBe(200)
+    expect(await empty.json()).toEqual([])
+
+    const first = await createSession(handle)
+    const second = await createSession(handle, { mode: 'book' })
+
+    const res = await fetch(`${handle.url}/api/agent/sessions`)
+    expect(res.status).toBe(200)
+    const list = (await res.json()) as Array<{ id: string; mode: string; status: string }>
+    expect(list.map((session) => session.id)).toEqual([second.id, first.id])
+    expect(list[0]).toMatchObject({ mode: 'book', status: 'idle' })
+    expect(list.map((session) => Object.keys(session).sort())).toEqual([
+      ['createdAt', 'id', 'mode', 'status', 'updatedAt'],
+      ['createdAt', 'id', 'mode', 'status', 'updatedAt'],
+    ])
+  })
+
   it('answers 404 for an unknown session and 400 for an invalid id', async () => {
     expect((await fetch(`${handle.url}/api/agent/sessions/nope/events`)).status).toBe(404)
     expect((await fetch(`${handle.url}/api/agent/sessions/${'x'.repeat(200)}/events`)).status).toBe(
@@ -198,16 +217,18 @@ describe('agent API enabled (MT_AGENT_WEB=1, T394)', () => {
   })
 })
 
-describe('agent API disabled', () => {
+describe('agent API disabled (MT_AGENT_WEB=0)', () => {
   let dir: string
   let handle: BackendHandle
   let previousToken: string | undefined
+  let previousWeb: string | undefined
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'mt-agent-off-'))
     previousToken = process.env.MT_SERVE_TOKEN
+    previousWeb = process.env.MT_AGENT_WEB
     Reflect.deleteProperty(process.env, 'MT_SERVE_TOKEN')
-    Reflect.deleteProperty(process.env, 'MT_AGENT_WEB')
+    process.env.MT_AGENT_WEB = '0'
     setAgentRuntimeFactory(async () => new FakeRuntime())
     handle = await startBackend({ port: 0, host: '127.0.0.1', router: false, projectRoot: dir })
   })
@@ -218,6 +239,8 @@ describe('agent API disabled', () => {
     resetAgentSessions()
     if (previousToken === undefined) Reflect.deleteProperty(process.env, 'MT_SERVE_TOKEN')
     else process.env.MT_SERVE_TOKEN = previousToken
+    if (previousWeb === undefined) Reflect.deleteProperty(process.env, 'MT_AGENT_WEB')
+    else process.env.MT_AGENT_WEB = previousWeb
     await rm(dir, { recursive: true, force: true })
   })
 
@@ -230,6 +253,7 @@ describe('agent API disabled', () => {
     expect(created.status).toBe(403)
     expect(await created.text()).toContain('MT_AGENT_WEB')
 
+    expect((await fetch(`${handle.url}/api/agent/sessions`)).status).toBe(403)
     for (const path of ['/api/agent/sessions/x/events']) {
       expect((await fetch(`${handle.url}${path}`)).status).toBe(403)
     }
@@ -237,6 +261,40 @@ describe('agent API disabled', () => {
     expect(
       (await fetch(`${handle.url}/api/agent/sessions/x/abort`, { method: 'POST' })).status,
     ).toBe(403)
+  })
+})
+
+describe('agent API default-on (no MT_AGENT_WEB)', () => {
+  let dir: string
+  let handle: BackendHandle
+  let previousToken: string | undefined
+  let previousWeb: string | undefined
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'mt-agent-default-'))
+    previousToken = process.env.MT_SERVE_TOKEN
+    previousWeb = process.env.MT_AGENT_WEB
+    Reflect.deleteProperty(process.env, 'MT_SERVE_TOKEN')
+    Reflect.deleteProperty(process.env, 'MT_AGENT_WEB')
+    setAgentRuntimeFactory(async () => new FakeRuntime())
+    handle = await startBackend({ port: 0, host: '127.0.0.1', router: false, projectRoot: dir })
+  })
+
+  afterAll(async () => {
+    await handle.close()
+    setAgentRuntimeFactory()
+    resetAgentSessions()
+    if (previousToken === undefined) Reflect.deleteProperty(process.env, 'MT_SERVE_TOKEN')
+    else process.env.MT_SERVE_TOKEN = previousToken
+    if (previousWeb === undefined) Reflect.deleteProperty(process.env, 'MT_AGENT_WEB')
+    else process.env.MT_AGENT_WEB = previousWeb
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  it('serves the agent routes without any opt-in env var', async () => {
+    expect(await (await fetch(`${handle.url}/api/agent/sessions`)).json()).toEqual([])
+    const session = await createSession(handle)
+    expect(session).toMatchObject({ mode: 'assist', status: 'idle' })
   })
 })
 
