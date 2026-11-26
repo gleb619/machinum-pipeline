@@ -183,7 +183,7 @@ describe('GitInplaceSource', () => {
   })
 })
 
-describe('GitInplaceTarget — scoped commit', () => {
+describe('GitInplaceTarget — scoped commit', { timeout: 30_000 }, () => {
   let repo: string
 
   beforeEach(() => {

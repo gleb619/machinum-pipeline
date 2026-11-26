@@ -137,7 +137,7 @@ async function initRepo(root: string): Promise<void> {
   git(root, ['init', '-q'])
   git(root, ['config', 'user.email', 'sample@example.com'])
   git(root, ['config', 'user.name', 'Sample'])
-  await writeFileAt(join(root, 'README.md'), '# fixture\n', 'utf-8')
+  await writeFileAt(join(root, 'README.md'), '# fixture\n')
   git(root, ['add', '.gitignore', 'README.md'])
   git(root, ['commit', '-q', '-m', 'baseline'])
   await writeFileAt(join(root, 'notes.txt'), 'unrelated work in progress\n')
