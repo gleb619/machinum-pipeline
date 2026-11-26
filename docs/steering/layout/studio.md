@@ -77,8 +77,13 @@ Pipelines tab active, sidebar expanded, first pipeline loaded.
 | Stop | `■ Stop` | red, confirms first | planned: needs `POST /api/runs/:id/stop` (no API yet) |
 | Auto-layout | `Auto-layout` | neutral | re-run dagre on the graph (enabled in split/flow modes) |
 | Save | `Save` + caret | neutral | write the editor buffer through `PUT /api/pipelines/source`; the caret opens the autosave menu |
+| History | clock icon (`history-button`) | neutral | opens the project history drawer: Git tab (T452, commits/diff/branches) and Snapshots tab (T454, `.history` store). Stub only until T455. |
 
 Labels are literal, same rule as §4. Buttons disabled (not hidden) when the state does not allow them.
+
+**Project history.** A clock icon (`data-testid="history-button"`, `aria-label="Project history"`) sits immediately left of
+the notification bell and opens the right drawer `HistoryDrawer.vue`. Both tabs are stubs that name the task which
+fills them (`T452` git, `T454` snapshots; drawer shell `T455`) and read nothing over the network.
 
 **Agent chat.** A chat icon (`data-testid="agent-chat-button"`) sits immediately right of the notification bell and
 opens a right drawer (`AgentChatPanel.vue`) wired to `/api/agent/*`: one session per panel, prompts streaming
