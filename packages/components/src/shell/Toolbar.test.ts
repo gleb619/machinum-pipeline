@@ -288,6 +288,30 @@ describe('Toolbar', () => {
     expect(wrapper.emitted('run')).toHaveLength(1)
   })
 
+  it('re-runs the active run once it has finished', async () => {
+    for (const state of ['done', 'failed']) {
+      const wrapper = mountToolbar({ kind: 'run', ref: 'run-1', state })
+      const button = wrapper.get('button[data-testid="toolbar-run"]')
+      expect(button.attributes('disabled')).toBeUndefined()
+      expect(button.attributes('data-run-mode')).toBe('rerun')
+      expect(button.text()).toBe('Run again')
+      await button.trigger('click')
+      expect(wrapper.emitted('run')).toHaveLength(1)
+      wrapper.unmount()
+    }
+  })
+
+  it('keeps Run disabled for live runs', () => {
+    for (const state of ['running', 'paused', 'pending']) {
+      const wrapper = mountToolbar({ kind: 'run', ref: 'run-1', state })
+      expect(isDisabled(wrapper, 'toolbar-run')).toBe(true)
+      expect(wrapper.get('button[data-testid="toolbar-run"]').attributes('data-run-mode')).toBe(
+        'rerun',
+      )
+      wrapper.unmount()
+    }
+  })
+
   it('does not emit an intent while the action is disabled', async () => {
     const wrapper = mountToolbar(null)
     await wrapper.get('button[data-testid="toolbar-run"]').trigger('click')

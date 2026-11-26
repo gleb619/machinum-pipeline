@@ -57,8 +57,19 @@ const emit = defineEmits<{
 
 // Run/Pause/Resume call the existing API from App. Stop needs `POST /api/runs/:id/stop`.
 // Save writes the active pipeline tab through the editor pane. Disabled, not hidden.
+// A finished run keeps Run enabled: the press re-runs the same pipeline in a new run.
+/** Terminal states that can be started again from the toolbar. */
+function isFinished(state: string | undefined): boolean {
+  return state === 'done' || state === 'failed'
+}
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const canRun = computed(() => props.target?.kind === 'pipeline')
+const canRun = computed(() => {
+  const target = props.target
+  if (!target) return false
+  return target.kind === 'pipeline' || isFinished(target.state)
+})
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const runLabel = computed(() => (props.target?.kind === 'run' ? 'Run again' : BUTTONS.run))
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const canPause = computed(() => props.target?.kind === 'run' && props.target.state === 'running')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -184,9 +195,10 @@ function hint(label: string, shortcut: string): string {
         type="button"
         data-testid="toolbar-run"
         :disabled="!canRun"
+        :data-run-mode="target?.kind === 'run' ? 'rerun' : 'run'"
         :class="[BASE, GREEN]"
-        :title="hint(BUTTONS.run, HOTKEYS.run)"
-        :data-tooltip="hint(BUTTONS.run, HOTKEYS.run)"
+        :title="hint(runLabel, HOTKEYS.run)"
+        :data-tooltip="hint(runLabel, HOTKEYS.run)"
         :aria-keyshortcuts="HOTKEYS.run"
         @click="emit('run')"
       >
@@ -199,7 +211,7 @@ function hint(label: string, shortcut: string): string {
         >
           <path v-for="d in ICONS.playSolid" :key="d" :d="d" />
         </svg>
-        <span>{{ BUTTONS.run }}</span>
+        <span>{{ runLabel }}</span>
       </button>
       <button
         type="button"

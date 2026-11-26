@@ -26,6 +26,7 @@ import {
   runTool,
   startRun,
 } from './lib/api'
+import { fetchInspect } from './lib/chrome-api'
 import { ROUTER_TOKEN_KEY } from './lib/contract'
 import { installDirtyGuard } from './lib/dirty-guard'
 import { type NotificationSeverity, useNotifications } from './lib/notifications'
@@ -447,10 +448,39 @@ async function startPipeline(
   }
 }
 
+/**
+ * Toolbar Run: a pipeline tab starts that pipeline; a finished run tab re-runs the same
+ * pipeline in a new run (the drawer follows the new run, the old tab stays as history).
+ */
 async function onRun(): Promise<void> {
   const target = toolbarTarget.value
-  if (target?.kind !== 'pipeline') return
-  await startPipeline(target.ref)
+  if (!target) return
+  if (target.kind === 'pipeline') {
+    await startPipeline(target.ref)
+    return
+  }
+  if (target.state !== 'done' && target.state !== 'failed') return
+  const run = runs.value.find((entry) => entry.id === target.ref)
+  if (!run?.pipelineFile) {
+    notifyFailure(
+      'Run failed',
+      new Error('This run does not name its pipeline file, so it cannot be re-run'),
+      'run',
+    )
+    return
+  }
+  // `GET /api/runs` carries the display label (file basename); the export key that
+  // `POST /api/runs/start` expects lives in the inspect document (`default` = whole module).
+  let exportName: string | undefined
+  try {
+    exportName = (await fetchInspect(target.ref)).pipelineName
+  } catch {
+    exportName = undefined
+  }
+  await startPipeline(
+    run.pipelineFile,
+    exportName && exportName !== 'default' ? { pipelineName: exportName } : {},
+  )
 }
 
 /** Graph node menu: run one child pipeline of a process, optionally with tool args/JSON input. */
