@@ -207,7 +207,9 @@ describe('RunDetailView', () => {
     expect(wrapper.get('[data-testid="run-flow-stub"]').attributes('data-pipeline')).toBe(
       'pipelines/demo.ts',
     )
-    expect(wrapper.get('[data-testid="run-detail-pipeline-link"]').attributes('href')).toBe(
+    // The info grid is collapsed by default; its file anchor lives inside the disclosure.
+    await wrapper.get('[data-testid="run-detail-info-toggle"]').trigger('click')
+    expect(wrapper.get('[data-testid="run-detail-pipeline-file-link"]').attributes('href')).toBe(
       '#/p/pipelines/demo.ts',
     )
     wrapper.unmount()
@@ -228,7 +230,7 @@ describe('RunDetailView', () => {
   it('switches between info, split and flow modes', async () => {
     const wrapper = mountView()
     await flushPromises()
-    const info = wrapper.get('[data-testid="run-detail-info"]')
+    const info = wrapper.get('[data-testid="run-detail-info-pane"]')
 
     expect((info.element as HTMLElement).style.display).toBe('')
     await wrapper.get('[data-testid="run-mode-flow"]').trigger('click')
@@ -246,12 +248,80 @@ describe('RunDetailView', () => {
     await flushPromises()
 
     expect(wrapper.get('[data-testid="run-detail-checkpoint-summary"]').text()).toContain('2 / 2')
+    await wrapper.get('[data-testid="run-detail-checkpoint-toggle"]').trigger('click')
     expect(wrapper.find('[data-testid="run-detail-step-demo-pipe#2"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="run-detail-step-duration-demo-pipe#2"]').text()).toBe('1s')
     const timing = wrapper.get('[data-testid="run-detail-timing-demo-pipe#2"]')
     expect(timing.text()).toContain('demo-pipe#2')
     expect(timing.text()).toContain('1s')
     expect(wrapper.get('[data-testid="run-detail-logs-merged"]').text()).toContain('[INFO] done')
     expect(wrapper.find('[data-testid="run-detail-report"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('collapses the checkpoint body but keeps the summary visible', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    const toggle = wrapper.get('[data-testid="run-detail-checkpoint-toggle"]')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('[data-testid="run-detail-checkpoint-body"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="run-detail-checkpoint-summary"]').exists()).toBe(true)
+
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.find('[data-testid="run-detail-checkpoint-body"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('collapses run info by default and keeps the duration in the summary', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    const toggle = wrapper.get('[data-testid="run-detail-info-toggle"]')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    const summary = wrapper.get('[data-testid="run-detail-info-summary"]').text()
+    expect(summary).toContain('Duration')
+    expect(summary).toContain('1m 04s')
+    expect(summary).toContain('2026-01-01 00:00')
+    expect(wrapper.text()).not.toContain('Pipeline file')
+
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.get('[data-testid="run-detail-info"]').text()).toContain('Pipeline file')
+    wrapper.unmount()
+  })
+
+  it('omits the pipeline chip when the export name is default', async () => {
+    fetchInspectMock.mockResolvedValue({ ...DOCUMENT, pipelineName: 'default' })
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.find('header span.font-mono.truncate').exists()).toBe(false)
+    expect(wrapper.get('header').text()).not.toContain('default')
+    wrapper.unmount()
+  })
+
+  it('opens the pipeline tab from the header button', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    const link = wrapper.get('[data-testid="run-detail-pipeline-link"]')
+    expect(link.element.tagName).toBe('BUTTON')
+    expect(link.attributes('disabled')).toBeUndefined()
+    await link.trigger('click')
+    expect(wrapper.emitted('open-pipeline')).toEqual([['pipelines/demo.ts']])
+    wrapper.unmount()
+  })
+
+  it('disables the header pipeline button when the run names no pipeline file', async () => {
+    fetchInspectMock.mockResolvedValue({ ...DOCUMENT, pipelineFile: undefined })
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(
+      wrapper.get('[data-testid="run-detail-pipeline-link"]').attributes('disabled'),
+    ).toBeDefined()
     wrapper.unmount()
   })
 
@@ -327,8 +397,10 @@ describe('RunDetailView', () => {
     const wrapper = mountView()
     await flushPromises()
 
+    await wrapper.get('[data-testid="run-detail-checkpoint-toggle"]').trigger('click')
     expect(wrapper.find('[data-testid="run-detail-step-demo-pipe#2"]').exists()).toBe(false)
     const trace = wrapper.get('[data-testid="run-detail-steps-trace"]')
+    expect(wrapper.get('[data-testid="run-detail-step-duration-demo-pipe#2"]').text()).toBe('1s')
     expect(trace.findAll('li')).toHaveLength(2)
     expect(trace.text()).toContain('demo-pipe#2')
     expect(trace.text()).toContain('1s')
@@ -458,15 +530,48 @@ describe('RunDetailView', () => {
     wrapper.unmount()
   })
 
-  it('refetches from the refresh button', async () => {
+  it('refetches from the refresh menu and lists every cadence', async () => {
     const wrapper = mountView()
     await flushPromises()
 
+    expect(wrapper.find('[data-testid="run-detail-refresh-menu"]').exists()).toBe(false)
     await wrapper.get('[data-testid="run-detail-refresh"]').trigger('click')
-    await flushPromises()
+    const menu = wrapper.get('[data-testid="run-detail-refresh-menu"]')
+    expect(menu.text()).toContain('Manual')
+    for (const value of ['5s', '10s', '30s', '60s']) {
+      expect(menu.find(`[data-testid="run-detail-refresh-${value}"]`).exists()).toBe(true)
+    }
+    expect(
+      wrapper.get('[data-testid="run-detail-refresh-manual"]').attributes('aria-checked'),
+    ).toBe('true')
 
+    await wrapper.get('[data-testid="run-detail-refresh-now"]').trigger('click')
+    await flushPromises()
+    expect(fetchInspectMock).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-testid="run-detail-refresh-menu"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('polls on a cadence and clears the timer when Manual is picked again', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const wrapper = mountView()
+    await flushPromises()
+    expect(fetchInspectMock).toHaveBeenCalledTimes(1)
+
+    await wrapper.get('[data-testid="run-detail-refresh"]').trigger('click')
+    await wrapper.get('[data-testid="run-detail-refresh-5s"]').trigger('click')
+    expect(wrapper.get('[data-testid="run-detail-refresh"]').attributes('aria-expanded')).toBe(
+      'false',
+    )
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(fetchInspectMock).toHaveBeenCalledTimes(2)
+
+    await wrapper.get('[data-testid="run-detail-refresh"]').trigger('click')
+    await wrapper.get('[data-testid="run-detail-refresh-manual"]').trigger('click')
+    await vi.advanceTimersByTimeAsync(15_000)
     expect(fetchInspectMock).toHaveBeenCalledTimes(2)
     wrapper.unmount()
+    vi.useRealTimers()
   })
 
   it('refetches on a pushed snapshot whose rev changed and skips an unchanged one', async () => {
@@ -491,30 +596,5 @@ describe('RunDetailView', () => {
 
     wrapper.unmount()
     expect(liveSinks).toHaveLength(0)
-  })
-
-  it('copies the Markdown report through the clipboard', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
-    const wrapper = mountView()
-    await flushPromises()
-
-    await wrapper.get('[data-testid="run-detail-copy"]').trigger('click')
-    await flushPromises()
-
-    expect(writeText).toHaveBeenCalledTimes(1)
-    expect(String(writeText.mock.calls[0]?.[0])).toContain('# Run abcdef12')
-    wrapper.unmount()
-  })
-
-  it('reports an unavailable clipboard instead of throwing', async () => {
-    const wrapper = mountView()
-    await flushPromises()
-
-    await wrapper.get('[data-testid="run-detail-copy"]').trigger('click')
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('Copy failed')
-    wrapper.unmount()
   })
 })

@@ -17,7 +17,6 @@ import {
   formatElapsed,
   formatMillis,
   formatStepDuration,
-  inspectToMarkdown,
   isReachedState,
   logFileContents,
   logFileNames,
@@ -44,13 +43,33 @@ import RunInspectDrawer from './RunInspectDrawer.vue'
  */
 const props = defineProps<{ runId: string }>()
 
+const emit = defineEmits<{
+  /** Open the run's pipeline in the studio editor (same target the info grid link uses). */
+  'open-pipeline': [declared: string]
+}>()
+
 type RunMode = 'info' | 'split' | 'flow'
+type RefreshMode = 'manual' | '5s' | '10s' | '30s' | '60s'
+
+/** Refresh cadence choices: `manual` never polls; the rest reload the inspect document. */
+const REFRESH_OPTIONS: ReadonlyArray<{ value: RefreshMode; label: string; ms: number | null }> = [
+  { value: 'manual', label: 'Manual', ms: null },
+  { value: '5s', label: '5s', ms: 5_000 },
+  { value: '10s', label: '10s', ms: 10_000 },
+  { value: '30s', label: '30s', ms: 30_000 },
+  { value: '60s', label: '60s', ms: 60_000 },
+]
 
 const doc = ref<InspectDocument | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
 const copyMessage = ref('')
 const inspectOpen = ref(false)
+const checkpointOpen = ref(false)
+const infoOpen = ref(false)
+const refreshMenuOpen = ref(false)
+const refreshMode = ref<RefreshMode>('manual')
+const refreshGroup = ref<HTMLElement | null>(null)
 const logFilter = ref('')
 const logsAll = ref(true)
 const debugView = ref<'pretty' | 'raw'>('pretty')
@@ -64,6 +83,7 @@ const now = ref(Date.now())
 let loadSeq = 0
 let copyTimer: ReturnType<typeof setTimeout> | undefined
 let tick: ReturnType<typeof setInterval> | undefined
+let refreshTimer: ReturnType<typeof setInterval> | undefined
 let unwatchLive: (() => void) | undefined
 /** Last `rev` this view reloaded for; snapshots with the same rev change nothing. */
 let liveRev: string | null = null
@@ -93,6 +113,16 @@ const stepGrid = computed<RunStepTiming[]>(() =>
     }
   }),
 )
+/**
+ * Step id → compact duration, reusing the steps-grid rows (checkpoint pre-order enriched from
+ * the trace). Every step list prints the same value on its right edge.
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const stepDurations = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {}
+  for (const step of stepGrid.value) map[step.stepId] = formatStepDuration(step)
+  return map
+})
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const runStates = computed<Record<string, RunNodeState>>(() => runStateMap(doc.value))
 const hasFlow = computed(() => Boolean(doc.value?.pipelineFile))
@@ -196,7 +226,20 @@ const logEmpty = computed(
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const logFiles = computed(() => logFileNames(doc.value))
 
-const markdown = computed(() => (doc.value ? inspectToMarkdown(doc.value) : ''))
+/**
+ * Pipeline name chip: unnamed pipelines export as `default`, which is noise in a header. The id
+ * already shows in the flow, so skip the chip entirely in that case.
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const pipelineLabel = computed(() => {
+  const name = doc.value?.pipelineName
+  return name && name !== 'default' ? name : null
+})
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const startedCompact = computed(() => {
+  const started = doc.value?.startedAt
+  return started ? started.slice(0, 16).replace('T', ' ') : null
+})
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const duration = computed(() => {
   const current = doc.value
@@ -291,6 +334,7 @@ function rawJson(value: unknown): string {
   }
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 /** Pretty/raw rendering of one side of the replay snapshot (item/meta/variables). */
 function exchangeText(
   exchange: DebugExchange | undefined,
@@ -299,6 +343,54 @@ function exchangeText(
 ) {
   const value = exchange?.[part]
   return view === 'pretty' ? prettyJson(value) : rawJson(value)
+}
+
+/** Drop the polling interval; called whenever the selection or run changes. */
+function stopRefresh(): void {
+  if (refreshTimer !== undefined) {
+    clearInterval(refreshTimer)
+    refreshTimer = undefined
+  }
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+/** Apply a refresh cadence; `manual` (and unmount) leaves no timer behind. */
+function chooseRefresh(mode: RefreshMode): void {
+  refreshMode.value = mode
+  refreshMenuOpen.value = false
+  stopRefresh()
+  const option = REFRESH_OPTIONS.find((entry) => entry.value === mode)
+  if (option?.ms) {
+    refreshTimer = setInterval(() => {
+      void load(true)
+    }, option.ms)
+  }
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+/** Menu row "Refresh now": one fetch without changing the cadence. */
+function refreshNow(): void {
+  refreshMenuOpen.value = false
+  void load()
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+/** Header pipeline button: open the editor tab in-app (no document reload). */
+function openPipeline(): void {
+  const file = doc.value?.pipelineFile
+  if (file) emit('open-pipeline', file)
+}
+
+function onRefreshPointerDown(event: Event): void {
+  if (!refreshMenuOpen.value) return
+  const root = refreshGroup.value
+  if (root && event.target instanceof Node && root.contains(event.target)) return
+  refreshMenuOpen.value = false
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function durationOf(stepId: string): string {
+  return stepDurations.value[stepId] ?? '—'
 }
 
 function syncTick(): void {
@@ -361,17 +453,6 @@ async function copyRunId(): Promise<void> {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-async function copyMarkdown(): Promise<void> {
-  if (!doc.value) return
-  try {
-    await writeClipboard(markdown.value)
-    flashCopy('Copied')
-  } catch {
-    flashCopy('Copy failed')
-  }
-}
-
 async function writeClipboard(text: string): Promise<void> {
   if (navigator.clipboard?.writeText) {
     try {
@@ -414,6 +495,11 @@ watch(
     liveRev = null
     copyMessage.value = ''
     inspectOpen.value = false
+    checkpointOpen.value = false
+    infoOpen.value = false
+    refreshMenuOpen.value = false
+    refreshMode.value = 'manual'
+    stopRefresh()
     logFilter.value = ''
     logsAll.value = true
     debugView.value = 'pretty'
@@ -428,22 +514,27 @@ watch(
 )
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && stepOpen.value) stepOpen.value = false
+  if (event.key !== 'Escape') return
+  if (stepOpen.value) stepOpen.value = false
+  if (refreshMenuOpen.value) refreshMenuOpen.value = false
 }
 
 onMounted(() => {
   unwatchLive = subscribeLiveRuns(onLiveRuns)
   void load()
   window.addEventListener('keydown', onKeydown)
+  document.addEventListener('pointerdown', onRefreshPointerDown)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  document.removeEventListener('pointerdown', onRefreshPointerDown)
   unwatchLive?.()
   unwatchLive = undefined
   loadSeq += 1
   if (copyTimer !== undefined) clearTimeout(copyTimer)
   if (tick !== undefined) clearInterval(tick)
+  stopRefresh()
 })
 </script>
 
@@ -472,12 +563,14 @@ onBeforeUnmount(() => {
           </button>
           <span v-if="copyMessage" class="text-[11px] text-gray-500">{{ copyMessage }}</span>
         </div>
-        <p v-if="doc" class="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px] text-gray-500">
-          <span class="truncate font-mono" :title="doc.pipelineName ?? doc.pipelineId">{{
-            doc.pipelineName ?? doc.pipelineId
+        <p
+          v-if="doc && (pipelineLabel || doc.startedAt)"
+          class="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px] text-gray-500"
+        >
+          <span v-if="pipelineLabel" class="truncate font-mono" :title="pipelineLabel">{{
+            pipelineLabel
           }}</span>
-          <span v-if="doc.startedAt" class="text-gray-300">·</span>
-          <span v-if="doc.startedAt" class="uppercase tracking-wide text-gray-400">Duration</span>
+          <span v-if="pipelineLabel && doc.startedAt" class="text-gray-300">·</span>
           <span
             v-if="doc.startedAt"
             data-testid="run-detail-duration"
@@ -488,6 +581,30 @@ onBeforeUnmount(() => {
         </p>
       </div>
       <div class="flex shrink-0 flex-wrap items-center gap-2">
+        <button
+          type="button"
+          data-testid="run-detail-pipeline-link"
+          class="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:border-gray-400 disabled:cursor-not-allowed disabled:opacity-40"
+          :disabled="!doc?.pipelineFile"
+          :title="doc?.pipelineFile ? `Open ${doc.pipelineFile}` : 'Pipeline file unknown'"
+          @click="openPipeline"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="h-3 w-3"
+          >
+            <path d="M9.5 2.5H13.5V6.5" />
+            <path d="M13.5 2.5 7 9" />
+            <path d="M11.5 9.5v3a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h3" />
+          </svg>
+          Pipeline
+        </button>
         <div
           class="inline-flex overflow-hidden rounded-md border border-gray-300 bg-white text-[11px]"
           role="group"
@@ -539,23 +656,68 @@ onBeforeUnmount(() => {
         >
           Inspect
         </button>
-        <button
-          type="button"
-          data-testid="run-detail-refresh"
-          class="rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-gray-400"
-          @click="load()"
-        >
-          Refresh
-        </button>
-        <button
-          type="button"
-          data-testid="run-detail-copy"
-          class="rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-gray-400 disabled:opacity-50"
-          :disabled="!doc"
-          @click="copyMarkdown"
-        >
-          Copy Markdown
-        </button>
+        <div ref="refreshGroup" class="relative inline-flex items-stretch">
+          <button
+            type="button"
+            data-testid="run-detail-refresh"
+            class="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-gray-400"
+            :aria-expanded="refreshMenuOpen"
+            aria-haspopup="menu"
+            :title="refreshMode === 'manual' ? 'Refresh now' : `Auto-refresh: ${refreshMode}`"
+            @click="refreshMenuOpen = !refreshMenuOpen"
+          >
+            <span>Refresh</span>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="h-3 w-3 text-gray-400"
+              :class="refreshMode === 'manual' ? '' : 'text-blue-500'"
+            >
+              <path d="m4 6 4 4 4-4" />
+            </svg>
+          </button>
+          <div
+            v-if="refreshMenuOpen"
+            data-testid="run-detail-refresh-menu"
+            role="menu"
+            aria-label="Refresh cadence"
+            class="absolute right-0 top-full z-50 mt-1 w-36 overflow-hidden rounded-md border border-gray-300 bg-white py-0.5 text-[11px] shadow-md"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="run-detail-refresh-now"
+              class="flex w-full items-center px-2.5 py-1 text-left text-gray-700 hover:bg-gray-100"
+              @click="refreshNow"
+            >
+              Refresh now
+            </button>
+            <div class="my-0.5 border-t border-gray-200" role="separator" />
+            <button
+              v-for="option in REFRESH_OPTIONS"
+              :key="option.value"
+              type="button"
+              role="menuitemradio"
+              :aria-checked="refreshMode === option.value"
+              :data-testid="`run-detail-refresh-${option.value}`"
+              class="flex w-full items-center justify-between gap-2 px-2.5 py-1 text-left text-gray-700 hover:bg-gray-100"
+              @click="chooseRefresh(option.value)"
+            >
+              <span>{{ option.label }}</span>
+              <span
+                v-if="refreshMode === option.value"
+                aria-hidden="true"
+                class="text-green-500"
+                >&#10003;</span
+              >
+            </button>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -589,12 +751,50 @@ onBeforeUnmount(() => {
     >
       <div
         v-show="mode !== 'flow'"
-        data-testid="run-detail-info"
+        data-testid="run-detail-info-pane"
         class="min-h-0 overflow-y-auto pr-1"
         :class="mode === 'split' ? 'min-h-[240px] lg:w-[40%] lg:min-w-[300px]' : 'flex-1'"
       >
-        <section class="rounded-md border border-gray-300 bg-gray-50 p-2 text-[11px]">
-          <dl class="grid grid-cols-2 gap-x-3 gap-y-1">
+        <section
+          data-testid="run-detail-info"
+          class="rounded-md border border-gray-300 bg-gray-50 text-[11px]"
+        >
+          <button
+            type="button"
+            data-testid="run-detail-info-toggle"
+            class="flex w-full items-center justify-between gap-2 px-2 py-1.5 text-left"
+            :aria-expanded="infoOpen"
+            title="Toggle run info"
+            @click="infoOpen = !infoOpen"
+          >
+            <span class="flex min-w-0 items-center gap-1">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="h-3 w-3 shrink-0 text-gray-400 transition-transform"
+                :class="infoOpen ? 'rotate-90' : ''"
+              >
+                <path d="m6 4 4 4-4 4" />
+              </svg>
+              <span class="text-[10px] font-semibold uppercase tracking-wide text-gray-500"
+                >Run info</span
+              >
+            </span>
+            <span
+              data-testid="run-detail-info-summary"
+              class="min-w-0 truncate font-mono text-[10px] text-gray-500"
+            >
+              Duration {{ duration }}<template v-if="startedCompact">
+                · {{ startedCompact }}</template
+              >
+            </span>
+          </button>
+          <dl v-if="infoOpen" class="grid grid-cols-2 gap-x-3 gap-y-1 px-2 pb-2">
             <div class="min-w-0">
               <dt class="text-[10px] uppercase tracking-wide text-gray-400">Started</dt>
               <dd class="truncate font-mono text-gray-700">{{ doc.startedAt }}</dd>
@@ -612,7 +812,7 @@ onBeforeUnmount(() => {
               <dd class="truncate font-mono text-gray-700">
                 <a
                   v-if="pipelineHref"
-                  data-testid="run-detail-pipeline-link"
+                  data-testid="run-detail-pipeline-file-link"
                   :href="pipelineHref"
                   class="text-blue-600 hover:underline"
                   :title="doc.pipelineFile"
@@ -626,9 +826,31 @@ onBeforeUnmount(() => {
 
         <section data-testid="run-detail-checkpoint" class="mt-3">
           <div class="flex items-baseline justify-between gap-2">
-            <h2 class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">
-              Checkpoint
-            </h2>
+            <button
+              type="button"
+              data-testid="run-detail-checkpoint-toggle"
+              class="flex items-center gap-1"
+              :aria-expanded="checkpointOpen"
+              title="Toggle checkpoint tree"
+              @click="checkpointOpen = !checkpointOpen"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="h-3 w-3 shrink-0 text-gray-400 transition-transform"
+                :class="checkpointOpen ? 'rotate-90' : ''"
+              >
+                <path d="m6 4 4 4-4 4" />
+              </svg>
+              <h2 class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">
+                Checkpoint
+              </h2>
+            </button>
             <span
               v-if="stepSummary.total > 0"
               data-testid="run-detail-checkpoint-summary"
@@ -641,6 +863,7 @@ onBeforeUnmount(() => {
               </span>
             </span>
           </div>
+          <div v-if="checkpointOpen" data-testid="run-detail-checkpoint-body">
           <ul v-if="checkpoint.length > 1" class="mt-1 space-y-0.5 font-mono text-[11px] text-gray-700">
             <li
               v-for="(step, index) in checkpoint"
@@ -659,6 +882,11 @@ onBeforeUnmount(() => {
               <span class="w-14 shrink-0 text-[10px] uppercase text-gray-500">{{ step.state }}</span>
               <span class="truncate">{{ step.stepId }}</span>
               <span v-if="step.error" class="truncate text-red-600">— {{ step.error }}</span>
+              <span
+                class="ml-auto shrink-0 tabular-nums text-[10px] text-gray-500"
+                :data-testid="`run-detail-step-duration-${step.stepId}`"
+                >{{ durationOf(step.stepId) }}</span
+              >
             </li>
           </ul>
           <ul
@@ -678,9 +906,11 @@ onBeforeUnmount(() => {
               <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="stepDot(step.state)" />
               <span class="w-14 shrink-0 text-[10px] uppercase text-gray-500">{{ step.state }}</span>
               <span class="truncate">{{ step.stepId }}</span>
-              <span class="ml-auto shrink-0 tabular-nums text-gray-500">{{
-                formatStepDuration(step)
-              }}</span>
+              <span
+                class="ml-auto shrink-0 tabular-nums text-gray-500"
+                :data-testid="`run-detail-step-duration-${step.stepId}`"
+                >{{ formatStepDuration(step) }}</span
+              >
             </li>
           </ul>
           <p v-else class="mt-1 text-gray-500" data-testid="run-detail-checkpoint-empty">
@@ -694,6 +924,7 @@ onBeforeUnmount(() => {
             Checkpoint stores only the root step for this run; the list is rebuilt from the run
             trace.
           </p>
+          </div>
         </section>
 
         <section data-testid="run-detail-timings" class="mt-3">

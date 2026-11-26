@@ -75,7 +75,7 @@ describe('RunFlowPane', () => {
     expect(graph.attributes('data-focus')).toBe('demo#2')
     expect(graph.attributes('data-readonly')).toBe('true')
     expect(JSON.parse(graph.attributes('data-states') ?? '{}')).toEqual(STATES)
-    expect(wrapper.get('[data-testid="run-flow-summary"]').text()).toContain('running: 1')
+    expect(wrapper.find('[data-testid="run-flow-summary"]').exists()).toBe(false)
   })
 
   it('explains when the run does not name its pipeline file', () => {
@@ -83,10 +83,5 @@ describe('RunFlowPane', () => {
 
     expect(wrapper.find('[data-testid="graph-stub"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="run-flow-empty"]').text()).toContain('pipeline file')
-  })
-
-  it('omits the state summary when no checkpoint states exist', () => {
-    const wrapper = mount(RunFlowPane, { props: { pipelineFile: 'pipelines/demo.ts' } })
-    expect(wrapper.find('[data-testid="run-flow-summary"]').exists()).toBe(false)
   })
 })
