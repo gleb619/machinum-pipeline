@@ -7,6 +7,12 @@ export interface LoadVaultOptions {
   resolveRefs?: boolean
   /** @deprecated use {@link resolveRefs}. */
   resolveVlt?: boolean
+  /**
+   * Lenient resolution: called with the entry name and error when a secret ref cannot be
+   * resolved. The entry keeps its raw ref and loading continues. Without it, the first
+   * failing entry throws (strict mode, e.g. for validation commands).
+   */
+  onResolveError?: (name: string, error: Error) => void
 }
 
 export interface ResolvedVaultRef {

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import type { ErrorPolicy, RetryStrategy } from './contexts.js'
+import { formatLogLine } from './logging.js'
 import type { GlobalContext, MtConfig, RemoteSyncConfig, RetryPolicy, Settings } from './types.js'
 import { loadVault } from './vault.js'
 
@@ -121,8 +122,15 @@ export async function loadGlobalContext(projectRoot: string): Promise<GlobalCont
     env,
   }
   // Non-enumerable: keeps secrets out of JSON.stringify, spreads, checkpoints and logs.
+  // Lenient refs: one broken vault entry warns and keeps its raw ref instead of blocking
+  // every run; the entry fails only when a pipeline actually uses it.
   Object.defineProperty(ctx, 'vault', {
-    value: await loadVault(projectRoot, process.env),
+    value: await loadVault(projectRoot, process.env, {
+      onResolveError: (name, error) => {
+        const line = formatLogLine('warn', `Vault entry ${name} is not resolved: ${error.message}`)
+        process.stderr.write(`${line}\n`)
+      },
+    }),
     enumerable: false,
     writable: true,
     configurable: true,

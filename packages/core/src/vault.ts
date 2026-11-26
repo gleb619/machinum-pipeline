@@ -146,27 +146,45 @@ export async function loadVault(
   }
   searchedVaultPaths.set(vault, paths)
   if (options.resolveRefs !== false && options.resolveVlt !== false) {
-    await resolveSecretRefs(vault, {
-      ...env,
-      MT_PROJECT_ROOT: env.MT_PROJECT_ROOT ?? resolve(projectRoot),
-    })
+    await resolveSecretRefs(
+      vault,
+      {
+        ...env,
+        MT_PROJECT_ROOT: env.MT_PROJECT_ROOT ?? resolve(projectRoot),
+      },
+      options.onResolveError,
+    )
   }
   return vault
 }
 
-/** Resolve secret refs in place. Errors name the entry and secret, never values. */
+/**
+ * Resolve secret refs in place. Errors name the entry and secret, never values.
+ *
+ * Strict by default: the first failing entry throws. With `onResolveError`, a failure is
+ * reported to the callback and that entry keeps its raw `apiKey`/`apiKeys` refs, so an
+ * unused broken entry cannot block every run.
+ */
 async function resolveSecretRefs(
   vault: Vault,
   env: Record<string, string | undefined>,
+  onResolveError?: (name: string, error: Error) => void,
 ): Promise<void> {
   for (const [name, entry] of Object.entries(vault.entries)) {
     try {
-      if (entry.apiKey !== undefined) entry.apiKey = await resolveSecretValue(entry.apiKey, env)
-      if (entry.apiKeys !== undefined) {
-        entry.apiKeys = await Promise.all(entry.apiKeys.map((key) => resolveSecretValue(key, env)))
-      }
+      // Resolve into locals first: a partial failure leaves both fields untouched.
+      const apiKey =
+        entry.apiKey === undefined ? undefined : await resolveSecretValue(entry.apiKey, env)
+      const apiKeys =
+        entry.apiKeys === undefined
+          ? undefined
+          : await Promise.all(entry.apiKeys.map((key) => resolveSecretValue(key, env)))
+      if (apiKey !== undefined) entry.apiKey = apiKey
+      if (apiKeys !== undefined) entry.apiKeys = apiKeys
     } catch (err) {
-      throw new Error(`Vault entry "${name}": ${err instanceof Error ? err.message : String(err)}`)
+      const message = err instanceof Error ? err.message : String(err)
+      if (onResolveError === undefined) throw new Error(`Vault entry "${name}": ${message}`)
+      onResolveError(name, new Error(message))
     }
   }
 }

@@ -1,0 +1,106 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { loadGlobalContext } from '../src/config.js'
+import { setEmbedSecret } from '../src/secrets.js'
+import type { Vault } from '../src/types.js'
+import { loadVault } from '../src/vault.js'
+
+const SECRET = 'sk-or-v1-LENIENTSUPERSECRET9999'
+
+describe('lenient vault loading', () => {
+  let dir: string
+  const saved: Record<string, string | undefined> = {}
+
+  const remember = (key: string): void => {
+    if (!(key in saved)) saved[key] = process.env[key]
+  }
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'mt-vault-lenient-'))
+    for (const key of ['MT_VAULT', 'MT_HOME', 'MT_EMBED_PATH', 'MT_EMBED_PASSWORD']) {
+      remember(key)
+    }
+    process.env.MT_HOME = join(dir, 'home')
+    process.env.MT_VAULT = join(dir, 'vault.json')
+    process.env.MT_EMBED_PATH = join(dir, 'secrets.embed.json')
+    process.env.MT_EMBED_PASSWORD = 'test-master'
+  })
+
+  afterEach(async () => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) Reflect.deleteProperty(process.env, key)
+      else process.env[key] = value
+    }
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  async function writeVault(entries: Record<string, unknown>): Promise<void> {
+    await writeFile(process.env.MT_VAULT as string, JSON.stringify({ version: 1, entries }))
+  }
+
+  it('loadGlobalContext warns and keeps the raw ref for an unresolvable entry', async () => {
+    await setEmbedSecret({ name: 'ok', secret: SECRET })
+    await writeVault({
+      ok: { provider: 'openai', apiKey: 'embed:ok' },
+      broken: { provider: 'openrouter', apiKey: 'embed:missing' },
+    })
+    const written: string[] = []
+    const spy = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      written.push(String(chunk))
+      return true
+    })
+
+    try {
+      const ctx = await loadGlobalContext(dir)
+      expect(ctx.vault?.entries.ok?.apiKey).toBe(SECRET)
+      expect(ctx.vault?.entries.broken?.apiKey).toBe('embed:missing')
+      expect(Object.keys(ctx)).not.toContain('vault')
+
+      const warnings = written.filter((line) => line.includes('[WARN]'))
+      expect(warnings).toHaveLength(1)
+      expect(warnings[0]).toContain('broken')
+      expect(warnings[0]).toContain('is not resolved')
+      expect(warnings[0]).not.toContain(SECRET)
+      expect(written.join('')).not.toContain(SECRET)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('strict loadVault still throws on the first unresolvable entry', async () => {
+    await writeVault({ broken: { provider: 'openrouter', apiKey: 'embed:missing' } })
+
+    await expect(loadVault(dir, process.env, { resolveRefs: true })).rejects.toThrow(
+      /Vault entry "broken"/,
+    )
+    await expect(loadVault(dir, process.env, { resolveRefs: true })).rejects.toThrow(
+      /Embedded store not found/,
+    )
+  })
+
+  it('onResolveError keeps both apiKey and apiKeys untouched for a failing entry', async () => {
+    await setEmbedSecret({ name: 'ok', secret: SECRET })
+    const failures: Array<[string, string]> = []
+    const onResolveError = (name: string, error: Error): void => {
+      failures.push([name, error.message])
+    }
+    const raw: Vault = {
+      version: 1,
+      entries: {
+        mixed: { provider: 'openai', apiKey: 'embed:ok', apiKeys: ['embed:missing'] },
+        good: { provider: 'openai', apiKey: 'embed:ok' },
+      },
+    }
+    await writeFile(process.env.MT_VAULT as string, JSON.stringify(raw))
+    const lenient = await loadVault(dir, process.env, { onResolveError })
+    expect(lenient.entries.mixed?.apiKey).toBe('embed:ok')
+    expect(lenient.entries.mixed?.apiKeys).toEqual(['embed:missing'])
+    expect(lenient.entries.good?.apiKey).toBe(SECRET)
+    expect(failures).toHaveLength(1)
+    expect(failures[0]?.[0]).toBe('mixed')
+    expect(failures[0]?.[1]).toContain('Embedded store entry "missing" not found')
+    expect(failures[0]?.[1]).not.toContain(SECRET)
+  })
+})

@@ -545,4 +545,15 @@ export class UriRegistry {
 /**
  * Global URI registry instance.
  */
-export const registry = new UriRegistry()
+/**
+ * One registry per process, shared across duplicated `@mt/core` module instances.
+ *
+ * Dev servers (Nitro/Vite) can load `@mt/core` twice: the server graph and a pipeline module
+ * loaded through `tsx`. Without a shared store, `@mt/waypoint` registers schemes into the other
+ * copy and the Runner answers "No source registered". The symbol is process-global on purpose;
+ * the class surface is identical in both copies.
+ */
+const REGISTRY_KEY = Symbol.for('mt.uriRegistry')
+const shared = globalThis as typeof globalThis & { [REGISTRY_KEY]?: UriRegistry }
+export const registry: UriRegistry = shared[REGISTRY_KEY] ?? new UriRegistry()
+if (shared[REGISTRY_KEY] === undefined) shared[REGISTRY_KEY] = registry

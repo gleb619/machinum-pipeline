@@ -196,3 +196,10 @@ bun packages/mt/scripts/build-bin.ts --target bun-linux-arm64   # cross build ->
 | `MT_EMBED_PASSWORD_FILE` | — | File containing the master password (one trailing newline stripped) |
 
 LLM precedence tables: [tools.md](tools/llm-toolkit.md#llm-toolkit). Secrets loaded from `.env` via `mt.json → secrets.envFile`.
+
+Vault ref resolution has two modes. Validation commands (`mt vault …`, explicit
+`loadVault(..., { resolveRefs: true })`) are **strict**: the first unresolvable ref throws naming the entry
+(never the value). Context loading (`loadGlobalContext`, i.e. every run/start) is **lenient**: a failing entry
+logs one `<ts> [WARN] Vault entry <name> is not resolved: <message>` line to stderr and keeps its raw
+`apiKey`/`apiKeys` refs, so an unused broken secret cannot block a run — the entry fails only when a pipeline
+actually uses it (`onResolveError` in `LoadVaultOptions`).
