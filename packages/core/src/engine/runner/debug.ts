@@ -6,6 +6,7 @@ import type {
   PipelineInterceptor,
   PipelineStep,
 } from '../../types.js'
+import { markDone } from '../checkpoint.js'
 import { RunnerState } from './state.js'
 import type { EnvelopeStream } from './types.js'
 
@@ -91,8 +92,22 @@ export abstract class RunnerDebug extends RunnerState {
   ): Promise<void> {
     if (this.debugStopReached) return
     this.debugStopReached = true
+    this.checkpointAtReplayStop(step)
     await this.recordDebugSnapshot(stepIndex, step, before, after, durationMs)
     await this.pauseForDebug()
+  }
+
+  /**
+   * Replay boundary checkpoint: the selected step gets its (in-progress) node, and every
+   * earlier root-level step still marked in-progress is marked done — its envelopes already
+   * reached the selected step, so the persisted tree shows `reached steps done + current step`.
+   */
+  private checkpointAtReplayStop(step: DebugStepInfo): void {
+    this.checkpointForStep(step.stepId, step.type ?? 'tool', this.checkpoint)
+    for (const child of this.checkpoint.children ?? []) {
+      if (child.stepId === step.stepId || child.stepId.includes('/')) continue
+      if (child.state === 'in-progress') markDone(child)
+    }
   }
 
   /**

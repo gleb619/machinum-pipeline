@@ -136,6 +136,32 @@ export interface DebugSnapshot {
 }
 
 /**
+ * One executed engine step, appended as a JSON line to `.mt/runs/<runId>/steps.jsonl`
+ * when {@link RunnerOptions.traceSteps} is enabled (the webui/TUI run routes enable it).
+ *
+ * One line per step (not per envelope): `before`/`after` are the representative exchange
+ * pair — the tool input/output for tool steps (as captured by the replay seam), the first
+ * yielded envelope for stream-shaped steps, the last written envelope for a target. A step
+ * that produced no envelope (empty source) has neither.
+ */
+export interface RunStepTrace {
+  stepId: string
+  name: string
+  /** 1-based engine step index within its pipeline level (the same number the graph UI uses). */
+  index: number
+  type: string
+  state: 'done' | 'failed'
+  startedAt: string
+  endedAt: string
+  durationMs: number
+  /** Exchange that entered the step. */
+  before?: DebugExchange
+  /** Exchange that left the step. */
+  after?: DebugExchange
+  error?: string
+}
+
+/**
  * Caller-supplied data for the graph "Run" sheet.
  *
  * Applies to the **first exchange yielded by the root source** of a fresh run (never on
@@ -168,6 +194,12 @@ export interface RunnerOptions {
   debug?: RunnerDebugOptions
   /** Seed the first exchange of the root source (graph "Run" sheet args/JSON input). */
   seed?: RunnerSeed
+  /**
+   * Append one JSON line per executed step to `.mt/runs/<runId>/steps.jsonl`
+   * ({@link RunStepTrace}). Off by default in core; the webui/TUI launch route turns it on.
+   * Writes are best-effort and never fail the run.
+   */
+  traceSteps?: boolean
 }
 
 /**

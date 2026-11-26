@@ -201,7 +201,8 @@ describe('runner fork', () => {
 
     await new Runner(parentPipeline(child), globalContext).start()
 
-    const nodes = lastCheckpoint().children ?? []
+    // The root also carries one flat node per executed step; keep the nested fork nodes.
+    const nodes = (lastCheckpoint().children ?? []).filter((node) => node.stepId.includes('/fork-'))
     expect(nodes.map((node) => node.stepId.replace(/^.*\//, ''))).toEqual(['fork-0', 'fork-1'])
     expect(nodes.every((node) => node.state === 'done')).toBe(true)
   })

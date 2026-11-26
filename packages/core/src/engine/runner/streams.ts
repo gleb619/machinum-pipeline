@@ -10,7 +10,7 @@ import type {
   Splitter,
 } from '../../types.js'
 import { registry } from '../../uri.js'
-import { RunnerDebug } from './debug.js'
+import { markDone, markFailed } from '../checkpoint.js'
 import { seedFirstEnvelope } from './seed.js'
 import {
   emptyEnvelope,
@@ -19,13 +19,14 @@ import {
   normalizeStream,
   resolveBatchSize,
 } from './streams-helpers.js'
+import { RunnerTrace } from './trace.js'
 import type { EnvelopeStream } from './types.js'
 
 /**
  * Stream construction: turns a pipeline's step list into an envelope stream and tracks step
  * completion. Nested/step-specific streams are implemented by the derived classes.
  */
-export abstract class RunnerStreams extends RunnerDebug {
+export abstract class RunnerStreams extends RunnerTrace {
   /**
    * Build the envelope stream for a pipeline's steps.
    *
@@ -77,11 +78,18 @@ export abstract class RunnerStreams extends RunnerDebug {
       // Clone the chain plus one wrapper for the selected step — never mutate the
       // exported pipeline. Only tool steps can be replayed (an around interceptor wraps
       // a tool invoke); nested pipelines keep the plain inherited chain.
-      const stepInterceptors =
+      const debugThisStep =
         this.options.debug?.stopAfterStep === stepIndex &&
         step.type === 'tool' &&
         runContext.checkpoint.depth === 0
-          ? [...interceptors, this.debugInterceptor(stepIndex)]
+      const traceThisStep = this.traceEnabled && step.type === 'tool'
+      const stepInterceptors =
+        debugThisStep || traceThisStep
+          ? [
+              ...interceptors,
+              ...(traceThisStep ? [this.traceInterceptor(step, stepId, stepIndex)] : []),
+              ...(debugThisStep ? [this.debugInterceptor(stepIndex)] : []),
+            ]
           : interceptors
       // Steps without a tool interceptor replay through the generic first-envelope seam.
       const stopAfterThisStep =
@@ -151,19 +159,45 @@ export abstract class RunnerStreams extends RunnerDebug {
         }
         case 'target': {
           // A target consumes its stream eagerly, so there is no yielded envelope to hook.
-          // Track the last envelope written and pause after the write instead.
+          // Track the last envelope written and pause/trace after the write instead.
           let lastWritten: Envelope<unknown> | undefined
+          let targetNode: CheckpointNode | undefined
+          const runner = this
+          // Lazy: the target's step node appears when its first envelope is written, which keeps
+          // the checkpoint children in execution order (a target that writes nothing still ends up
+          // recorded once the stream drains below).
+          const stepNode = (): CheckpointNode | undefined => {
+            targetNode ??= this.checkpointForStep(stepId, step.type, cursorNode)
+            return targetNode
+          }
           let targetStream = stream
-          if (stopAfterThisStep && targetStream) {
+          if (targetStream) {
             const pending = targetStream
             targetStream = (async function* () {
               for await (const env of pending) {
                 lastWritten = env
+                stepNode()
+                // Started at the first written envelope, not at stream construction.
+                runner.traceBegin(step, stepId, stepIndex)
                 yield env
               }
             })()
           }
-          await this.writeTarget(step, stepId, targetStream, runContext, cursorNode, recordCursor)
+          try {
+            await this.writeTarget(step, stepId, targetStream, runContext, cursorNode, recordCursor)
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            const node = stepNode()
+            if (node) markFailed(node, message)
+            this.traceBegin(step, stepId, stepIndex)
+            await this.traceEnd(stepId, 'failed', message)
+            throw error
+          }
+          const doneNode = stepNode()
+          if (doneNode) markDone(doneNode)
+          if (lastWritten) this.traceObserve(step, stepId, stepIndex, lastWritten)
+          this.traceBegin(step, stepId, stepIndex)
+          await this.traceEnd(stepId, 'done')
           await this.emitEvent('step-done', stepId)
           this.schedulePersist()
           if (stopAfterThisStep && lastWritten) {
@@ -300,7 +334,7 @@ export abstract class RunnerStreams extends RunnerDebug {
           )
         }
         if (stepInterceptors !== interceptors) stream = this.haltAfterDebug(stream)
-        stream = this.trackStep(stepId, stream, stepStats)
+        stream = this.trackStep(stepId, step, stepIndex, stream, cursorNode, stepStats)
       }
     }
 
@@ -309,19 +343,54 @@ export abstract class RunnerStreams extends RunnerDebug {
 
   /**
    * Pass a step's stream through unchanged, recording a `step-done` event once it runs dry.
-   * The event is skipped when the consumer abandons the stream early (a throw upstream),
-   * so a step never reports completion it did not reach.
+   * The event is skipped when the consumer abandons the stream early (a throw upstream):
+   * a generator suspended at `yield` is closed without running the statements below the
+   * loop, so a step never reports completion — or a trace line — that it did not reach.
+   *
+   * The step's checkpoint node goes `in-progress → done` on drain and `→ failed` with the
+   * error message when the step's own stream throws. The `before`/`after` pair of the trace
+   * is the first envelope the step yielded (tool steps are sampled by their interceptor).
    */
   protected trackStep(
     stepId: string,
+    step: PipelineStep,
+    index: number,
     stream: EnvelopeStream,
+    parent: CheckpointNode,
     stats?: FilterStepStats,
   ): EnvelopeStream {
     const runner = this
     return (async function* () {
-      for await (const env of stream) {
-        yield env
+      // Lazy: a step node appears only once the step actually produces/pulls its first item.
+      // Nesting steps (`fork`/`batch`/`subflow`/`split`) own nested nodes, so they return none.
+      let node: CheckpointNode | undefined | null
+      let sawEnvelope = false
+      const stepNode = (): CheckpointNode | undefined => {
+        if (node === undefined) node = runner.checkpointForStep(stepId, step.type, parent)
+        return node ?? undefined
       }
+      try {
+        for await (const env of stream) {
+          sawEnvelope = true
+          stepNode()
+          runner.traceObserve(step, stepId, index, env)
+          yield env
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        const failedNode = stepNode()
+        if (failedNode) markFailed(failedNode, message)
+        runner.traceBegin(step, stepId, index)
+        await runner.traceEnd(stepId, 'failed', message)
+        throw error
+      }
+      // A replay stop ends the execution chain; downstream steps then drain an empty stream
+      // without ever running. Do not record them as done.
+      if (runner.debugStopReached && !sawEnvelope) return
+      const doneNode = stepNode()
+      if (doneNode) markDone(doneNode)
+      runner.traceBegin(step, stepId, index)
+      await runner.traceEnd(stepId, 'done')
       await runner.emitEvent('step-done', stepId, undefined, stats)
       // No persist here: intermediate streams drain inside the target's write loop,
       // before the target closes — a persist at this point would clamp the cursor

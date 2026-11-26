@@ -43,6 +43,9 @@ import { createRunnerLogger, formatRunnerLine } from './logging.js'
 import { applyEnvDefaults } from './streams-helpers.js'
 import type { EnvelopeStream } from './types.js'
 
+/** Step kinds that get their own flat checkpoint child (the nesting steps own nested nodes). */
+const STEP_CHECKPOINT_TYPES = new Set(['source', 'tool', 'flatmap', 'tap', 'filter', 'target'])
+
 /** One tracked open target, with the cursor state a durable commit may clamp. */
 interface OpenTarget {
   target: Target<unknown>
@@ -369,6 +372,29 @@ export abstract class RunnerState {
       },
       logger: this.logger(nodeId),
     }
+  }
+
+  /**
+   * Ensure the flat checkpoint node for one executed pipeline step exists, attached to its
+   * pipeline level (`parent` is the root for a top-level step, the nested node for a
+   * fork/subflow/batch child). Steps that already own a nested node (`fork`, `batch`,
+   * `subflow`, `split`) are skipped, so one step never shows up twice.
+   */
+  protected checkpointForStep(
+    stepId: string,
+    type: string,
+    parent: CheckpointNode,
+  ): CheckpointNode | undefined {
+    if (!STEP_CHECKPOINT_TYPES.has(type)) return undefined
+    const existing = findNode(this.checkpoint, stepId)
+    if (existing) {
+      markInProgress(existing)
+      return existing
+    }
+    const node = createRootCheckpoint(stepId)
+    addChild(parent, node)
+    markInProgress(node)
+    return node
   }
 
   /**
