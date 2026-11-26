@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { NOTIFICATION_TTL_MS, copyText, severityClass, useNotifications } from './notifications'
+import {
+  NOTIFICATION_ERROR_TTL_MS,
+  NOTIFICATION_TTL_MS,
+  copyText,
+  severityClass,
+  useNotifications,
+} from './notifications'
 
 describe('notifications store', () => {
   const store = useNotifications()
@@ -78,7 +84,7 @@ describe('notifications store', () => {
     expect(store.unreadCount).toBe(0)
   })
 
-  it('keeps warnings, errors, actions and non-transient entries', () => {
+  it('expires warnings/errors after 30s and pins actions and non-transient entries', () => {
     vi.useFakeTimers()
     store.push({ severity: 'warning', title: 'Warning' })
     store.push({ severity: 'error', title: 'Error' })
@@ -89,26 +95,31 @@ describe('notifications store', () => {
     })
     store.push({ severity: 'success', title: 'Persistent', transient: false })
 
-    vi.advanceTimersByTime(NOTIFICATION_TTL_MS * 4)
-
+    vi.advanceTimersByTime(NOTIFICATION_ERROR_TTL_MS - 1)
     expect(store.notifications).toHaveLength(4)
-    expect(store.unreadCount).toBe(4)
+
+    vi.advanceTimersByTime(1)
+    expect(store.notifications.map((entry) => entry.title).sort()).toEqual(['Action', 'Persistent'])
+    expect(store.unreadCount).toBe(2)
   })
 
   it('defaults the notification TTL to eight seconds', () => {
     expect(NOTIFICATION_TTL_MS).toBe(8000)
   })
 
-  it('expires explicitly transient errors and keeps unflagged ones', () => {
+  it('expires explicit transient errors first and unflagged errors at the longer TTL', () => {
     vi.useFakeTimers()
     store.push({ severity: 'error', title: 'Transient error', transient: true })
-    store.push({ severity: 'error', title: 'Permanent error' })
+    store.push({ severity: 'error', title: 'Default error' })
 
     vi.advanceTimersByTime(NOTIFICATION_TTL_MS - 1)
     expect(store.notifications).toHaveLength(2)
 
     vi.advanceTimersByTime(1)
-    expect(store.notifications.map((entry) => entry.title)).toEqual(['Permanent error'])
+    expect(store.notifications.map((entry) => entry.title)).toEqual(['Default error'])
+
+    vi.advanceTimersByTime(NOTIFICATION_ERROR_TTL_MS)
+    expect(store.notifications).toHaveLength(0)
   })
 
   it('maps every severity to its own colour family', () => {

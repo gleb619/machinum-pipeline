@@ -6,6 +6,7 @@ import {
   listWorkers,
   pauseRun,
   resumeRun,
+  runTool,
   savePipelineSource,
   startRun,
 } from './api'
@@ -97,6 +98,69 @@ describe('savePipelineSource', () => {
     )
 
     await expect(savePipelineSource('pipelines/a.ts', '')).rejects.toThrow('HTTP 500')
+  })
+})
+
+describe('runTool', () => {
+  const result = {
+    id: 'tool-1',
+    toolName: 'upper',
+    pipelineId: 'demo',
+    output: { id: 'ex-1', variables: [] },
+    durationMs: 4,
+    logs: ['[INFO] upper invoked'],
+  }
+
+  it('POSTs the declared/toolName/input envelope to /api/tools/run', async () => {
+    const fetchMock = stubFetch(response(result))
+
+    await expect(
+      runTool({ declared: 'samples/demo.ts', toolName: 'upper', input: { item: 'x' } }),
+    ).resolves.toEqual(result)
+    expect(fetchMock).toHaveBeenCalledWith('/api/tools/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        declared: 'samples/demo.ts',
+        toolName: 'upper',
+        input: { item: 'x' },
+      }),
+    })
+  })
+
+  it('includes pipelineName only when it is non-empty', async () => {
+    const fetchMock = stubFetch(response(result), response(result))
+
+    await runTool({ declared: 'a.ts', pipelineName: 'stats', toolName: 'upper', input: {} })
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      declared: 'a.ts',
+      pipelineName: 'stats',
+      toolName: 'upper',
+      input: {},
+    })
+
+    await runTool({ declared: 'a.ts', pipelineName: '   ', toolName: 'upper', input: {} })
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).not.toHaveProperty(
+      'pipelineName',
+    )
+  })
+
+  it('surfaces the precise server message on failure', async () => {
+    stubFetch(
+      response(null, {
+        ok: false,
+        status: 500,
+        text: JSON.stringify({
+          statusCode: 500,
+          statusMessage: 'Server Error',
+          message: "Tool 'upper' failed: kaboom",
+        }),
+      }),
+    )
+
+    await expect(runTool({ declared: 'a.ts', toolName: 'upper', input: {} })).rejects.toThrow(
+      "Tool 'upper' failed: kaboom",
+    )
   })
 })
 

@@ -13,12 +13,19 @@ const props = defineProps<{
     readonly args?: readonly GraphToolArg[]
   } | null
   pipelineName?: string
+  /** Pipeline or container the node belongs to, shown in the drawer's brief block. */
+  container?: string | null
   open: boolean
+  /** Tool nodes can hand the drawer over to a standalone tool-run tab. */
+  showDetails?: boolean
+  /** True once a tool run produced a result; the Details button stays disabled until then. */
+  detailsEnabled?: boolean
 }>()
 
 const emit = defineEmits<{
   'update:open': [open: boolean]
   run: [payload: { args?: Record<string, string>; json?: string }]
+  details: []
 }>()
 
 const args = computed(() => props.node?.args ?? [])
@@ -45,6 +52,12 @@ const GEN_WORDS = [
 ] as const
 const json = ref(DEFAULT_INPUT)
 const editor = ref<InstanceType<typeof JsonInputEditor> | null>(null)
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const argCountLabel = computed(() => {
+  const count = args.value.length
+  return count === 1 ? '1 arg' : `${count} args`
+})
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const title = computed(() => {
@@ -169,7 +182,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
-  <div v-if="open" class="fixed inset-0 z-40 flex items-center justify-center">
+  <div v-if="open" class="fixed inset-0 z-40 flex justify-end">
     <div
       data-testid="graph-run-dialog-backdrop"
       class="absolute inset-0 bg-gray-900/30"
@@ -182,9 +195,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       role="dialog"
       aria-modal="true"
       :aria-label="title"
-      class="relative z-10 flex max-h-[85vh] w-[420px] max-w-[92vw] flex-col overflow-auto rounded-md border border-gray-300 bg-white p-3 text-[11px] text-gray-700 shadow-xl"
+      class="relative z-10 flex h-full w-[420px] max-w-[92vw] flex-col border-l border-gray-300 bg-white text-[11px] text-gray-700 shadow-2xl"
     >
-      <header class="flex items-start justify-between gap-2">
+      <header class="flex items-start justify-between gap-2 border-b border-gray-200 px-3 py-2">
         <div class="min-w-0">
           <h2 class="truncate text-xs font-semibold text-gray-900">{{ title }}</h2>
           <p v-if="pipelineName" class="mt-0.5 truncate font-mono text-[10px] text-gray-500">
@@ -203,36 +216,71 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </button>
       </header>
 
-      <div v-if="args.length > 0" class="mt-2 flex flex-col gap-1.5">
-        <label
-          v-for="arg in args"
-          :key="arg.name"
-          class="flex flex-col gap-0.5"
-        >
-          <span class="flex items-baseline gap-1">
-            <span class="font-medium text-gray-800">{{ arg.name }}</span>
-            <span v-if="arg.required" class="text-red-600" title="Required">*</span>
-            <span class="ml-auto font-mono text-[10px] text-gray-400">
-              {{ arg.type ? `${arg.target}/${arg.type}` : arg.target }}
+      <dl
+        data-testid="graph-run-dialog-brief"
+        class="flex flex-wrap gap-x-3 gap-y-1 border-b border-gray-100 px-3 py-2 text-[10px] text-gray-500"
+      >
+        <div class="flex min-w-0 items-baseline gap-1">
+          <dt class="text-gray-400">node</dt>
+          <dd data-testid="graph-run-dialog-brief-node" class="truncate font-medium text-gray-700">
+            {{ node?.name ?? '—' }}
+          </dd>
+        </div>
+        <div v-if="node?.version" class="flex items-baseline gap-1">
+          <dt class="text-gray-400">version</dt>
+          <dd data-testid="graph-run-dialog-brief-version" class="font-mono text-gray-700">
+            {{ node.version }}
+          </dd>
+        </div>
+        <div v-if="container" class="flex min-w-0 items-baseline gap-1">
+          <dt class="text-gray-400">pipeline</dt>
+          <dd
+            data-testid="graph-run-dialog-brief-container"
+            class="truncate font-mono text-gray-700"
+          >
+            {{ container }}
+          </dd>
+        </div>
+        <div class="flex items-baseline gap-1">
+          <dt class="text-gray-400">args</dt>
+          <dd data-testid="graph-run-dialog-brief-args" class="tabular-nums text-gray-700">
+            {{ argCountLabel }}
+          </dd>
+        </div>
+      </dl>
+
+      <div class="min-h-0 flex-1 overflow-auto px-3 py-2">
+        <div v-if="args.length > 0" class="flex flex-col gap-1.5">
+          <label
+            v-for="arg in args"
+            :key="arg.name"
+            class="flex flex-col gap-0.5"
+          >
+            <span class="flex items-baseline gap-1">
+              <span class="font-medium text-gray-800">{{ arg.name }}</span>
+              <span v-if="arg.required" class="text-red-600" title="Required">*</span>
+              <span class="ml-auto font-mono text-[10px] text-gray-400">
+                {{ arg.type ? `${arg.target}/${arg.type}` : arg.target }}
+              </span>
             </span>
-          </span>
-          <input
-            v-model="values[arg.name]"
-            :data-testid="`graph-run-arg-${arg.name}`"
-            :required="arg.required"
-            :title="arg.description"
-            :placeholder="arg.default ?? ''"
-            class="rounded border border-gray-300 px-1.5 py-1 font-mono text-[11px] text-gray-800"
-          />
-        </label>
+            <input
+              v-model="values[arg.name]"
+              :data-testid="`graph-run-arg-${arg.name}`"
+              :required="arg.required"
+              :title="arg.description"
+              :placeholder="arg.default ?? ''"
+              class="rounded border border-gray-300 px-1.5 py-1 font-mono text-[11px] text-gray-800"
+            />
+          </label>
+        </div>
+
+        <div v-else class="flex flex-col gap-1">
+          <span class="text-[10px] uppercase tracking-wide text-gray-400">Input exchange</span>
+          <JsonInputEditor ref="editor" v-model="json" />
+        </div>
       </div>
 
-      <div v-else class="mt-2 flex flex-col gap-1">
-        <span class="text-[10px] uppercase tracking-wide text-gray-400">Input exchange</span>
-        <JsonInputEditor ref="editor" v-model="json" />
-      </div>
-
-      <footer class="mt-3 flex justify-end gap-1.5">
+      <footer class="flex justify-end gap-1.5 border-t border-gray-200 px-3 py-2">
         <button
           type="button"
           data-testid="graph-run-generate"
@@ -249,6 +297,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           @click="close"
         >
           Cancel
+        </button>
+        <button
+          v-if="showDetails"
+          type="button"
+          data-testid="graph-run-dialog-details"
+          class="rounded border border-gray-300 bg-white px-2 py-1 text-[11px] text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:border-gray-200 disabled:bg-gray-50 disabled:text-gray-400"
+          :disabled="!detailsEnabled"
+          :title="detailsEnabled ? 'Open the tool run details' : 'Run the tool first'"
+          @click="emit('details')"
+        >
+          Details
         </button>
         <button
           type="button"

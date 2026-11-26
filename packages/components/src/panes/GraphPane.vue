@@ -55,6 +55,8 @@ import type { GraphPaneHandle } from './types'
 const props = defineProps<{
   /** `declared` of the active `pipeline:` tab; `null` for every other tab. */
   declared?: string | null
+  /** Id of the last successful standalone tool run, so the drawer can open its details tab. */
+  toolRunId?: string | null
 }>()
 
 type RetryStrategy = 'fixed' | 'linear' | 'exp'
@@ -66,6 +68,9 @@ const ERROR_POLICIES: readonly GraphErrorPolicy[] = ['fail-run', 'skip-item', 'd
 const emit = defineEmits<{
   'select-step': [loc: StepLocation]
   'run-pipeline': [payload: { pipelineName?: string; args?: Record<string, string>; json?: string }]
+  /** Tool-node Run: invoke one tool standalone (`mt tool` path), never the whole pipeline. */
+  'run-tool': [payload: { pipelineName?: string; toolName: string; json?: string }]
+  'open-tool-run': [toolRunId: string]
   'replay-pipeline': [payload: { pipelineName?: string; stopAfter?: { stepIndex: number } }]
   'policy-change': [
     payload: {
@@ -177,6 +182,9 @@ const flagsLabel = computed(() => {
 })
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedAnnotations = computed(() => selectedNode.value?.annotations ?? [])
+/** A tool step can be invoked standalone (`/api/tools/run`); its Run opens the tool drawer. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const selectedIsTool = computed(() => selectedNode.value?.kind === 'tool')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedContainer = computed(() => {
   const container = selectedNode.value?.container
@@ -684,9 +692,41 @@ function runSelected(): void {
   runDialogOpen.value = true
 }
 
+/**
+ * Turn the drawer's args form into the exchange envelope the standalone tool contract expects
+ * (`{ item?, meta?, variables? }`), mapping each declared arg by its `target`.
+ */
+function argsToExchangeJson(values: Record<string, string>): string {
+  const envelope: {
+    item?: unknown
+    meta: Record<string, unknown>
+    variables: Array<{ name: string; value: string }>
+  } = { meta: {}, variables: [] }
+  for (const arg of selectedNode.value?.args ?? []) {
+    const value = values[arg.name] ?? ''
+    if (arg.target === 'item') envelope.item = value
+    else if (arg.target === 'meta') envelope.meta[arg.name] = value
+    else envelope.variables.push({ name: arg.name, value })
+  }
+  return JSON.stringify(envelope, null, 2)
+}
+
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onRunSubmit(payload: { args?: Record<string, string>; json?: string }): void {
+  const node = selectedNode.value
+  if (!node) return
+  if (node.kind === 'tool') {
+    const json = payload.json ?? argsToExchangeJson(payload.args ?? {})
+    emit('run-tool', { ...actionPayload(), toolName: node.name, json })
+    return
+  }
   emit('run-pipeline', { ...actionPayload(), ...payload })
+}
+
+/** Drawer "Details" on a tool node: reopen the run tab produced by the last successful invoke. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function openToolRun(): void {
+  if (props.toolRunId) emit('open-tool-run', props.toolRunId)
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -1114,9 +1154,13 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
     <GraphRunDialog
       :node="selectedNode"
       :pipeline-name="runPipelineName"
+      :container="selectedContainer?.label ?? selectedPipelineName"
+      :show-details="selectedIsTool"
+      :details-enabled="Boolean(toolRunId)"
       :open="runDialogOpen"
       @update:open="runDialogOpen = $event"
       @run="onRunSubmit"
+      @details="openToolRun"
     />
   </div>
 </template>

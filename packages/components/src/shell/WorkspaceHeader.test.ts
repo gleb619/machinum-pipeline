@@ -1,7 +1,22 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { nextTick, reactive } from 'vue'
 import { HOTKEYS } from '../lib/contract'
+import type { EditorPaneHandle } from '../panes/types'
 import WorkspaceHeader from './WorkspaceHeader.vue'
+
+/** Minimal pane handle: the header only reads `footer` and calls the action methods. */
+function stubEditor(): EditorPaneHandle {
+  return {
+    revealLine: vi.fn(),
+    save: vi.fn().mockResolvedValue(undefined),
+    revert: vi.fn(),
+    format: vi.fn(),
+    find: vi.fn(),
+    problems: vi.fn(),
+    footer: reactive({ dirty: true, saving: false, disabled: false, problems: 2, error: '' }),
+  }
+}
 
 describe('WorkspaceHeader', () => {
   it('renders the three mode buttons in editor, split, flow order', () => {
@@ -119,5 +134,75 @@ describe('WorkspaceHeader', () => {
       props: { mode: 'editor', canExplain: false },
     })
     expect(disabled.get('[data-testid="explain-button"]').attributes('disabled')).toBeDefined()
+  })
+})
+
+describe('WorkspaceHeader editor footer', () => {
+  it('renders the editor footer inside the header when a pane handle is supplied', () => {
+    const wrapper = mount(WorkspaceHeader, { props: { mode: 'editor', editor: stubEditor() } })
+
+    const header = wrapper.get('[data-testid="workspace-header"]')
+    const footer = header.get('[data-testid="editor-footer"]')
+    expect(footer.element.tagName).toBe('FOOTER')
+    // Embedded variant: no own border/background, fills the free header space.
+    expect(footer.classes()).not.toContain('border-t')
+    expect(footer.classes()).not.toContain('bg-gray-100')
+    expect(footer.classes()).toContain('flex-1')
+    expect(header.get('[data-testid="editor-status"]').text()).toBe('Unsaved')
+    expect(header.get('[data-testid="editor-problems-count"]').text()).toBe('2')
+  })
+
+  it('omits the footer without a pane handle and keeps the spacer', () => {
+    const wrapper = mount(WorkspaceHeader, { props: { mode: 'editor' } })
+    expect(wrapper.find('[data-testid="editor-footer"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="editor-status"]').exists()).toBe(false)
+  })
+
+  it('places the footer between the title and the header controls', () => {
+    const wrapper = mount(WorkspaceHeader, { props: { mode: 'editor', editor: stubEditor() } })
+    const footer = wrapper.get('[data-testid="editor-footer"]')
+    const group = wrapper.get('[role="group"][aria-label="Workspace layout"]')
+    expect(
+      footer.element.compareDocumentPosition(group.element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('forwards every footer action to the pane handle', async () => {
+    const editor = stubEditor()
+    const wrapper = mount(WorkspaceHeader, { props: { mode: 'editor', editor } })
+
+    for (const id of [
+      'editor-save',
+      'editor-format',
+      'editor-find',
+      'editor-problems',
+      'editor-revert',
+    ]) {
+      await wrapper.get(`[data-testid="${id}"]`).trigger('click')
+    }
+
+    expect(editor.save).toHaveBeenCalledTimes(1)
+    expect(editor.format).toHaveBeenCalledTimes(1)
+    expect(editor.find).toHaveBeenCalledTimes(1)
+    expect(editor.problems).toHaveBeenCalledTimes(1)
+    expect(editor.revert).toHaveBeenCalledTimes(1)
+  })
+
+  it('tracks the reactive footer snapshot of the editor pane', async () => {
+    const editor = stubEditor()
+    const wrapper = mount(WorkspaceHeader, { props: { mode: 'editor', editor } })
+    expect(wrapper.get('[data-testid="editor-status"]').text()).toBe('Unsaved')
+
+    editor.footer.dirty = false
+    await nextTick()
+    expect(wrapper.get('[data-testid="editor-status"]').text()).toBe('Saved')
+
+    editor.footer.saving = true
+    await nextTick()
+    expect(wrapper.get('[data-testid="editor-status"]').text()).toBe('Saving...')
+
+    editor.footer.error = 'disk full'
+    await nextTick()
+    expect(wrapper.get('[data-testid="editor-save-error"]').text()).toBe('disk full')
   })
 })

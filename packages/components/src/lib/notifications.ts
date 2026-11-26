@@ -23,6 +23,7 @@ export interface NotificationEntry extends NotificationInput {
 }
 
 export const NOTIFICATION_TTL_MS = 8000
+export const NOTIFICATION_ERROR_TTL_MS = 30_000
 
 /**
  * Copy `text` through the async clipboard API. Returns `false` when the API is missing
@@ -62,16 +63,18 @@ export function severityDotClass(severity: NotificationSeverity): string {
 }
 
 /**
- * `null` means the notification stays until the user dismisses it. Explicit `transient: true`
- * expires any severity (errors included) once the user has had time to read it; explicit
- * `transient: false` pins it. Without a flag only info/success are ephemeral (toast semantics),
- * while warnings and errors are kept in the center for the user to act on.
+ * `null` means the notification stays until the user dismisses it (only explicit
+ * `transient: false` or an actionable entry pins it). Everything else expires: info/success
+ * after 8 s, warnings/errors after 30 s — long enough to read and copy, short enough that a
+ * transient failure does not pile up in the center forever.
  */
 export function autoDismissDelay(input: NotificationInput): number | null {
   if (input.action) return null
   if (input.transient === false) return null
   if (input.transient === true) return NOTIFICATION_TTL_MS
-  return input.severity === 'info' || input.severity === 'success' ? NOTIFICATION_TTL_MS : null
+  return input.severity === 'info' || input.severity === 'success'
+    ? NOTIFICATION_TTL_MS
+    : NOTIFICATION_ERROR_TTL_MS
 }
 
 interface NotificationState {

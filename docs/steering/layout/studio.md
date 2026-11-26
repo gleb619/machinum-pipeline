@@ -38,7 +38,7 @@ Zones (names fixed, same wording in code and docs):
 | Zone | Name | Content |
 |---|---|---|
 | top | **Toolbar** | title/breadcrumb left, run controls centre, editor actions right |
-| under toolbar | **Workspace header** | compact `h-8` segmented layout mode: Editor / Split / Flow (`Alt+G` cycles) |
+| under toolbar | **Workspace header** | layout mode (Editor / Split / Flow, `Alt+G` cycles), Explain / Arrange, and the editor actions + dirty/save status (save/format/find/problems/revert) |
 | under toolbar | **Tab strip** | workspace tabs (§10.9); one strip per window |
 | under tab strip | **Toast** | optional one-line message, same text/colours as §3 |
 | left | **Sidebar** | activity rail + collapsible panel (§10.2) |
@@ -104,7 +104,7 @@ Keys: `Ctrl+Enter` run, `Ctrl+S` save, `Ctrl+B` sidebar, `Ctrl+J` focus graph, `
   completes. Read from `GET /api/pipelines/source?declared=<declared>` (planned; `declared` is a path with
   slashes, so it travels as a query parameter, never as one URL segment); v1 may be read-only.
 - Editor owns the source of truth; graph never writes back. Saves respect
-  `settings.ui.editor.autosave`; the footer and `Ctrl/Cmd+S` always save immediately.
+  `settings.ui.editor.autosave`; the workspace-header actions and `Ctrl/Cmd+S` always save immediately. The old pane footer is gone.
 - The pane is only mounted on a `pipeline:` tab. Every other tab keeps the main pane full width in
   all three layout modes, so a `run:` / `router:` / `workers:` / `info` screen never shows the flow
   pane or a stale editor.

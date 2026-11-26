@@ -17,11 +17,13 @@ import ToastRow from './components/ToastRow.vue'
 import {
   type PipelineInfo,
   type RunInfo,
+  type ToolRunResult,
   fetchRouterCost,
   listPipelines,
   listRuns,
   pauseRun,
   resumeRun,
+  runTool,
   startRun,
 } from './lib/api'
 import { ROUTER_TOKEN_KEY } from './lib/contract'
@@ -52,6 +54,7 @@ import RouterView from './views/RouterView.vue'
 import RunDetailView from './views/RunDetailView.vue'
 import RunsView from './views/RunsView.vue'
 import SettingsView from './views/SettingsView.vue'
+import ToolRunView from './views/ToolRunView.vue'
 import WorkersView from './views/WorkersView.vue'
 import { REGISTRY_STUBS, type RegistryName } from './views/registry-content'
 import { loadWorkspace, saveWorkspace } from './workspace/persist'
@@ -67,6 +70,7 @@ import {
   resolveRoute,
   runTab,
   tabToHash,
+  toolTab,
   viewNameFromId,
   viewTab,
 } from './workspace/routes'
@@ -182,12 +186,24 @@ const pipelineIds = ref<string[] | undefined>(undefined)
 const runIds = ref<string[] | undefined>(undefined)
 const routerCost = ref<number | undefined>(undefined)
 
+/**
+ * Standalone tool runs (`mt tool` path) opened from the graph drawer. Results are in-memory: a
+ * `tool:<id>` tab restored after a reload renders its empty state instead of a stale document.
+ */
+interface ToolRunEntry {
+  result: ToolRunResult
+  input: unknown
+}
+const toolRuns = ref<Record<string, ToolRunEntry>>({})
+const lastToolRunId = ref<string | null>(null)
+
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const activeComponent = computed<Component>(() => {
   const tab = activeTab.value
   if (!tab) return PipelinesView
   if (tab.kind === 'view') return VIEW_COMPONENTS[tab.id] ?? PlaceholderPane
   if (tab.id.startsWith('run:')) return RunDetailView
+  if (tab.id.startsWith('tool:')) return ToolRunView
   return PlaceholderPane
 })
 
@@ -197,6 +213,10 @@ const activeProps = computed<Record<string, unknown>>(() => {
   if (!tab) return {}
   if (tab.id.startsWith('pipeline:')) return { label: 'Editor pane loads in T267.' }
   if (tab.id.startsWith('run:')) return { runId: tab.id.slice('run:'.length) }
+  if (tab.id.startsWith('tool:')) {
+    const entry = toolRuns.value[tab.id.slice('tool:'.length)]
+    return { result: entry?.result ?? null, input: entry?.input }
+  }
   if (tab.kind === 'view') {
     const name = viewNameFromId(tab.id)
     if (name === 'annotations') return {}
@@ -215,6 +235,15 @@ const activeTitle = computed(() => activeTab.value?.title ?? '')
 const activeView = computed<ViewName | null>(() =>
   activeTab.value ? viewNameFromId(activeTab.value.id) : null,
 )
+
+/** Rail marker: a doc tab keeps its owning screen lit (`pipelines` / `runs`). */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const activeRoute = computed<ViewName | null>(() => {
+  const tab = activeTab.value
+  if (!tab || tab.kind !== 'doc') return activeView.value
+  if (activePipeline.value) return 'pipelines'
+  return tab.id.startsWith('run:') ? 'runs' : null
+})
 
 /** `declared` of the active `pipeline:` tab; the editor and graph panes only exist for those. */
 const activePipeline = computed<string | null>(() => {
@@ -417,6 +446,54 @@ function onPolicyChange(payload: {
   uiStore.set({ policies: { ...current, nodes } })
 }
 
+/** Tool-node Run: parse the drawer JSON and invoke the tool through `POST /api/tools/run`. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+async function onGraphToolRun(payload: {
+  pipelineName?: string
+  toolName: string
+  json?: string
+}): Promise<void> {
+  const declared = activePipeline.value
+  if (!declared) return
+  let input: unknown
+  try {
+    input = JSON.parse(payload.json ?? '{}')
+  } catch {
+    notifyFailure('Tool run failed', new Error('Invalid JSON input'), 'tool')
+    return
+  }
+  const request = {
+    declared,
+    toolName: payload.toolName,
+    input,
+    ...(payload.pipelineName ? { pipelineName: payload.pipelineName } : {}),
+  }
+  try {
+    const result = await runTool(request)
+    toolRuns.value = { ...toolRuns.value, [result.id]: { result, input } }
+    lastToolRunId.value = result.id
+    showToast(`Tool ${result.toolName} ran in ${result.durationMs}ms`, 'success')
+    notifications.push({
+      severity: 'success',
+      title: `Tool run: ${result.toolName}`,
+      message: result.id,
+      source: 'tool',
+    })
+    workspace.openTab(toolTab(result.id))
+  } catch (failure) {
+    notifyFailure('Tool run failed', failure, 'tool', {
+      label: 'Retry',
+      run: () => void onGraphToolRun(payload),
+    })
+  }
+}
+
+/** Drawer "Details" on a tool node: reopen the tab produced by the last successful invoke. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onOpenToolRun(toolRunId: string): void {
+  workspace.openTab(toolTab(toolRunId))
+}
+
 async function onPause(): Promise<void> {
   const target = toolbarTarget.value
   if (target?.kind !== 'run') return
@@ -479,7 +556,6 @@ watch(activePipeline, () => {
   explainOpen.value = false
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 /** Drawer "Details" → open the full run tab (markdown log view). */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onRunDrawerDetails(runId: string): void {
@@ -817,6 +893,7 @@ onBeforeUnmount(() => {
         :collapsed="ui.sidebar.collapsed"
         :panel="ui.sidebar.panel"
         :active-view="activeView"
+        :active-route="activeRoute"
         :pipelines="pipelines"
         :runs="runs"
         :active-doc="activePipeline"
@@ -831,6 +908,7 @@ onBeforeUnmount(() => {
           v-if="activeTab?.kind === 'doc' && activePipeline"
           :mode="ui.mode"
           :can-explain="activePipeline !== null"
+          :editor="editorRef"
           @select-mode="onSelectMode"
           @explain="onExplain"
           @auto-layout="onAutoLayout"
@@ -890,7 +968,10 @@ onBeforeUnmount(() => {
                   :key="`graph:${activePipeline}`"
                   :declared="activePipeline"
                   @select-step="(loc) => editorRef?.revealLine(loc.line)"
+                  :tool-run-id="lastToolRunId"
                   @run-pipeline="onGraphRun"
+                  @run-tool="onGraphToolRun"
+                  @open-tool-run="onOpenToolRun"
                   @replay-pipeline="onGraphReplay"
                   @policy-change="onPolicyChange"
                 />

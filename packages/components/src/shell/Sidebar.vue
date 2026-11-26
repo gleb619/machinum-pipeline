@@ -17,13 +17,24 @@ const props = defineProps<{
   collapsed: boolean
   /** Screen whose documents the panel lists. */
   panel: ViewName | null
-  /** Screen of the active workspace tab, if any. */
+  /** Screen of the active workspace tab when that tab is a plain view, else `null`. */
   activeView: ViewName | null
+  /**
+   * Screen that logically owns the active tab (a pipeline doc tab keeps Pipelines lit, a run tab
+   * keeps Runs lit). Falls back to `activeView`, then to the active pipeline document.
+   */
+  activeRoute?: ViewName | null
   pipelines: PipelineInfo[]
   runs: RunInfo[]
   /** `declared` of the active pipeline tab; highlights its row in the Pipelines panel. */
   activeDoc?: string | null
 }>()
+
+/** Rail marker: owning screen of a doc tab wins, then the active view screen. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const railActive = computed<ViewName | null>(
+  () => props.activeRoute ?? props.activeView ?? (props.activeDoc ? 'pipelines' : null),
+)
 
 const emit = defineEmits<{
   'open-screen': [name: ViewName]
@@ -108,12 +119,49 @@ const pipelineCountLabel = computed(() => {
 /** Runs panel filter: local like the pipeline one, sticky across panel switches. */
 const runFilter = ref('')
 
+type RunSort = 'newest' | 'oldest' | 'state'
+
+/** Round-robin order of the compact sort button in the Runs header. */
+const RUN_SORT_CYCLE: readonly RunSort[] = ['newest', 'oldest', 'state']
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const RUN_SORT_ICONS: Readonly<Record<RunSort, readonly string[]>> = {
+  newest: ['M8 2v10', 'M4 8l4 4 4-4'],
+  oldest: ['M8 14V4', 'M4 8l4-4 4 4'],
+  state: ['M3 3h10', 'M5 7h6', 'M7 11h2'],
+}
+
+const runSort = ref<RunSort>('newest')
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const runSortLabel = computed(() => `Sort: ${runSort.value}`)
+
 const filteredRuns = computed(() => {
   const query = runFilter.value.trim().toLowerCase()
   if (!query) return props.runs
   return props.runs.filter(
     (run) => run.id.toLowerCase().includes(query) || run.state.toLowerCase().includes(query),
   )
+})
+
+/** `started` when the API has it, else the id — both sortable as strings. */
+function runOrderKey(run: RunInfo): [string, string] {
+  return [run.started ?? '', run.id]
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const sortedRuns = computed(() => {
+  const rows = [...filteredRuns.value]
+  if (runSort.value === 'state') {
+    return rows.sort((a, b) => a.state.localeCompare(b.state) || a.id.localeCompare(b.id))
+  }
+  const direction = runSort.value === 'newest' ? -1 : 1
+  return rows.sort((a, b) => {
+    const [startA, idA] = runOrderKey(a)
+    const [startB, idB] = runOrderKey(b)
+    if (startA !== startB) return startA < startB ? -direction : direction
+    return idA.localeCompare(idB) * direction
+  })
 })
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -187,6 +235,13 @@ function clearPipelineFilter(): void {
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function clearRunFilter(): void {
   runFilter.value = ''
+}
+
+/** newest → oldest → state → newest. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function cycleRunSort(): void {
+  const index = RUN_SORT_CYCLE.indexOf(runSort.value)
+  runSort.value = RUN_SORT_CYCLE[(index + 1) % RUN_SORT_CYCLE.length] ?? 'newest'
 }
 
 /** Enter in the runs filter opens the first visible row; Escape clears the query. */
@@ -296,7 +351,7 @@ onBeforeUnmount(() => {
           type="button"
           role="tab"
           :aria-label="VIEW_TITLES[screen]"
-          :aria-selected="screen === activeView"
+          :aria-selected="screen === railActive"
           :data-testid="RAIL_TEST_IDS[screen]"
           :title="VIEW_TITLES[screen]"
           :data-tooltip="
@@ -307,8 +362,8 @@ onBeforeUnmount(() => {
           data-tooltip-align="start"
           class="flex h-10 w-full items-center justify-center border-l-2"
           :class="
-            screen === activeView
-              ? 'border-blue-400 bg-blue-50/70 font-medium text-blue-600'
+            screen === railActive
+              ? 'border-blue-400 bg-blue-50/60 font-medium text-blue-600'
               : 'border-transparent text-gray-500 hover:text-gray-900'
           "
           @click="onRailClick(screen)"
@@ -339,14 +394,14 @@ onBeforeUnmount(() => {
         type="button"
         role="tab"
         :aria-label="VIEW_TITLES.settings"
-        :aria-selected="activeView === 'settings'"
+        :aria-selected="railActive === 'settings'"
         :title="VIEW_TITLES.settings"
         :data-tooltip="VIEW_TITLES.settings"
         data-tooltip-align="start"
         class="flex h-10 w-full items-center justify-center border-l-2"
         :class="
-          activeView === 'settings'
-            ? 'border-blue-400 bg-blue-50/70 font-medium text-blue-600'
+          railActive === 'settings'
+            ? 'border-blue-400 bg-blue-50/60 font-medium text-blue-600'
             : 'border-transparent text-gray-500 hover:text-gray-900'
         "
         @click="onRailClick('settings')"
@@ -466,32 +521,56 @@ onBeforeUnmount(() => {
         class="flex min-h-0 flex-1 flex-col"
       >
         <div class="shrink-0 border-b border-gray-300 px-3 py-2">
-          <div class="relative">
-            <input
-              v-model="runFilter"
-              type="text"
-              placeholder="Filter runs…"
-              aria-label="Filter runs"
-              data-testid="sidebar-runs-filter"
-              class="h-7 w-full rounded border border-gray-300 bg-white px-2 pr-7 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-400"
-              @keydown.enter.prevent="onRunFilterEnter"
-              @keydown.esc.stop.prevent="clearRunFilter"
-            />
+          <div class="flex items-center gap-1">
+            <div class="relative min-w-0 flex-1">
+              <input
+                v-model="runFilter"
+                type="text"
+                placeholder="Filter runs…"
+                aria-label="Filter runs"
+                data-testid="sidebar-runs-filter"
+                class="h-7 w-full rounded border border-gray-300 bg-white px-2 pr-7 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-400"
+                @keydown.enter.prevent="onRunFilterEnter"
+                @keydown.esc.stop.prevent="clearRunFilter"
+              />
+              <button
+                v-if="runFilter"
+                type="button"
+                aria-label="Clear run filter"
+                data-testid="sidebar-runs-clear"
+                class="absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                @click="clearRunFilter"
+              >
+                <span aria-hidden="true">&times;</span>
+              </button>
+            </div>
             <button
-              v-if="runFilter"
               type="button"
-              aria-label="Clear run filter"
-              data-testid="sidebar-runs-clear"
-              class="absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-              @click="clearRunFilter"
+              data-testid="sidebar-runs-sort"
+              :data-sort="runSort"
+              :title="runSortLabel"
+              :aria-label="runSortLabel"
+              class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+              @click="cycleRunSort"
             >
-              <span aria-hidden="true">&times;</span>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="h-3.5 w-3.5"
+              >
+                <path v-for="d in RUN_SORT_ICONS[runSort]" :key="d" :d="d" />
+              </svg>
             </button>
           </div>
         </div>
 
         <ul data-testid="sidebar-runs-list" class="min-h-0 flex-1 overflow-y-auto pb-2">
-          <li v-for="run in filteredRuns" :key="run.id">
+          <li v-for="run in sortedRuns" :key="run.id">
             <button
               type="button"
               class="block w-full truncate border-l-2 border-transparent py-0.5 pl-[10px] pr-3 text-left font-mono text-[11px] leading-tight text-gray-700 hover:bg-gray-100"

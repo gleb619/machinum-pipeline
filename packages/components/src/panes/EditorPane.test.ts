@@ -78,6 +78,11 @@ function child(wrapper: Awaited<ReturnType<typeof loaded>>) {
   return wrapper.findComponent({ name: 'PipelineCodeEditor' })
 }
 
+/** The pane handle the workspace header reads (`footer` snapshot + actions). */
+function handle(wrapper: { vm: unknown }): EditorPaneHandle {
+  return wrapper.vm as unknown as EditorPaneHandle
+}
+
 async function edit(wrapper: Awaited<ReturnType<typeof loaded>>, text: string): Promise<void> {
   child(wrapper).vm.$emit('update:value', text)
   await settle()
@@ -100,6 +105,7 @@ describe('EditorPane', () => {
     const wrapper = mount(EditorPane, { props: { declared: 'pipelines/a.ts' } })
     expect(wrapper.get('[role="status"]').text()).toBe(EDITOR_TEXT.loading)
     expect(fetchMock).not.toHaveBeenCalled()
+    expect(handle(wrapper).footer.disabled).toBe(true)
   })
 
   it('debounces the first load by 500 ms after the tab becomes active', async () => {
@@ -224,11 +230,11 @@ describe('EditorPane', () => {
 
   it('tracks edits as dirty and emits change/dirty-change', async () => {
     const wrapper = await loaded('before')
-    expect(wrapper.get('[data-testid="editor-status"]').text()).toBe(EDITOR_TEXT.saved)
+    expect(handle(wrapper).footer.dirty).toBe(false)
 
     await edit(wrapper, 'after')
 
-    expect(wrapper.get('[data-testid="editor-status"]').text()).toBe(EDITOR_TEXT.unsaved)
+    expect(handle(wrapper).footer.dirty).toBe(true)
     expect(wrapper.get('[data-testid="editor-code"]').attributes('data-dirty')).toBe('true')
     expect(wrapper.emitted('change')).toEqual([['after']])
     expect(wrapper.emitted('dirty-change')).toContainEqual([true])
@@ -239,11 +245,11 @@ describe('EditorPane', () => {
     mocks.savePipelineSource.mockResolvedValue(sourceText('after'))
     await edit(wrapper, 'after')
 
-    await wrapper.get('[data-testid="editor-save"]').trigger('click')
+    await handle(wrapper).save()
     await settle()
 
     expect(mocks.savePipelineSource).toHaveBeenCalledWith('pipelines/a.ts', 'after')
-    expect(wrapper.get('[data-testid="editor-status"]').text()).toBe(EDITOR_TEXT.saved)
+    expect(handle(wrapper).footer.dirty).toBe(false)
     expect(wrapper.get('[data-testid="editor-code"]').text()).toBe('after')
   })
 
@@ -252,24 +258,23 @@ describe('EditorPane', () => {
     mocks.savePipelineSource.mockRejectedValue(new Error('disk full'))
     await edit(wrapper, 'after')
 
-    await wrapper.get('[data-testid="editor-save"]').trigger('click')
+    await handle(wrapper).save()
     await settle()
 
-    expect(wrapper.get('[data-testid="editor-save-error"]').text()).toBe('disk full')
+    expect(handle(wrapper).footer.error).toBe('disk full')
     expect(wrapper.emitted('toast')).toEqual([[`Error: ${EDITOR_TEXT.saveFailed}: disk full`]])
-    expect(wrapper.get('[data-testid="editor-status"]').text()).toBe(EDITOR_TEXT.unsaved)
+    expect(handle(wrapper).footer.dirty).toBe(true)
   })
 
   it('reverts the buffer to the last saved text', async () => {
     const wrapper = await loaded('before')
     await edit(wrapper, 'after')
 
-    await wrapper.get('[data-testid="editor-revert"]').trigger('click')
+    handle(wrapper).revert()
     await settle()
 
     expect(wrapper.get('[data-testid="editor-code"]').text()).toBe('before')
-    expect(wrapper.get('[data-testid="editor-status"]').text()).toBe(EDITOR_TEXT.saved)
-    expect(wrapper.get('[data-testid="editor-revert"]').attributes('disabled')).toBeDefined()
+    expect(handle(wrapper).footer.dirty).toBe(false)
   })
 
   it('routes Ctrl/Cmd+S from Monaco to the same save path', async () => {
@@ -288,11 +293,11 @@ describe('EditorPane', () => {
     child(wrapper).vm.$emit('markers', 3)
     await settle()
 
-    expect(wrapper.get('[data-testid="editor-problems-count"]').text()).toBe('3')
+    expect(handle(wrapper).footer.problems).toBe(3)
 
-    await wrapper.get('[data-testid="editor-format"]').trigger('click')
-    await wrapper.get('[data-testid="editor-find"]').trigger('click')
-    await wrapper.get('[data-testid="editor-problems"]').trigger('click')
+    handle(wrapper).format()
+    handle(wrapper).find()
+    handle(wrapper).problems()
 
     expect(mocks.format).toHaveBeenCalledTimes(1)
     expect(mocks.find).toHaveBeenCalledTimes(1)
@@ -310,7 +315,7 @@ describe('EditorPane', () => {
     await vi.advanceTimersByTimeAsync(1)
     await settle()
     expect(mocks.savePipelineSource).toHaveBeenCalledWith('pipelines/a.ts', 'after')
-    expect(wrapper.get('[data-testid="editor-status"]').text()).toBe(EDITOR_TEXT.saved)
+    expect(handle(wrapper).footer.dirty).toBe(false)
   })
 
   it('restarts the 5 s debounce on every edit', async () => {
@@ -376,12 +381,17 @@ describe('EditorPane', () => {
     expect(mocks.savePipelineSource).toHaveBeenCalledWith('pipelines/a.ts', 'after')
   })
 
-  it('keeps the footer at the status-bar height below the editor', async () => {
+  it('leaves the whole pane to Monaco and exposes the footer state instead', async () => {
     const wrapper = await loaded()
-    const footer = wrapper.get('[data-testid="editor-footer"]')
-    expect(footer.classes()).toContain('h-6')
-    expect(footer.classes()).toContain('shrink-0')
-    expect(footer.classes()).toContain('border-t')
+    // The footer moved to the workspace header: the pane is code only, full height.
+    expect(wrapper.find('[data-testid="editor-footer"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="editor-code"]').exists()).toBe(true)
+    expect(handle(wrapper).footer).toEqual({
+      dirty: false,
+      saving: false,
+      disabled: false,
+      problems: 0,
+      error: '',
+    })
   })
 })

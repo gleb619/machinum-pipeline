@@ -20,6 +20,8 @@ packages/webui/server/routes/api/
 │           └── abort.ts              # POST /api/agent/sessions/:id/abort
 ├── info.ts                           # GET /api/info — `mt info` document (secrets masked)
 ├── install.ts                        # POST /api/install — run mt.json scripts.install
+├── tools/
+│   └── run.ts                        # POST /api/tools/run — invoke one tool standalone (mt tool path)
 ├── projects.ts                       # GET /api/projects — sibling projects for the selector
 ├── pipelines.ts                      # GET /api/pipelines — list discovered pipelines
 ├── pipelines/

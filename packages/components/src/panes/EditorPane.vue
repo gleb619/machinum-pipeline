@@ -6,15 +6,21 @@ import {
   h,
   onBeforeUnmount,
   onMounted,
+  reactive,
   ref,
   watch,
+  watchEffect,
 } from 'vue'
 import { savePipelineSource } from '../lib/api'
-import EditorFooter from './EditorFooter.vue'
 import { EDITOR_TEXT } from './editor-text'
 import { type EditorTheme, documentTheme, editorTheme, observeDocumentTheme } from './editor-theme'
 import { fetchSource } from './source'
-import type { EditorPaneHandle, EditorPaneProps, PipelineCodeEditorHandle } from './types'
+import type {
+  EditorPaneFooterState,
+  EditorPaneHandle,
+  EditorPaneProps,
+  PipelineCodeEditorHandle,
+} from './types'
 
 /**
  * Studio editor pane (layout.md §10.4).
@@ -27,6 +33,10 @@ import type { EditorPaneHandle, EditorPaneProps, PipelineCodeEditorHandle } from
  * `EditorLoading` fills the gap while the Monaco chunk and its stylesheet load: a blank pane for
  * the whole wait, then a flash of Monaco's raw edit-context `<textarea>` above unstyled code on a
  * slow first load, is not acceptable.
+ *
+ * The pane renders no chrome of its own: the save/format/find/problems/revert footer lives in the
+ * workspace header and talks to this pane through {@link EditorPaneHandle} (`footer` snapshot +
+ * action methods).
  */
 const EditorLoading = defineComponent({
   name: 'EditorLoading',
@@ -87,6 +97,26 @@ const problems = ref(0)
 const theme = ref<EditorTheme>(editorTheme(documentTheme()))
 const editor = ref<PipelineCodeEditorHandle | null>(null)
 const dirty = computed(() => phase.value === 'ready' && text.value !== savedText.value)
+
+/**
+ * Snapshot handed to the workspace header. A plain reactive object (not a computed) keeps its
+ * identity across renders, so the header's `EditorFooter` only re-renders on real changes.
+ */
+const footer = reactive<EditorPaneFooterState>({
+  dirty: false,
+  saving: false,
+  disabled: true,
+  problems: 0,
+  error: '',
+})
+
+watchEffect(() => {
+  footer.dirty = dirty.value
+  footer.saving = saving.value
+  footer.disabled = phase.value !== 'ready'
+  footer.problems = problems.value
+  footer.error = saveError.value
+})
 
 let timer: ReturnType<typeof setTimeout> | undefined
 let autosaveTimer: ReturnType<typeof setTimeout> | undefined
@@ -227,7 +257,6 @@ function onEditorChange(next: string): void {
   emit('change', next)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function save(): Promise<void> {
   if (phase.value !== 'ready' || saving.value) return
   cancelAutosave()
@@ -252,7 +281,6 @@ async function save(): Promise<void> {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function revert(): void {
   if (phase.value !== 'ready' || !dirty.value) return
   text.value = savedText.value
@@ -260,7 +288,6 @@ function revert(): void {
   editor.value?.focus()
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function runEditorAction(action: 'format' | 'find' | 'problems'): void {
   if (phase.value !== 'ready' || saving.value) return
   const method = action === 'problems' ? 'nextMarker' : action
@@ -284,7 +311,15 @@ onBeforeUnmount(() => {
   disconnectTheme = undefined
 })
 
-defineExpose({ revealLine, save })
+defineExpose<EditorPaneHandle>({
+  revealLine,
+  save,
+  revert,
+  format: () => runEditorAction('format'),
+  find: () => runEditorAction('find'),
+  problems: () => runEditorAction('problems'),
+  footer,
+})
 </script>
 
 <template>
@@ -325,19 +360,6 @@ defineExpose({ revealLine, save })
         @markers="problems = $event"
       />
     </div>
-
-    <EditorFooter
-      :dirty="dirty"
-      :saving="saving"
-      :disabled="phase !== 'ready'"
-      :problems="problems"
-      :error="saveError"
-      @save="save"
-      @format="runEditorAction('format')"
-      @find="runEditorAction('find')"
-      @problems="runEditorAction('problems')"
-      @revert="revert"
-    />
   </section>
 </template>
 

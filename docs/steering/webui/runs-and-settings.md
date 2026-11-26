@@ -12,6 +12,11 @@ when the run was started with `stopAfter`, it also returns `debug: DebugSnapshot
 the exchange that left the selected step. `POST /api/install` runs `mt.json -> scripts.install`
 (missing = 400, concurrent = 409).
 
+`POST /api/tools/run` invokes one tool standalone through the same contract as `mt tool`:
+body `{ declared, pipelineName?, toolName, input }`, response
+`{ id, toolName, pipelineId, output, durationMs, logs }` (`output` is the persisted exchange, no
+`meta`). Tool nodes in the graph use this route; pipeline-level Run keeps `/api/runs/start`.
+
 `POST /api/runs/start` accepts the graph run sheet payload:
 
 - `stopAfter?: { stepIndex: number }` — replay-to-step: the Runner pauses after that 1-based engine

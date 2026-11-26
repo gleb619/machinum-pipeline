@@ -32,6 +32,7 @@ describe('hash routes', () => {
     ['#/p/pipelines/normalization.ts', 'pipeline:pipelines/normalization.ts', 'normalization.ts'],
     ['#/p/books', 'pipeline:books', 'books.ts'],
     ['#/runs/8f3a', 'run:8f3a', 'run 8f3a'],
+    ['#/tool-runs/tool-1234', 'tool:tool-1234', 'tool 1234'],
   ])('round-trips %s', (hash, id, title) => {
     const tab = parseHash(hash)
     expect(tab).not.toBeNull()
@@ -68,6 +69,7 @@ describe('hash routes', () => {
     expect(tabFromId('view:bogus')).toBeNull()
     expect(tabFromId('pipeline:')).toBeNull()
     expect(tabFromId('run:')).toBeNull()
+    expect(tabFromId('tool:')).toBeNull()
   })
 })
 

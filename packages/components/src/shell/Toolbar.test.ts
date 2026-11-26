@@ -152,7 +152,7 @@ describe('Toolbar', () => {
     expect(order.slice(0, 3)).toEqual(['toolbar-logo', 'project-select-wrap', '▸ demo.ts'])
   })
 
-  it('styles the selector wrapper as the chrome owner', () => {
+  it('rests like plain text and only looks like a select on interaction', () => {
     const wrapper = mount(Toolbar, {
       props: { title: '', target: null, projects: [CURRENT, OTHER] },
     })
@@ -165,21 +165,46 @@ describe('Toolbar', () => {
       'max-w-[180px]',
       'rounded-md',
       'border',
-      'border-gray-300',
-      'bg-white',
-      'shadow-sm',
+      'border-transparent',
+      'bg-transparent',
+      'shadow-none',
       'transition-colors',
-      'hover:border-gray-400',
-      'focus-within:border-blue-400',
+    ]) {
+      expect(wrap.classes()).toContain(cls)
+    }
+    // Resting chrome must be gone: no grey border, white fill or shadow at rest.
+    expect(wrap.classes()).not.toContain('border-gray-300')
+    expect(wrap.classes()).not.toContain('bg-white')
+    expect(wrap.classes()).not.toContain('shadow-sm')
+    expect(wrap.classes()).not.toContain('ring-1')
+    // Hover / active / focus restore the select look.
+    for (const cls of [
+      'hover:border-gray-300',
+      'hover:bg-white',
+      'hover:shadow-sm',
+      'active:border-gray-300',
+      'active:bg-white',
+      'focus-within:border-gray-300',
+      'focus-within:bg-white',
+      'focus-within:shadow-sm',
       'focus-within:ring-1',
       'focus-within:ring-blue-400/40',
     ]) {
       expect(wrap.classes()).toContain(cls)
     }
+
     const dot = wrap.get('span[aria-hidden="true"]')
     expect(dot.classes()).toEqual(
-      expect.arrayContaining(['h-1.5', 'w-1.5', 'rounded-full', 'bg-blue-500']),
+      expect.arrayContaining([
+        'h-1.5',
+        'w-1.5',
+        'rounded-full',
+        'bg-blue-400/70',
+        'group-hover:bg-blue-500',
+        'group-focus-within:bg-blue-500',
+      ]),
     )
+    expect(wrap.classes()).toContain('group')
   })
 
   it('keeps the native select transparent and adds a passive chevron', () => {
@@ -206,7 +231,14 @@ describe('Toolbar', () => {
 
     const chevron = wrap.get('svg[data-testid="project-select-chevron"]')
     expect(chevron.classes()).toEqual(
-      expect.arrayContaining(['absolute', 'right-1', 'pointer-events-none']),
+      expect.arrayContaining([
+        'absolute',
+        'right-1',
+        'pointer-events-none',
+        'text-gray-300',
+        'group-hover:text-gray-500',
+        'group-focus-within:text-gray-500',
+      ]),
     )
     expect(chevron.findAll('path')).toHaveLength(ICONS.chevronDown.length)
   })

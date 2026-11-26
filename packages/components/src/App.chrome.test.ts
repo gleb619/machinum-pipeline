@@ -2,8 +2,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { Pane } from 'splitpanes'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.vue'
+import { runTool } from './lib/api'
 import { fetchInspect, runInstall } from './lib/chrome-api'
 import EditorPane from './panes/EditorPane.vue'
+import GraphPane from './panes/GraphPane.vue'
 
 vi.mock('./graph/api', () => ({
   fetchPipelineGraph: vi.fn().mockResolvedValue({
@@ -55,6 +57,14 @@ vi.mock('./lib/api', () => ({
   listRuns: vi.fn().mockResolvedValue([{ id: 'abcdef12-3456', state: 'done' }]),
   listWorkers: vi.fn().mockResolvedValue([]),
   startRun: vi.fn().mockResolvedValue({ runId: 'run-1' }),
+  runTool: vi.fn().mockResolvedValue({
+    id: 'tool-1',
+    toolName: 'upper',
+    pipelineId: 'demo',
+    output: { id: 'ex-1', variables: [] },
+    durationMs: 3,
+    logs: [],
+  }),
   savePipelineSource: vi.fn().mockResolvedValue({
     declared: 'samples/demo.ts',
     path: '/p/samples/demo.ts',
@@ -204,6 +214,7 @@ describe('App chrome', () => {
     const views = mount(App)
     await flushPromises()
     expect(views.find('[data-testid="workspace-header"]').exists()).toBe(false)
+    expect(views.find('[data-testid="editor-footer"]').exists()).toBe(false)
     views.unmount()
 
     window.history.replaceState(null, '', '/#/p/samples/demo.ts')
@@ -211,5 +222,96 @@ describe('App chrome', () => {
     await flushPromises()
     expect(editor.find('[data-testid="workspace-header"]').exists()).toBe(true)
     editor.unmount()
+  })
+
+  it('renders the editor footer in the workspace header, not inside the editor pane', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    const header = wrapper.get('[data-testid="workspace-header"]')
+    expect(header.find('[data-testid="editor-footer"]').exists()).toBe(true)
+    expect(header.find('[data-testid="editor-save"]').exists()).toBe(true)
+    // The editor keeps the whole pane: no footer row inside it anymore.
+    expect(wrapper.find('[data-testid="editor-pane"] [data-testid="editor-footer"]').exists()).toBe(
+      false,
+    )
+    wrapper.unmount()
+  })
+
+  it('hides the editor footer in flow-only mode where the pane is not mounted', async () => {
+    window.localStorage.setItem('mt-ui-settings', JSON.stringify({ mode: 'flow' }))
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="workspace-header"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="editor-pane"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="editor-footer"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('runs a tool node through /api/tools/run and opens its tool-run tab', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+    await wrapper.get('button[data-testid="toolbar-toggle-graph"]').trigger('click')
+    await flushPromises()
+
+    wrapper
+      .findComponent(GraphPane)
+      .vm.$emit('run-tool', { pipelineName: 'stats', toolName: 'upper', json: '{"item":"x"}' })
+    await flushPromises()
+
+    expect(vi.mocked(runTool)).toHaveBeenCalledWith({
+      declared: 'samples/demo.ts',
+      toolName: 'upper',
+      input: { item: 'x' },
+      pipelineName: 'stats',
+    })
+    expect(wrapper.get('[data-testid="tool-run-input"]').text()).toContain('"item": "x"')
+    expect(wrapper.get('[data-testid="toast-row"]').text()).toContain('Tool upper ran in 3ms')
+
+    // Returning to the pipeline tab re-mounts the graph with the id the drawer gates Details on.
+    const pipelineTab = wrapper
+      .findAll('[aria-label="Workspace tabs"] [role="tab"]')
+      .find((tab) => tab.text().includes('demo.ts'))
+    await pipelineTab?.trigger('click')
+    await flushPromises()
+    expect(wrapper.findComponent(GraphPane).props('toolRunId')).toBe('tool-1')
+    wrapper.unmount()
+  })
+
+  it('opens the tool-run tab from the drawer Details event', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+    await wrapper.get('button[data-testid="toolbar-toggle-graph"]').trigger('click')
+    await flushPromises()
+
+    wrapper.findComponent(GraphPane).vm.$emit('open-tool-run', 'tool-9')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="tool-run-view"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="tool-run-empty"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('reports a failed tool run as an error toast without opening a tab', async () => {
+    vi.mocked(runTool).mockRejectedValueOnce(new Error("Tool 'upper' failed: kaboom"))
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+    await wrapper.get('button[data-testid="toolbar-toggle-graph"]').trigger('click')
+    await flushPromises()
+
+    wrapper.findComponent(GraphPane).vm.$emit('run-tool', { toolName: 'upper', json: '{}' })
+    await flushPromises()
+
+    const toast = wrapper.get('[data-testid="toast"]')
+    expect(toast.attributes('data-severity')).toBe('error')
+    expect(toast.text()).toContain("Tool 'upper' failed: kaboom")
+    expect(wrapper.find('[data-testid="tool-run-view"]').exists()).toBe(false)
+    wrapper.unmount()
   })
 })

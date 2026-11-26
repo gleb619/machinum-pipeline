@@ -134,6 +134,12 @@ onBeforeUnmount(() => {
         <span class="min-w-0 flex-1">
           <span class="block truncate text-xs font-medium text-gray-800">{{ entry.title }}</span>
           <span
+            v-if="entry.message"
+            data-testid="notification-message"
+            class="mt-0.5 line-clamp-2 break-words text-[10px] text-gray-600"
+            >{{ entry.message }}</span
+          >
+          <span
             v-if="entry.source"
             class="mt-0.5 block truncate font-mono text-[10px] text-gray-500"
           >

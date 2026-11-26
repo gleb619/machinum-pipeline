@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { HOTKEYS } from '../lib/contract'
 import type { UiMode } from '../lib/ui-settings'
+import EditorFooter from '../panes/EditorFooter.vue'
+import type { EditorPaneHandle } from '../panes/types'
 import { ICONS } from './icons'
 
 /**
@@ -14,13 +16,20 @@ import { ICONS } from './icons'
  * **Explain** and **Arrange** sit immediately before the layout group. Explain is disabled (never
  * hidden) when there is no active pipeline. Arrange is only meaningful outside editor-only mode,
  * so it is hidden there and emits `auto-layout` to the active graph pane.
+ *
+ * The editor footer (save/format/find/problems/revert + dirty state) moved out of the editor pane
+ * into this row: the header renders `EditorFooter` whenever a live pane handle is supplied, so the
+ * editor keeps its full height. The footer is presentational and the header forwards every action
+ * to the handle — the pane stays the single owner of the buffer.
  */
 const props = withDefaults(
   defineProps<{
     mode: UiMode
     canExplain?: boolean
+    /** Active pipeline editor pane; absent on non-pipeline tabs, in flow-only mode, and while loading. */
+    editor?: EditorPaneHandle | null
   }>(),
-  { canExplain: true },
+  { canExplain: true, editor: null },
 )
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -29,6 +38,16 @@ const emit = defineEmits<{
   explain: []
   'auto-layout': []
 }>()
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onSave(): void {
+  void props.editor?.save()
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onAction(action: 'format' | 'find' | 'problems' | 'revert'): void {
+  props.editor?.[action]()
+}
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const MODES: ReadonlyArray<{ id: UiMode; label: string }> = [
@@ -46,10 +65,25 @@ function isActive(mode: UiMode): boolean {
 <template>
   <header
     data-testid="workspace-header"
-    class="flex h-8 shrink-0 items-center gap-3 border-b border-gray-300 bg-gray-50 px-2"
+    class="flex min-h-8 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-gray-300 bg-gray-50 px-2 py-0.5"
   >
     <span class="text-[11px] font-medium uppercase tracking-wide text-gray-500">Workspace</span>
-    <span class="flex-1" />
+
+    <EditorFooter
+      v-if="props.editor"
+      :embedded="true"
+      :dirty="props.editor.footer.dirty"
+      :saving="props.editor.footer.saving"
+      :disabled="props.editor.footer.disabled"
+      :problems="props.editor.footer.problems"
+      :error="props.editor.footer.error"
+      @save="onSave"
+      @format="onAction('format')"
+      @find="onAction('find')"
+      @problems="onAction('problems')"
+      @revert="onAction('revert')"
+    />
+    <span v-else class="flex-1" />
 
     <button
       type="button"

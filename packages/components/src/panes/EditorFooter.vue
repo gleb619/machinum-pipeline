@@ -5,8 +5,9 @@ import { EDITOR_TEXT } from './editor-text'
 /**
  * Compact editor status/actions row (layout.md §10.4).
  *
- * It mirrors the status bar's 24 px height so the pane grid keeps one spacing language. The
- * footer is presentational: EditorPane owns the source/saved state and runs the Monaco commands.
+ * It mirrors the status bar's 24 px height so the chrome keeps one spacing language. The footer is
+ * presentational: `EditorPane` owns the source/saved state and runs the Monaco commands, and the
+ * workspace header renders this component (`embedded`) instead of the bottom of the editor pane.
  */
 const props = withDefaults(
   defineProps<{
@@ -17,8 +18,20 @@ const props = withDefaults(
     problems?: number
     /** Last save failure; cleared by the next edit or successful save. */
     error?: string
+    /**
+     * Rendered inside the workspace header row: no own border/background, fills the free space and
+     * may shrink instead of pushing the header controls out of view.
+     */
+    embedded?: boolean
   }>(),
-  { dirty: false, saving: false, disabled: false, problems: 0, error: '' },
+  { dirty: false, saving: false, disabled: false, problems: 0, error: '', embedded: false },
+)
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const rootClass = computed(() =>
+  props.embedded
+    ? 'h-6 min-w-0 flex-1 flex items-center gap-1 px-1 text-[11px] text-gray-600'
+    : 'h-6 shrink-0 flex items-center gap-1 border-t border-gray-300 bg-gray-100 px-2 text-[11px] text-gray-600',
 )
 
 const emit = defineEmits<{
@@ -50,7 +63,7 @@ function command(action: 'format' | 'find' | 'problems'): void {
 <template>
   <footer
     data-testid="editor-footer"
-    class="h-6 shrink-0 flex items-center gap-1 border-t border-gray-300 bg-gray-100 px-2 text-[11px] text-gray-600"
+    :class="rootClass"
     role="toolbar"
     :aria-label="EDITOR_TEXT.footerLabel"
   >
@@ -126,7 +139,7 @@ function command(action: 'format' | 'find' | 'problems'): void {
     <span
       v-if="error"
       data-testid="editor-save-error"
-      class="ml-auto max-w-[45%] truncate text-red-600"
+      class="ml-auto min-w-0 max-w-[45%] truncate text-red-600"
       :title="error"
       role="alert"
       >{{ error }}</span

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { type InspectCheckpointNode, type InspectDocument, fetchInspect } from '../lib/chrome-api'
 import { stateColor, stateLabel } from '../lib/contract'
+import { copyText } from '../lib/notifications'
 import { type FlattenedCheckpointStep, type RunDetailInfo, fetchRunInfo } from '../lib/run-detail'
 
 /** Run drawer refresh cadence while the run is pending or running. */
@@ -22,6 +23,7 @@ const inspect = ref<InspectDocument | null>(null)
 const checkedAt = ref<number | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
+const copied = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 let sequence = 0
 
@@ -83,6 +85,17 @@ function formatElapsed(startIso: string, now = Date.now()): string {
 
 function pad(value: number): string {
   return String(value).padStart(2, '0')
+}
+
+async function copyError(): Promise<void> {
+  if (!error.value) return
+  const ok = await copyText(error.value)
+  copied.value = ok
+  if (ok) {
+    setTimeout(() => {
+      copied.value = false
+    }, 1500)
+  }
 }
 
 function close(): void {
@@ -232,10 +245,18 @@ onBeforeUnmount(() => {
           class="rounded border border-red-300 bg-red-50 px-2 py-2 text-[11px] text-red-600"
           data-testid="run-drawer-error"
         >
-          {{ error }}
-          <button type="button" class="ml-2 underline hover:opacity-80" @click="load">
-            Retry
-          </button>
+          <span class="block break-words">{{ error }}</span>
+          <div class="mt-1 flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="run-drawer-error-copy"
+              class="underline hover:opacity-80"
+              @click="copyError"
+            >
+              {{ copied ? 'Copied' : 'Copy' }}
+            </button>
+            <button type="button" class="underline hover:opacity-80" @click="load">Retry</button>
+          </div>
         </div>
 
         <template v-else-if="run">

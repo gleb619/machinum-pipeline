@@ -43,6 +43,7 @@ import runsRoute from './routes/api/runs/index.js'
 import startRoute from './routes/api/runs/start.js'
 import syncFilesRoute from './routes/api/sync/files.js'
 import syncManifestRoute from './routes/api/sync/manifest.js'
+import toolsRunRoute from './routes/api/tools/run.js'
 import uiSettingsRoute from './routes/api/ui/settings.js'
 import workerHeartbeatRoute from './routes/api/workers/[id]/heartbeat.js'
 import workerSignalsRoute from './routes/api/workers/[id]/signals.js'
@@ -200,6 +201,7 @@ export function createBackendApp(
   adminRouter.use('/api/install', installRoute)
   adminRouter.use('/api/runs', runsRoute)
   adminRouter.use('/api/runs/start', startRoute)
+  adminRouter.use('/api/tools/run', toolsRunRoute)
   adminRouter.use('/api/runs/:id', runRoute)
   adminRouter.use('/api/runs/:id/artifacts', artifactsRoute)
   adminRouter.use('/api/runs/:id/events', eventsRoute)

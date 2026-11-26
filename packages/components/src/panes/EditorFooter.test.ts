@@ -68,6 +68,17 @@ describe('EditorFooter', () => {
     expect(wrapper.emitted('revert')).toHaveLength(1)
   })
 
+  it('drops its own chrome and fills the row when embedded in the workspace header', () => {
+    const wrapper = mount(EditorFooter, { props: { embedded: true } })
+    const footer = wrapper.get('[data-testid="editor-footer"]')
+    expect(footer.classes()).toContain('h-6')
+    expect(footer.classes()).toContain('flex-1')
+    expect(footer.classes()).toContain('min-w-0')
+    expect(footer.classes()).not.toContain('border-t')
+    expect(footer.classes()).not.toContain('bg-gray-100')
+    expect(footer.classes()).not.toContain('shrink-0')
+  })
+
   it('shows a truncated save error with the full text in the title', () => {
     const wrapper = mount(EditorFooter, { props: { error: 'EACCES: permission denied' } })
     const error = wrapper.get('[data-testid="editor-save-error"]')

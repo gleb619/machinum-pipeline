@@ -146,6 +146,49 @@ export async function startRun(
   return (await res.json()) as { runId: string }
 }
 
+/** One tool invocation from the graph drawer (`POST /api/tools/run`). */
+export interface ToolRunRequest {
+  /** Canonical `declared` of the pipeline file the tool step lives in. */
+  declared: string
+  /** Narrow the lookup to one exported pipeline of that file. */
+  pipelineName?: string
+  toolName: string
+  /** JSON exchange envelope, matching the `mt tool` stdin contract. */
+  input: unknown
+}
+
+/** Result of one standalone tool invocation; `output` is the persisted exchange projection. */
+export interface ToolRunResult {
+  id: string
+  toolName: string
+  pipelineId: string
+  output: unknown
+  durationMs: number
+  logs: string[]
+}
+
+/**
+ * Invoke one tool standalone through the same code path as `mt tool`. The tool is resolved
+ * server-side from the declared pipeline's tool steps, so the client only names it.
+ */
+export async function runTool(request: ToolRunRequest): Promise<ToolRunResult> {
+  const body: {
+    declared: string
+    pipelineName?: string
+    toolName: string
+    input: unknown
+  } = { declared: request.declared, toolName: request.toolName, input: request.input }
+  const pipelineName = request.pipelineName?.trim()
+  if (pipelineName) body.pipelineName = pipelineName
+  const res = await fetch('/api/tools/run', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(await httpError(res))
+  return (await res.json()) as ToolRunResult
+}
+
 async function runAction(runId: string, action: 'pause' | 'resume'): Promise<void> {
   const res = await fetch(`/api/runs/${runId}/${action}`, { method: 'POST' })
   if (!res.ok) throw new Error(await httpError(res))

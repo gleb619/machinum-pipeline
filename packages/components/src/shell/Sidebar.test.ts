@@ -25,6 +25,7 @@ function mountSidebar(
     collapsed: boolean
     panel: ViewName | null
     activeView: ViewName | null
+    activeRoute: ViewName | null
     pipelines: PipelineInfo[]
     runs: RunInfo[]
     activeDoc: string | null
@@ -38,6 +39,7 @@ function mountSidebar(
       collapsed: overrides.collapsed ?? false,
       panel: overrides.panel ?? 'pipelines',
       activeView: overrides.activeView ?? 'pipelines',
+      activeRoute: overrides.activeRoute,
       pipelines: overrides.pipelines ?? PIPELINES,
       runs: overrides.runs ?? RUNS,
       activeDoc: overrides.activeDoc ?? null,
@@ -89,12 +91,12 @@ describe('Sidebar', () => {
     const inactive = wrapper.get('button[aria-label="Runs"]')
 
     expect(active.classes()).toEqual(
-      expect.arrayContaining(['border-blue-400', 'bg-blue-50/70', 'text-blue-600', 'font-medium']),
+      expect.arrayContaining(['border-blue-400', 'bg-blue-50/60', 'text-blue-600', 'font-medium']),
     )
     expect(inactive.classes()).toEqual(
       expect.arrayContaining(['border-transparent', 'text-gray-500', 'hover:text-gray-900']),
     )
-    expect(inactive.classes()).not.toContain('bg-blue-50/70')
+    expect(inactive.classes()).not.toContain('bg-blue-50/60')
     expect(inactive.classes()).not.toContain('text-blue-600')
     expect(inactive.classes()).not.toContain('font-medium')
   })
@@ -102,8 +104,37 @@ describe('Sidebar', () => {
   it('applies the active rail accent to the pinned Settings button', () => {
     const wrapper = mountSidebar({ activeView: 'settings' })
     expect(wrapper.get('button[aria-label="Settings"]').classes()).toEqual(
-      expect.arrayContaining(['border-blue-400', 'bg-blue-50/70', 'text-blue-600', 'font-medium']),
+      expect.arrayContaining(['border-blue-400', 'bg-blue-50/60', 'text-blue-600', 'font-medium']),
     )
+  })
+
+  it('keeps Pipelines lit while a pipeline document tab is active', () => {
+    const wrapper = mountSidebar({ activeView: null, activeDoc: 'samples/demo.ts' })
+    const pipelines = wrapper.get('button[aria-label="Pipelines"]')
+    const runs = wrapper.get('button[aria-label="Runs"]')
+    expect(pipelines.classes()).toEqual(
+      expect.arrayContaining(['text-blue-600', 'border-blue-400', 'bg-blue-50/60']),
+    )
+    expect(pipelines.attributes('aria-selected')).toBe('true')
+    expect(runs.classes()).not.toContain('text-blue-600')
+    expect(runs.attributes('aria-selected')).toBe('false')
+  })
+
+  it('keeps Runs lit while a run document tab is active', () => {
+    const wrapper = mountSidebar({ activeView: null, activeRoute: 'runs' })
+    const runs = wrapper.get('button[aria-label="Runs"]')
+    const pipelines = wrapper.get('button[aria-label="Pipelines"]')
+    expect(runs.classes()).toEqual(
+      expect.arrayContaining(['text-blue-600', 'border-blue-400', 'bg-blue-50/60']),
+    )
+    expect(runs.attributes('aria-selected')).toBe('true')
+    expect(pipelines.classes()).not.toContain('text-blue-600')
+  })
+
+  it('prefers activeRoute over activeView for the rail marker', () => {
+    const wrapper = mountSidebar({ activeView: 'pipelines', activeRoute: 'runs' })
+    expect(wrapper.get('button[aria-label="Runs"]').classes()).toContain('text-blue-600')
+    expect(wrapper.get('button[aria-label="Pipelines"]').classes()).not.toContain('text-blue-600')
   })
 
   it('gives the toggle button the expanded and controls attributes', () => {
@@ -366,7 +397,7 @@ describe('Sidebar', () => {
 
   it('opens a run as a preview tab', async () => {
     const wrapper = mountSidebar({ panel: 'runs' })
-    const rows = wrapper.findAll('#mt-sidebar-panel button')
+    const rows = wrapper.findAll('[data-testid="sidebar-runs-list"] button')
     await rows[0]?.trigger('click')
     expect(wrapper.emitted('open-doc')).toEqual([
       [{ id: 'run:abcdef12-3456', kind: 'doc', title: 'run abcd', preview: true }],
@@ -504,5 +535,64 @@ describe('Sidebar', () => {
     await wrapper.get('[data-testid="sidebar-runs-clear"]').trigger('click')
     expect((filter.element as HTMLInputElement).value).toBe('')
     expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('3 runs')
+  })
+
+  const runRows = (wrapper: ReturnType<typeof mountSidebar>) =>
+    wrapper.findAll('[data-testid="sidebar-runs-list"] button').map((row) => row.text())
+
+  it('cycles the runs sort newest → oldest → state and exposes the current one', async () => {
+    const wrapper = mountSidebar({ panel: 'runs', runs: MANY_RUNS })
+    const button = wrapper.get('[data-testid="sidebar-runs-sort"]')
+    expect(button.attributes('data-sort')).toBe('newest')
+    expect(button.attributes('title')).toBe('Sort: newest')
+    expect(button.attributes('aria-label')).toBe('Sort: newest')
+    expect(button.find('svg').exists()).toBe(true)
+
+    await button.trigger('click')
+    expect(button.attributes('data-sort')).toBe('oldest')
+    expect(button.attributes('title')).toBe('Sort: oldest')
+
+    await button.trigger('click')
+    expect(button.attributes('data-sort')).toBe('state')
+    expect(button.attributes('aria-label')).toBe('Sort: state')
+
+    await button.trigger('click')
+    expect(button.attributes('data-sort')).toBe('newest')
+    expect(button.attributes('title')).toBe('Sort: newest')
+  })
+
+  it('sorts rows by newest, oldest and state', async () => {
+    const wrapper = mountSidebar({ panel: 'runs', runs: MANY_RUNS })
+    expect(runRows(wrapper)).toEqual(['cafe0000-0002', 'beef9999-0001', 'abcdef12-3456'])
+
+    await wrapper.get('[data-testid="sidebar-runs-sort"]').trigger('click')
+    expect(runRows(wrapper)).toEqual(['abcdef12-3456', 'beef9999-0001', 'cafe0000-0002'])
+
+    await wrapper.get('[data-testid="sidebar-runs-sort"]').trigger('click')
+    expect(runRows(wrapper)).toEqual(['beef9999-0001', 'cafe0000-0002', 'abcdef12-3456'])
+    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('3 runs')
+  })
+
+  it('orders by started when the run has one', async () => {
+    const runs = [
+      { id: 'run-b', state: 'done', started: '2026-01-02T00:00:00.000Z' },
+      { id: 'run-a', state: 'done', started: '2026-01-01T00:00:00.000Z' },
+    ]
+    const wrapper = mountSidebar({ panel: 'runs', runs })
+    expect(runRows(wrapper)).toEqual(['run-b', 'run-a'])
+
+    await wrapper.get('[data-testid="sidebar-runs-sort"]').trigger('click')
+    expect(runRows(wrapper)).toEqual(['run-a', 'run-b'])
+  })
+
+  it('composes the runs filter with the sort order and keeps the count accurate', async () => {
+    const wrapper = mountSidebar({ panel: 'runs', runs: MANY_RUNS })
+    await wrapper.get('[data-testid="sidebar-runs-filter"]').setValue('a')
+    expect(runRows(wrapper)).toEqual(['cafe0000-0002', 'abcdef12-3456'])
+    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('2 of 3 runs')
+
+    await wrapper.get('[data-testid="sidebar-runs-sort"]').trigger('click')
+    expect(runRows(wrapper)).toEqual(['abcdef12-3456', 'cafe0000-0002'])
+    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('2 of 3 runs')
   })
 })

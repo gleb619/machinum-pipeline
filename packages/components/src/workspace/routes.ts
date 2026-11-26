@@ -97,6 +97,14 @@ export function runTab(runId: string): TabRef {
   return { id: `run:${runId}`, kind: 'doc', title: `run ${shortRunId(runId)}` }
 }
 
+/** `tool <short id>`: one standalone tool invocation opened from the graph drawer. */
+export function toolTab(toolRunId: string): TabRef {
+  const short = toolRunId.startsWith('tool-')
+    ? toolRunId.slice('tool-'.length, 'tool-'.length + 8)
+    : toolRunId.slice(0, 8)
+  return { id: `tool:${toolRunId}`, kind: 'doc', title: `tool ${short}` }
+}
+
 /** Rebuild a tab (and its title) from a persisted id; unknown/malformed ids return `null`. */
 export function tabFromId(id: string): TabRef | null {
   if (id.startsWith('view:')) {
@@ -110,6 +118,10 @@ export function tabFromId(id: string): TabRef | null {
   if (id.startsWith('run:')) {
     const runId = id.slice('run:'.length)
     return runId.length > 0 ? runTab(runId) : null
+  }
+  if (id.startsWith('tool:')) {
+    const toolRunId = id.slice('tool:'.length)
+    return toolRunId.length > 0 ? toolTab(toolRunId) : null
   }
   return null
 }
@@ -132,6 +144,9 @@ export function tabToHash(tab: TabRef): string {
   }
   if (tab.id.startsWith('run:')) {
     return `#/runs/${tab.id.slice('run:'.length)}`
+  }
+  if (tab.id.startsWith('tool:')) {
+    return `#/tool-runs/${tab.id.slice('tool:'.length)}`
   }
   return DEFAULT_HASH
 }
@@ -177,6 +192,10 @@ export function parseHash(hash: string): TabRef | null {
   if (head === 'runs' && segments.length === 2) {
     const tail = segments[1]
     return tail !== undefined && tail.length > 0 ? runTab(tail) : null
+  }
+  if (head === 'tool-runs' && segments.length === 2) {
+    const tail = segments[1]
+    return tail !== undefined && tail.length > 0 ? toolTab(tail) : null
   }
   return null
 }

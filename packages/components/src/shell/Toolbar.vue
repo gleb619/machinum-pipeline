@@ -138,9 +138,12 @@ function hint(label: string, shortcut: string): string {
       <div
         v-if="projects.length > 1"
         data-testid="project-select-wrap"
-        class="relative inline-flex h-6 max-w-[180px] items-center rounded-md border border-gray-300 bg-white shadow-sm transition-colors hover:border-gray-400 focus-within:border-blue-400 focus-within:ring-1 focus-within:ring-blue-400/40"
+        class="group relative inline-flex h-6 max-w-[180px] items-center rounded-md border border-transparent bg-transparent shadow-none transition-colors hover:border-gray-300 hover:bg-white hover:shadow-sm focus-within:border-gray-300 focus-within:bg-white focus-within:shadow-sm focus-within:ring-1 focus-within:ring-blue-400/40 active:border-gray-300 active:bg-white active:shadow-sm"
       >
-        <span aria-hidden="true" class="ml-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500" />
+        <span
+          aria-hidden="true"
+          class="ml-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-400/70 transition-colors group-hover:bg-blue-500 group-focus-within:bg-blue-500"
+        />
         <select
           data-testid="project-select"
           aria-label="Project"
@@ -166,7 +169,7 @@ function hint(label: string, shortcut: string): string {
           stroke-width="1.6"
           stroke-linecap="round"
           stroke-linejoin="round"
-          class="pointer-events-none absolute right-1 h-3 w-3 text-gray-400"
+          class="pointer-events-none absolute right-1 h-3 w-3 text-gray-300 transition-colors group-hover:text-gray-500 group-focus-within:text-gray-500"
         >
           <path v-for="d in ICONS.chevronDown" :key="d" :d="d" />
         </svg>
