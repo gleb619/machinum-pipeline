@@ -184,7 +184,17 @@ Dragging must not trigger a graph re-layout; only `fitView` after drag ends (`@r
 ### 10.7 Status bar
 
 One line, left to right: state dot + `STATE` (§5 colour), run id (short), `step N/M`, `items N`, router cost today,
-then right-aligned: connection (`SSE ● / ○`), cursor `Ln, Col`. Empty state text: `No run selected.`
+then right-aligned: connection (`● sse live` / `◐ polling` / `○ offline`, T441 tier), cursor `Ln, Col`. Empty state
+text: `No run selected.`
+
+The connection segment is a button (`data-testid="status-sse"`, `aria-haspopup="dialog"`, `aria-expanded`), not a
+label. It opens the transport status modal (`StatusTransportModal.vue`, `data-testid="status-sse-modal"`), which
+**teleports to `body`** — the footer is a flex child of the `h-screen overflow-hidden` root, so an in-place panel
+would be clipped. Overlay `fixed inset-0 z-50`, panel `max-h-[min(24rem,80vh)]` with the only scroll inside
+(`overflow-auto overscroll-contain`). Close on Escape, backdrop or the ✕ and return focus to the trigger; a page
+that really scrolls gets a gutter-safe lock released on close, unmount and route change. Content: tier and why
+(last error, retries, next upgrade attempt, last event time, browser online), `force sse` / `force poll` / `retry`,
+then the active run's info, log tail and errors (T402). See [webui/live](../webui/live.md).
 
 ### 10.8 Delivery order
 

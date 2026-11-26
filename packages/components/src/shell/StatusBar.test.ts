@@ -1,7 +1,50 @@
-import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TEXT } from '../lib/contract'
+import type { LiveState } from '../lib/transport/live'
 import StatusBar from './StatusBar.vue'
+
+// The modal reads and steers the app-wide transport; no socket in unit tests.
+vi.mock('../lib/transport/live-runs', () => ({
+  subscribeLiveRuns: vi.fn(() => () => {}),
+  onLiveState: vi.fn(() => () => {}),
+  liveTier: vi.fn(() => 'sse'),
+  liveState: vi.fn(),
+  forceLiveTier: vi.fn(),
+  retryLiveTransport: vi.fn(),
+}))
+
+vi.mock('../lib/chrome-api', () => ({
+  fetchInspect: vi.fn().mockResolvedValue({
+    runId: 'abcdef12-3456',
+    pipelineId: 'samples/demo.ts',
+    state: 'running',
+    startedAt: '2026-11-26T10:00:00.000Z',
+    updatedAt: '2026-11-26T10:00:01.000Z',
+    checkpoint: null,
+    logTail: [],
+    deadLetters: [],
+    files: [],
+  }),
+  runInstall: vi.fn(),
+}))
+
+afterEach(() => {
+  vi.clearAllMocks()
+  document.body.innerHTML = ''
+})
+
+function live(patch: Partial<LiveState> = {}): LiveState {
+  return {
+    tier: 'sse',
+    since: 0,
+    failures: 0,
+    lastError: null,
+    nextUpgradeAt: null,
+    lastEventAt: null,
+    ...patch,
+  }
+}
 
 describe('StatusBar', () => {
   it('shows the empty text without a run', () => {
@@ -55,12 +98,59 @@ describe('StatusBar', () => {
     expect(wrapper.text()).toContain('router $1.5000')
   })
 
-  it('shows the SSE marker and the cursor on the right', () => {
-    const wrapper = mount(StatusBar, { props: { sse: true, cursor: { line: 3, col: 7 } } })
-    expect(wrapper.text()).toContain('SSE ●')
+  it('shows the transport tier as the connection segment', () => {
+    const wrapper = mount(StatusBar, { props: { cursor: { line: 3, col: 7 } } })
+    const sse = wrapper.get('[data-testid="status-sse"]')
+    expect(sse.element.tagName.toLowerCase()).toBe('button')
+    expect(sse.attributes('aria-haspopup')).toBe('dialog')
+    expect(sse.attributes('aria-expanded')).toBe('false')
+    expect(sse.text()).toContain('● sse live')
     expect(wrapper.text()).toContain('Ln 3, Col 7')
 
-    const offline = mount(StatusBar, { props: { sse: false } })
-    expect(offline.text()).toContain('SSE ○')
+    const poll = mount(StatusBar, { props: { live: live({ tier: 'poll' }) } })
+    expect(poll.get('[data-testid="status-sse"]').text()).toContain('◐ polling')
+
+    const offline = mount(StatusBar, { props: { live: live({ tier: 'offline' }) } })
+    expect(offline.get('[data-testid="status-sse"]').text()).toContain('○ offline')
+  })
+
+  it('opens the transport modal on click and marks the trigger expanded', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const wrapper = mount(StatusBar, {
+      props: { state: 'running', runId: 'abcdef12-3456', live: live({ tier: 'poll' }) },
+      attachTo: host,
+    })
+
+    await wrapper.get('[data-testid="status-sse"]').trigger('click')
+    expect(wrapper.get('[data-testid="status-sse"]').attributes('aria-expanded')).toBe('true')
+    const modal = document.querySelectorAll('[data-testid="status-sse-modal"]')
+    expect(modal).toHaveLength(1)
+    expect(modal[0]?.getAttribute('role')).toBe('dialog')
+    expect(modal[0]?.textContent).toContain('polling')
+    expect(modal[0]?.textContent).toContain('abcd')
+
+    wrapper.unmount()
+    host.remove()
+    expect(document.querySelector('[data-testid="status-sse-modal"]')).toBeNull()
+  })
+
+  it('never stacks a second modal and returns focus to the trigger on Escape', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const wrapper = mount(StatusBar, { props: {}, attachTo: host })
+    const trigger = wrapper.get('[data-testid="status-sse"]')
+
+    await trigger.trigger('click')
+    await trigger.trigger('focus')
+    expect(document.querySelectorAll('[data-testid="status-sse-modal"]')).toHaveLength(1)
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(document.querySelector('[data-testid="status-sse-modal"]')).toBeNull()
+    expect(document.activeElement).toBe(trigger.element)
+
+    wrapper.unmount()
+    host.remove()
   })
 })

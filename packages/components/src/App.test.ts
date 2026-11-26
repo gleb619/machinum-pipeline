@@ -5,6 +5,7 @@ import App from './App.vue'
 import { listPipelines, startRun } from './lib/api'
 import { BUTTONS } from './lib/contract'
 import GraphPane from './panes/GraphPane.vue'
+import { idleLiveState } from './shell/transport-status'
 
 vi.mock('./graph/api', () => ({
   fetchPipelineGraph: vi.fn().mockResolvedValue({
@@ -63,6 +64,16 @@ vi.mock('./lib/transport/live-runs', async (importOriginal) => ({
   liveTier: () => 'sse',
 }))
 
+// The shell owns the app-wide transport; these tests never open a socket.
+vi.mock('./lib/transport/live-runs', () => ({
+  subscribeLiveRuns: vi.fn(() => () => {}),
+  onLiveState: vi.fn(() => () => {}),
+  liveTier: vi.fn(() => 'sse'),
+  liveState: vi.fn(() => idleLiveState()),
+  forceLiveTier: vi.fn(),
+  retryLiveTransport: vi.fn(),
+}))
+
 // jsdom has no ResizeObserver; Vue Flow creates one as soon as a graph pane mounts.
 if (typeof globalThis.ResizeObserver === 'undefined') {
   globalThis.ResizeObserver = class {
@@ -105,7 +116,7 @@ describe('App shell', () => {
     expect(wrapper.find('[data-testid="workspace-panes"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="main-pane"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="status-bar"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="status-sse"]').text()).toContain('SSE')
+    expect(wrapper.get('[data-testid="status-sse"]').text()).toContain('sse live')
     wrapper.unmount()
   })
 
@@ -380,14 +391,6 @@ describe('App shell', () => {
     expect(rail.attributes('aria-label')).toBe('Screens')
     expect(rail.find('button[aria-label="Pipelines"]').exists()).toBe(true)
     expect(rail.find('button[aria-label="Settings"]').exists()).toBe(true)
-    wrapper.unmount()
-  })
-
-  it('shows the empty status text without a run', async () => {
-    const wrapper = mount(App)
-    await flushPromises()
-
-    expect(wrapper.get('footer').text()).toContain('No run selected.')
     wrapper.unmount()
   })
 

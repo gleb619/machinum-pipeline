@@ -32,8 +32,10 @@ import { installDirtyGuard } from './lib/dirty-guard'
 import { type NotificationSeverity, useNotifications } from './lib/notifications'
 import { activeProjectId, navigateToProject } from './lib/project'
 import { type ProjectOption, fetchProjects } from './lib/projects-api'
+import type { LiveState } from './lib/transport/live'
 import {
   type LiveRun,
+  liveState,
   liveTier,
   mergeLiveRuns,
   onLiveState,
@@ -195,6 +197,8 @@ const runs = ref<RunInfo[]>([])
 const pipelineIds = ref<string[] | undefined>(undefined)
 const runIds = ref<string[] | undefined>(undefined)
 const routerCost = ref<number | undefined>(undefined)
+/** Live transport snapshot for the status bar (T441 ladder, T442 modal); empty until mounted. */
+const live = ref<LiveState | undefined>(undefined)
 
 /**
  * Standalone tool runs (`mt tool` path) opened from the graph drawer. Results are in-memory: a
@@ -1052,6 +1056,7 @@ async function loadRouterCost(): Promise<void> {
 }
 
 let disposeDirtyGuard: (() => void) | undefined
+let unsubscribeLive: (() => void) | undefined
 
 onMounted(() => {
   boot()
@@ -1065,6 +1070,11 @@ onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange)
   scheduleOfflinePoll()
   disposeDirtyGuard = installDirtyGuard(() => dirtyIds.value.length > 0)
+  // The shell owns the one app-wide transport; the status bar only renders what it reports.
+  live.value = liveState()
+  unsubscribeLive = onLiveState((state) => {
+    live.value = state
+  })
 })
 
 onBeforeUnmount(() => {
@@ -1074,6 +1084,7 @@ onBeforeUnmount(() => {
   unwatchLiveState?.()
   clearTimeout(runsRefreshTimer)
   clearTimeout(offlineTimer)
+  unsubscribeLive?.()
   disposeDirtyGuard?.()
   uiStore.dispose()
 })
@@ -1244,7 +1255,7 @@ onBeforeUnmount(() => {
           :state="statusRun?.state"
           :run-id="statusRun?.id"
           :router-cost="routerCost"
-          :sse="false"
+          :live="live"
         />
       </div>
     </div>

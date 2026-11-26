@@ -16,9 +16,14 @@ Estimated: -
 
 ## Steps
 
-- [ ] Show active run id/state and last inspect tail (`GET /api/runs/:id/inspect`).
-- [ ] Show dead letters/errors and a copyable last-error line; empty states are explicit.
-- [ ] Mount as a section of the T442 modal (start only after T442 lands).
+- [x] Show active run id/state and last inspect tail (`GET /api/runs/:id/inspect`).
+- [x] Show dead letters/errors and a copyable last-error line; empty states are explicit.
+- [x] Mount as a section of the T442 modal (start only after T442 lands).
+
+Delivered by [T442](T442-status-transport-modal.md): the `Active run` section of
+`packages/components/src/shell/StatusTransportModal.vue` (run id/state/pipeline/updated, `logTail`, dead letters plus
+failed checkpoint steps, one copy button for the last known error, explicit `No log lines.` / `No dead letters.` /
+`No run selected.` states, inspect error with retry). Tests: `StatusTransportModal.test.ts`.
 
 ## Done when
 

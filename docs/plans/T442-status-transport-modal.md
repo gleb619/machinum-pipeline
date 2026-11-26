@@ -27,13 +27,20 @@ Estimated: 45m
 
 ## Steps
 
-- [ ] Wire App.vue `:sse` (hardcoded false, ~1103) to the T441 transport state.
-- [ ] StatusBar.vue: button trigger, glyphs, aria attributes.
-- [ ] New `StatusTransportModal.vue` (Teleport, focus trap, scroll handling per spec).
-- [ ] Transport section + manual force/retry buttons; T402 content section.
-- [ ] Vitest component tests: open/close/Escape/backdrop, focus restore, scroll-lock cleanup, double-open, unmount while open.
-- [ ] Layout test: no document scrollbar growth; panel inside viewport at small sizes.
-- [ ] Pitfalls checked: scroll bleed, stuck lock, clipping by overflow-hidden footer (hence Teleport), z-index vs graph.
+- [x] Wire App.vue `:sse` (hardcoded false, ~1103) to the T441 transport state — `:live="live"` from
+      `liveState()` + `onLiveState()`, owned by the shell.
+- [x] StatusBar.vue: button trigger, glyphs, aria attributes.
+- [x] New `StatusTransportModal.vue` (Teleport, focus trap, scroll handling per spec).
+- [x] Transport section + manual force/retry buttons; T402 content section.
+- [x] Vitest component tests: open/close/Escape/backdrop, focus restore, scroll-lock cleanup, double-open, unmount while open.
+- [x] Layout test: no document scrollbar growth; panel inside viewport at small sizes — jsdom renders no layout, so the
+      test asserts the contract instead (`fixed inset-0 z-50`, `max-h-[min(24rem,80vh)]`, single internal
+      `overflow-auto overscroll-contain`, teleported out of the footer) and that the scroll lock is applied only when the
+      scrolling element actually overflows and is released on close/unmount.
+- [x] Pitfalls checked: scroll bleed, stuck lock, clipping by overflow-hidden footer (hence Teleport), z-index vs graph.
+
+Needed a T441 module extension for the buttons and the timestamp: `LiveTransport.force()` / `.retry()` and
+`LiveState.lastEventAt` (plus `forceLiveTier` / `retryLiveTransport` on the singleton).
 
 ## Done when
 

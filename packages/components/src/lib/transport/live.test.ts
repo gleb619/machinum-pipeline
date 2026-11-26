@@ -401,4 +401,114 @@ describe('live transport ladder', () => {
     expect(transport.state().nextUpgradeAt).not.toBeNull()
     transport.stop()
   })
+
+  it('stamps the time of the last applied event and reports it through onState', async () => {
+    let clock = 1_000
+    const server = fakeServer(async () => {
+      clock = 2_500
+      return new Response(
+        streamOf([snapshotFrame(3, [{ id: 'r1', state: 'running', rev: 'a' }])], { close: false }),
+        { status: 200 },
+      )
+    })
+    const transport = createLiveTransport({
+      fetchImpl: server.fetchImpl,
+      storage: memoryStorage(),
+      timings: TIMINGS,
+      now: () => clock,
+    })
+    const stamps: Array<number | null> = []
+    transport.onState((state) => stamps.push(state.lastEventAt))
+    expect(transport.state().lastEventAt).toBeNull()
+
+    transport.start()
+    await settle()
+
+    expect(transport.state().lastEventAt).toBe(2_500)
+    expect(stamps).toEqual([2_500])
+    transport.stop()
+  })
+
+  it('force restarts the ladder at the chosen tier and forgets the probe error', async () => {
+    const server = fakeServer(async () => new Promise<Response>(() => {}))
+    const storage = memoryStorage({ 'mt-live-tier': 'poll' })
+    const transport = createLiveTransport({
+      fetchImpl: server.fetchImpl,
+      storage,
+      timings: TIMINGS,
+    })
+    transport.start()
+    await settle()
+    // Upgrade probe fires at 1_000, its first-byte guard at +200 (probeFirstByteMs).
+    await vi.advanceTimersByTimeAsync(1_200)
+    await settle(4)
+    expect(transport.state().tier).toBe('poll')
+    expect(transport.state().lastError).toContain('no data')
+
+    transport.force('sse')
+    await settle()
+
+    expect(transport.state().tier).toBe('sse')
+    expect(transport.state().lastError).toBeNull()
+    expect(transport.state().failures).toBe(0)
+    expect(transport.state().nextUpgradeAt).toBeNull()
+    expect(storage.data.get('mt-live-tier')).toBe('sse')
+    transport.stop()
+  })
+
+  it('force to poll keeps the shared cursor and schedules the upgrade probe', async () => {
+    const server = fakeServer(async (url) => {
+      if (url.pathname.endsWith('/poll')) return new Promise<Response>(() => {})
+      return new Response(
+        streamOf([snapshotFrame(1, [{ id: 'r1', state: 'running', rev: 'a' }])], { close: false }),
+        { status: 200 },
+      )
+    })
+    const transport = createLiveTransport({
+      fetchImpl: server.fetchImpl,
+      storage: memoryStorage(),
+      timings: TIMINGS,
+    })
+    transport.start()
+    await settle()
+    expect(transport.state().since).toBe(1)
+
+    transport.force('poll')
+    await settle()
+
+    expect(transport.state().tier).toBe('poll')
+    expect(transport.state().nextUpgradeAt).not.toBeNull()
+    const poll = server.calls.find((call) => call.url.pathname.endsWith('/poll'))
+    expect(poll?.url.searchParams.get('since')).toBe('1')
+    transport.stop()
+  })
+
+  it('retry leaves offline for poll without waiting for the offline timer', async () => {
+    let down = true
+    const server = fakeServer(async () => {
+      if (down) throw new Error('server down')
+      return new Promise<Response>(() => {})
+    })
+    const transport = createLiveTransport({
+      fetchImpl: server.fetchImpl,
+      storage: memoryStorage({ 'mt-live-tier': 'poll' }),
+      timings: TIMINGS,
+    })
+    transport.start()
+    await settle()
+    await vi.advanceTimersByTimeAsync(100)
+    await settle()
+    expect(transport.state().tier).toBe('offline')
+    expect(transport.state().lastError).toContain('server down')
+
+    down = false
+    const calls = server.calls.length
+    transport.retry()
+    await settle()
+
+    expect(transport.state().tier).toBe('poll')
+    expect(transport.state().lastError).toBeNull()
+    expect(server.calls.length).toBe(calls + 1)
+    transport.stop()
+  })
 })

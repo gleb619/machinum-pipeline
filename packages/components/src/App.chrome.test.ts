@@ -1,11 +1,13 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { Pane } from 'splitpanes'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.vue'
 import { runTool, startRun } from './lib/api'
 import { fetchInspect, runInstall } from './lib/chrome-api'
+import { forceLiveTier, liveState, onLiveState } from './lib/transport/live-runs'
 import EditorPane from './panes/EditorPane.vue'
 import GraphPane from './panes/GraphPane.vue'
+import { idleLiveState } from './shell/transport-status'
 
 vi.mock('./graph/api', () => ({
   fetchPipelineGraph: vi.fn().mockResolvedValue({
@@ -102,6 +104,26 @@ vi.mock('./lib/transport/live-runs', async (importOriginal) => ({
   liveTier: () => 'sse',
 }))
 
+// The shell owns the app-wide transport; these tests never open a socket.
+vi.mock('./lib/transport/live-runs', () => ({
+  runsTransport: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() })),
+  resetRunsTransport: vi.fn(),
+  runsFromEvent: vi.fn(() => []),
+  subscribeLiveRuns: vi.fn(() => () => {}),
+  onLiveState: vi.fn(() => () => {}),
+  liveTier: vi.fn(() => 'sse'),
+  liveState: vi.fn(() => ({
+    tier: 'sse',
+    since: 0,
+    failures: 0,
+    lastError: null,
+    nextUpgradeAt: null,
+    lastEventAt: null,
+  })),
+  forceLiveTier: vi.fn(),
+  retryLiveTransport: vi.fn(),
+}))
+
 if (typeof globalThis.ResizeObserver === 'undefined') {
   globalThis.ResizeObserver = class {
     observe(): void {}
@@ -119,6 +141,80 @@ function tabTitles(wrapper: ReturnType<typeof mount>): string[] {
 beforeEach(() => {
   window.localStorage.clear()
   window.history.replaceState(null, '', '/')
+})
+
+describe('App transport status', () => {
+  afterEach(() => {
+    vi.mocked(liveState).mockReturnValue(idleLiveState())
+    document.body.innerHTML = ''
+  })
+
+  it('shows the empty status text without a run', async () => {
+    const wrapper = mount(App)
+    await flushPromises()
+
+    expect(wrapper.get('footer').text()).toContain('No run selected.')
+    wrapper.unmount()
+  })
+
+  it('draws the connection segment as the modal trigger', async () => {
+    const wrapper = mount(App)
+    await flushPromises()
+
+    const sse = wrapper.get('[data-testid="status-sse"]')
+    expect(sse.element.tagName.toLowerCase()).toBe('button')
+    expect(sse.attributes('aria-haspopup')).toBe('dialog')
+    expect(sse.attributes('aria-expanded')).toBe('false')
+    expect(sse.text()).toContain('sse live')
+    expect(onLiveState).toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('shows the transport tier from the live feed', async () => {
+    vi.mocked(liveState).mockReturnValue({ ...idleLiveState(), tier: 'poll', failures: 1 })
+    const wrapper = mount(App)
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="status-sse"]').text()).toContain('polling')
+    wrapper.unmount()
+  })
+
+  it('opens the transport modal from the status bar and closes it on Escape', async () => {
+    vi.mocked(liveState).mockReturnValue({
+      ...idleLiveState(),
+      tier: 'poll',
+      lastError: 'sse: HTTP 502',
+    })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const wrapper = mount(App, { attachTo: host })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="status-sse"]').trigger('click')
+    expect(wrapper.get('[data-testid="status-sse"]').attributes('aria-expanded')).toBe('true')
+    const modal = document.querySelector('[data-testid="status-sse-modal"]')
+    expect(modal).not.toBeNull()
+    expect(modal?.textContent).toContain('sse: HTTP 502')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(document.querySelector('[data-testid="status-sse-modal"]')).toBeNull()
+    expect(document.activeElement).toBe(host.querySelector('[data-testid="status-sse"]'))
+    wrapper.unmount()
+    host.remove()
+  })
+
+  it('routes the force button to the shared transport', async () => {
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="status-sse"]').trigger('click')
+    document
+      .querySelector('[data-testid="status-sse-modal-force-poll"]')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(forceLiveTier).toHaveBeenCalledWith('poll')
+    wrapper.unmount()
+  })
 })
 
 describe('App chrome', () => {

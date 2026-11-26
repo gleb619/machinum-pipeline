@@ -1,14 +1,21 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { TEXT, money, stateColor, stateLabel } from '../lib/contract'
+import type { LiveState, LiveTier } from '../lib/transport/live'
 import { shortRunId } from '../workspace/routes'
+import StatusTransportModal from './StatusTransportModal.vue'
 import { ICONS, type IconName } from './icons'
+import { TIER_CLASS, TIER_GLYPH, TIER_HINT, TIER_LABEL, idleLiveState } from './transport-status'
 
 /**
  * Studio status bar (layout.md §10.7).
  *
  * One line: state icon + STATE, run id, step, items, router cost, then the connection and cursor
  * on the right. Without a run the line carries the §6 empty text.
+ *
+ * The connection segment is a button opening the transport status modal (T442). It teleports to
+ * `body` on purpose: this row is a flex child of an `overflow-hidden` root, so an in-place panel
+ * would be clipped by the footer.
  */
 const props = defineProps<{
   /** Run state (§5). */
@@ -19,10 +26,13 @@ const props = defineProps<{
   items?: number
   /** Router cost today, in USD. */
   routerCost?: number
-  /** SSE subscription is live. */
-  sse?: boolean
+  /** Live transport snapshot (T441); `sse` until the ladder reports otherwise. */
+  live?: LiveState
   cursor?: { line: number; col: number }
 }>()
+
+const trigger = ref<HTMLButtonElement | null>(null)
+const statusOpen = ref(false)
 
 /** Solid playback glyphs from the shared shell set (same source as `toolbar-pause`). */
 const STATE_ICONS: Readonly<Record<string, IconName>> = {
@@ -50,6 +60,29 @@ const stateIcon = computed<readonly string[]>(() => {
   const shared = STATE_ICONS[props.state]
   return shared ? ICONS[shared] : (LOCAL_STATE_ICONS[props.state] ?? FALLBACK_STATE_ICON)
 })
+
+const live = computed<LiveState>(() => props.live ?? idleLiveState())
+const tier = computed<LiveTier>(() => live.value.tier)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const sseGlyph = computed(() => TIER_GLYPH[tier.value])
+const sseLabel = computed(() => TIER_LABEL[tier.value])
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const sseClass = computed(() => TIER_CLASS[tier.value])
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const sseHint = computed(() => `${sseLabel.value}: ${TIER_HINT[tier.value]}`)
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function toggleStatus(): void {
+  statusOpen.value = !statusOpen.value
+}
+
+/** The trigger owns the focus restore; the modal never touches the element that opened it. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onStatusOpenChange(open: boolean): void {
+  statusOpen.value = open
+  if (open) return
+  void nextTick(() => trigger.value?.focus())
+}
 </script>
 
 <template>
@@ -85,7 +118,28 @@ const stateIcon = computed<readonly string[]>(() => {
 
     <span class="flex-1" />
 
-    <span data-testid="status-sse" class="font-mono">SSE {{ sse ? '●' : '○' }}</span>
+    <button
+      type="button"
+      ref="trigger"
+      data-testid="status-sse"
+      class="shrink-0 rounded px-1 font-mono hover:bg-gray-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-400"
+      :class="sseClass"
+      aria-haspopup="dialog"
+      :aria-expanded="statusOpen"
+      :aria-label="sseHint"
+      :title="`${sseHint} Click for details.`"
+      @click="toggleStatus"
+    >
+      <span aria-hidden="true">{{ sseGlyph }}</span> {{ sseLabel }}
+    </button>
     <span v-if="cursor" class="font-mono">Ln {{ cursor.line }}, Col {{ cursor.col }}</span>
+
+    <StatusTransportModal
+      :open="statusOpen"
+      :live="live"
+      :run-id="runId"
+      :run-state="state"
+      @update:open="onStatusOpenChange"
+    />
   </footer>
 </template>

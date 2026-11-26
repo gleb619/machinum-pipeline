@@ -116,3 +116,13 @@ export function liveState(): LiveState {
 export function onLiveState(sink: (state: LiveState) => void): () => void {
   return runsTransport().onState(sink)
 }
+
+/** Force a tier now (status modal); the automatic ladder rules still apply afterwards. */
+export function forceLiveTier(tier: Exclude<LiveTier, 'offline'>): void {
+  runsTransport().force(tier)
+}
+
+/** Retry the current tier immediately instead of waiting for the backoff timer. */
+export function retryLiveTransport(): void {
+  runsTransport().retry()
+}

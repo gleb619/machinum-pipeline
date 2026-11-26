@@ -37,6 +37,8 @@ export interface LiveState {
   lastError: string | null
   /** When the next SSE upgrade probe fires, while `tier === 'poll'`. */
   nextUpgradeAt: number | null
+  /** When the last event was applied (client clock); `null` before the first one (T442 modal). */
+  lastEventAt: number | null
 }
 
 export interface LiveTimings {
@@ -75,9 +77,20 @@ export interface LiveTransport {
   start(): void
   stop(): void
   subscribe(topic: string, sink: LiveSink): () => void
-  /** Subscribe to tier/error changes; fires only when those change, not on every event. */
+  /**
+   * Subscribe to status changes; fires when the tier, the failure count, the last error, the next
+   * upgrade or the last event time changed — not on every duplicate snapshot.
+   */
   onState(sink: (state: LiveState) => void): () => void
   state(): LiveState
+  /**
+   * Manual tier override from the status modal (T442): jump to `tier` now, resetting the ladder.
+   * The automatic downgrade rules still apply afterwards, so a forced tier that keeps failing
+   * falls back on its own.
+   */
+  force(tier: Exclude<LiveTier, 'offline'>): void
+  /** Retry the current tier immediately (from `offline`, the poll tier, as the timer would). */
+  retry(): void
 }
 
 export const LIVE_DEFAULTS: LiveTimings = {
@@ -170,6 +183,7 @@ export function createLiveTransport(options: LiveTransportOptions = {}): LiveTra
     failures: 0,
     lastError: null,
     nextUpgradeAt: null,
+    lastEventAt: null,
   }
 
   let running = false
@@ -215,7 +229,8 @@ export function createLiveTransport(options: LiveTransportOptions = {}): LiveTra
       next.tier !== state.tier ||
       next.failures !== state.failures ||
       next.lastError !== state.lastError ||
-      next.nextUpgradeAt !== state.nextUpgradeAt
+      next.nextUpgradeAt !== state.nextUpgradeAt ||
+      next.lastEventAt !== state.lastEventAt
     Object.assign(state, next)
     if (changed) emit()
   }
@@ -261,6 +276,7 @@ export function createLiveTransport(options: LiveTransportOptions = {}): LiveTra
         }
       }
     }
+    setState({ lastEventAt: now() })
   }
 
   function activate(tier: LiveTier): void {
@@ -274,10 +290,15 @@ export function createLiveTransport(options: LiveTransportOptions = {}): LiveTra
     }
   }
 
-  function enter(tier: LiveTier): void {
+  function enter(tier: LiveTier, clearError = false): void {
     epoch += 1
     teardown()
-    setState({ tier, failures: 0, nextUpgradeAt: null })
+    setState({
+      tier,
+      failures: 0,
+      nextUpgradeAt: null,
+      ...(clearError ? { lastError: null } : {}),
+    })
     persist(tier)
     if (running) activate(tier)
   }
@@ -460,9 +481,21 @@ export function createLiveTransport(options: LiveTransportOptions = {}): LiveTra
     teardown()
   }
 
+  /** Manual override from the status modal: restart the ladder at `tier`, forgetting the last error. */
+  function force(tier: Exclude<LiveTier, 'offline'>): void {
+    enter(tier, true)
+  }
+
+  /** Retry now instead of waiting for the backoff/offline timer. */
+  function retry(): void {
+    enter(state.tier === 'offline' ? 'poll' : state.tier, true)
+  }
+
   return {
     start,
     stop,
+    force,
+    retry,
     subscribe(topic, sink) {
       let set = sinks.get(topic)
       if (set === undefined) {
