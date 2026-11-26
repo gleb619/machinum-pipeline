@@ -5,6 +5,17 @@ import type { AgentConfigOptions, PiAgentModel, ResolvedAgentConfig } from './ty
 /** Default vault entry name; `MT_AGENT_VAULT` overrides it. */
 export const DEFAULT_AGENT_VAULT = 'agent'
 
+/**
+ * The agent endpoint cannot be resolved from the vault / options. Callers (the webui API)
+ * map this to a 4xx: it is a configuration problem, never a server fault.
+ */
+export class AgentConfigError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'AgentConfigError'
+  }
+}
+
 const PROVIDER_DEFAULT_MODEL: Record<string, string> = {
   ollama: 'deepseek-v4.1-flash:cloud',
   openrouter: 'openai/gpt-4o-mini',
@@ -61,9 +72,19 @@ export async function resolveAgentConfig(
 ): Promise<ResolvedAgentConfig> {
   const env = options.env ?? process.env
   const vaultName = options.vaultName ?? nonEmpty(env.MT_AGENT_VAULT) ?? DEFAULT_AGENT_VAULT
-  const vault = await loadVault(options.cwd, env)
+  // Resolve only the entry this agent uses: an unrelated broken ref elsewhere in the user
+  // vault (e.g. `embed:` without a provisioned store) must not fail the agent session.
+  let vault: Awaited<ReturnType<typeof loadVault>>
+  try {
+    vault = await loadVault(options.cwd, env, { only: [vaultName] })
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    throw new AgentConfigError(`Vault entry "${vaultName}": ${detail}`)
+  }
   const entry = Object.hasOwn(vault.entries, vaultName) ? vault.entries[vaultName] : undefined
-  if (!entry) throw new Error(missingEntryMessage(vaultName, Object.keys(vault.entries)))
+  if (!entry) {
+    throw new AgentConfigError(missingEntryMessage(vaultName, Object.keys(vault.entries)))
+  }
 
   const modelId =
     options.model ??
@@ -71,12 +92,12 @@ export async function resolveAgentConfig(
     nonEmpty(env.MT_LLM_MODEL) ??
     modelFor(entry, env)
   if (!modelId) {
-    throw new Error(
+    throw new AgentConfigError(
       `Vault entry "${vaultName}" has no model. Set defaultModel/models on the entry or MT_AGENT_MODEL.`,
     )
   }
   if (entry.models && !entry.models.includes(modelId)) {
-    throw new Error(
+    throw new AgentConfigError(
       `Model "${modelId}" is not listed for vault entry "${vaultName}". Available models: ${
         entry.models.join(', ') || '(none)'
       }`,
@@ -85,7 +106,7 @@ export async function resolveAgentConfig(
 
   const baseUrl = baseUrlFor(entry, env)
   if (!baseUrl) {
-    throw new Error(
+    throw new AgentConfigError(
       `Vault entry "${vaultName}" (provider ${entry.provider}) has no baseUrl. Set baseUrl on the entry or MT_OLLAMA_URL / MT_ROUTER_URL.`,
     )
   }

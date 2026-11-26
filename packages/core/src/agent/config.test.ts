@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { resolveAgentConfig } from './config.js'
+import { AgentConfigError, resolveAgentConfig } from './config.js'
 
 let dir: string
 let vaultPath: string
@@ -82,5 +82,23 @@ describe('resolveAgentConfig', () => {
     const config = await resolveAgentConfig({ cwd: dir, env: { MT_VAULT: vaultPath } })
     expect(config.apiKey).toBe('vlt:agent-key')
     expect(config.dummyApiKey).toBe(false)
+  })
+
+  it('ignores an unrelated entry whose embedded ref cannot be resolved', async () => {
+    await writeVault({
+      'openrouter-loop': { provider: 'openrouter', apiKey: 'embed:missing' },
+      agent: OLLAMA,
+    })
+    const env = { MT_VAULT: vaultPath, MT_EMBED_PATH: join(dir, 'no-store.json') }
+    const config = await resolveAgentConfig({ cwd: dir, env })
+    expect(config.vaultName).toBe('agent')
+    expect(config.dummyApiKey).toBe(true)
+  })
+
+  it('reports the agent entry itself as a config error when its embed store is absent', async () => {
+    await writeVault({ agent: { ...OLLAMA, apiKey: 'embed:missing' } })
+    const env = { MT_VAULT: vaultPath, MT_EMBED_PATH: join(dir, 'no-store.json') }
+    await expect(resolveAgentConfig({ cwd: dir, env })).rejects.toThrow(AgentConfigError)
+    await expect(resolveAgentConfig({ cwd: dir, env })).rejects.toThrow(/mt vault embed-add/)
   })
 })

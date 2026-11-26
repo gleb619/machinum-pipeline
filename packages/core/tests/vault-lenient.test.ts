@@ -101,6 +101,18 @@ describe('lenient vault loading', () => {
     )
   })
 
+  it('only resolves the requested entries, leaving unrelated refs untouched', async () => {
+    await setEmbedSecret({ name: 'ok', secret: SECRET })
+    await writeVault({
+      used: { provider: 'openai', apiKey: 'embed:ok' },
+      unrelated: { provider: 'openrouter', apiKey: 'embed:missing' },
+    })
+    const vault = await loadVault(dir, process.env, { only: ['used'] })
+    expect(vault.entries.used?.apiKey).toBe(SECRET)
+    // Unrelated entry keeps its raw ref and never blocks the load.
+    expect(vault.entries.unrelated?.apiKey).toBe('embed:missing')
+  })
+
   it('onResolveError keeps both apiKey and apiKeys untouched for a failing entry', async () => {
     await setEmbedSecret({ name: 'ok', secret: SECRET })
     const failures: Array<[string, string]> = []

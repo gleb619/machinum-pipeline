@@ -153,6 +153,7 @@ export async function loadVault(
         MT_PROJECT_ROOT: env.MT_PROJECT_ROOT ?? resolve(projectRoot),
       },
       options.onResolveError,
+      options.only,
     )
   }
   return vault
@@ -169,8 +170,11 @@ async function resolveSecretRefs(
   vault: Vault,
   env: Record<string, string | undefined>,
   onResolveError?: (name: string, error: Error) => void,
+  only?: readonly string[],
 ): Promise<void> {
+  const selected = only === undefined ? undefined : new Set(only)
   for (const [name, entry] of Object.entries(vault.entries)) {
+    if (selected !== undefined && !selected.has(name)) continue
     try {
       // Resolve into locals first: a partial failure leaves both fields untouched.
       const apiKey =

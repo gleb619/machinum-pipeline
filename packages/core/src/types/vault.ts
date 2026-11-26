@@ -13,6 +13,12 @@ export interface LoadVaultOptions {
    * failing entry throws (strict mode, e.g. for validation commands).
    */
   onResolveError?: (name: string, error: Error) => void
+  /**
+   * Resolve refs for these entries only. Callers that need one entry (e.g. the agent's
+   * endpoint) use this so an unrelated broken ref elsewhere in the vault cannot fail them.
+   * Unknown names are ignored. Omitted = every entry.
+   */
+  only?: readonly string[]
 }
 
 export interface ResolvedVaultRef {

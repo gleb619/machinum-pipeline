@@ -21,6 +21,7 @@ describe('agent public API', () => {
     expect(typeof core.createAgentRuntime).toBe('function')
     expect(typeof core.loadPiModules).toBe('function')
     expect(typeof core.resolveAgentConfig).toBe('function')
+    expect(typeof core.AgentConfigError).toBe('function')
     expect(typeof core.createAgentTools).toBe('function')
     expect(typeof core.runAgentTool).toBe('function')
     expect(typeof core.buildSystemPrompt).toBe('function')

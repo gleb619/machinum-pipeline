@@ -4,7 +4,7 @@
  * Pi itself is optional and imported lazily by `createAgentRuntime`; importing
  * this module never loads `@mariozechner/*`.
  */
-export { DEFAULT_AGENT_VAULT, resolveAgentConfig } from './config.js'
+export { AgentConfigError, DEFAULT_AGENT_VAULT, resolveAgentConfig } from './config.js'
 export { MT_AGENT_TOOL_NAMES, createAgentTools, runAgentTool } from './tools.js'
 export type { MtAgentToolName } from './tools.js'
 export { agentToolNames, buildSystemPrompt } from './prompt.js'

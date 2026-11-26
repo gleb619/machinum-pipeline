@@ -97,7 +97,8 @@ export function assertAgentWebEnabled(): void {
   if (!agentWebEnabled()) {
     throw createError({
       statusCode: 403,
-      statusMessage: 'Agent API disabled by MT_AGENT_WEB=0; unset it or set MT_AGENT_WEB=1 to enable it',
+      statusMessage:
+        'Agent API disabled by MT_AGENT_WEB=0; unset it or set MT_AGENT_WEB=1 to enable it',
     })
   }
 }
@@ -203,12 +204,22 @@ export async function createAgentSession(
   input: CreateAgentSessionInput,
 ): Promise<AgentSessionView> {
   assertAgentWebEnabled()
-  const runtime = await factory({
-    cwd: input.cwd,
-    mode: input.mode ?? 'assist',
-    ...(input.model === undefined ? {} : { model: input.model }),
-    ...(input.vaultName === undefined ? {} : { vaultName: input.vaultName }),
-  })
+  let runtime: AgentRuntime
+  try {
+    runtime = await factory({
+      cwd: input.cwd,
+      mode: input.mode ?? 'assist',
+      ...(input.model === undefined ? {} : { model: input.model }),
+      ...(input.vaultName === undefined ? {} : { vaultName: input.vaultName }),
+    })
+  } catch (error) {
+    // A vault/endpoint problem is a user configuration error, not a server fault: return the
+    // actionable message (including the `mt vault embed-add` hint) as a 4xx instead of a 500.
+    if (error instanceof Error && error.name === 'AgentConfigError') {
+      throw createError({ statusCode: 400, statusMessage: error.message })
+    }
+    throw error
+  }
   const now = new Date().toISOString()
   const session: Session = {
     view: {
