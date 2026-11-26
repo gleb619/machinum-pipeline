@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadGlobalContext } from '../src/config.js'
 import { setEmbedSecret } from '../src/secrets.js'
 import type { Vault } from '../src/types.js'
-import { loadVault } from '../src/vault.js'
+import { loadVault, resolveVaultRef } from '../src/vault.js'
 
 const SECRET = 'sk-or-v1-LENIENTSUPERSECRET9999'
 
@@ -64,6 +64,27 @@ describe('lenient vault loading', () => {
       expect(warnings[0]).toContain('is not resolved')
       expect(warnings[0]).not.toContain(SECRET)
       expect(written.join('')).not.toContain(SECRET)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('stays quiet when the embedded store file is absent (optional ref)', async () => {
+    await writeVault({ optional: { provider: 'openrouter', apiKey: 'embed:nowhere' } })
+    const written: string[] = []
+    const spy = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      written.push(String(chunk))
+      return true
+    })
+
+    try {
+      const ctx = await loadGlobalContext(dir)
+      // The raw ref is kept so the entry fails only when a run actually uses it.
+      expect(ctx.vault?.entries.optional?.apiKey).toBe('embed:nowhere')
+      expect(written.filter((line) => line.includes('[WARN]'))).toEqual([])
+      expect(() => resolveVaultRef(ctx.vault as Vault, 'vault://optional')).toThrow(
+        /unresolved secret ref/,
+      )
     } finally {
       spy.mockRestore()
     }

@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { atomicWriteFile } from './atomic.js'
 import { readJsonOrThrow } from './json-file.js'
-import { isEmbedRef, resolveEmbedValue } from './secrets.js'
+import { EmbedStoreMissingError, isEmbedRef, resolveEmbedValue } from './secrets.js'
 import type { LoadVaultOptions, ResolvedVaultRef, Vault, VaultEntry, VaultRef } from './types.js'
 
 /**
@@ -182,6 +182,10 @@ async function resolveSecretRefs(
       if (apiKey !== undefined) entry.apiKey = apiKey
       if (apiKeys !== undefined) entry.apiKeys = apiKeys
     } catch (err) {
+      // Lenient mode: a store that was never provisioned is the same as "entry not found".
+      // Keep the raw ref (it fails loudly when `resolveVaultRef` actually needs it) and stay
+      // quiet - an optional ref must not warn on every run start.
+      if (onResolveError !== undefined && err instanceof EmbedStoreMissingError) continue
       const message = err instanceof Error ? err.message : String(err)
       if (onResolveError === undefined) throw new Error(`Vault entry "${name}": ${message}`)
       onResolveError(name, new Error(message))
@@ -363,6 +367,18 @@ export function resolveVaultRef(vault: Vault, ref: string): ResolvedVaultRef {
       `Vault ref "${ref}": unknown entry "${parsed.entry}". Available entries: ${
         names.length ? names.join(', ') : '(none)'
       }.${searched.length ? ` Searched: ${searched.join(', ')}.` : ''}`,
+    )
+  }
+  // Lenient loading keeps a raw ref when its store was absent. Using such an entry must fail
+  // loudly instead of sending the literal `embed:...` string as an API key.
+  const unresolved = [found.apiKey, ...(found.apiKeys ?? [])].filter(
+    (value): value is string => value !== undefined && isSecretRef(value),
+  )
+  if (unresolved.length > 0) {
+    throw new Error(
+      `Vault ref "${ref}": entry "${parsed.entry}" has unresolved secret ref ${unresolved
+        .map((value) => `"${value}"`)
+        .join(', ')}. Provision the secret store or remove the ref.`,
     )
   }
   const model = parsed.model ?? found.defaultModel

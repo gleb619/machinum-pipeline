@@ -27,6 +27,21 @@ async function fileSignature(path: string): Promise<string> {
 }
 
 /**
+ * The configured embedded store file does not exist. Callers that load vault refs
+ * leniently treat this like "entry not found": an optional store that was never
+ * provisioned must not warn on every run; resolving a ref that actually needs it
+ * still throws (see resolveVaultRef).
+ */
+export class EmbedStoreMissingError extends Error {
+  constructor(readonly path: string) {
+    super(
+      `Embedded store not found at ${path}. Set MT_EMBED_PATH or add a secret with \`mt vault embed-add <name>\`.`,
+    )
+    this.name = 'EmbedStoreMissingError'
+  }
+}
+
+/**
  * Open (and memoize per path + mtime + size + password fingerprint) the configured
  * store. Concurrent callers share one load; a failed load is not cached. Never mutate the
  * returned value: writers clone first.
@@ -38,11 +53,7 @@ export async function openStore(path: string, password: string): Promise<StoreDa
     signature = `${await fileSignature(path)}:${fingerprint}`
   } catch (err) {
     const code = (err as { code?: string }).code
-    if (code === 'ENOENT') {
-      throw new Error(
-        `Embedded store not found at ${path}. Set MT_EMBED_PATH or add a secret with \`mt vault embed-add <name>\`.`,
-      )
-    }
+    if (code === 'ENOENT') throw new EmbedStoreMissingError(path)
     throw new Error(`Cannot read embedded store ${path}: ${code ?? 'unknown error'}`)
   }
   const key = resolve(path)

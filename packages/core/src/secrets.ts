@@ -26,7 +26,7 @@ export {
   writeMasterKeyFile,
 } from './secrets/paths.js'
 export type { MasterKeySource } from './secrets/paths.js'
-export { createEmbedStore, resetEmbedCache } from './secrets/store.js'
+export { EmbedStoreMissingError, createEmbedStore, resetEmbedCache } from './secrets/store.js'
 export {
   getEmbedSecret,
   listEmbedEntries,
