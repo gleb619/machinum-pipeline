@@ -11,6 +11,17 @@ export {
   type GitCommitOptions,
 } from '../modification/git-tools.js'
 export {
+  COMMIT_MESSAGE_MAX_LENGTH,
+  commitTiming,
+  createGitMessageCreator,
+  createMetricsAround,
+  gitMessageCreator,
+  metricsAround,
+  summarizeItem,
+  type MetricsAroundOptions,
+  type MetricsAroundPayload,
+} from '../modification/slot-tools.js'
+export {
   readDoc,
   writeDoc,
   parseCsvRows,

@@ -50,6 +50,7 @@ export {
   createGitWorktreeTarget,
 } from './git-worktree.js'
 export { createBookTarget } from './book.js'
+export { gitSlotTemplateSource, metricsSlotTemplateSource } from './slot-templates.js'
 
 // Side-effect imports — register schemes with the URI registry
 import './jsonl.js'

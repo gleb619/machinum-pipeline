@@ -1,5 +1,9 @@
 import { registry } from '@mt/core'
-import { createGitSource, createGitTarget } from '@mt/core/engine/git-inplace.js'
+import type { ExchangeInput, ParsedUri, Source, SourceContext, Target } from '@mt/core'
+import {
+  createGitSource as createCoreGitSource,
+  createGitTarget as createCoreGitTarget,
+} from '@mt/core/engine/git-inplace.js'
 import {
   createGitWorktreeSource,
   createGitWorktreeTarget,
@@ -15,11 +19,52 @@ import { annotateWaypoint } from './registration.js'
  * One scheme, two modes, dispatched by query param:
  * - `git://<path>?via=<scheme>&branch=…&commit=on-close` — worktree mode
  * - `git://?inner=<endpoint>&commit=on-close` — in-place mode (slot templates)
+ * - `git://?slot=<name>` — a slot-template hole (definition-time only, see below)
  */
 export { GitWorktreeSource, GitWorktreeTarget } from '@mt/core/engine/git-worktree-source.js'
 export { createGitWorktreeSource, createGitWorktreeTarget }
 export { GitInplaceSource, GitInplaceTarget } from '@mt/core/engine/git-inplace.js'
-export { createGitSource, createGitTarget }
+
+/**
+ * `git://?slot=<name>` without `via`/`inner` is a template hole: `applyTemplate` replaces
+ * the whole endpoint URI with `git://?slot=<name>&inner=<host endpoint>` when it binds a
+ * host pipeline, so resolution only has to succeed at definition time. The placeholder is
+ * discarded by the builder (string endpoints keep only their URI) and must never run.
+ */
+function isSlotHole(uri: ParsedUri): boolean {
+  return typeof uri.query.slot === 'string' && !uri.query.via && uri.query.inner === undefined
+}
+
+function slotHoleError(uri: ParsedUri): Error {
+  return new Error(
+    `git:// slot hole '${uri.raw}' cannot run on its own — it is filled by applyTemplate when a host pipeline is bound`,
+  )
+}
+
+/** Source factory for `git://`: worktree, in-place, or a definition-time slot hole. */
+export function createGitSource<T>(uri: ParsedUri): Source<T> {
+  if (!isSlotHole(uri)) return createCoreGitSource<T>(uri)
+  return {
+    uri: uri.raw,
+    lifestyle: 'resumable',
+    start(_ctx: SourceContext): AsyncIterable<ExchangeInput<T>> {
+      throw slotHoleError(uri)
+    },
+  }
+}
+
+/** Target factory for `git://`: worktree, in-place, or a definition-time slot hole. */
+export function createGitTarget<T>(uri: ParsedUri): Target<T> {
+  if (!isSlotHole(uri)) return createCoreGitTarget<T>(uri)
+  return {
+    uri: uri.raw,
+    async open(): Promise<void> {
+      throw slotHoleError(uri)
+    },
+    async write(): Promise<void> {},
+    async close(): Promise<void> {},
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Module-level side effect: register git scheme
