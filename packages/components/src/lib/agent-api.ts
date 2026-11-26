@@ -45,7 +45,7 @@ export class AgentApiError extends Error {
  * the server has no `AgentRuntime`. `null` means "show the raw error instead".
  */
 export function agentErrorHint(status: number): string | null {
-  if (status === 403) return 'Agent API is off. Unset MT_AGENT_WEB=0 to enable it.'
+  if (status === 403) return 'Agent API is off (MT_AGENT_WEB=0). Unset it or set MT_AGENT_WEB=1.'
   if (status === 503) return 'Agent runtime is unavailable on this server.'
   return null
 }

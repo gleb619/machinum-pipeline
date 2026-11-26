@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.45.0 | 2026-11-26 -->
+<!-- skill-version: 1.46.0 | 2026-11-26 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters}.md -->
 
 # mt (machinum-pipeline) for coding agents
@@ -372,9 +372,10 @@ mt agent -p "list runs" --json                 # every AgentEvent as one JSON li
 - The single-file binary does **not** embed Pi and cannot load it at runtime (Bun's compiled-binary
   resolver ignores package.json `exports`); `mt agent` there reports the optional-dependency error.
   Use the npm install of `mt` (Node) or the dev docker container for the agent.
-- The docker compose **dev** stack (`mt-web`) enables the agent by default (`MT_AGENT_WEB=1`) and seeds
-  the `agent` vault entry once — provider `ollama`, default model `deepseek-v4.1-flash:cloud`, no key.
-  The endpoint comes from `MT_OLLAMA_URL`. The prod binary service does not run the agent.
+- The webui agent API is **on by default**; `MT_AGENT_WEB=0` (or `false`) is the only opt-out and makes
+  every `/api/agent/*` route a 403. The docker compose **dev** stack (`mt-web`) passes `${MT_AGENT_WEB:-1}`
+  and seeds the `agent` vault entry once — provider `ollama`, default model `deepseek-v4.1-flash:cloud`,
+  no key. The endpoint comes from `MT_OLLAMA_URL`. The prod binary service does not run the agent.
 - The same agent is reachable over MCP: `mt mcp` serves `agent_init` (create the session, `mode`
   `book` by default) and `agent_prompt` (one turn → `{ text, tools }`).
 

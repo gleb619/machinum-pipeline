@@ -97,7 +97,7 @@ export function assertAgentWebEnabled(): void {
   if (!agentWebEnabled()) {
     throw createError({
       statusCode: 403,
-      statusMessage: 'Agent API disabled; unset MT_AGENT_WEB=0 to enable it',
+      statusMessage: 'Agent API disabled by MT_AGENT_WEB=0; unset it or set MT_AGENT_WEB=1 to enable it',
     })
   }
 }
