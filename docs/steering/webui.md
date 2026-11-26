@@ -108,6 +108,13 @@ Two read-only routes feed the UI pipeline viewer. Both take one query parameter,
   descriptions/cardinality/retry/onError/warnings). Same declared-path whitelist and error table;
   the module is imported with an mtime cache-bust so an edited file explains its new steps. No
   Runner and no run directory.
+- `GET /api/editor/typings` -> `{ schemaVersion, version, etag, files, compilerOptions, packages }`.
+  The real `dist/**/*.d.ts` of `@mt/{core,common,tools,waypoint,filters}` plus each `package.json`,
+  cached in process on package/dist mtimes and served with a strong `ETag` (bodyless `304`). The
+  studio's Monaco worker registers every file at `file:///<path>` and resolves `@mt/*` through
+  `compilerOptions.paths`; the client caches the payload in `localStorage` and falls back to the
+  curated `MT_CORE_TYPINGS_FALLBACK` when the request fails. Editor diagnostics therefore match
+  `tsc`, and `pnpm typecheck:samples` keeps that promise honest (T447/T448).
 
 `declared` is matched on *resolved* paths, so `pipelines/books.ts`, `./pipelines/books.ts` and the
 absolute path `GET /api/pipelines` returns all resolve to the same declaration; the response echoes
