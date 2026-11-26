@@ -81,7 +81,7 @@ merge, and the merge report must state the `pnpm test:gpu` result (or why it cou
   Needs `wrkflw` and Docker; missing either **fails** (never silent skip). `WRKFLW_GUARD_SKIP=1` is a loud, explicit
   opt-out (exit 0 but prints `RESULT=SKIPPED`, never GREEN) that must be stated in the merge note. `WRKFLW_JOBS="a b"` / `--jobs` / `--all` override the job set.
 - wrkflw limits (v0.8.0, empirical): jobs run on bare `ubuntu:latest` (no node/corepack/shellcheck/docker CLI).
-  `lint`, `typecheck`, `test`, `binary` fail at the composite `.github/actions/setup` (`corepack enable`: command not found),
+  `lint`, `typecheck`, `test`, `binary` fail at the shared `.github/actions/setup` action (`corepack enable`: command not found),
   `docker` fails (needs `binary`, docker-in-docker). Those stay covered by `pnpm lint`/`typecheck`/`test`/`smoke:bin`.
   No `--dry-run` exists; `validate` is the dry check. `--event` needs `--diff`/`--changed-files`, so the guard omits it.
 

@@ -76,13 +76,4 @@ describe('UC-23 — git:// scheme registration (end-to-end resolution)', () => {
   it('git:// without via throws a clear error naming the param', () => {
     expect(() => registry.resolveSource('git://./x.jsonl')).toThrow(/'via' query param/)
   })
-
-  it('git+jsonl:// alias is rejected with a clear error', () => {
-    expect(() => registry.resolveSource('git+jsonl://./x.jsonl')).toThrow(
-      /Invalid URI scheme 'git\+jsonl'/,
-    )
-    expect(() => registry.resolveTarget('git+jsonl://./x.jsonl')).toThrow(
-      /Invalid URI scheme 'git\+jsonl'/,
-    )
-  })
 })

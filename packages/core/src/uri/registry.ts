@@ -454,12 +454,6 @@ export class UriRegistry {
    * Supports schemes like 'jsonl://path?key=val'.
    */
   parse(uri: string): ParsedUri {
-    const plusScheme = uri.match(/^([a-zA-Z][a-zA-Z0-9.-]*\+[a-zA-Z0-9+.-]*):/)
-    if (plusScheme) {
-      throw new Error(
-        `Invalid URI scheme '${plusScheme[1]}' — '+' is not allowed in a scheme (URI: ${uri}). Use 'git://<path>?via=<scheme>' to layer schemes.`,
-      )
-    }
     // Standard parsing: scheme://host/path?query#fragment
     const match = uri.match(
       /^([a-zA-Z][a-zA-Z0-9\-.]*):\/\/([^/?#]*)([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/,

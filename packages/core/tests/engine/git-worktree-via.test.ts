@@ -17,7 +17,7 @@ describe('createGitWorktreeSource (via param)', () => {
   let originalSourceFactory: ReturnType<typeof registry.getSourceFactory>
 
   beforeEach(() => {
-    repoRoot = mkdtempSync(join(tmpdir(), 'test-gwt-comp-src-'))
+    repoRoot = mkdtempSync(join(tmpdir(), 'test-gwt-via-src-'))
     setupGitRepo(repoRoot)
     // Save any existing jsonl source factory
     originalSourceFactory = registry.getSourceFactory('jsonl')
@@ -44,9 +44,9 @@ describe('createGitWorktreeSource (via param)', () => {
       scheme: 'git',
       host: '',
       path: '/data/test.jsonl',
-      query: { via: 'jsonl', branch: 'composite-test', root: repoRoot },
+      query: { via: 'jsonl', branch: 'via-test', root: repoRoot },
       fragment: '',
-      raw: `git://data/test.jsonl?via=jsonl&branch=composite-test&root=${encodeURIComponent(repoRoot)}`,
+      raw: `git://data/test.jsonl?via=jsonl&branch=via-test&root=${encodeURIComponent(repoRoot)}`,
     }
 
     const source = createGitWorktreeSource<string>(uri)

@@ -3,10 +3,10 @@ import type { ParsedUri } from '../src/types.js'
 import { UriRegistry, registry } from '../src/uri.js'
 
 describe('UriRegistry', () => {
-  it('rejects a+b:// composite scheme syntax with a clear error', () => {
-    expect(() => registry.parse('a+b://x')).toThrow(/'\+' is not allowed in a scheme/)
-    expect(() => registry.resolveSource('git+http://host/repo')).toThrow(/Invalid URI scheme/)
-    expect(() => new UriRegistry().registerSchemeAlias('a+b', 'jsonl')).toThrow(
+  it('rejects a scheme with an illegal character', () => {
+    expect(() => registry.parse('jsonl_x://./file.jsonl')).toThrow(/Invalid URI/)
+    expect(() => registry.resolveSource('http_x://host/repo')).toThrow(/Invalid URI/)
+    expect(() => new UriRegistry().registerSchemeAlias('jsonl_x', 'jsonl')).toThrow(
       /Invalid scheme alias/,
     )
   })
