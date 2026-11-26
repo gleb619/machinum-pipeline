@@ -69,6 +69,12 @@ export abstract class RunnerState {
   protected runContext: RunContext | null = null
   protected checkpoint = createRootCheckpoint('root')
   protected stepSeq = 0
+  /**
+   * Replay-to-step: set once the selected step finished. Suppresses run completion so the
+   * run stays `paused` and resumable instead of being finalized as `done`; every later step
+   * stays unstarted.
+   */
+  protected debugStopReached = false
   protected readonly options: RunnerOptions
   protected readonly eventListeners = new Set<RunEventListener>()
   /**
@@ -422,14 +428,20 @@ export abstract class RunnerState {
     nodeId: string,
     stream: EnvelopeStream | null,
   ): AsyncGenerator<Envelope<unknown>> {
+    // A replay stop upstream ended the chain before this nested step was pulled: do not
+    // mark it done or emit its `step-done`, it never ran.
+    if (this.debugStopReached) return
     if (!stream) {
       await this.completeNested(nodeId)
       return
     }
+    let sawEnvelope = false
     try {
       for await (const env of stream) {
+        sawEnvelope = true
         yield env
       }
+      if (this.debugStopReached && !sawEnvelope) return
       await this.completeNested(nodeId)
     } catch (error) {
       this.failNested(nodeId, error as Error)

@@ -418,6 +418,9 @@ export abstract class RunnerTools extends RunnerNested {
     cursorNode: CheckpointNode,
     onEnvelopeWritten: () => void,
   ): Promise<void> {
+    // A replay stop upstream already ended the run: a later target must not even open, its
+    // stream is empty and the step never ran.
+    if (this.debugStopReached) return
     const rawUri = step.config.uri as string
     const uri = registry.expandAliases(rawUri, this.globalContext.settings)
     if (uri !== rawUri) this.logger(stepId).info(`Resolved URI alias '${rawUri}' → '${uri}'`)

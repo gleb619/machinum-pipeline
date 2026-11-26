@@ -3,6 +3,7 @@ import type {
   DebugSnapshot,
   DebugStepInfo,
   Exchange,
+  FilterStepStats,
   PipelineInterceptor,
   PipelineStep,
 } from '../../types.js'
@@ -25,15 +26,14 @@ export function toDebugExchange(exchange: Exchange<unknown>): DebugExchange {
  *
  * A replay pauses the run right after the selected engine step, persists the exchange that
  * entered and left that step to `.mt/runs/<runId>/debug.json`, and leaves the run resumable.
- * Tool steps are intercepted through the pipeline interceptor chain; other steps use the
- * generic first-envelope seam in `streams.ts`.
+ * Tool steps are intercepted through the pipeline interceptor chain; stream-shaped steps are
+ * stopped by `trackStep` in `streams.ts` before their first envelope leaves. Either way the
+ * paused step is finalized like a normal run (checkpoint done, trace line, `step-done`) and
+ * every later step stays unstarted.
  */
 export abstract class RunnerDebug extends RunnerState {
-  /**
-   * Replay-to-step: set once the selected step finished. Suppresses run completion so the
-   * run stays `paused` and resumable instead of being finalized as `done`.
-   */
-  protected debugStopReached = false
+  /** Steps whose replay-stop finalization already ran (one trace line / step-done each). */
+  private readonly debugFinalizedSteps = new Set<string>()
 
   /** Engine-step metadata recorded in the snapshot (matches the graph UI node info). */
   protected debugStepInfo(step: PipelineStep, stepId: string, index: number): DebugStepInfo {
@@ -78,10 +78,34 @@ export abstract class RunnerDebug extends RunnerState {
   }
 
   /**
+   * Finalize the selected step at a replay stop. Implemented by the trace layer: writes the
+   * still-open upstream trace lines, then the paused step's line with its real before/after
+   * pair (like a normal run), then emits the matching `step-done` events in execution order.
+   *
+   * `upstreamSteps` are the checkpoint children the stop closed — their streams are still
+   * suspended at `yield`, so their normal drain (trace + `step-done`) never runs.
+   */
+  protected async debugStopFinalize(
+    _upstreamSteps: readonly string[],
+    _step: DebugStepInfo,
+    _before: Exchange<unknown>,
+    _after: Exchange<unknown>,
+    _durationMs: number,
+    _stats?: FilterStepStats,
+  ): Promise<void> {}
+
+  /** Whether the replay stop already finalized this step (trace + step-done). */
+  protected isDebugStopFinalized(stepId: string): boolean {
+    return this.debugFinalizedSteps.has(stepId)
+  }
+
+  /**
    * Pause the run after the selected step and persist the exchange pair.
    *
    * The claim is synchronous so concurrent envelopes and interceptor retries cannot record
-   * twice; subsequent calls are no-ops.
+   * twice; subsequent calls are no-ops. The selected step is finalized first — checkpoint
+   * node done, trace line, `step-done` event — so a replay stop leaves the same evidence a
+   * normal run would, with `steps 1..N done` and N+1 never started.
    */
   protected async stopForDebug(
     stepIndex: number,
@@ -89,25 +113,35 @@ export abstract class RunnerDebug extends RunnerState {
     before: Exchange<unknown>,
     after: Exchange<unknown>,
     durationMs: number,
+    stats?: FilterStepStats,
   ): Promise<void> {
     if (this.debugStopReached) return
     this.debugStopReached = true
-    this.checkpointAtReplayStop(step)
+    this.debugFinalizedSteps.add(step.stepId)
+    const upstream = this.checkpointAtReplayStop(step)
+    for (const stepId of upstream) this.debugFinalizedSteps.add(stepId)
+    await this.debugStopFinalize(upstream, step, before, after, durationMs, stats)
     await this.recordDebugSnapshot(stepIndex, step, before, after, durationMs)
     await this.pauseForDebug()
   }
 
   /**
-   * Replay boundary checkpoint: the selected step gets its (in-progress) node, and every
-   * earlier root-level step still marked in-progress is marked done — its envelopes already
-   * reached the selected step, so the persisted tree shows `reached steps done + current step`.
+   * Replay boundary checkpoint: the selected step is `done` (it ran to completion) and every
+   * earlier root-level step still marked in-progress is marked done too — its envelopes
+   * already reached the selected step. Later steps were never executed, so they stay absent.
    */
-  private checkpointAtReplayStop(step: DebugStepInfo): void {
-    this.checkpointForStep(step.stepId, step.type ?? 'tool', this.checkpoint)
+  private checkpointAtReplayStop(step: DebugStepInfo): string[] {
+    const node = this.checkpointForStep(step.stepId, step.type ?? 'tool', this.checkpoint)
+    if (node) markDone(node)
+    const upstream: string[] = []
     for (const child of this.checkpoint.children ?? []) {
-      if (child.stepId === step.stepId || child.stepId.includes('/')) continue
-      if (child.state === 'in-progress') markDone(child)
+      if (child === node || child.stepId.includes('/')) continue
+      if (child.state === 'in-progress') {
+        markDone(child)
+        upstream.push(child.stepId)
+      }
     }
+    return upstream
   }
 
   /**
@@ -165,40 +199,6 @@ export abstract class RunnerDebug extends RunnerState {
     const runner = this
     return (async function* () {
       for await (const env of stream) {
-        if (runner.debugStopReached) return
-        yield env
-      }
-    })()
-  }
-
-  /**
-   * Generic post-step seam for steps without a tool interceptor (source/flatMap/tap/…):
-   * after the first envelope leaves the step, snapshot it, pause and halt.
-   *
-   * A non-tool step has no separate input stream, so `before` and `after` are the envelope
-   * this step yielded. `durationMs` measures from the first pull of the step stream to that
-   * envelope.
-   */
-  protected debugStepSeam(
-    stepIndex: number,
-    step: DebugStepInfo,
-    stream: EnvelopeStream,
-  ): EnvelopeStream {
-    const runner = this
-    return (async function* () {
-      const started = performance.now()
-      let recorded = false
-      for await (const env of stream) {
-        if (!recorded) {
-          recorded = true
-          await runner.stopForDebug(
-            stepIndex,
-            step,
-            env,
-            env,
-            Math.max(0, Math.round(performance.now() - started)),
-          )
-        }
         if (runner.debugStopReached) return
         yield env
       }

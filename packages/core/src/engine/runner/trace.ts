@@ -1,6 +1,8 @@
 import type {
   DebugExchange,
+  DebugStepInfo,
   Exchange,
+  FilterStepStats,
   PipelineInterceptor,
   PipelineStep,
   RunStepTrace,
@@ -32,6 +34,8 @@ interface TraceRecord {
  */
 export abstract class RunnerTrace extends RunnerDebug {
   private readonly traceRecords = new Map<string, TraceRecord>()
+  /** Steps whose line already reached `steps.jsonl`; a step is traced at most once. */
+  private readonly traceWritten = new Set<string>()
   private traceWriteWarned = false
 
   /** Whether per-step tracing was requested for this run. */
@@ -44,12 +48,24 @@ export abstract class RunnerTrace extends RunnerDebug {
    * retried tool attempt does not reset the step's start time.
    */
   protected traceBegin(step: PipelineStep, stepId: string, index: number): void {
-    if (!this.traceEnabled || this.traceRecords.has(stepId)) return
+    this.traceBeginRecord(
+      stepId,
+      (step.config.name as string | undefined) ?? step.type,
+      index,
+      step.type,
+    )
+  }
+
+  /** Begin a record from already-extracted step metadata (replay stop knows only the info). */
+  private traceBeginRecord(stepId: string, name: string, index: number, type: string): void {
+    if (!this.traceEnabled || this.traceWritten.has(stepId) || this.traceRecords.has(stepId)) {
+      return
+    }
     this.traceRecords.set(stepId, {
       stepId,
-      name: (step.config.name as string | undefined) ?? step.type,
+      name,
       index,
-      type: step.type,
+      type,
       startedWallMs: Date.now(),
       startedMonoMs: performance.now(),
     })
@@ -66,12 +82,50 @@ export abstract class RunnerTrace extends RunnerDebug {
     before: Exchange<unknown>,
     after: Exchange<unknown> = before,
   ): void {
-    if (!this.traceEnabled) return
     this.traceBegin(step, stepId, index)
+    this.traceObserveRecord(stepId, before, after)
+  }
+
+  /** Record the first observed exchange pair for an already-begun step. */
+  private traceObserveRecord(
+    stepId: string,
+    before: Exchange<unknown>,
+    after: Exchange<unknown>,
+  ): void {
+    if (!this.traceEnabled || this.traceWritten.has(stepId)) return
     const record = this.traceRecords.get(stepId)
     if (!record || record.after) return
     record.before ??= toDebugExchange(before)
     record.after = toDebugExchange(after)
+  }
+
+  /**
+   * Finalize a replay stop: the upstream steps are still suspended at `yield`, so their
+   * normal drain never runs. Flush their open trace records first, then the paused step's own
+   * line (same shape a normal run writes, including the real before/after pair and the
+   * measured duration), then the matching `step-done` events in execution order. Events are
+   * emitted even when tracing is off, so the checkpoint and the event log agree.
+   */
+  protected override async debugStopFinalize(
+    upstreamSteps: readonly string[],
+    step: DebugStepInfo,
+    before: Exchange<unknown>,
+    after: Exchange<unknown>,
+    durationMs: number,
+    stats?: FilterStepStats,
+  ): Promise<void> {
+    const earlier = upstreamSteps
+      .map((stepId) => this.traceRecords.get(stepId))
+      .filter((record): record is TraceRecord => record !== undefined)
+      .sort((a, b) => a.index - b.index)
+    for (const record of earlier) await this.traceEnd(record.stepId, 'done')
+    if (this.traceEnabled) {
+      this.traceBeginRecord(step.stepId, step.name, step.index, step.type ?? 'tool')
+      this.traceObserveRecord(step.stepId, before, after)
+      await this.traceEnd(step.stepId, 'done', undefined, durationMs)
+    }
+    for (const stepId of upstreamSteps) await this.emitEvent('step-done', stepId)
+    await this.emitEvent('step-done', step.stepId, undefined, stats)
   }
 
   /** Keep the input side of a failed invocation even when the step never produced an output. */
@@ -115,13 +169,18 @@ export abstract class RunnerTrace extends RunnerDebug {
     stepId: string,
     state: 'done' | 'failed',
     error?: string,
+    measuredMs?: number,
   ): Promise<void> {
     if (!this.traceEnabled) return
     const record = this.traceRecords.get(stepId)
     if (!record) return
     this.traceRecords.delete(stepId)
+    this.traceWritten.add(stepId)
 
-    const durationMs = Math.max(0, Math.round(performance.now() - record.startedMonoMs))
+    const durationMs =
+      typeof measuredMs === 'number' && Number.isFinite(measuredMs)
+        ? Math.max(0, Math.round(measuredMs))
+        : Math.max(0, Math.round(performance.now() - record.startedMonoMs))
     const endedWallMs = record.startedWallMs + durationMs
     const line: RunStepTrace = {
       stepId: record.stepId,

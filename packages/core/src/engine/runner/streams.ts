@@ -161,6 +161,7 @@ export abstract class RunnerStreams extends RunnerTrace {
           // A target consumes its stream eagerly, so there is no yielded envelope to hook.
           // Track the last envelope written and pause/trace after the write instead.
           let lastWritten: Envelope<unknown> | undefined
+          let targetStartMonoMs: number | undefined
           let targetNode: CheckpointNode | undefined
           const runner = this
           // Lazy: the target's step node appears when its first envelope is written, which keeps
@@ -176,6 +177,7 @@ export abstract class RunnerStreams extends RunnerTrace {
             targetStream = (async function* () {
               for await (const env of pending) {
                 lastWritten = env
+                targetStartMonoMs ??= performance.now()
                 stepNode()
                 // Started at the first written envelope, not at stream construction.
                 runner.traceBegin(step, stepId, stepIndex)
@@ -193,6 +195,22 @@ export abstract class RunnerStreams extends RunnerTrace {
             await this.traceEnd(stepId, 'failed', message)
             throw error
           }
+          // A replay stop upstream ended the stream before this target accepted a single
+          // envelope: the step never ran, so it must not reach the checkpoint or the trace.
+          if (this.debugStopReached && !lastWritten) break
+          if (stopAfterThisStep && lastWritten) {
+            // Replay-to-step on a target: the stop finalizes the step (checkpoint done, trace
+            // line, `step-done`) and pauses, so the normal done path below is skipped.
+            const snapshotEnv = lastWritten
+            await this.stopForDebug(
+              stepIndex,
+              this.debugStepInfo(step, stepId, stepIndex),
+              snapshotEnv,
+              snapshotEnv,
+              Math.max(0, Math.round(performance.now() - (targetStartMonoMs ?? 0))),
+            )
+            break
+          }
           const doneNode = stepNode()
           if (doneNode) markDone(doneNode)
           if (lastWritten) this.traceObserve(step, stepId, stepIndex, lastWritten)
@@ -200,16 +218,6 @@ export abstract class RunnerStreams extends RunnerTrace {
           await this.traceEnd(stepId, 'done')
           await this.emitEvent('step-done', stepId)
           this.schedulePersist()
-          if (stopAfterThisStep && lastWritten) {
-            const snapshotEnv = lastWritten
-            await this.stopForDebug(
-              stepIndex,
-              this.debugStepInfo(step, stepId, stepIndex),
-              snapshotEnv,
-              snapshotEnv,
-              0,
-            )
-          }
           break
         }
         case 'batch': {
@@ -326,15 +334,16 @@ export abstract class RunnerStreams extends RunnerTrace {
       // A stream-shaped step ends where its consumer stops pulling, so the boundary is
       // only observable on the stream itself — record it as the envelopes run out.
       if (stream && stream !== upstream) {
-        if (stopAfterThisStep) {
-          stream = this.debugStepSeam(
-            stepIndex,
-            this.debugStepInfo(step, stepId, stepIndex),
-            stream,
-          )
-        }
         if (stepInterceptors !== interceptors) stream = this.haltAfterDebug(stream)
-        stream = this.trackStep(stepId, step, stepIndex, stream, cursorNode, stepStats)
+        stream = this.trackStep(
+          stepId,
+          step,
+          stepIndex,
+          stream,
+          cursorNode,
+          stepStats,
+          stopAfterThisStep,
+        )
       }
     }
 
@@ -358,13 +367,18 @@ export abstract class RunnerStreams extends RunnerTrace {
     stream: EnvelopeStream,
     parent: CheckpointNode,
     stats?: FilterStepStats,
+    stopAfter = false,
   ): EnvelopeStream {
     const runner = this
     return (async function* () {
+      // A replay stop upstream ended the chain before this step was ever pulled: the step did
+      // not run, so it gets no checkpoint node, no trace line and no `step-done` event.
+      if (runner.debugStopReached) return
       // Lazy: a step node appears only once the step actually produces/pulls its first item.
       // Nesting steps (`fork`/`batch`/`subflow`/`split`) own nested nodes, so they return none.
       let node: CheckpointNode | undefined | null
       let sawEnvelope = false
+      const startedMonoMs = performance.now()
       const stepNode = (): CheckpointNode | undefined => {
         if (node === undefined) node = runner.checkpointForStep(stepId, step.type, parent)
         return node ?? undefined
@@ -374,6 +388,20 @@ export abstract class RunnerStreams extends RunnerTrace {
           sawEnvelope = true
           stepNode()
           runner.traceObserve(step, stepId, index, env)
+          if (stopAfter) {
+            // Replay-to-step: finalize this step like a normal drain (checkpoint done, trace
+            // line with its before/after pair, `step-done`) and pause before the envelope
+            // leaves — the next step never starts.
+            await runner.stopForDebug(
+              index,
+              runner.debugStepInfo(step, stepId, index),
+              env,
+              env,
+              Math.max(0, Math.round(performance.now() - startedMonoMs)),
+              stats,
+            )
+            return
+          }
           yield env
         }
       } catch (error) {
@@ -384,6 +412,9 @@ export abstract class RunnerStreams extends RunnerTrace {
         await runner.traceEnd(stepId, 'failed', message)
         throw error
       }
+      // The replay stop already finalized this step (a concurrent tool map can have yielded an
+      // envelope before the stop landed): never emit its `step-done` twice.
+      if (runner.isDebugStopFinalized(stepId)) return
       // A replay stop ends the execution chain; downstream steps then drain an empty stream
       // without ever running. Do not record them as done.
       if (runner.debugStopReached && !sawEnvelope) return

@@ -115,7 +115,7 @@ describe('checkpoint records one child per executed step', () => {
     ])
   })
 
-  it('paused run: reached step is done, the current step is in-progress, later steps are absent', async () => {
+  it('paused run: steps 1..N are done and later steps are absent', async () => {
     const runner = new Runner(threeToolPipeline(), ctx(root), {
       debug: { stopAfterStep: 2 },
     })
@@ -124,9 +124,21 @@ describe('checkpoint records one child per executed step', () => {
 
     expect(state.state).toBe('paused')
     const nodes = stepNodes(state.checkpoint)
-    // Steps 1 and 2 ran; step 3 was never pulled, so it must not show up at all.
+    // Steps 1 and 2 ran to completion; step 3 was never pulled, so it must not show up at all.
     expect(nodes).toHaveLength(2)
-    expect(nodes.map((node) => node.state)).toEqual(['done', 'in-progress'])
+    expect(nodes.map((node) => node.state)).toEqual(['done', 'done'])
+  })
+
+  it('paused after a source: the source is done and the downstream target is absent', async () => {
+    const runner = new Runner(linearPipeline(), ctx(root), {
+      debug: { stopAfterStep: 1 },
+    })
+    await runner.start()
+    const state = await readState(root, runner.getRunId() as string)
+
+    expect(state.state).toBe('paused')
+    const nodes = stepNodes(state.checkpoint)
+    expect(nodes.map((node) => [kind(node), node.state])).toEqual([['source', 'done']])
   })
 
   it('keeps the nested fork nodes and nests the child step nodes under them', async () => {
