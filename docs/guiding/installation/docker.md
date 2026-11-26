@@ -67,6 +67,23 @@ inside `packages/core`, `packages/plugins`, `packages/router` need `docker compo
 dependency changes need `docker compose up --build mt-web`. The service intentionally has **no
 `MT_SERVE_TOKEN`**: the browser UI cannot send one, and the port is bound to loopback only.
 
+**HMR behind a tunnel (dev only).** If the gateway does not forward WebSocket upgrades (Cloudflare
+tunnels without WS support, HTTP-only proxies), the browser console shows
+`WebSocket connection to 'wss://…/mt/?token=…' failed` and `[vite] failed to connect to websocket`.
+These errors are harmless in development: the page keeps working, only hot reload is lost, and the
+production binary has no HMR client at all. Disable HMR or point it at the public endpoint when
+starting the stack:
+
+```bash
+MT_UI_HMR=off docker compose up -d mt-web
+MT_UI_HMR_CLIENT_PORT=443 MT_UI_HMR_PROTOCOL=wss docker compose up -d mt-web
+```
+
+`MT_UI_HMR=off` disables the HMR server and client, while `MT_UI_HMR_CLIENT_PORT` /
+`MT_UI_HMR_PROTOCOL` (`ws` \| `wss`) make the client dial the tunnel's public port/protocol. They
+compose with `MT_UI_HMR_PATH=/mt/` and are read only by `packages/components/vite.config.ts` in
+`vite` serve mode; `vite build` ignores all of them.
+
 The single-binary production image is still available under the `prod` profile:
 
 ```bash

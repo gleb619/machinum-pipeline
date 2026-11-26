@@ -143,6 +143,10 @@ bun packages/mt/scripts/build-bin.ts --target bun-linux-arm64   # cross build ->
 | `MT_AGENT_WEB` | on | `/api/agent/*` on the admin server is enabled by default; only `0`/`false` turns it off (every agent route then returns 403). `1`/`true` stays accepted. The docker compose dev stack (`mt-web`) passes `${MT_AGENT_WEB:-1}` and seeds the `agent` vault entry ([webui.md](webui.md#agent-api-t394)) |
 | `MT_AGENT_IDLE_MS` | `600000` | In-memory agent session idle budget; an unused session disposes its runtime ([webui.md](webui.md#agent-api-t394)) |
 | `MT_AGENT_SSE_HEARTBEAT_MS` | `25000` | SSE heartbeat-comment interval on `GET /api/agent/sessions/:id/events` |
+| `MT_UI_HMR` | — | Dev UI only: `off` disables Vite HMR and drops the injected `/@vite/client` script, so the browser makes no WebSocket attempt; ignored by `vite build` |
+| `MT_UI_HMR_PATH` | — | Dev UI only: HMR WebSocket path, e.g. `/mt/` behind the tunnelstack gateway; ignored by `vite build` |
+| `MT_UI_HMR_CLIENT_PORT` | Vite's port | Dev UI only: public port the HMR client dials through a tunnel (e.g. `443`); ignored by `vite build` |
+| `MT_UI_HMR_PROTOCOL` | Vite's protocol | Dev UI only: HMR client protocol `ws` \| `wss` for a TLS tunnel; ignored by `vite build` |
 | `MT_CLIENT_BUDGET` | — | Router: daily USD budget per `X-MT-Client` id; unset/0 = off (global `MT_DAILY_BUDGET` still applies) |
 | `MT_CLIENT_ID` | — | Tools: sent as `X-MT-Client` on router-provider requests (per-client budget key); not a secret |
 | `MT_LLM_PROVIDER` | `router` | `router` \| `openrouter` \| `openai` \| `ollama` \| `anthropic` \| `custom` |

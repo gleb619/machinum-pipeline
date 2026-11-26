@@ -283,6 +283,13 @@ SQLite driver (`utils/sqlite.ts`): `bun:sqlite` under Bun (built in, embedded in
 
 The Vue 3 components package (`@mt/components`, `vite build` -> `dist/`) is served by the standalone runtime (see above): from disk (`mt` npm package `dist/ui`) or embedded in the Bun binary. In dev, Vite proxy handles UI requests. The UI talks to the embedded router same-origin (cost/pool/logs panels); there is no separate router UI to link out to (T197).
 
+Dev HMR is configured by `packages/components/vite.config.ts` through `MT_UI_HMR*` (dev-only, ignored by
+`vite build`): `MT_UI_HMR=off` disables it, `MT_UI_HMR_PATH` sets the WebSocket path (tunnelstack `/mt/`),
+and `MT_UI_HMR_CLIENT_PORT` / `MT_UI_HMR_PROTOCOL` (`ws` \| `wss`) point the client at the public tunnel
+endpoint. A gateway that does not forward WS upgrades logs failed `wss://…` attempts in the browser
+console; the UI keeps working and the production build (embedded in the binary) has no HMR client at all.
+See [installation/docker.md](../guiding/installation/docker.md).
+
 ## Key Files
 
 ```text

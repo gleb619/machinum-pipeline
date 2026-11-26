@@ -17,6 +17,11 @@ services:
       # HMR socket path. The tunnelstack `/mt/*` gateway forwards this path
       # unchanged to Vite; direct access uses the same path on :7820.
       MT_UI_HMR_PATH: /mt/
+      # MT_UI_HMR=off disables the dev HMR client (tunnels without WS upgrade).
+      # The optional client endpoint overrides compose with MT_UI_HMR_PATH.
+      MT_UI_HMR: "${MT_UI_HMR:-}"
+      MT_UI_HMR_CLIENT_PORT: "${MT_UI_HMR_CLIENT_PORT:-}"
+      MT_UI_HMR_PROTOCOL: "${MT_UI_HMR_PROTOCOL:-}"
       # Nitro dev listener; must match the Vite proxy target (localhost:3000).
       HOST: 127.0.0.1
       PORT: "3000"
