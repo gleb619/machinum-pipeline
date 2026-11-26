@@ -25,9 +25,11 @@ import { serveRootOf } from '../../../utils/sync-root.js'
  * Body: `{ declared, pipelineName?, toolName, input }`. `input` is a JSON exchange envelope
  * (`{ item, meta?, variables? }`), matching the stdin contract of `mt tool`.
  *
- * Response: `{ id, toolName, pipelineId, output, durationMs, logs }` where `output` is the
- * persisted exchange projection (`toPersisted`: ids + non-ephemeral variables, no `meta`) and
- * `logs` are the formatted log lines the tool emitted while running.
+ * Response: `{ id, toolName, pipelineId, toolVersion, output, durationMs, inputBytes, outputBytes,
+ * logCount, logs }` where `output` is the persisted exchange projection (`toPersisted`: ids +
+ * non-ephemeral variables, no `meta`), `inputBytes`/`outputBytes` are the UTF-8 length of the
+ * JSON-encoded exchange in and the persisted projection out, and `logs` are the formatted log
+ * lines the tool emitted while running.
  */
 interface RunToolBody {
   declared?: unknown
@@ -104,7 +106,9 @@ export default defineEventHandler(async (event) => {
     },
   }
 
-  const exchange = toExchange(normalizeEnvelope(input as Record<string, unknown>))
+  const envelope = normalizeEnvelope(input as Record<string, unknown>)
+  const inputBytes = utf8Bytes(envelope)
+  const exchange = toExchange(envelope)
   const startedAt = Date.now()
   let result: Exchange<unknown>
   try {
@@ -116,12 +120,17 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const persisted = toPersisted(result)
   return {
     id: runId,
     toolName: match.tool.name,
     pipelineId: match.pipelineId,
-    output: toPersisted(result),
+    toolVersion: match.tool.version,
+    output: persisted,
     durationMs: Date.now() - startedAt,
+    inputBytes,
+    outputBytes: utf8Bytes(persisted),
+    logCount: logs.length,
     logs,
   }
 })
@@ -160,6 +169,12 @@ function normalizeEnvelope(raw: Record<string, unknown>): ExchangeInput<unknown>
     meta,
     variables,
   }
+}
+
+/** UTF-8 byte length of a JSON-encoded value; `undefined` encodes as zero bytes. */
+function utf8Bytes(value: unknown): number {
+  const text = JSON.stringify(value)
+  return text === undefined ? 0 : Buffer.byteLength(text, 'utf8')
 }
 
 /** Collect the tool's log lines in the shared one-line format instead of writing to stderr. */

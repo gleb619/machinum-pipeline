@@ -155,4 +155,28 @@ describe('GET /api/pipelines/graph and /source', () => {
     )
     expect(response.status).toBe(404)
   })
+
+  it('answers conditional graph requests with an ETag and a bodyless 304', async () => {
+    const url = `${handle.url}/api/pipelines/graph?declared=${encodeURIComponent('pipelines/basic.ts')}`
+    const first = await fetch(url)
+    expect(first.status).toBe(200)
+    const etag = first.headers.get('etag')
+    expect(etag).toMatch(/^"[0-9a-f]{64}"$/)
+    expect(first.headers.get('cache-control')).toBe('private, max-age=0, must-revalidate')
+    // A second unconditional request is a cache hit with the same validator.
+    const second = await fetch(url)
+    expect(second.headers.get('etag')).toBe(etag)
+
+    const revalidated = await fetch(url, { headers: { 'If-None-Match': etag ?? '' } })
+    expect(revalidated.status).toBe(304)
+    expect(await revalidated.text()).toBe('')
+    expect(revalidated.headers.get('etag')).toBe(etag)
+
+    const weak = await fetch(url, { headers: { 'If-None-Match': `W/${etag}` } })
+    expect(weak.status).toBe(304)
+
+    const stale = await fetch(url, { headers: { 'If-None-Match': '"something-else"' } })
+    expect(stale.status).toBe(200)
+    expect(((await stale.json()) as { declared: string }).declared).toBe('pipelines/basic.ts')
+  })
 })

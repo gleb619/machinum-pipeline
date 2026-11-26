@@ -1,29 +1,79 @@
-import { stat } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { readFile, readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  atomicWriteFile,
   buildExplanation,
   buildPipelineGraph,
+  formatLogLine,
   importPipelineModule,
   isPipeline,
   isProcess,
 } from '@mt/core'
 import type { PipelineGraph } from '@mt/core'
 
-interface CacheEntry {
+/** Bump when the on-disk shape or the explained graph shape changes. */
+const DISK_VERSION = 1
+const DISK_DIR = join('.mt', 'cache', 'graph')
+const DISK_MAX_FILES = 20
+const DISK_MAX_BYTES = 2 * 1024 * 1024
+
+interface Fingerprint {
   pipelineMtimeMs: number
   pipelineSize: number
   configMtimeMs: number
+  /** `sha256(declared|mtime|size|configMtime)`; also the disk file name and the ETag. */
+  hash: string
+}
+
+interface CacheEntry {
+  fingerprint: Fingerprint
   graphs: PipelineGraph[]
+  builtAt: number
+}
+
+/** On-disk wrapper; the fingerprint fields are re-validated against the live file. */
+interface DiskEntry {
+  version?: unknown
+  declared?: unknown
+  builtAt?: unknown
+  pipelineMtimeMs?: unknown
+  pipelineSize?: unknown
+  configMtimeMs?: unknown
+  graphs?: unknown
+}
+
+export interface PipelineGraphOptions {
+  projectRoot: string
+  declared: string
+  path: string
+  /**
+   * Serve the last good graphs immediately when the source changed and rebuild in the
+   * background. A cold key (nothing cached yet) always blocks on the first build.
+   */
+  backgroundRevalidate?: boolean
+}
+
+export interface PipelineGraphResult {
+  graphs: PipelineGraph[]
+  /** Strong validator; stable for one source fingerprint. */
+  etag: string
+  builtAt: number
+  /** True when these graphs are older than the source on disk (background rebuild pending). */
+  stale: boolean
+  cache: 'memory' | 'disk' | 'built'
 }
 
 /**
- * One in-process graph per pipeline in a declared runnable, invalidated when the pipeline file or
- * `mt.json` changes (`mtimeMs` + size). The cache is per server process: Nitro dev and `mt serve`
- * each have their own and there is no cross-process invalidation.
+ * In-memory graph per pipeline in a declared runnable, keyed by project + declared path.
+ * Entries are validated against `mtimeMs` + size of the pipeline file and `mt.json`.
  */
 const cache = new Map<string, CacheEntry>()
 /** In-flight builds, so two simultaneous requests import the module once. */
-const inFlight = new Map<string, Promise<PipelineGraph[]>>()
+const inFlight = new Map<string, { fingerprint: string; promise: Promise<CacheEntry> }>()
+/** Request generation per key: a slower older build must not overwrite a newer result. */
+const latestBuild = new Map<string, number>()
+let buildCounter = 0
 
 /**
  * Build (or reuse) the graphs for *every* pipeline in `declared`.
@@ -33,86 +83,64 @@ const inFlight = new Map<string, Promise<PipelineGraph[]>>()
  * `defineProcess([...])` yields one graph per process child, in declaration order. Duplicate
  * pipelines (the same instance under two export names, or process children also exported
  * directly) appear once, so the UI can offer a stable selector.
+ *
+ * Cold-start fast path: a previously built result is read from
+ * `<projectRoot>/.mt/cache/graph/<fingerprint>.json` before the module is imported, so a fresh
+ * server process answers without touching the pipeline module.
  */
-export async function pipelineGraphsFor(args: {
-  projectRoot: string
-  declared: string
-  path: string
-}): Promise<PipelineGraph[]> {
-  const { projectRoot, declared, path } = args
-  const key = `${projectRoot}\0${declared}`
-  const pipelineStat = await stat(path)
-  const configMtimeMs = await stat(join(projectRoot, 'mt.json')).then(
-    (value) => value.mtimeMs,
-    () => 0,
-  )
+export async function pipelineGraphsFor(args: PipelineGraphOptions): Promise<PipelineGraph[]> {
+  const result = await pipelineGraphResultFor(args)
+  return result.graphs
+}
 
-  const hit = cache.get(key)
-  if (
-    hit &&
-    hit.pipelineMtimeMs === pipelineStat.mtimeMs &&
-    hit.pipelineSize === pipelineStat.size &&
-    hit.configMtimeMs === configMtimeMs
-  ) {
-    return hit.graphs
+/** Same as {@link pipelineGraphsFor}, plus the cache/ETag metadata the graph route needs. */
+export async function pipelineGraphResultFor(
+  args: PipelineGraphOptions,
+): Promise<PipelineGraphResult> {
+  const started = Date.now()
+  const key = `${args.projectRoot}\0${args.declared}`
+  const fingerprint = await fingerprintFor(args)
+  const memory = cache.get(key)
+
+  if (memory && memory.fingerprint.hash === fingerprint.hash) {
+    logMetric(args.declared, 'memory', started, false)
+    return toResult(memory, false, 'memory')
+  }
+
+  const disk = await readDiskEntry(args, fingerprint)
+  if (disk) {
+    cache.set(key, disk)
+    logMetric(args.declared, 'disk', started, false)
+    return toResult(disk, false, 'disk')
   }
 
   const pending = inFlight.get(key)
-  if (pending) return pending
-
-  const build = (async () => {
-    try {
-      // Node's ESM cache would otherwise return the previous version of an edited module.
-      const cacheBust = String(pipelineStat.mtimeMs)
-      const mod = await importPipelineModule(path, { cacheBust })
-      const graphs: PipelineGraph[] = []
-      const seen = new Set<string>()
-      let firstError: unknown
-
-      for (const exportName of runnableExportKeys(mod)) {
-        try {
-          // Same `cacheBust`, so loadRunnable reuses the module imported above.
-          const explanation = await buildExplanation(declared, exportName, projectRoot, {
-            cacheBust,
-          })
-          for (const pipeline of explanation.runnable.pipelines) {
-            if (seen.has(pipeline.id)) continue
-            seen.add(pipeline.id)
-            graphs.push(buildPipelineGraph(pipeline))
-          }
-        } catch (error) {
-          // A broken named export must not hide the runnables that do load.
-          firstError ??= error
-        }
-      }
-
-      if (graphs.length === 0) {
-        if (firstError !== undefined) throw firstError
-        throw new Error(`Pipeline '${declared}' has no steps to graph`)
-      }
-      cache.set(key, {
-        pipelineMtimeMs: pipelineStat.mtimeMs,
-        pipelineSize: pipelineStat.size,
-        configMtimeMs,
-        graphs,
-      })
-      return graphs
-    } finally {
-      inFlight.delete(key)
+  if (pending) {
+    if (pending.fingerprint === fingerprint.hash) {
+      // A rebuild is already running — wait for it instead of starting a second import.
+      const entry = await pending.promise
+      logMetric(args.declared, 'built', started, false)
+      return toResult(entry, false, 'built')
     }
-  })()
-  inFlight.set(key, build)
-  return build
-}
+    // An older source is still building; let it settle, then rebuild for the current file.
+    await pending.promise.catch(() => undefined)
+    const settled = cache.get(key)
+    if (settled && settled.fingerprint.hash === fingerprint.hash) {
+      logMetric(args.declared, 'memory', started, false)
+      return toResult(settled, false, 'memory')
+    }
+  }
 
-/** Exported pipeline/process keys: primary export first, then the rest alphabetically. */
-function runnableExportKeys(mod: Record<string, unknown>): string[] {
-  const primaryKey = 'default' in mod ? 'default' : 'pipeline' in mod ? 'pipeline' : undefined
-  const keys = Object.keys(mod).filter((key) => isPipeline(mod[key]) || isProcess(mod[key]))
-  return [
-    ...(primaryKey !== undefined && keys.includes(primaryKey) ? [primaryKey] : []),
-    ...keys.filter((key) => key !== primaryKey).sort(),
-  ]
+  if (memory && args.backgroundRevalidate) {
+    // Fire-and-forget: the caller gets the stale graphs, the next request gets the rebuild.
+    void startBuild(key, args, fingerprint).catch(() => undefined)
+    logMetric(args.declared, 'memory', started, true)
+    return toResult(memory, true, 'memory')
+  }
+
+  const entry = await startBuild(key, args, fingerprint)
+  logMetric(args.declared, 'built', started, false)
+  return toResult(entry, false, 'built')
 }
 
 /**
@@ -128,4 +156,206 @@ export async function pipelineGraphFor(args: {
   const first = graphs[0]
   if (!first) throw new Error(`Pipeline '${args.declared}' has no steps to graph`)
   return first
+}
+
+/** Drop every in-memory entry. Tests use this to simulate a fresh server process. */
+export function clearPipelineGraphCache(): void {
+  cache.clear()
+  inFlight.clear()
+  latestBuild.clear()
+}
+
+async function fingerprintFor(args: PipelineGraphOptions): Promise<Fingerprint> {
+  const pipelineStat = await stat(args.path)
+  const configMtimeMs = await stat(join(args.projectRoot, 'mt.json')).then(
+    (value) => value.mtimeMs,
+    () => 0,
+  )
+  const hash = createHash('sha256')
+    .update(
+      `${args.declared}|${pipelineStat.mtimeMs}|${pipelineStat.size}|${configMtimeMs}`,
+      'utf8',
+    )
+    .digest('hex')
+  return {
+    pipelineMtimeMs: pipelineStat.mtimeMs,
+    pipelineSize: pipelineStat.size,
+    configMtimeMs,
+    hash,
+  }
+}
+
+function toResult(
+  entry: CacheEntry,
+  stale: boolean,
+  source: PipelineGraphResult['cache'],
+): PipelineGraphResult {
+  return {
+    graphs: entry.graphs,
+    etag: `"${entry.fingerprint.hash}"`,
+    builtAt: entry.builtAt,
+    stale,
+    cache: source,
+  }
+}
+
+/** Start (or join) a build for `fingerprint`; the caller decides whether to await it. */
+function startBuild(
+  key: string,
+  args: PipelineGraphOptions,
+  fingerprint: Fingerprint,
+): Promise<CacheEntry> {
+  const existing = inFlight.get(key)
+  if (existing && existing.fingerprint === fingerprint.hash) return existing.promise
+
+  const id = ++buildCounter
+  latestBuild.set(key, id)
+  const promise = (async () => {
+    const entry = await buildEntry(args, fingerprint)
+    if (latestBuild.get(key) === id) {
+      cache.set(key, entry)
+      await writeDiskEntry(args, fingerprint, entry)
+    }
+    return entry
+  })()
+  const tracked = promise.finally(() => {
+    if (inFlight.get(key)?.fingerprint === fingerprint.hash) inFlight.delete(key)
+  })
+  inFlight.set(key, { fingerprint: fingerprint.hash, promise: tracked })
+  return tracked
+}
+
+async function buildEntry(
+  args: PipelineGraphOptions,
+  fingerprint: Fingerprint,
+): Promise<CacheEntry> {
+  const { projectRoot, declared, path } = args
+  // Node's ESM cache would otherwise return the previous version of an edited module.
+  const cacheBust = String(fingerprint.pipelineMtimeMs)
+  const mod = await importPipelineModule(path, { cacheBust })
+  const graphs: PipelineGraph[] = []
+  const seen = new Set<string>()
+  let firstError: unknown
+
+  for (const exportName of runnableExportKeys(mod)) {
+    try {
+      // Same `cacheBust`, so loadRunnable reuses the module imported above.
+      const explanation = await buildExplanation(declared, exportName, projectRoot, {
+        cacheBust,
+      })
+      for (const pipeline of explanation.runnable.pipelines) {
+        if (seen.has(pipeline.id)) continue
+        seen.add(pipeline.id)
+        graphs.push(buildPipelineGraph(pipeline))
+      }
+    } catch (error) {
+      // A broken named export must not hide the runnables that do load.
+      firstError ??= error
+    }
+  }
+
+  if (graphs.length === 0) {
+    if (firstError !== undefined) throw firstError
+    throw new Error(`Pipeline '${declared}' has no steps to graph`)
+  }
+  return { fingerprint, graphs, builtAt: Date.now() }
+}
+
+/** Read a validated disk entry. Any cache problem is a miss, never a request failure. */
+async function readDiskEntry(
+  args: PipelineGraphOptions,
+  fingerprint: Fingerprint,
+): Promise<CacheEntry | undefined> {
+  const file = diskPathFor(args, fingerprint)
+  try {
+    const info = await stat(file)
+    if (info.size > DISK_MAX_BYTES) return undefined
+    const raw = JSON.parse(await readFile(file, 'utf8')) as DiskEntry
+    if (raw?.version !== DISK_VERSION) return undefined
+    if (raw.declared !== args.declared) return undefined
+    if (raw.pipelineMtimeMs !== fingerprint.pipelineMtimeMs) return undefined
+    if (raw.pipelineSize !== fingerprint.pipelineSize) return undefined
+    if (raw.configMtimeMs !== fingerprint.configMtimeMs) return undefined
+    if (!Array.isArray(raw.graphs) || raw.graphs.length === 0) return undefined
+    return {
+      fingerprint,
+      graphs: raw.graphs as PipelineGraph[],
+      builtAt: typeof raw.builtAt === 'number' ? raw.builtAt : info.mtimeMs,
+    }
+  } catch {
+    return undefined
+  }
+}
+
+/** Persist a freshly built entry and prune the directory. Best effort only. */
+async function writeDiskEntry(
+  args: PipelineGraphOptions,
+  fingerprint: Fingerprint,
+  entry: CacheEntry,
+): Promise<void> {
+  const file = diskPathFor(args, fingerprint)
+  try {
+    const text = JSON.stringify({
+      version: DISK_VERSION,
+      declared: args.declared,
+      builtAt: entry.builtAt,
+      pipelineMtimeMs: fingerprint.pipelineMtimeMs,
+      pipelineSize: fingerprint.pipelineSize,
+      configMtimeMs: fingerprint.configMtimeMs,
+      graphs: entry.graphs,
+    })
+    if (Buffer.byteLength(text, 'utf8') > DISK_MAX_BYTES) return
+    await atomicWriteFile(file, text, { createParent: true })
+    await pruneDiskEntries(args.projectRoot)
+  } catch {
+    // A read-only project or a race with another process must not fail the graph response.
+  }
+}
+
+function diskPathFor(args: PipelineGraphOptions, fingerprint: Fingerprint): string {
+  return join(args.projectRoot, DISK_DIR, `${fingerprint.hash}.json`)
+}
+
+/** Keep the newest {@link DISK_MAX_FILES} entries; ignore anything else in the directory. */
+async function pruneDiskEntries(projectRoot: string): Promise<void> {
+  const dir = join(projectRoot, DISK_DIR)
+  try {
+    const names = (await readdir(dir)).filter((name) => name.endsWith('.json'))
+    if (names.length <= DISK_MAX_FILES) return
+    const entries = await Promise.all(
+      names.map(async (name) => {
+        const info = await stat(join(dir, name)).catch(() => undefined)
+        return { name, mtimeMs: info?.mtimeMs ?? 0 }
+      }),
+    )
+    entries.sort((a, b) => a.mtimeMs - b.mtimeMs)
+    for (const entry of entries.slice(0, entries.length - DISK_MAX_FILES)) {
+      await rm(join(dir, entry.name), { force: true })
+    }
+  } catch {
+    // Missing directory / permission problems: nothing to prune.
+  }
+}
+
+/** One debug line per request, only when `MT_DEBUG` is set; never on the hot path otherwise. */
+function logMetric(declared: string, source: string, startedAt: number, stale: boolean): void {
+  if (!process.env.MT_DEBUG) return
+  process.stderr.write(
+    `${formatLogLine('debug', 'pipeline graph cache', {
+      declared,
+      source,
+      ms: Date.now() - startedAt,
+      stale,
+    })}\n`,
+  )
+}
+
+/** Exported pipeline/process keys: primary export first, then the rest alphabetically. */
+function runnableExportKeys(mod: Record<string, unknown>): string[] {
+  const primaryKey = 'default' in mod ? 'default' : 'pipeline' in mod ? 'pipeline' : undefined
+  const keys = Object.keys(mod).filter((key) => isPipeline(mod[key]) || isProcess(mod[key]))
+  return [
+    ...(primaryKey !== undefined && keys.includes(primaryKey) ? [primaryKey] : []),
+    ...keys.filter((key) => key !== primaryKey).sort(),
+  ]
 }

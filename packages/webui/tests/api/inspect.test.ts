@@ -135,10 +135,12 @@ describe('GET /api/runs/:id/inspect', () => {
     const body = (await response.json()) as {
       runId: string
       pipelineId: string
+      pipelineFile?: string
       startedAt: string
       updatedAt: string
       checkpoint: unknown
       logTail: string[]
+      logFiles: Array<{ name: string; lines: number; bytes: number }>
       deadLetters: unknown[]
     }
     expect(body).toMatchObject({
@@ -146,10 +148,58 @@ describe('GET /api/runs/:id/inspect', () => {
       pipelineId: 'unknown',
       checkpoint: null,
       logTail: [],
+      logFiles: [],
       deadLetters: [],
     })
+    expect(body.pipelineFile).toBeUndefined()
     expect(body.startedAt).toBe(new Date(0).toISOString())
     expect(body.updatedAt).toBe(body.startedAt)
+  })
+
+  it('merges per-step logs when run.log is missing and surfaces pipelineFile', async () => {
+    const { handle } = await startProject({
+      '.mt/runs/run-inspect/state.json': stateJson({ pipelineFile: 'pipelines/pipe01.ts' }),
+      '.mt/runs/run-inspect/logs/tool-word-counter-3.log': 'first\nsecond\n',
+      '.mt/runs/run-inspect/logs/source-chapter-1.log': 'hello\n',
+    })
+
+    const response = await fetch(`${handle.url}/api/runs/run-inspect/inspect`)
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as {
+      pipelineFile?: string
+      logTail: string[]
+      logFiles: Array<{ name: string; lines: number; bytes: number }>
+    }
+
+    expect(body.pipelineFile).toBe('pipelines/pipe01.ts')
+    expect(body.logTail).toEqual([
+      'source-chapter-1.log: hello',
+      'tool-word-counter-3.log: first',
+      'tool-word-counter-3.log: second',
+    ])
+    expect(body.logFiles).toEqual([
+      { name: 'source-chapter-1.log', lines: 1, bytes: 6 },
+      { name: 'tool-word-counter-3.log', lines: 2, bytes: 13 },
+    ])
+  })
+
+  it('caps the merged tail at 20 lines across step logs', async () => {
+    const lines = (prefix: string) =>
+      `${Array.from({ length: 15 }, (_, index) => `${prefix} ${index + 1}`).join('\n')}\n`
+    const { handle } = await startProject({
+      '.mt/runs/run-inspect/state.json': stateJson(),
+      '.mt/runs/run-inspect/logs/a.log': lines('a'),
+      '.mt/runs/run-inspect/logs/b.log': lines('b'),
+    })
+
+    const response = await fetch(`${handle.url}/api/runs/run-inspect/inspect`)
+    const body = (await response.json()) as { logTail: string[] }
+    expect(body.logTail).toHaveLength(20)
+    // run.log is absent; step logs concatenate in name order, so the tail is a.log's last 5
+    // lines followed by all 15 of b.log's.
+    expect(body.logTail[0]).toBe('a.log: a 11')
+    expect(body.logTail[5]).toBe('b.log: b 1')
+    expect(body.logTail.at(-1)).toBe('b.log: b 15')
   })
 
   it('returns 404 when state.json is missing', async () => {

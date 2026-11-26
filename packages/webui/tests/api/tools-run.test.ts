@@ -137,6 +137,7 @@ interface ToolRunBody {
   id: string
   toolName: string
   pipelineId: string
+  toolVersion: string
   output: {
     id: string
     items?: unknown
@@ -144,6 +145,9 @@ interface ToolRunBody {
     meta?: unknown
   }
   durationMs: number
+  inputBytes: number
+  outputBytes: number
+  logCount: number
   logs: string[]
 }
 
@@ -173,6 +177,19 @@ describe('POST /api/tools/run', () => {
 
     expect(body.logs).toHaveLength(1)
     expect(body.logs[0]).toContain('[INFO] upper invoked')
+
+    // Metrics: the tool version, the byte length of the JSON exchange in and the persisted
+    // projection out, plus the number of captured log lines.
+    expect(body.toolVersion).toBe('1.0.0')
+    expect(body.logCount).toBe(1)
+    expect(body.inputBytes).toBe(
+      Buffer.byteLength(
+        JSON.stringify({ item: 'hello', meta: { chapterId: 'c1' }, variables: [] }),
+        'utf8',
+      ),
+    )
+    expect(body.outputBytes).toBe(Buffer.byteLength(JSON.stringify(body.output), 'utf8'))
+    expect(body.outputBytes).toBeGreaterThan(0)
   })
 
   it('accepts the drawer default template and loose variables shapes', async () => {

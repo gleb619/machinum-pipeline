@@ -7,9 +7,13 @@
 `GET /api/projects` lists sibling projects with an `mt.json`; the UI path carries the optional id
 (`/mt/p/<id>/#/pipelines`), mirrored as `x-mt-project`. Unknown/invalid ids keep the base root.
 `GET /api/runs/:id/inspect` mirrors `mt inspect` (state, checkpoint tree, log tail, dead letters);
-when the run was started with `stopAfter`, it also returns `debug: DebugSnapshot | null`
-(`{ runId, pipelineId, stepIndex, exchange: { id, item, meta, variables }, at }`) so the UI can show
-the exchange that left the selected step. `POST /api/install` runs `mt.json -> scripts.install`
+when the run was started with `stopAfter`, it also returns `debug: DebugSnapshot | null`:
+`{ runId, pipelineId, stepIndex, step: { stepId, name, index, type }, before: DebugExchange,
+after: DebugExchange, exchange /* = after */, durationMs, at }`. `before`/`after` let the run view
+show what entered and left the selected step; non-tool steps record the yielded envelope for both.
+`inspect` also returns `pipelineFile`, `logFiles: { name, lines, bytes }[]` and a `logTail` merged
+from `run.log` plus every `logs/*.log` (step-log lines prefixed with the file name), so ordinary
+runs do not look log-less. `POST /api/install` runs `mt.json -> scripts.install`
 (missing = 400, concurrent = 409).
 
 `POST /api/tools/run` invokes one tool standalone through the same contract as `mt tool`:
@@ -49,6 +53,15 @@ With `projectId`, the root is the sandboxed sync mirror `<serveRoot>/.mt/remote/
 is allowed per project id (`409` on a duplicate); the slot is released when the run settles. This is
 the server half of T204: the CLI pushes with the sync API, starts by `projectId`, streams SSE with
 `Last-Event-ID` reconnect, and pulls `/api/runs/:id/artifacts` (output scope + `.mt/runs/<id>/`).
+
+## Pipeline graph cache
+
+`GET /api/pipelines/graph` stores its result in `.mt/cache/graph/<fingerprint>.json` (fingerprint =
+declared + pipeline mtime/size + `mt.json` mtime) behind the in-memory cache. Memory hit ~0.7 ms,
+disk hit ~1.5 ms; the first cold build still imports and explains the module. When the fingerprint
+changes the route keeps serving the last good graphs and revalidates in the background
+(`?revalidate=sync` forces a blocking rebuild). Responses carry a stable `ETag` and
+`Cache-Control: private, max-age=0, must-revalidate`; `If-None-Match` returns `304`.
 
 ## UI settings
 

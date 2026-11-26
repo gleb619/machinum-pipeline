@@ -9,7 +9,8 @@ import { projectRootFor, runDirOf } from '../../../../utils/run-dir.js'
  * `GET /api/runs/:id/inspect` — the JSON form of `mt inspect <runId>`.
  *
  * `runDirOf` rejects path-like ids with a 400; a missing `state.json` is a 404. The log tail and
- * the dead-letter queue are best-effort: neither exists for every run.
+ * the dead-letter queue are best-effort: neither exists for every run. Engine runs write one
+ * `logs/<stepId>.log` per step and usually no `run.log`, so the tail is merged across both.
  */
 
 const LOG_TAIL = 20
@@ -56,16 +57,20 @@ export default defineEventHandler(async (event) => {
     typeof state.startedAt === 'string' ? state.startedAt : new Date(0).toISOString()
   const updatedAt = typeof state.updatedAt === 'string' ? state.updatedAt : startedAt
   const checkpoint = isCheckpoint(state.checkpoint) ? state.checkpoint : null
+  const pipelineFile = typeof state.pipelineFile === 'string' ? state.pipelineFile : undefined
+  const logs = await readLogs(runDir)
 
   return {
     runId,
     pipelineId,
+    ...(pipelineFile ? { pipelineFile } : {}),
     state: stateName,
     startedAt,
     updatedAt,
     checkpoint,
     debug: await readDebugSnapshot(join(runDir, 'debug.json')),
-    logTail: await readLogTail(join(runDir, 'run.log')),
+    logTail: logs.logTail,
+    logFiles: logs.logFiles,
     deadLetters: await readDeadLetters(join(runDir, 'dead-letter.jsonl')),
     files: await listFiles(runDir),
   }
@@ -100,17 +105,54 @@ async function readDebugSnapshot(path: string): Promise<DebugSnapshot | null> {
   }
 }
 
-async function readLogTail(path: string): Promise<string[]> {
-  let content: string
+interface LogFileSummary {
+  name: string
+  lines: number
+  bytes: number
+}
+
+/**
+ * Merge `run.log` (CLI/legacy) with the engine's per-step `logs/<stepId>.log` files.
+ *
+ * Step lines are prefixed with the file basename so the run page can say which step produced
+ * them; the combined tail is capped at {@link LOG_TAIL} lines. Missing files/directories are
+ * simply absent (a run may have neither).
+ */
+async function readLogs(
+  runDir: string,
+): Promise<{ logTail: string[]; logFiles: LogFileSummary[] }> {
+  const stepDir = join(runDir, 'logs')
+  let stepNames: string[] = []
   try {
-    content = await readFile(path, 'utf-8')
+    stepNames = (await readdir(stepDir))
+      .filter((name) => name.endsWith('.log'))
+      .sort((a, b) => a.localeCompare(b))
   } catch {
-    return []
+    stepNames = []
   }
-  return content
-    .split(/\r?\n/)
-    .filter((line) => line.trim() !== '')
-    .slice(-LOG_TAIL)
+
+  const sources = [
+    { name: 'run.log', path: join(runDir, 'run.log'), prefixed: false },
+    ...stepNames.map((name) => ({ name, path: join(stepDir, name), prefixed: true })),
+  ]
+
+  const logFiles: LogFileSummary[] = []
+  const tail: string[] = []
+  for (const source of sources) {
+    let content: string
+    try {
+      content = await readFile(source.path, 'utf-8')
+    } catch {
+      continue
+    }
+    const lines = content.split(/\r?\n/).filter((line) => line.trim() !== '')
+    logFiles.push({ name: source.name, lines: lines.length, bytes: Buffer.byteLength(content) })
+    for (const line of lines.slice(-LOG_TAIL)) {
+      tail.push(source.prefixed ? `${source.name}: ${line}` : line)
+    }
+  }
+
+  return { logTail: tail.slice(-LOG_TAIL), logFiles }
 }
 
 /**
