@@ -90,7 +90,8 @@ annotateWaypoint(createGitTarget, {
 annotateWaypoint(createGitWorktreeSource, {
   id: 'WT006',
   name: 'git worktree source',
-  description: 'Worktree-mode git source (git://<path>?via=<scheme>); the git scheme dispatches here.',
+  description:
+    'Worktree-mode git source (git://<path>?via=<scheme>); the git scheme dispatches here.',
   schemes: ['git'],
   direction: 'source',
 })
