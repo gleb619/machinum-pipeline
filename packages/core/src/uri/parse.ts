@@ -45,3 +45,34 @@ export function parseQueryString(
   }
   return result
 }
+
+/**
+ * Replace (or append) one query param, keeping the rest of the URI verbatim — scheme,
+ * host, path, other params and fragment are untouched. `encodedValue` must already be
+ * URI-encoded; use `encodeURIComponent` for values that can contain reserved characters.
+ */
+export function replaceQueryParam(uri: string, key: string, encodedValue: string): string {
+  const hashIndex = uri.indexOf('#')
+  const fragment = hashIndex === -1 ? '' : uri.slice(hashIndex)
+  const base = hashIndex === -1 ? uri : uri.slice(0, hashIndex)
+  const queryIndex = base.indexOf('?')
+  const head = queryIndex === -1 ? base : base.slice(0, queryIndex)
+
+  const parts: string[] = []
+  if (queryIndex !== -1) {
+    for (const part of base.slice(queryIndex + 1).split('&')) {
+      if (!part) continue
+      const eqIndex = part.indexOf('=')
+      const rawKey = eqIndex === -1 ? part : part.slice(0, eqIndex)
+      let decodedKey = rawKey
+      try {
+        decodedKey = decodeURIComponent(rawKey)
+      } catch {
+        // Keep the raw key: an undecodable param name cannot match `key`.
+      }
+      if (decodedKey !== key) parts.push(part)
+    }
+  }
+  parts.push(`${encodeURIComponent(key)}=${encodedValue}`)
+  return `${head}?${parts.join('&')}${fragment}`
+}

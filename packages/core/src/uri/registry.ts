@@ -10,7 +10,7 @@ import {
   normalizeSchemeName,
   normalizeUriAliasName,
 } from './constants.js'
-import { parseQueryString } from './parse.js'
+import { parseQueryString, replaceQueryParam } from './parse.js'
 
 /**
  * URI registry — maps URI schemes to Source/Target factories.
@@ -406,8 +406,18 @@ export class UriRegistry {
    * first, then through code-registered aliases (`defineWaypointAlias`).
    * Alias values may themselves be aliases (chained, up to MAX_URI_ALIAS_DEPTH).
    * Returns the input unchanged when it is not an alias candidate.
+   *
+   * A reserved `inner=<endpoint>` query param (slot templates, `git://` in-place mode)
+   * holds a second endpoint URI; it is expanded too, so resolution sees a concrete
+   * inner URI. This is the only point where project settings are available before a
+   * waypoint factory runs.
    */
   expandAliases(uri: string, settings: Settings | undefined): string {
+    return this.expandEmbeddedInnerAlias(this.expandAliasChain(uri, settings), settings, 0)
+  }
+
+  /** Resolve one alias chain; the original (pre-inner-expansion) behaviour. */
+  private expandAliasChain(uri: string, settings: Settings | undefined): string {
     if (!this.isAliasCandidate(uri)) return uri
     const aliases = this.getAliases(settings)
     const chain: string[] = []
@@ -447,6 +457,36 @@ export class UriRegistry {
       current = next
     }
     return current
+  }
+
+  /**
+   * Expand an alias stored in the reserved `inner` query param (slot templates and
+   * `git://` in-place mode). Recurses through nested `inner=` params with the same
+   * depth ceiling as a plain alias chain.
+   */
+  private expandEmbeddedInnerAlias(
+    uri: string,
+    settings: Settings | undefined,
+    depth: number,
+  ): string {
+    if (!uri.includes('inner=')) return uri
+    let parsed: ParsedUri
+    try {
+      parsed = this.parse(uri)
+    } catch {
+      return uri
+    }
+    const inner = parsed.query.inner
+    if (typeof inner !== 'string' || !this.isAliasCandidate(inner)) return uri
+    if (depth >= MAX_URI_ALIAS_DEPTH) {
+      throw new Error(`Embedded 'inner' alias chain exceeds ${MAX_URI_ALIAS_DEPTH} hops: ${uri}`)
+    }
+    const expanded = this.expandEmbeddedInnerAlias(
+      this.expandAliasChain(inner, settings),
+      settings,
+      depth + 1,
+    )
+    return replaceQueryParam(uri, 'inner', encodeURIComponent(expanded))
   }
 
   /**

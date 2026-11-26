@@ -26,6 +26,7 @@ import type {
 } from '../../types.js'
 import { registry } from '../../uri.js'
 import { writeDeadLetter } from '../dead-letter.js'
+import { isInplaceGitUri } from '../git-inplace.js'
 import { autoCommit } from '../git.js'
 import { invokeWithInterceptors } from '../interceptors.js'
 import type { PartialRetryPolicy } from '../retry.js'
@@ -467,9 +468,13 @@ export abstract class RunnerTools extends RunnerNested {
 
     // Check for auto-commit on close: stage only the target's output path,
     // never the whole project (T169 — `git add -A` swept WIP edits and
-    // untracked secrets like `.env` into the commit).
+    // untracked secrets like `.env` into the commit). The URI is already
+    // alias-expanded above, so `@alias` targets resolve their query here too.
+    // The in-place `git://?inner=` wrapper commits its own scoped pathspec on
+    // close; committing here as well would double-commit (and, with an empty
+    // path, sweep the whole repo).
     const parsed = registry.parse(uri)
-    if (parsed.query.commit === 'on-close') {
+    if (parsed.query.commit === 'on-close' && !isInplaceGitUri(parsed)) {
       const outputPath = this.targetOutputPath(parsed as ParsedUri)
       this.logger('commit').debug(
         `Auto-committing changes in: ${runContext.global.project.root} (${outputPath || 'whole repo'})`,

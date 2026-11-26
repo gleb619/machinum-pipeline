@@ -24,6 +24,19 @@ export async function execGit(cwd: string, args: string[]): Promise<GitResult> {
   })
 }
 
+/** Outcome of one {@link autoCommitDetailed} attempt. */
+export type AutoCommitStatus = 'committed' | 'nothing' | 'no-git' | 'add-failed' | 'commit-failed'
+
+/**
+ * Result of {@link autoCommitDetailed}: callers that must react to a failed commit
+ * (journal fallback) read `status`; {@link autoCommit} keeps the fire-and-forget shape.
+ */
+export interface AutoCommitResult {
+  status: AutoCommitStatus
+  /** git's stderr (or the reason git is unavailable) unless `status` is `committed`/`nothing`. */
+  detail?: string
+}
+
 /**
  * Auto-commit changes in the repository.
  *
@@ -37,6 +50,19 @@ export async function execGit(cwd: string, args: string[]): Promise<GitResult> {
  * @param paths - Optional pathspecs limiting what is staged and committed.
  */
 export async function autoCommit(cwd: string, message?: string, paths?: string[]): Promise<void> {
+  await autoCommitDetailed(cwd, message, paths)
+}
+
+/**
+ * Auto-commit with a machine-readable outcome — same staging rules as {@link autoCommit},
+ * but reports why nothing was committed so an in-place target can journal the run instead
+ * of silently losing it.
+ */
+export async function autoCommitDetailed(
+  cwd: string,
+  message?: string,
+  paths?: string[],
+): Promise<AutoCommitResult> {
   const commitMessage = message ?? 'mt: auto-commit after pipeline run'
   const scoped = paths !== undefined && paths.length > 0
   const pathArgs = scoped ? ['--', ...paths] : []
@@ -45,21 +71,21 @@ export async function autoCommit(cwd: string, message?: string, paths?: string[]
   const gitCheck = await execGit(cwd, ['--version'])
   if (gitCheck.exitCode !== 0) {
     logger.warn('[git] git not found, skipping auto-commit')
-    return
+    return { status: 'no-git', detail: gitCheck.stderr.trim() || 'git --version failed' }
   }
 
   // Stage changes (scoped to paths when given)
   const addResult = await execGit(cwd, scoped ? ['add', ...pathArgs] : ['add', '-A'])
   if (addResult.exitCode !== 0) {
     logger.warn(`[git] git add failed: ${addResult.stderr}`)
-    return
+    return { status: 'add-failed', detail: addResult.stderr.trim() }
   }
 
   // Check if there are changes to commit
   const statusResult = await execGit(cwd, ['status', '--porcelain', ...pathArgs])
   if (statusResult.stdout.trim() === '') {
     logger.info('[git] nothing to commit')
-    return
+    return { status: 'nothing' }
   }
 
   // Commit the changes (pathspec commit keeps pre-staged unrelated changes out)
@@ -70,11 +96,12 @@ export async function autoCommit(cwd: string, message?: string, paths?: string[]
   if (commitResult.exitCode !== 0) {
     if (commitResult.stderr.includes('nothing to commit')) {
       logger.info('[git] nothing to commit')
-      return
+      return { status: 'nothing' }
     }
     logger.warn(`[git] git commit failed: ${commitResult.stderr}`)
-    return
+    return { status: 'commit-failed', detail: commitResult.stderr.trim() }
   }
 
   logger.info('[git] auto-committed successfully')
+  return { status: 'committed' }
 }
