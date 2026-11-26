@@ -19,7 +19,7 @@ Ladder: `sse -> poll -> offline`.
 ## Time
 
 Planned: 4h
-Estimated: -
+Estimated: 1h
 
 ## Design
 
