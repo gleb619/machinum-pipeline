@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import AgentChatPanel from '../components/AgentChatPanel.vue'
 import NotificationCenter from '../components/NotificationCenter.vue'
 import { BUTTONS, HOTKEYS } from '../lib/contract'
 import type { ProjectOption } from '../lib/projects-api'
@@ -266,6 +267,7 @@ function hint(label: string, shortcut: string): string {
 
     <div class="flex shrink-0 items-center gap-2">
       <NotificationCenter />
+      <AgentChatPanel />
       <div ref="saveGroup" class="relative inline-flex items-stretch">
         <button
           type="button"

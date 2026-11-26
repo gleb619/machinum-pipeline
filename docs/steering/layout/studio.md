@@ -80,6 +80,11 @@ Pipelines tab active, sidebar expanded, first pipeline loaded.
 
 Labels are literal, same rule as §4. Buttons disabled (not hidden) when the state does not allow them.
 
+**Agent chat.** A chat icon (`data-testid="agent-chat-button"`) sits immediately right of the notification bell and
+opens a right drawer (`AgentChatPanel.vue`) wired to `/api/agent/*`: one session per panel, prompts streaming
+`AgentEvent`s over SSE, tool calls as inline cards, Stop while a turn runs. When the API answers 403
+(`MT_AGENT_WEB` off) or 503 (no runtime) the drawer shows a hint instead of failing.
+
 **Autosave.** The Save control is a split button. The caret menu stores
 `settings.ui.editor.autosave` (`manual` default, `delay-5s`, `delay-60s`, `on-blur`, `on-success-run`) and
 marks the active policy with `aria-checked`. `delay-*` debounces one write per quiet period, `on-blur`

@@ -70,6 +70,9 @@ idle (`MT_AGENT_IDLE_MS`, 10 min default) or `startBackend` close, and a prompt 
 `setAgentRuntimeFactory()` injects a fake in tests; the default lazily calls `@mt/core`'s
 `createAgentRuntime` (T391) and answers 503 while that export is missing.
 
+The shell's entry point is the toolbar chat button → right drawer (`AgentChatPanel.vue`, `lib/agent-api.ts`).
+A plain `mt serve` needs `MT_AGENT_WEB=1` in its environment; the compose `mt-web` service already sets it.
+
 ## Project selection, runs and UI settings
 
 See [webui/runs-and-settings.md](webui/runs-and-settings.md): project selector, run start

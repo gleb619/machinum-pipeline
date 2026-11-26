@@ -35,6 +35,7 @@ export type IconName =
   | 'inspect'
   | 'install'
   | 'tabs'
+  | 'chat'
   | 'chevronDown'
   | 'chevronLeft'
   | 'chevronRight'
@@ -70,6 +71,7 @@ export const ICONS: Readonly<Record<IconName, readonly string[]>> = {
   inspect: ['M7 3.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z', 'M9.5 9.5 13 13'],
   install: ['M8 3v6', 'M5.5 6.5 8 9l2.5-2.5', 'M3.5 12.5h9'],
   tabs: ['M3 5h7v7H3z', 'M6 3h7v7'],
+  chat: ['M3 3.5h10v7H7.5L5.5 13v-2.5H3z'],
   chevronDown: ['M4.5 6.5 8 10l3.5-3.5'],
   chevronLeft: ['M10 3.5 5.5 8l4.5 4.5'],
   chevronRight: ['M6 3.5 10.5 8 6 12.5'],
