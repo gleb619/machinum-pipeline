@@ -67,7 +67,11 @@ export const translateChapters = annotate(
 const assembleChild = definePipeline({ id: 'practical-assemble-child' })
   .use(sortChapters)
   .use(bookCompiler, (env) =>
-    withItem(env, { title: 'The Quiet Frequency — Russian draft', chapters: env.item }),
+    withItem(env, {
+      title: 'The Quiet Frequency — Russian draft',
+      // `sortChapters` hands the package on as a list of chapter markdown strings.
+      chapters: Array.isArray(env.item) ? env.item : [],
+    }),
   )
   .to('book://./chapters/book')
 

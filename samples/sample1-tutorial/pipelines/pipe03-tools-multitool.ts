@@ -141,7 +141,7 @@ export default toolChainPipeline
  * `batch://members` (every member as its own exchange) views instead — the package input above is
  * the same envelope, so simple cases need no `.from()` at all.
  */
-const titleOf = (text: string): string => text.match(/^#\s+(.+)$/m)?.[1] ?? ''
+const titleOf = (value: unknown): string => String(value).match(/^#\s+(.+)$/m)?.[1] ?? ''
 
 const retitle = (text: string, title: string): string => text.replace(/^#\s+.+$/m, `# ${title}`)
 
@@ -150,7 +150,7 @@ const collectTitles = defineTool<unknown, unknown>({
   version: '1.0.0',
   description: 'Joins the H1 of every package member into one text block.',
   async invoke(env) {
-    return withItem(env, itemsOf<string>(env).map(titleOf).join('\n'))
+    return withItem(env, itemsOf(env).map(titleOf).join('\n'))
   },
 })
 

@@ -9,6 +9,7 @@ function parseArgs(argv: string[]): CliArgs {
   let out: string | undefined
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
+    if (arg === undefined) break
     if (arg === '--out') out = argv[++i]
     else positional.push(arg)
   }

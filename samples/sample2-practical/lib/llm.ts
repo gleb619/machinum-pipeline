@@ -1,4 +1,4 @@
-import { dirname, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { createConsoleLogger, readMtConfigSync } from '@mt/core'
 import type { Logger } from '@mt/core'
 import {

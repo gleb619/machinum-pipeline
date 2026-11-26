@@ -269,6 +269,7 @@ function parseArgs(argv: string[]): CliArgs {
   let noBackup = false
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
+    if (arg === undefined) break
     if (arg === '--label') label = argv[++i] ?? ''
     else if (arg === '--stages') stages = argv[++i]
     else if (arg === '--skip') skip = argv[++i]
