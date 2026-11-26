@@ -23,6 +23,9 @@ export interface ExplainedStep {
   uri?: string
   alias?: string
   aliasError?: string
+  /** `.fork(a, b, …)`: one isolated clone per branch, all branches run concurrently. */
+  parallel?: true
+  parallelNote?: string
   nested?: ExplainedPipeline[]
 }
 

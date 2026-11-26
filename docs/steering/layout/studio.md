@@ -130,10 +130,17 @@ and the default theme once; override colours with the §5 palette.
 - **Data**: nodes/edges come from the server, not from parsing TS in the browser. Pipelines are real modules (loops,
   helpers, conditionals), so static AST parsing is unreliable. Use `mt explain --json` shape served as
   `GET /api/pipelines/graph?declared=<declared>` →
-  `{ declared, pipelines: { name, nodes: { id, kind, name, step, description?, uri?, retry?, onError?,
-  concurrency?, cacheable?, idempotent?, loc? }[], edges: { source, target }[] }[] }` (reuses the `explain` loader,
-  runs no Runner). `description` comes from `ExplainedStep.description`; the policy fields exist only when the
-  explanation carries them, so the wire shape stays backward-compatible.
+  `{ declared, pipelines: { name, nodes: { id, kind, name, step, description?, cardinality?, uri?, retry?,
+  onError?, concurrency?, cacheable?, idempotent?, parallel?, parallelNote?, loc?, branches?, container? }[],
+  edges: { source, target }[] }[] }` (reuses the `explain` loader, runs no Runner). `description` and
+  `cardinality` come from `ExplainedStep`; the policy fields exist only when the explanation carries them, so the
+  wire shape stays backward-compatible. Nested scopes are not flattened on the wire: `fork` keeps `branches[]`
+  (with `entry`/`exit` per child pipeline) and `subflow`/`batch` keeps `container` (child `nodes`/`edges`), so the
+  pane can draw a fan-out and a padded group box without losing the parent chain. Every nested node is referenced
+  by an edge or by its container entry/exit (no orphans).
+- **Explain drawer** (`ExplainPanel.vue`): renders nested pipelines inline (indented, `explain-nested-<path>`) and a
+  `parallel` badge (`explain-parallel-<path>-<index>`) on `.fork(a, b, …)` steps. The wire model is the untouched
+  `mt explain --json` output (the badge reads `ExplainedStep.parallel`).
 - **Process selector**: every pipeline in the declared runnable is returned — a plain pipeline yields one entry, a
   `defineProcess([...])` one per child, in declaration order. A process exposes a compact `<select>`
   (`data-testid="graph-pipeline-select"`) whose **first and default** option is `All pipelines (N)` (value

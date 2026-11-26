@@ -193,6 +193,7 @@ function decorateRunNode(node: Node): Node {
 const hasDeclared = computed(() => Boolean(props.declared))
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const selector = computed(() => pipelineSelector(graphs.value))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const isAggregate = computed(() => selectedName.value === ALL_PIPELINES)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedBadge = computed(() =>
@@ -394,25 +395,21 @@ function descendantNodes(container: PipelineGraphContainer): PipelineGraphNode[]
   return out
 }
 
-/** Every edge drawn inside a container, including nested containers. */
-function containerEdges(container: PipelineGraphContainer): PipelineGraphEdge[] {
-  const out: PipelineGraphEdge[] = [...container.edges]
-  for (const child of container.nodes) {
-    if (child.container) out.push(...containerEdges(child.container))
-  }
-  return out
-}
-
-/** Lay out one container's children and turn them into a padded group box. */
-function planContainer(node: PipelineGraphNode): ContainerPlan | null {
+/**
+ * Lay out one container's children and turn them into a padded group box. `scopeEdges` are the
+ * already-expanded edges, so a nested container's incoming edge points at its entry child
+ * instead of at the container owner (which is not drawn as a separate step).
+ */
+function planContainer(
+  node: PipelineGraphNode,
+  scopeEdges: readonly PipelineGraphEdge[],
+): ContainerPlan | null {
   const container = node.container
   if (!container || container.nodes.length === 0) return null
   const children = descendantNodes(container)
   if (children.length === 0) return null
   const ids = new Set(children.map((child) => child.id))
-  const edges = containerEdges(container).filter(
-    (edge) => ids.has(edge.source) && ids.has(edge.target),
-  )
+  const edges = scopeEdges.filter((edge) => ids.has(edge.source) && ids.has(edge.target))
   const layout = computeDagreLayout(
     children.map((child) => ({
       id: child.id,
@@ -440,7 +437,10 @@ function planContainer(node: PipelineGraphNode): ContainerPlan | null {
 }
 
 /** A nested container is flattened into its top-level group, not boxed twice. */
-function planContainers(nodes: readonly PipelineGraphNode[]): Map<string, ContainerPlan> {
+function planContainers(
+  nodes: readonly PipelineGraphNode[],
+  edges: readonly PipelineGraphEdge[],
+): Map<string, ContainerPlan> {
   const nested = new Set<string>()
   for (const node of nodes) {
     if (!node.container) continue
@@ -449,20 +449,25 @@ function planContainers(nodes: readonly PipelineGraphNode[]): Map<string, Contai
   const plans = new Map<string, ContainerPlan>()
   for (const node of nodes) {
     if (nested.has(node.id)) continue
-    const plan = planContainer(node)
+    const plan = planContainer(node, edges)
     if (plan) plans.set(node.id, plan)
   }
   return plans
 }
 
-function layoutOne(pipeline: PipelineGraph, relayout: boolean, offsetY: number): LaneLayout {
-  const plans = planContainers(pipeline.nodes)
+function layoutOne(
+  nodes: readonly PipelineGraphNode[],
+  edges: readonly PipelineGraphEdge[],
+  relayout: boolean,
+  offsetY: number,
+): LaneLayout {
+  const plans = planContainers(nodes, edges)
   const childOwner = new Map<string, string>()
   for (const plan of plans.values()) {
     for (const id of plan.descendants) childOwner.set(id, plan.ownerId)
   }
 
-  const layoutNodes = pipeline.nodes
+  const layoutNodes = nodes
     .filter((node) => !childOwner.has(node.id))
     .map((node) => ({
       id: node.id,
@@ -473,7 +478,7 @@ function layoutOne(pipeline: PipelineGraph, relayout: boolean, offsetY: number):
   // Container children are positioned inside the group; the flow edges between groups collapse
   // back to their owner so dagre still ranks the outer pipeline.
   const layoutEdges: PipelineGraphEdge[] = []
-  for (const edge of pipeline.edges) {
+  for (const edge of edges) {
     const source = childOwner.get(edge.source) ?? edge.source
     const target = childOwner.get(edge.target) ?? edge.target
     if (source === target || !known.has(source) || !known.has(target)) continue
@@ -514,11 +519,7 @@ function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
       const laneEdges = expanded.edges.filter(
         (edge) => laneIds.has(edge.source) && laneIds.has(edge.target),
       )
-      const layout = layoutOne(
-        { name: lane.name, nodes: laneNodes, edges: laneEdges },
-        relayout,
-        offsetY + LANE_HEADER,
-      )
+      const layout = layoutOne(laneNodes, laneEdges, relayout, offsetY + LANE_HEADER)
       laneLabels.push({
         id: `lane:${lane.index}:${lane.name}`,
         type: 'lane',
@@ -537,11 +538,7 @@ function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
   } else {
     scopes.push({
       nodes: expanded.nodes,
-      layout: layoutOne(
-        { name: pipeline.name, nodes: expanded.nodes, edges: expanded.edges },
-        relayout,
-        0,
-      ),
+      layout: layoutOne(expanded.nodes, expanded.edges, relayout, 0),
     })
   }
 
@@ -592,6 +589,9 @@ function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
       }
 
       const ownerId = scope.layout.childOwner.get(node.id)
+      // A container nested inside another group is flattened into that group's box; drawing
+      // the owner as a step too left an isolated node without incoming/outgoing edges.
+      if (ownerId && node.container) continue
       if (ownerId) {
         const planOfOwner = scope.layout.plans.get(ownerId)
         const groupPosition = scope.layout.positioned.get(ownerId) ?? { x: 0, y: 0 }
@@ -632,16 +632,23 @@ function applyGraph(pipeline: PipelineGraph, relayout: boolean): void {
   // library's recursive generics (TS2589) without weakening the runtime shape.
   const active = flowActive.value
   nodes.value = nextNodes.map(decorateRunNode)
-  edges.value = expanded.edges.map((edge, edgeIndex) => ({
-    id: `${edge.source}->${edge.target}:${edgeIndex}`,
-    source: ownerToGroup.get(edge.source) ?? edge.source,
-    target: ownerToGroup.get(edge.target) ?? edge.target,
-    type: 'smoothstep',
-    animated: active,
-    selectable: false,
-    focusable: false,
-    updatable: false,
-  })) as unknown as Edge[]
+  edges.value = expanded.edges.map((edge, edgeIndex) => {
+    const sourceGroup = ownerToGroup.get(edge.source)
+    const targetGroup = ownerToGroup.get(edge.target)
+    // An edge between two children of the same group must stay inside the group: collapsing
+    // both ends to the group id made it a self-loop, so nested subflow/batch edges vanished.
+    const sameGroup = sourceGroup !== undefined && sourceGroup === targetGroup
+    return {
+      id: `${edge.source}->${edge.target}:${edgeIndex}`,
+      source: sourceGroup !== undefined && !sameGroup ? sourceGroup : edge.source,
+      target: targetGroup !== undefined && !sameGroup ? targetGroup : edge.target,
+      type: 'smoothstep',
+      animated: active,
+      selectable: false,
+      focusable: false,
+      updatable: false,
+    }
+  }) as unknown as Edge[]
 
   nodeIndex = index
   if (!hadNodes) nodesReady = false

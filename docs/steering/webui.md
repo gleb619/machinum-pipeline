@@ -94,13 +94,21 @@ Two read-only routes feed the UI pipeline viewer. Both take one query parameter,
 `mt.json -> pipelines` entry naming the pipeline — and both answer only for paths listed there.
 
 - `GET /api/pipelines/graph?declared=pipelines/books.ts` →
-  `{ declared, pipelines: [{ name, nodes: [{ id, kind, name, step }], edges: [{ source, target }] }] }`.
+  `{ declared, pipelines: [{ name, nodes: [{ id, kind, name, step, cardinality?, parallel? }], edges: [{ source, target }] }] }`.
   `kind` is one of `source | tool | flatMap | tap | subflow | fork | target`; `step` keeps the raw
   engine type (`batch` → `subflow`, `split` → `flatMap`, `filter` → `tool`). Node ids are
-  `<pipelineId>#<1-based step>`. v1 graphs the first declared pipeline only and draws linear edges;
-  the array shape leaves room for a selector. Built by `buildPipelineGraph()` in `@mt/core` from the
-  same explanation `mt explain` uses, so the module is imported (its top-level code runs) but
-  nothing executes — no Runner, no source/tool/target, no run directory.
+  `<pipelineId>#<1-based step>`; nested scopes prefix with `<ownerId>::`. A `fork` node carries
+  `branches[]` (one lane per child pipeline with `entry`/`exit`), a `subflow`/`batch` node carries
+  `container` (the child pipeline's `nodes`/`edges`); a `.fork(a, b, …)` is also `parallel: true`
+  with `parallelNote: "branches run in parallel"`. The client expands branches into
+  `fork → branch.entry`, branch edges and `branch.exit → next`, and flattens containers into
+  group boxes (a nested container is flattened into its parent's box). Built by
+  `buildPipelineGraph()` in `@mt/core` from the same explanation `mt explain` uses, so the module
+  is imported (its top-level code runs) but nothing executes — no Runner, no source/tool/target,
+  no run directory. Each module version is imported once per request process and explained with a
+  shared `ExplainContext`, so a ladder DAG's reused stages are explained once.
+  The on-disk cache fingerprint hashes only graph-relevant config (`uris`, `filters`, `defaults`,
+  `settings` minus `settings.ui`); Studio layout writes to `mt.json` no longer invalidate it.
 - `GET /api/pipelines/source?declared=…` → `{ declared, path, text }`. Raw file text, no import, no
   execution; never cached, so the editor sees the current bytes.
 - `GET /api/pipelines/explain?declared=…` → `{ declared, explanation }`. The pure

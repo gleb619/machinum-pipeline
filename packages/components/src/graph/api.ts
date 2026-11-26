@@ -67,6 +67,8 @@ export interface PipelineGraphNode {
   readonly step: string
   /** Operator-facing one-line explanation from `mt explain`. */
   readonly description?: string
+  /** Declared data-shape change, e.g. `1 → N` or the batch grouping rule. */
+  readonly cardinality?: string
   /** Expanded URI for source/target (and tool) steps. */
   readonly uri?: string
   readonly retry?: GraphRetryPolicy
@@ -81,9 +83,13 @@ export interface PipelineGraphNode {
   /** Runtime annotations of a tool/filter step. */
   readonly annotations?: readonly GraphAnnotation[]
   readonly loc?: StepLocation & { readonly file?: string }
+  /** `.fork(a, b, …)`: the branches run concurrently. */
+  readonly parallel?: true
+  /** Human note for a parallel step ("branches run in parallel"). */
+  readonly parallelNote?: string
   /** Parallel lanes of a `fork` step, one per nested pipeline. */
   readonly branches?: readonly PipelineGraphBranch[]
-  /** Nested pipeline of a `subflow`/`batch` step. */
+  /** Nested pipeline of a `subflow`/`batch`/split-form `subflow('<scheme>://', pipe)` step. */
   readonly container?: PipelineGraphContainer
   /** Client-only: lane index filled by {@link aggregatePipelines}; the server never sends it. */
   readonly lane?: number

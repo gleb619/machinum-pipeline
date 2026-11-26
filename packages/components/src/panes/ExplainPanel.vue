@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { type ExplainedStep, type PipelineExplanation, fetchExplanation } from '../lib/explain-api'
+import {
+  type ExplainedPipeline,
+  type ExplainedStep,
+  type PipelineExplanation,
+  fetchExplanation,
+} from '../lib/explain-api'
 
 /**
  * Explain drawer (layout.md §10.3 / plan follow-up).
@@ -35,6 +40,7 @@ const summary = computed(() => {
     id: runnable.id,
     pipelineLabel: `${count} pipeline${count === 1 ? '' : 's'}`,
     stepCount: runnable.pipelines.reduce((total, pipeline) => total + pipeline.stepCount, 0),
+    mode: runnable.kind === 'process' ? (runnable.mode ?? 'sync') : null,
     file: value.file,
   }
 })
@@ -56,6 +62,64 @@ function policies(step: ExplainedStep): string {
   if (step.onError) parts.push(`onError ${step.onError}`)
   if (step.concurrency !== undefined) parts.push(`concurrency ${step.concurrency}`)
   return parts.join(' · ')
+}
+
+/** One flattened row: a nested-pipeline header or one step, indented by nesting depth. */
+interface ExplainRow {
+  kind: 'pipeline' | 'step'
+  key: string
+  depth: number
+  /** `<parent>/<pipeline>` for a nested pipeline; the pipeline id at the top level. */
+  path: string
+  pipeline?: ExplainedPipeline
+  step?: ExplainedStep
+}
+
+/**
+ * Flatten `step.nested` into rows so a subflow/fork/batch shows the child pipeline's own steps
+ * inline (a ladder nests three levels deep). A shared pipeline instance can appear under two
+ * parents; the row key keeps each occurrence distinct while the test ids stay readable.
+ */
+function flattenPipeline(
+  pipeline: ExplainedPipeline,
+  depth = 0,
+  path = pipeline.id,
+  keyPrefix = pipeline.id,
+): ExplainRow[] {
+  const rows: ExplainRow[] = [
+    { kind: 'pipeline', key: `${keyPrefix}:pipeline`, depth, path, pipeline },
+  ]
+  for (const step of pipeline.steps) {
+    const stepPath = `${path}/${step.index}`
+    rows.push({
+      kind: 'step',
+      key: `${keyPrefix}:step:${step.index}`,
+      depth,
+      path,
+      step,
+    })
+    for (const child of step.nested ?? []) {
+      rows.push(...flattenPipeline(child, depth + 1, `${stepPath}/${child.id}`, `${stepPath}`))
+    }
+  }
+  return rows
+}
+
+/** Rows of every top-level pipeline in the runnable, ready for one `v-for`. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const rows = computed<ExplainRow[]>(() => {
+  const value = explanation.value
+  if (!value) return []
+  const out: ExplainRow[] = []
+  for (const pipeline of value.runnable.pipelines) {
+    out.push(...flattenPipeline(pipeline))
+  }
+  return out
+})
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function indent(depth: number): string {
+  return `${8 + depth * 14}px`
 }
 
 async function load(): Promise<void> {
@@ -180,7 +244,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             }}</code>
           </div>
           <p class="mt-1 text-[11px] text-gray-500">
-            {{ summary.pipelineLabel }} · {{ summary.stepCount }} steps · read-only model
+            {{ summary.pipelineLabel }} · {{ summary.stepCount }} steps
+            <template v-if="summary.mode"> · {{ summary.mode }} mode</template>
+            · read-only model
           </p>
         </section>
 
@@ -195,57 +261,69 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           </ul>
         </section>
 
-        <section
-          v-for="pipeline in explanation.runnable.pipelines"
-          :key="pipeline.id"
-          :data-testid="`explain-pipeline-${slug(pipeline.id)}`"
-          class="border-b border-gray-200"
-        >
-          <header class="flex items-baseline gap-2 px-3 pb-1 pt-3">
-            <code class="min-w-0 flex-1 truncate font-mono text-xs font-semibold text-gray-800">{{
-              pipeline.id
-            }}</code>
-            <span class="shrink-0 font-mono text-[10px] text-gray-400"
-              >{{ pipeline.stepCount }} steps</span
+        <section class="border-b border-gray-200">
+          <template v-for="row in rows" :key="row.key">
+            <header
+              v-if="row.kind === 'pipeline' && row.pipeline"
+              :data-testid="`explain-pipeline-${slug(row.path)}`"
+              :class="row.depth === 0 ? 'pt-3' : 'pt-2'"
+              class="flex items-baseline gap-2 border-t border-gray-200 bg-gray-100/40 pb-1"
+              :style="{ paddingLeft: indent(row.depth) }"
             >
-          </header>
+              <span v-if="row.depth > 0" class="shrink-0 text-gray-400" aria-hidden="true">└</span>
+              <span
+                v-if="row.depth > 0"
+                :data-testid="`explain-nested-${slug(row.path)}`"
+                class="shrink-0 rounded bg-gray-200 px-1 font-mono text-[9px] uppercase text-gray-500"
+                >nested</span
+              >
+              <code class="min-w-0 flex-1 truncate font-mono text-xs font-semibold text-gray-800">{{
+                row.pipeline.id
+              }}</code>
+              <span class="shrink-0 font-mono text-[10px] text-gray-400"
+                >{{ row.pipeline.stepCount }} steps</span
+              >
+            </header>
 
-          <ol class="pb-2">
-            <li
-              v-for="step in pipeline.steps"
-              :key="step.index"
-              :data-testid="`explain-step-${slug(pipeline.id)}-${step.index}`"
-              class="border-t border-gray-200 px-3 py-1.5"
+            <div
+              v-else-if="row.step"
+              :data-testid="`explain-step-${slug(row.path)}-${row.step.index}`"
+              class="border-t border-gray-200 py-1.5 pr-3"
+              :style="{ paddingLeft: indent(row.depth) }"
             >
               <div class="flex items-baseline gap-2">
                 <span class="w-4 shrink-0 text-right font-mono text-[10px] text-gray-400">{{
-                  step.index
+                  row.step.index
                 }}</span>
                 <span
                   class="shrink-0 rounded bg-gray-200 px-1 font-mono text-[10px] uppercase text-gray-600"
-                  >{{ step.type }}</span
+                  >{{ row.step.type }}</span
+                >
+                <span
+                  v-if="row.step.parallel"
+                  :data-testid="`explain-parallel-${slug(row.path)}-${row.step.index}`"
+                  :title="row.step.parallelNote ?? 'branches run in parallel'"
+                  class="shrink-0 rounded bg-teal-100 px-1 font-mono text-[9px] uppercase tracking-wide text-teal-700"
+                  >parallel</span
                 >
                 <span class="min-w-0 flex-1 truncate font-mono text-xs text-gray-800">{{
-                  stepName(step)
+                  stepName(row.step)
                 }}</span>
                 <span class="shrink-0 font-mono text-[10px] text-gray-400">{{
-                  step.cardinality
+                  row.step.cardinality
                 }}</span>
               </div>
               <p class="mt-0.5 pl-6 text-[11px] leading-snug text-gray-600">
-                {{ step.description }}
-              </p>
-              <p v-if="policies(step)" class="mt-0.5 pl-6 font-mono text-[10px] text-gray-400">
-                {{ policies(step) }}
+                {{ row.step.description }}
               </p>
               <p
-                v-if="step.nested && step.nested.length > 0"
+                v-if="policies(row.step)"
                 class="mt-0.5 pl-6 font-mono text-[10px] text-gray-400"
               >
-                {{ step.nested.length }} nested pipeline{{ step.nested.length === 1 ? '' : 's' }}
+                {{ policies(row.step) }}
               </p>
-            </li>
-          </ol>
+            </div>
+          </template>
         </section>
 
         <p class="px-3 py-2 text-[10px] leading-snug text-gray-400">

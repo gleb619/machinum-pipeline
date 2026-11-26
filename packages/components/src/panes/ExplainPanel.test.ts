@@ -79,6 +79,64 @@ function mountPanel(open = true) {
   })
 }
 
+const NESTED: PipelineExplanation = {
+  ...EXPLANATION,
+  runnable: {
+    kind: 'pipeline',
+    id: 'ladder',
+    pipelineCount: 1,
+    pipelines: [
+      {
+        id: 'ladder',
+        retry: { max: 3, backoffMs: 1000, strategy: 'exp' },
+        onError: 'fail-run',
+        stepCount: 2,
+        steps: [
+          {
+            index: 1,
+            type: 'fork',
+            name: 'fork',
+            stepIdName: 'fork',
+            stepIdPattern: 'fork-fork-<seq>',
+            parallel: true,
+            parallelNote: 'branches run in parallel',
+            description: 'run 2 branches per envelope concurrently',
+            cardinality: '1 → sum of 2 branch outputs',
+            nested: [
+              {
+                id: 'branch-a',
+                retry: { max: 3, backoffMs: 1000, strategy: 'exp' },
+                onError: 'fail-run',
+                stepCount: 1,
+                steps: [
+                  {
+                    index: 1,
+                    type: 'flatmap',
+                    stepIdName: 'flatmap',
+                    stepIdPattern: 'flatmap-flatmap-<seq>',
+                    description: 'fan out 1 → N using callback',
+                    cardinality: '1 → N',
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            index: 2,
+            type: 'subflow',
+            name: 'stage',
+            stepIdName: 'subflow',
+            stepIdPattern: 'subflow-subflow-<seq>',
+            description: 'splice inline nested pipeline',
+            cardinality: 'depends on nested steps',
+          },
+        ],
+      },
+    ],
+  },
+  warnings: [],
+}
+
 describe('ExplainPanel', () => {
   it('does not fetch or render while closed', () => {
     const wrapper = mountPanel(false)
@@ -120,6 +178,29 @@ describe('ExplainPanel', () => {
     expect(step.text()).toContain('concurrency 2')
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('renders nested pipelines and the parallel badge', async () => {
+    fetchMock.mockResolvedValue({ declared: 'pipelines/ladder.ts', explanation: NESTED })
+    const wrapper = mount(ExplainPanel, {
+      props: { declared: 'pipelines/ladder.ts', open: true },
+    })
+    await flushPromises()
+
+    const parallel = wrapper.get('[data-testid="explain-parallel-ladder-1"]')
+    expect(parallel.text()).toBe('parallel')
+    expect(parallel.attributes('title')).toBe('branches run in parallel')
+
+    const nested = wrapper.get('[data-testid="explain-nested-ladder-1-branch-a"]')
+    expect(nested.text()).toBe('nested')
+    expect(wrapper.get('[data-testid="explain-pipeline-ladder-1-branch-a"]').text()).toContain(
+      'branch-a',
+    )
+    const flat = wrapper.get('[data-testid="explain-step-ladder-1-branch-a-1"]')
+    expect(flat.text()).toContain('flatmap')
+    expect(flat.text()).toContain('fan out 1 → N using callback')
+    expect(flat.text()).toContain('1 → N')
     wrapper.unmount()
   })
 
