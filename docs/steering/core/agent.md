@@ -24,9 +24,11 @@ Pi (`@mariozechner/pi-coding-agent`, `@mariozechner/pi-ai`) is an **optionalDepe
 reaches Pi through dynamic `import()` inside `loadPiModules()`. A missing package throws an error naming
 both packages (`pi-optional-deps.test.ts` guards the manifest).
 
-The single-file Bun binary never embeds Pi (`/$bunfs` build), so `loadPiModules()` answers a distinct
-message there ("unavailable in the single-file mt binary … use the npm install") instead of an install
-hint that cannot be followed.
+The single-file Bun binary never embeds Pi (`/$bunfs` build) and cannot load it externally either:
+Bun's compiled-binary resolver ignores package.json `exports`, which the Pi packages and their
+transitive deps rely on. `loadPiModules()` answers a distinct message there ("unavailable in the
+single-file mt binary … use the npm install") instead of an install hint that cannot be followed.
+The agent therefore needs a Node CLI install (or the docker dev stack).
 
 ## Endpoint resolution (`config.ts`)
 

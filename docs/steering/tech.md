@@ -135,7 +135,7 @@ bun packages/mt/scripts/build-bin.ts --target bun-linux-arm64   # cross build ->
 | `MT_WORKER_MAIN_TOKEN` | — | Worker child: bearer token for posting run events to the main `mt serve`; set by `mt worker` from `--token-ref`, never argv |
 | `MT_WORKER_TTL_MS` | `60000` | Worker registry heartbeat TTL on main; an older worker becomes `lost` and its runs `paused` |
 | `MT_WORKER_SIGNAL_HEARTBEAT_MS` | `25000` | SSE heartbeat-comment interval on `GET /api/workers/:id/signals` |
-| `MT_AGENT_WEB` | — | `1`/`true` enables `/api/agent/*` on the admin server; otherwise every agent route is a 403 ([webui.md](webui.md#agent-api-t394)) |
+| `MT_AGENT_WEB` | — | `1`/`true` enables `/api/agent/*` on the admin server; otherwise every agent route is a 403. The docker compose dev stack (`mt-web`) sets it to `1` by default ([webui.md](webui.md#agent-api-t394)) |
 | `MT_AGENT_IDLE_MS` | `600000` | In-memory agent session idle budget; an unused session disposes its runtime ([webui.md](webui.md#agent-api-t394)) |
 | `MT_AGENT_SSE_HEARTBEAT_MS` | `25000` | SSE heartbeat-comment interval on `GET /api/agent/sessions/:id/events` |
 | `MT_CLIENT_BUDGET` | — | Router: daily USD budget per `X-MT-Client` id; unset/0 = off (global `MT_DAILY_BUDGET` still applies) |

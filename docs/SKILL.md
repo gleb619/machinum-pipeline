@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.44.0 | 2026-11-26 -->
+<!-- skill-version: 1.45.0 | 2026-11-26 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters}.md -->
 
 # mt (machinum-pipeline) for coding agents
@@ -369,8 +369,12 @@ mt agent -p "list runs" --json                 # every AgentEvent as one JSON li
   continues). `--cwd` selects the project root.
 - Pi is an **optional** dependency: without `@mariozechner/pi-coding-agent`/`pi-ai`, `mt agent` fails with
   `The mt agent needs the optional dependencies …` — everything else (`mt run`, `mt serve`, …) still works.
-- The single-file binary does **not** embed Pi; `mt agent` there always reports that optional-dependency
-  error. Use the npm install of `mt` for the agent.
+- The single-file binary does **not** embed Pi and cannot load it at runtime (Bun's compiled-binary
+  resolver ignores package.json `exports`); `mt agent` there reports the optional-dependency error.
+  Use the npm install of `mt` (Node) or the dev docker container for the agent.
+- The docker compose **dev** stack (`mt-web`) enables the agent by default (`MT_AGENT_WEB=1`) and seeds
+  the `agent` vault entry once — provider `ollama`, default model `deepseek-v4.1-flash:cloud`, no key.
+  The endpoint comes from `MT_OLLAMA_URL`. The prod binary service does not run the agent.
 - The same agent is reachable over MCP: `mt mcp` serves `agent_init` (create the session, `mode`
   `book` by default) and `agent_prompt` (one turn → `{ text, tools }`).
 
@@ -711,7 +715,7 @@ const off = subscribeEvent('chapterReady', (event) => log.info('got', event))
 | sync conflict / both sides changed | remote diverged from the last-synced hash | inspect the reported paths, reconcile, then `--force` only if the local copy is the intended winner |
 | `Remote mt version ... incompatible` | major.minor differs | install the same `mt` line on both ends, or `--allow-version-mismatch` for a deliberate one-off |
 | `No vault entry "agent" for the mt agent` | `mt agent` has no endpoint | `mt vault add agent --provider ollama --base-url http://localhost:11434/v1`, or set `MT_AGENT_VAULT` to an existing entry |
-| `The mt agent needs the optional dependencies …` | Pi not installed (npm without optionals, or the single-file binary) | install `@mariozechner/pi-coding-agent` + `pi-ai` next to `mt`; the binary never embeds Pi |
+| `The mt agent needs the optional dependencies …` | Pi not installed (npm without optionals), or the single-file binary (never embeds and cannot load Pi) | install `@mariozechner/pi-coding-agent` + `pi-ai` in a Node install; use the docker dev stack (`mt-web`) for the agent |
 | behaviour matches old code | stale `mt` binary | rebuild/upgrade the binary |
 
 ## Do / Don't

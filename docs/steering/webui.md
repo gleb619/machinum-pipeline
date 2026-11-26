@@ -57,7 +57,8 @@ packages/webui/server/routes/api/
 
 `/api/agent/*` bridges the browser to an `AgentRuntime` (contract:
 [plans/pi-agent-integration.md](../plans/pi-agent-integration.md)). Off by default: every route answers
-403 unless `MT_AGENT_WEB=1`. Sessions live in memory (`server/utils/agent-sessions.ts`), are disposed on
+403 unless `MT_AGENT_WEB=1` (the docker compose dev stack sets it to 1 by default). Sessions live in memory
+(`server/utils/agent-sessions.ts`), are disposed on
 idle (`MT_AGENT_IDLE_MS`, 10 min default) or `startBackend` close, and a prompt while one is running is a 409.
 
 - `POST /api/agent/sessions` `{ cwd?, mode?: assist|book, model?, vaultName? }` → `{ id, mode, status }`.

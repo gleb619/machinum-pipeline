@@ -43,6 +43,16 @@ NODE
 echo "[mt-dev] building workspace packages"
 pnpm exec turbo build
 
+# Seed the `agent` vault entry once when the agent is enabled (MT_AGENT_WEB=1, the compose
+# default): provider + default model, no key. The endpoint comes from MT_OLLAMA_URL.
+# shellcheck source=docker/seed-agent-vault.sh
+if [ -r /usr/local/bin/mt-seed-agent-vault ]; then
+  . /usr/local/bin/mt-seed-agent-vault
+  if agent_enabled; then
+    seed_agent_vault node /app/packages/cli/dist/index.js
+  fi
+fi
+
 # Job control gives each server its own process group so SIGTERM reaches the whole tree.
 set -m
 pnpm --filter @mt/webui dev &

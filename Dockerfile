@@ -41,6 +41,11 @@ FROM debian:bookworm-slim AS bin-local
 COPY packages/mt/dist/bin/mt /out/mt
 RUN chmod 0755 /out/mt
 
+# The single-file binary cannot run the agent: Bun's compiled-binary resolver ignores package.json
+# `exports`, so the optional @mariozechner/pi-* packages (and every modern transitive dep) cannot
+# be loaded at runtime. `mt agent` needs a Node CLI install; use the dev compose stack (Dockerfile.dev)
+# or an npm/Node install of mt. The image stays agentless so `MT_AGENT_WEB` is not set here.
+
 # hadolint ignore=DL3006
 FROM bin-${MT_SOURCE} AS bin
 

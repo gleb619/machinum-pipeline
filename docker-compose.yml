@@ -23,8 +23,17 @@ services:
       # pnpm store/cache must live in a writable home for the non-root container user.
       HOME: /home/node
       NODE_OPTIONS: --dns-result-order=ipv4first
+      # The agent API is on by default (`/api/agent/*`); MT_AGENT_WEB=0 turns it off again.
+      MT_AGENT_WEB: "${MT_AGENT_WEB:-1}"
+      # Endpoint + model the agent (and the ollama tools) talk to. `host.docker.internal` is
+      # the host's ollama; point it at a GPU server instead when the model lives elsewhere.
+      MT_OLLAMA_URL: "${MT_OLLAMA_URL:-http://host.docker.internal:11434/v1}"
+      MT_OLLAMA_MODEL: "${MT_OLLAMA_MODEL:-deepseek-v4.1-flash:cloud}"
       # No MT_SERVE_TOKEN / MT_ROUTER_TOKEN on purpose: the pipeline UI has no serve-token
       # prompt and both services publish on 127.0.0.1 only. Add them explicitly for a shared host.
+    # The host's ollama, from inside the container (Linux needs the gateway mapping).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     working_dir: /app
     # Keep files written by Vite/Nitro owned by the host user.
     user: "${MT_DEV_UID:-1000}:${MT_DEV_GID:-1000}"
@@ -111,6 +120,15 @@ services:
       # 7821 is owned by the tunnelstack `/mt` gateway; keep prod on its own port.
       - "127.0.0.1:${MT_PROD_PORT:-7822}:3000"
     command: ["serve", "--host", "0.0.0.0", "--port", "3000"]
+    environment:
+      # No MT_AGENT_WEB: the single-file binary cannot load the optional Pi packages at runtime
+      # (Bun's compiled resolver ignores package.json exports), so the agent runs in the dev
+      # stack (`mt-web`) instead. The ollama endpoint/model still serve the ollama tools.
+      MT_OLLAMA_URL: "${MT_OLLAMA_URL:-http://host.docker.internal:11434/v1}"
+      MT_OLLAMA_MODEL: "${MT_OLLAMA_MODEL:-deepseek-v4.1-flash:cloud}"
+    # The host's ollama, from inside the container (Linux needs the gateway mapping).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # See mt-web: no tokens (loopback only, the pipeline UI cannot send a serve token).
     volumes:
       - ./samples/sample2-practical:/work

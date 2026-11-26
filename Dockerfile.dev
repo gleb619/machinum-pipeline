@@ -43,7 +43,13 @@ RUN pnpm install --frozen-lockfile --config.node-linker=hoisted \
  && sha256sum package.json pnpm-lock.yaml pnpm-workspace.yaml \
     | sha256sum | cut -d' ' -f1 > /app/node_modules/.mt-dev-install-stamp
 
+# The agent (MT_AGENT_WEB=1) needs the optional @mariozechner/pi-* packages. They are
+# optionalDependencies of @mt/core, so pnpm installs them; fail the build here when they
+# are missing instead of at the first agent request.
+RUN node --input-type=module -e "import { createRequire } from 'node:module'; const reqs = ['/app/package.json', '/app/packages/core/package.json'].map((f) => createRequire(f)); for (const pkg of ['@mariozechner/pi-coding-agent', '@mariozechner/pi-ai']) { if (!reqs.some((r) => { try { r.resolve(pkg); return true } catch { return false } })) { console.error('missing optional agent dependency: ' + pkg); process.exit(1) } } console.log('agent deps ok')"
+
 COPY --chmod=0755 docker/dev-entrypoint.sh /usr/local/bin/mt-dev-entrypoint
+COPY --chmod=0755 docker/seed-agent-vault.sh /usr/local/bin/mt-seed-agent-vault
 
 EXPOSE 3000 5173
 

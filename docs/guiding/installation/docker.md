@@ -77,6 +77,34 @@ The production binary serves the embedded UI from `/` and is **not** mounted beh
 (`mt serve` has no path-prefix support); use it directly on its own port. Port `7821` belongs to the
 tunnelstack gateway, so the profile defaults to `7822` (`MT_PROD_PORT` overrides).
 
+**The agent is on by default in the dev stack.** `mt-web` sets `MT_AGENT_WEB=1`, which opens
+`/api/agent/*` on the admin server (`MT_AGENT_WEB=0` closes it again), and its entrypoint seeds the
+`agent` vault entry once — provider `ollama`, default model `deepseek-v4.1-flash:cloud`, **no key**
+(ollama needs none). The endpoint comes from `MT_OLLAMA_URL`, which the compose file points at the
+host's ollama (`http://host.docker.internal:11434/v1`, `extra_hosts: host-gateway`); point it at a GPU
+server instead:
+
+```bash
+MT_OLLAMA_URL=http://<gpu-host>:<port>/v1 docker compose up -d
+```
+
+The dev image installs the optional `@mariozechner/pi-*` packages (pnpm) and runs the Node CLI, so
+both the web API and the CLI path work in the container:
+
+```bash
+docker compose exec mt-web node packages/cli/dist/index.js agent -p "which pipelines are declared?"
+```
+
+The seeded entry lives in the user vault (`~/.mt` inside the container, the `mt-home` volume): it
+survives restarts and never lands in the bind-mounted project. An entry you create yourself is never
+overwritten.
+
+The **prod image does not run the agent.** Its single-file Bun binary cannot load the optional Pi
+packages: the compiled-binary module resolver ignores package.json `exports`, which every modern
+dependency chain uses. `mt-prod` therefore leaves `MT_AGENT_WEB` unset; use the dev stack (or a Node
+install of `mt`) when you need the agent. The `MT_OLLAMA_*` variables on `mt-prod` still serve the
+ollama tools.
+
 **Dev services for pipelines** are a separate topic: the `dockerComposeEmitter` tool
 (`packages/tools/src/core/docker-compose.ts`) writes a `docker-compose.yml` with presets for
 `ollama`, `qdrant`, `lightrag` (the `lightrag` image is a placeholder — pin a real one first).
