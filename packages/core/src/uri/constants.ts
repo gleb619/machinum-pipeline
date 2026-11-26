@@ -10,7 +10,7 @@ export const MAX_URI_ALIAS_DEPTH = 10
 export const ALIAS_PREFIX = '@'
 export const EVENT_SHORTCUT_PREFIX = '#'
 export const EVENT_DEFAULT_NAME = 'default'
-export const SCHEME_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9+.-]*$/
+export const SCHEME_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9.-]*$/
 
 /**
  * Normalize a `@name` alias to its bare name, or `undefined` when invalid.

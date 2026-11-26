@@ -79,10 +79,10 @@ describe('UC-23 — git:// scheme registration (end-to-end resolution)', () => {
 
   it('git+jsonl:// alias is rejected with a clear error', () => {
     expect(() => registry.resolveSource('git+jsonl://./x.jsonl')).toThrow(
-      /No source registered for scheme: git\+jsonl/,
+      /Invalid URI scheme 'git\+jsonl'/,
     )
     expect(() => registry.resolveTarget('git+jsonl://./x.jsonl')).toThrow(
-      /No target registered for scheme: git\+jsonl/,
+      /Invalid URI scheme 'git\+jsonl'/,
     )
   })
 })

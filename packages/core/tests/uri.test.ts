@@ -3,6 +3,14 @@ import type { ParsedUri } from '../src/types.js'
 import { UriRegistry, registry } from '../src/uri.js'
 
 describe('UriRegistry', () => {
+  it('rejects a+b:// composite scheme syntax with a clear error', () => {
+    expect(() => registry.parse('a+b://x')).toThrow(/'\+' is not allowed in a scheme/)
+    expect(() => registry.resolveSource('git+http://host/repo')).toThrow(/Invalid URI scheme/)
+    expect(() => new UriRegistry().registerSchemeAlias('a+b', 'jsonl')).toThrow(
+      /Invalid scheme alias/,
+    )
+  })
+
   it('parses a simple URI', () => {
     const parsed = registry.parse('jsonl://./file.jsonl?batchSize=5')
     expect(parsed.scheme).toBe('jsonl')

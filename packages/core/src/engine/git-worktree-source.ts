@@ -22,7 +22,7 @@ function resolveUriPathToWorktree(uri: ParsedUri, worktreePath: string): ParsedU
 /**
  * GitWorktreeSource wraps an inner Source, delegating all operations
  * inside a Git worktree directory. The worktree must already exist
- * (created externally by the composite resolver or caller).
+ * (created externally by the caller).
  *
  * The inner Source receives a URI whose relative path has been resolved onto
  * the worktree directory. The global process working directory is never
