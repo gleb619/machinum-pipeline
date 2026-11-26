@@ -84,7 +84,6 @@ describe('UC-23 — git:// scheme registration (end-to-end resolution)', () => {
     expect(() => registry.resolveTarget('git://./x.jsonl')).toThrow(/'via' query param/)
     expect(() => registry.resolveTarget('git://./x.jsonl')).toThrow(/'inner' query param/)
   })
-
 })
 
 describe('UC-23 — git:// in-place mode dispatch (inner param)', () => {
