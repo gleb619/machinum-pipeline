@@ -16,7 +16,7 @@ Estimated: -
 
 ## Spec
 
-- `data-testid="status-sse"` becomes a button (`aria-haspopup="dialog"`, `aria-expanded`). Glyph: ● sse/ws live, ◐ polling, ○ offline.
+- `data-testid="status-sse"` becomes a button (`aria-haspopup="dialog"`, `aria-expanded`). Glyph: ● sse live, ◐ polling, ○ offline.
 - Click opens modal `data-testid="status-sse-modal"`, Teleported to `body`: `fixed inset-0` backdrop,
   panel max-h `min(24rem,80vh)`, internal `overflow-auto overscroll-contain`, z-index above splitpanes/graph.
 - Root is `h-screen overflow-hidden` (App.vue ~942): verify the body does not scroll; do not toggle body overflow

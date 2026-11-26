@@ -1,4 +1,4 @@
-# T441 — webui: live transport ladder ws -> sse -> long-poll
+# T441 — webui: live transport ladder sse -> long-poll
 
 ## Keywords
 
@@ -6,15 +6,15 @@ Keywords: webui, sse, long-poll, packages/webui/server/routes/api/runs/[id]/even
 
 ## Goal
 
-**REQUIRES USER APPROVAL** (API-change gate): do not implement until the user approves this design.
+**APPROVED by user 2026-11-26** (API-change gate). WebSocket tier is dropped entirely.
 
 Live data survives proxies that drop WebSocket upgrades (tunnelstack/Cloudflare under `/mt/`).
 The webui has no WS server: only Vite dev HMR uses WS. Today live data = per-view polling
 (RunsView 3s/30s, RunDrawer 1s, RunDetailView tick) plus SSE for agent chat and run events
 (`runs/[id]/events.ts`, Last-Event-ID replay).
 
-Decision: ladder starts at **sse**. A `ws` tier is deferred (no WS server; add only if cheap later).
-Ladder: `sse -> poll -> offline`, with `ws` reserved in the state type.
+Decision: ladder starts at **sse**. No `ws` tier (dropped by user).
+Ladder: `sse -> poll -> offline`.
 
 ## Time
 
@@ -23,7 +23,7 @@ Estimated: -
 
 ## Design
 
-- Client `packages/components/src/lib/transport/`: state `ws|sse|poll|offline`; health probe;
+- Client `packages/components/src/lib/transport/`: state `sse|poll|offline`; health probe;
   downgrade after N failures/timeouts with backoff; periodic upgrade retry; sticky per session;
   shared cursor (Last-Event-ID / `since`) so a tier switch loses and duplicates no events.
 - Server (`packages/webui`): one multiplexed SSE endpoint plus `GET /api/live/poll?since=&wait=25s`
@@ -35,7 +35,7 @@ Estimated: -
 
 ## Steps
 
-- [ ] Get user approval of this design (API-change gate).
+- [x] User approval of this design (API-change gate).
 - [ ] Define event cursor + topic envelope shared by SSE and long-poll (core of the server module).
 - [ ] Add multiplexed SSE route and `/api/live/poll` with heartbeat and headers.
 - [ ] Add client transport state machine with backoff, upgrade retry, sticky tier.
