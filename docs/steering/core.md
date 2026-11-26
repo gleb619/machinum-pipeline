@@ -12,6 +12,7 @@ Core is the engine library — it contains all types, the DSL, the URI registry,
 - [domain](core/domain.md) — active-record domain entities, tree aliases, exchange
 - [contexts](core/contexts.md) — types, contexts, `loadGlobalContext`, `runToolCli`, sync primitives
 - [dsl](core/dsl.md) — `PipelineBuilder`, processes, `defineProcess()`
+- [slots](core/slots.md) — slot templates: `applyTemplate`, `?slot=` holes, `mt.json slots` binding
 - [wrap](core/wrap.md) — intra-tool wrap stages, runtime annotations, `ToolArg` constructors
 - [uri](core/uri.md) — `filter://` filters, `UriRegistry`, HTTP listener registry
 - [engine](core/engine.md) — Runner, event bus, metrics, checkpoints, cursors, run lock, store

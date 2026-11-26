@@ -192,6 +192,24 @@ All three resolve the repo root from options → `ctx.run.global.project.root` �
 throw when it is not inside a git repository. Items pass through unchanged; failures throw with the git
 stderr.
 
+### `modification/slot-tools.ts`
+
+The pieces the generated [slot templates](../core/slots.md) use (`mt init` writes `slots/git.ts` and
+`slots/metrics.ts` referencing them):
+
+- `gitMessageCreator` / `createGitMessageCreator()` — tool `git-message-creator` (TL282), category `git`.
+  Sets `meta.commitMessage` to `mt(<pipelineId>): <short item summary>` — deterministic, single line, at
+  most 100 chars (`COMMIT_MESSAGE_MAX_LENGTH`) — and passes the envelope through unchanged otherwise.
+  The in-place `git://` target reads it from the last written envelope, so the commit subject describes
+  the run without an LLM.
+- `commitTiming` — `around` interceptor: times the wrapped tool invoke and writes the elapsed whole
+  milliseconds to `meta.commitTimingMs`. Transparent; a failed invoke propagates unchanged.
+- `metricsAround` / `createMetricsAround({ channel? })` — `around` interceptor: times every tool invoke
+  and publishes one `metrics` bus event (default channel `metrics`) with
+  `{ runId, pipelineId, stepId, stepName, outcome, durationMs, count, totalDurationMs, errorMessage? }`.
+  It only publishes — persistence stays with the engine `MetricsRecorder`, so no second store appears.
+  Read it with an `events://metrics` source.
+
 ### Sample-stage tools (moved from the old samples, T129)
 
 Reusable glue so sample pipelines only compose package tools (no bespoke `defineTool`).

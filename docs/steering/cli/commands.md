@@ -102,7 +102,23 @@ follows the main SSE stream.
 `commands/utils/lifecycle.ts` helper (`runLifecycleScript(ctx, name)`): resolves the script path
 inside the project root, `importPipelineModule`, `default ?? pipeline` export,
 `new Runner(...)` → `runner.start()`. Exits 1 with a clear message when `scripts.install` is
-undefined or the script file is invalid.
+undefined or the script file is invalid. Before running the hook it calls `ensureSlotScaffold()`
+so an existing project gains any missing `slots/*.ts` templates and `mt.json` slot keys.
+
+### `src/commands/init.ts`
+
+`mt init` scaffolds `mt.json`, `.mt/`, `.gitignore` entries, `.mt/master.key` and the slot
+templates. Slot scaffolding is shared with `install` via `commands/utils/slot-scaffold.ts`:
+
+- `ensureSlotScaffold(projectRoot)` writes `slots/metrics.ts` and `slots/git.ts` **once** — an
+  existing file is skipped even under `--force`, because the operator edits it. It also adds the
+  missing `meta.slot` (`"main"`) and `slots{}` keys to `mt.json`; an existing `slots` block is
+  never touched.
+- The generated bindings come from `SLOT_TEMPLATES` (`@mt/waypoint` supplies the template source
+  text, `@mt/tools` the tools they reference): metrics is `enabled: true` for every pipe, git is
+  **`enabled: false`** — auto-commit is opt-in. `mt init --force` carries an existing
+  `meta`/`slots` block over instead of regenerating it.
+- `logSlotScaffold()` prints `Created`/`Skipped` lines plus `Added slot templates to mt.json`.
 
 ### `src/commands/resume.ts`
 

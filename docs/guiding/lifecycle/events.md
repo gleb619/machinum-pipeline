@@ -58,7 +58,11 @@ Key rules while working:
   in-flight write + dirty flag; the persisted source cursor is clamped to the target's durably
   committed count (`Target.checkpoint?()`), so a crash never skips unflushed output.
 - **Auto-commit:** `?commit=on-close` on a target URI → `autoCommit` stages only that target's output
-  path after close.
+  path after close. A slot-bound target is wrapped in an in-place `git://` endpoint
+  (`git://?inner=<target>&commit=on-close`), so the wrapper commits instead and the Runner opts out —
+  same scoped pathspec, plus a generated message (`meta.commitMessage`) and the
+  `.mt/history.jsonl` fallback outside a repository (see
+  [waypoint](../../steering/waypoint/git.md)).
 - **Retry / error:** merge order tool step > pipeline > global (`mt.json defaults`).
   `fail-run` aborts → `failRun()`. `skip-item` and `dead-letter` return `undefined` and the item drops.
 - **Cache** is purely an optimisation: key or read/write errors degrade to a miss with a warn log.
@@ -143,6 +147,13 @@ channel, `events://started` (and the other lifecycle names) subscribes to that l
 `events://` **target** stays run-scoped — it logs the lifecycle lines of its own run.
 To publish custom events without a `.tap()`, write `.to('emit://<channel>')`; the
 `emit://` target is the write-side counterpart of the `events://` source.
+
+The generated `slots/metrics.ts` template adds the `metricsAround` interceptor, which publishes one
+**`metrics`** bus event per tool invocation:
+`{ runId, pipelineId, stepId, stepName, outcome, durationMs, count, totalDurationMs, errorMessage? }`.
+It only publishes — the engine's `MetricsRecorder` (SQLite `.mt/metrics.db`) stays the store. Aggregate
+the stream with an `events://metrics` source; `count`/`totalDurationMs` are running totals for the
+enclosing run + pipeline.
 
 ### No target? `void://`
 

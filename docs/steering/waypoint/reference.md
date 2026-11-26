@@ -11,7 +11,7 @@
 | WT003 | `hs://` / `http://` / `https://` | `http-server.ts` / `http-target.ts` | ✓ | ✓ | Long-lived HTTP POST endpoint (`hs://`/`http://`); outbound HTTP client (`http://`/`https://`) |
 | WT004 | `chapter://./en/` | `chapter-output.ts` | — | ✓ | Language-folder chapter layout (`<dir>/<lang>/chapter<N>.md`); sample1 registers this target under its own `@ru` alias; the read side is WT018 |
 | WT005 | `schema-doc://./docs/` | `schema-doc.ts` | ✓ | ✓ | Per-chapter schema doc files |
-| WT006 | `git://<path>?via=<scheme>&branch=<b>` | `git-worktree.ts` | ✓ | ✓ | Git worktree isolation; `via` (required) names any registered inner scheme; optional auto-commit on close |
+| WT006 | `git://<path>?via=<scheme>&branch=<b>` / `git://?inner=<endpoint>` | `git-worktree.ts` / `git-inplace.ts` | ✓ | ✓ | Two modes: worktree (`via` names any registered inner scheme, optional auto-commit + ff-merge on close) and in-place (`inner` runs in the working tree, target commits a scoped pathspec on close; `?onNoGit=journal\|fail`). `git://?slot=` is a definition-time slot hole |
 | WT007 | `range://<start>..<end>` | `range.ts` | ✓ | — | Integer generator; `?step=` magnitude, direction derived |
 | WT008 | `void://` | `void.ts` | — | ✓ | Discards everything (like /dev/null) |
 | WT009 | `console://` | `console.ts` | — | ✓ | Terminal sink (stdout/stderr), per-envelope, target-only |

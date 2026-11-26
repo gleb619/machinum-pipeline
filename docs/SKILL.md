@@ -99,6 +99,7 @@ export default definePipeline({ id: 'translate', retry: { max: 3, backoffMs: 100
   arounds + the tool; first registered is outermost. Fork/subflow/batch children without
   their own interceptors inherit the parent's chain.
 - `gitStage` / `createGitStage({ pathspecs?, repoRoot? })`, `gitReset` / `createGitReset({ mode?, ref?, pathspecs?, repoRoot? })`, `gitCommit` / `createGitCommit({ message?, stage?, pathspecs?, repoRoot? })` (`mt/tools`) — git tools. Stage pathspecs come from options / `meta.gitPaths` / `git add -A`; commit message: option → `meta.commitMessage` → generated `mt(<pipelineId>): <n> envelopes`; sets `meta.commit` (short hash). Category `git`.
+- `gitMessageCreator` (TL282) sets a deterministic one-line `meta.commitMessage` (`mt(<pipelineId>): <summary>`, ≤100 chars); `commitTiming` is an `around` interceptor writing `meta.commitTimingMs`; `metricsAround` publishes one `metrics` bus event per tool invocation (`outcome`, `durationMs`, running `count`/`totalDurationMs`) — the `slots/*.ts` templates use all three. Read metrics with `.from('events://metrics')`.
 - `waitForFile` / `createWaitForFile({ path, pollMs?, timeoutMs?, consume? })` (`mt/tools`) — latch
   step: polls for a file (default `./latch/{item}.latch`; `{item}`/`{id}` interpolated), optionally
   deletes it, and passes the item through with `latchFile` set. Handy for deterministic stop/resume
@@ -168,6 +169,14 @@ export default definePipeline({ id: 'translate', retry: { max: 3, backoffMs: 100
   `@mt/core` library process imports `@mt/filters` (or `mt/filters` from the umbrella) itself.
 - `pipe()` is `definePipeline()` under a child-oriented name (same builder; the idiomatic argument to a
   real `.subflow('<source>', pipe)` child).
+- `definePipeline(config, ...templates)` — **slot templates** (`docs/steering/core/slots.md`). A template
+  pipe marks endpoints as holes with `?slot=<name>` (`git://?slot=main`) or a bare `slot://?slot=<name>`
+  pass-through; `applyTemplate` fills each hole with the host's real endpoint via the reserved `inner=`
+  param at definition time and returns an ordinary pipeline. `mt.json` `slots{}` binds templates to pipes
+  without a source change (`loadRunnable`), applied outermost-first; `enabled: false` opts out. `mt init`
+  writes `slots/git.ts` (in-place `git://`, scoped commit) and `slots/metrics.ts` (`metrics` bus event).
+  Distinct from `defineComposableTool` `slots` (those compose tools, not pipelines). v1 wraps only a root
+  `.to()` (pipes ending in a target-owning subflow stay plain).
 - mt.json `filters` declares project-scoped names, bound before the pipeline module is imported so
   `.subflow('filter://mine')` resolves at definition time:
   `{ "short": { "kind": "builtin", "use": "min-length", "n": 200 } }` (binds an already-registered
@@ -197,6 +206,7 @@ export default definePipeline({ id: 'translate', retry: { max: 3, backoffMs: 100
 | `http://host/path` / `https://host/path` | HTTP target — one request per exchange; `?method=POST\|PUT\|PATCH\|DELETE`, `?bearer=ENV_NAME` (env/vault ref, never inline), `?timeoutMs=`, `?retries=`, `?batch=true` (body carries `items[]`), `?contentType=json\|item\|text`, `?header.X-Foo=bar`; `hs://` is source-only |
 | `mem://<name>` (alias `ephemeral://<name>`) | process-local in-memory buffer, source + target; both schemes share one key space |
 | `git://./out?via=jsonl&branch=<b>&commit=on-close` | git worktree wrapper — wraps any inner scheme (`via` names it, required); `branch` names the worktree branch, `commit=on-close` auto-commits + merges on close |
+| `git://?inner=<endpoint>&commit=on-close` | in-place git wrapper (slot templates) — runs the inner endpoint in the **working tree**, no branch switch; on close commits only its resolved output root as a pathspec. Message: last `meta.commitMessage` > `?message=` > generated. `?onNoGit=journal\|fail` (default journal appends `.mt/history.jsonl`). `git://?slot=<name>` alone is a definition-time hole |
 | `schema-doc://`, `range://`, `void://` | schema docs, range source, discard target |
 | `console://?format=auto&prefix=…&envelope=true&stream=stderr` | terminal target sink; `format` = `auto`/`json`/`pretty`, optional prefix/envelope/stream; target-only |
 | `events://<channel>` | source: live subscription to the process-wide event bus — a custom channel (published with `emitEvent()`) or a lifecycle type (`events://started`); `?only=a,b` filters lifecycle types, `?limit=N` / `?timeout=<ms>` end the stream. target: run-scoped lifecycle log |

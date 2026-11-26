@@ -30,6 +30,12 @@ const runnable = await loadRunnable(pipelineFilePath, pipelineName) // run.ts �
 A `--pipeline` export that is an id-only legacy object is still accepted. Errors name the missing/invalid
 export.
 
+`loadRunnable()` reads the project's `mt.json` slot bindings (`meta.slot` + `slots`, see
+[core/slots.md](../core/slots.md)) before returning and wraps every matching pipeline — including the
+children of a process export. `mt explain`, `mt agent` and remote runs go through the same loader. A
+pipeline started by a direct in-process `.run()` (or by the web UI's `collectPipelines(mod)` without
+bindings) is **not** wrapped; the explicit `definePipeline(config, template)` form still works there.
+
 For processes the CLI logs `Starting process: <id> (<n> pipelines, mode: <mode>)`, collects each Runner via
 `onRunner` (binding the DuplexLogger run id), pauses every collected Runner on SIGINT, and on success
 prints `✅ Process complete.` plus each `pipeline.id -> runId`.

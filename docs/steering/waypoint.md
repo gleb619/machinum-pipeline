@@ -21,5 +21,6 @@ This registers: `jsonl://`, `md://`, `hs://` / `http://` (source) and `http://` 
 
 - [reference](waypoint/reference.md) — URI scheme reference, annotations, source/target shape, atomicity
 - [implementations](waypoint/implementations.md) — key implementation details (jsonl, http, md, book, …)
+- [git](waypoint/git.md) — `git://` worktree vs in-place modes, scoped commit, `?onNoGit=`, slot holes
 - [aliases](waypoint/aliases.md) — `md://` dir mode, adding a scheme, URI/scheme aliases, tests
 - [wp-index](waypoint/wp-index.md) — WP index (scheme catalogue), structure ladder, `defineWaypoint`

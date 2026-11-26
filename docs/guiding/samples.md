@@ -76,6 +76,24 @@ editorial `chapters/names.json` table, uses its `gen` for possessives, marks eve
 `ignored`, and adds table names the extractor missed. Two real runs of `book2` with an empty
 glossary produced three spellings of the same names; the table keeps one.
 
+### Slot git binding
+
+No sample2 pipeline file mentions git. `mt.json` binds one template module to every pipe:
+
+```json
+"meta": { "slot": "main" },
+"slots": { "git": { "from": "./slots/git.ts", "pipelines": ["*"], "exclude": [], "enabled": false } }
+```
+
+`slots/git.ts` is the editable template `mt init` writes once. `loadRunnable()` fills its
+`git://?slot=main` holes with each pipe's real endpoints and splices the commit-message tool before the
+target; on close the in-place `git://` target commits only that pipe's output root with
+`mt(<pipelineId>): …`. Pipes that end in a subflow whose child owns the target (`summary`, `ner`,
+`glossary`, `glossaryIndex`, all of `translation`) have no root `.to()`, so v1 leaves them plain.
+`enabled` ships `false` because the sample's outputs are gitignored here; `tests/slots-git.test.ts`
+flips it on in a throwaway git repo (one scoped commit per pipe, chained reads, `.mt/history.jsonl`
+fallback outside a repo). The explicit single-file form is sample1's `pipe13-slots.ts`.
+
 Environment knobs:
 
 - `MT_LLM_TOOL` — backend (`router`, `openrouter-free`, `openrouter-pool`, `ollama`, `mock`);
@@ -140,6 +158,7 @@ fallback only for failed lines is the supported path.
 | `pipe09-llm-tools.ts` | One tiny pipeline per LLM tool, side-by-side input/output reports |
 | `pipe10-secrets.ts` | Vault ref resolution with the built-in `embed:` backend |
 | `pipe11-git-persist.ts` | `git://…?via=jsonl&branch=…&commit=on-close` worktree target (auto-commit + ff merge on close); `gitCommit` with option vs `meta.commitMessage` messages; `gitStage` with explicit pathspecs |
+| `pipe13-slots.ts` | Slot template: `definePipeline(config, gitPipe)` runs a plain `range://` → `md://` pipe inside a git flow (message tool + in-place, pathspec-scoped commit on close) |
 
 Integration tests live under `samples/*/tests/` and are part of the pre-merge gate
 (see [change-workflow.md](../change-workflow.md)). Both samples use `fileParallelism: false`

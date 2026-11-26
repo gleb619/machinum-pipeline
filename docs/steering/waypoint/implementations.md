@@ -162,28 +162,10 @@ The `#` shortcut (e.g. `#only=done`, bare `#`) resolves through the alias layer 
 `events://default?<qualifier>`. To publish custom events from a pipeline without a `.tap()`,
 use the `emit://<channel>` target (WT017): it is the write-side counterpart of this source.
 
-### `git-worktree.ts`
+### `git://` scheme
 
-- Sole syntax: `git://./out?via=<inner>&branch=<b>&commit=on-close` — `via` is required and names
-  any registered inner scheme (`jsonl`, `md`, `chapter`, …); no other form is accepted
-- `GitWorktreeSource` / `GitWorktreeTarget` — use `createWorktree()` / `removeWorktree()` from `@mt/core/engine/git-worktree`
-- Target calls `autoCommit()` in `close()` when `commit` query param is set
-- On close with `commit=on-close`, `mergeWorktreeToMain()` rebases the worktree branch onto the
-  base branch **inside the worktree** (base history never rewritten), then fast-forwards the base
-  branch in `repoRoot` only if it is the checked-out branch with a clean tracked tree — the
-  operator's checkout is never switched. Base branch auto-detection: `origin/HEAD` →
-  `init.defaultBranch` → repoRoot's current branch; overridable via `?base=<name>`. A skipped
-  merge leaves the mt branch unmerged and surfaces a run warning (`logger.warn`) naming it (T170)
-
-### Runner auto-commit (`commit=on-close`)
-
-- On Target close the Runner calls `autoCommit(projectRoot, undefined, [outputPath])` — it
-  stages **only the target's output path** (git pathspec commit), never `git add -A`, so
-  unrelated WIP edits and untracked files (e.g. `.env`) stay out of the commit (T169)
-- Output path derives from the target URI via `resolveWaypointPath` semantics
-  (`uri.path || uri.host`, `waypoint.<scheme>.defaultFolder` for bare filenames); directory
-  targets match recursively
-- Both implement `lifestyle: 'resumable'`
+Worktree mode, in-place mode (scoped commit, `?onNoGit=`, `.mt/history.jsonl`), slot holes and the
+Runner's `commit=on-close` auto-commit: see [git.md](git.md).
 
 ### `schema-doc.ts`
 

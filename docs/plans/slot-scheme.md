@@ -1,6 +1,8 @@
 # `slot://` — templates that wrap a human's plain pipe (git history, metrics)
 
-Status: **DESIGN v5 — awaiting approval** (API-change gate). No code written.
+Status: **IMPLEMENTED** (T1–T6 landed on `feat/slot-scheme`; T7 = docs). Runtime references:
+[core/slots.md](../steering/core/slots.md), [waypoint git](../steering/waypoint/git.md),
+[tools](../steering/tools/modification.md).
 
 ## Keywords
 
@@ -42,41 +44,55 @@ earlier output (G3); in-place commit has a fixed message and path-only scope (G4
 
 ### 1. The generated file (once, never overwritten)
 
-`mt init` (and `mt install` if missing) writes `slots/git.ts` once. Two pipes: `gitPipe` is the git
-flow, `slotPipe` is the shape of a host whose real source/target are `slot://` placeholders.
+`mt init` (and `mt install` if missing) writes `slots/git.ts` once. `gitPipe` is the git flow;
+`slotPipe` is the template that `mt.json` binds — its endpoints are holes and it composes `gitPipe`
+so the flow's tail step + interceptor survive materialization.
 
 ```ts
 // slots/git.ts — written once by `mt init`; edit freely.
 import { definePipeline } from '@mt/core'
 import { commitTiming, gitMessageCreator } from '@mt/tools'
 
-const gitPipe = definePipeline({ id: 'pipe-git' })
-  .from('git://?branch=main')
+export const gitPipe = definePipeline({ id: 'pipe-git' })
+  .from('git://?slot=main')
   .use(gitMessageCreator)
   .around(commitTiming)
-  .to('git://?branch=main&commit=on-close')
+  .to('git://?slot=main&commit=on-close')
 
-const slotPipe = definePipeline({ id: 'pipe-template' }, gitPipe)
-  .from('slot://?slot=main')
-  // ... the human's steps go here
-  .to('slot://?slot=main')
+export const slotPipe = definePipeline({ id: 'pipe-template' }, gitPipe)
+  .from('git://?slot=main')
+  .to('git://?slot=main&commit=on-close')
 ```
 
 What the human writes — a plain pipe, no mention of slots, git or metrics:
 
 ```ts
 export const translate = definePipeline({ id: 'translate' })
-  .from('@book2')    // a slot applies to this WAYPOINT (the source): the interpreter lifts it into slot://?slot=main
+  .from('@book2')    // the binding fills the source hole with this endpoint
   .use(translateTool)
-  .to('@chapters')   // same for the target; the template flow wraps it, so it runs as if written by hand
+  .to('@chapters')   // and the target hole with this one; the template flow wraps both
 ```
 
-How they meet: the interpreter runs the human's pipe through `slotPipe`. `.from('slot://?slot=main')` is
-interpreted as the human's `.from('@book2')`, `.to('slot://?slot=main')` as `.to('@chapters')`, and the
-`...` is the human's steps (`.use(translateTool)`). `gitPipe` wraps those endpoints (`git://?slot=main`
-= git in place around slot `main`) and adds its tail step and interceptor. The result behaves as if the
-human had written the git-wrapped version by hand. The `slot` param is the only syntax; `git://?slot=`
-carries no path/via, and there is no `+` composite form (being removed from the engine).
+The generated `slots/metrics.ts` uses the other hole form — a bare `slot://?slot=main` pass-through —
+because it only adds an interceptor and keeps the host's endpoints untouched.
+
+How they meet: the interpreter runs the human's pipe through `pipe-template`. A template endpoint with
+`?slot=<name>` is a hole; `applyTemplate` fills it with the host's real endpoint. The **actual** convention
+(implemented) is the reserved `inner=` query param:
+
+- the template keeps its wrapper URI and gains the host endpoint:
+  `git://?slot=main` + host `@chapters` → `git://?slot=main&inner=%40chapters`;
+- a bare `slot://?slot=main` pass-through hole is replaced by the host endpoint verbatim (the metrics
+  template uses this — no wrapper, only an interceptor).
+
+`git://` with `inner=` is the in-place mode: it wraps the host endpoint without relocating IO. The `slot`
+param is the only syntax a template author writes; there is no `+` composite form.
+
+```ts
+const slotPipe = definePipeline({ id: 'pipe-template' }, gitPipe)
+  .from('git://?slot=main')
+  .to('git://?slot=main&commit=on-close')
+```
 
 ### 2. Slot name and binding
 
@@ -98,10 +114,11 @@ carries no path/via, and there is no `+` composite form (being removed from the 
 
   A template with `git://?slot=review` wraps that endpoint; endpoints of a slot the template
   does not declare are left untouched (plain).
-- **Auto-binding without touching pipes:** `mt.json` `slots.git` can also be
-  `{ "from": "./slots/git.ts", "pipelines": ["*"], "exclude": [] }` — `loadRunnable()` then applies the
-  template to matching pipes, so sample2's plain pipes need no source change. Order in `mt.json` =
-  outermost first. No binding and no 2nd arg = nothing changes.
+- **Auto-binding without touching pipes:** `mt.json` `slots.git` is
+  `{ "from": "./slots/git.ts", "pipelines": ["*"], "exclude": [], "enabled": true }` (a bare path string is
+  shorthand) — `loadRunnable()` then applies the template to matching pipes, so sample2's plain pipes need
+  no source change. Order in `mt.json` = outermost first; `enabled: false` skips the module, and the
+  generated git binding ships disabled. No binding and no 2nd arg = nothing changes.
 
 ### 3. The interpreter (definition-time, pure) — `applyTemplate(host, template)`
 
@@ -109,7 +126,9 @@ carries no path/via, and there is no `+` composite form (being removed from the 
   for a pass-through hole). `<name>` defaults to `meta.slot`. Query other than `slot` → error: holes name a slot, they
   hold no `via`/`path`.
 - Fill: the host's real source/target (alias strings kept verbatim, `?slot=` stripped) replace the holes of
-  their slot. `git://?slot=main` is resolved to an internal in-place git wrapper around the real URI; the human never writes it.
+  their slot. A non-bare hole appends the reserved `inner=<encoded host endpoint>` param, so
+  `git://?slot=main` becomes `git://?slot=main&inner=<host endpoint>` and the `git` scheme resolves it as an
+  in-place wrapper; a bare `slot://` hole is replaced by the host endpoint. The human never writes `inner=`.
 - Template steps after `.from` are spliced right before the host's root target; template
   `before/after/around` are prepended to the host's; host `id/retry/onError` win.
 - Result is an ordinary `Pipeline` (Runner, resume, `mt explain` unchanged).
@@ -118,7 +137,11 @@ carries no path/via, and there is no `+` composite form (being removed from the 
 
 ### 4. Core: `git://?slot=` — repo-aware in-place git wrapper
 
-Same scheme, new mode: `git://` with `slot=` (instead of `via=`) wraps the interpreter-supplied real endpoint in place. The worktree form `git://<path>?via=<scheme>` is unchanged. Composite `a+b` syntax is not used (removed by a parallel task).
+Same scheme, new mode. A template hole is written `git://?slot=<name>`; `applyTemplate` fills it to
+`git://?slot=<name>&inner=<host endpoint>`, and the `git` scheme dispatches on `inner=` (no `via=`) to
+wrap the host's real endpoint **in place**. The worktree form `git://<path>?via=<scheme>` is unchanged;
+`git://?slot=<name>` alone is a definition-time placeholder that throws if it ever runs. Composite `a+b`
+syntax is not used (removed elsewhere).
 
 | Piece | Behaviour |
 |---|---|
@@ -133,16 +156,18 @@ Also fixes the old in-place check so `@alias` targets get `commit=on-close` (ali
 
 ### 5. Metrics template
 
-`slots/metrics.ts`: `.around` hook adds per-target counts/size on top of the **existing**
-`MetricsRecorder` (no new store) and publishes a `metrics` bus event so an `events://metrics` pipe can
-aggregate. Same file shape and binding as git.
+`slots/metrics.ts`: bare pass-through holes plus `metricsAround` — an `.around` interceptor that times
+every tool invocation and publishes a **`metrics`** bus event (`outcome`, `durationMs`, running
+`count`/`totalDurationMs`) on top of the existing `MetricsRecorder` (no new store), so an
+`events://metrics` pipe can aggregate. Same file shape and binding as git, but `enabled: true` by
+default.
 
 ### 6. Ownership
 
 | Piece | Package |
 |---|---|
 | `applyTemplate`, binding loader, `slot://` alias resolution, in-place `git://` engine bits, journal | `@mt/core` |
-| `git://?slot=` mode registration, template source written by init | `@mt/waypoint` (templates) |
+| `git://` scheme registration incl. `?inner=` dispatch and the `?slot=` placeholder, template source written by init | `@mt/waypoint` (templates) |
 | `gitMessageCreator`, `commitTiming` | `@mt/tools` |
 | `mt init` / `mt install` file + `mt.json` writes | `@mt/cli` (no new command) |
 
@@ -150,18 +175,23 @@ No new package. Core imports no waypoint.
 
 ## sample2 acceptance
 
-`mt.json` gets the `slots.git` binding; **no pipeline file changes**. All four pipes
-(`normalization`, `preparation`, `translation`, `filtering`) produce one scoped commit per run with a
-generated message; chained reads still see earlier output; `git log -- samples/sample2-practical/chapters`
-shows the history; outside a repo, `.mt/history.jsonl` rows.
+`mt.json` gets the `slots.git` binding; **no pipeline file changes**. The binding ships with
+`enabled: false` (the sample's outputs are gitignored in this checkout); `tests/slots-git.test.ts` flips
+it on in a throwaway git repo. Pipes with a root `.to()` (`extractEn`, `stats`, `split`, `quality`,
+`cleanup`) produce one scoped commit per run with a generated message; chained reads still see earlier
+output; outside a repo, `.mt/history.jsonl` rows. Pipes that end in a subflow whose child owns the
+target stay plain (T427).
 
 ## Risks / open questions
 
-1. **Default binding.** Auto-committing every run is invasive. Proposal: `mt init` writes git with
-   `"enabled": false`, metrics enabled; user flips git on. OK?
-2. Host with several targets (fork/subflow): only the root target is wrapped in v1.
+1. **Default binding.** Auto-committing every run is invasive. Applied: `mt init` writes git with
+   `"enabled": false`, metrics enabled; the user flips git on.
+2. Host with several targets (fork/subflow): only the root target is wrapped in v1. **Realized:** pipes
+   ending in a subflow whose child owns the target have no root `.to()`, so auto-binding leaves them
+   plain (sample2 `summary`, `ner`, `glossary`, `glossaryIndex`, all of `translation`) — T427.
 3. Pipes run via direct `.run()` outside `loadRunnable()` are not wrapped — documented.
-4. Name clash with tool "slots" in `defineTool().with()` — documented distinction.
+4. Name clash with tool "slots" in `defineTool().with()` — documented distinction (composable tool slots
+   vs pipeline slot templates).
 5. Path-scoped commit includes other uncommitted files inside the same output root — documented.
 
 ## Time
@@ -170,16 +200,16 @@ Planned: 6h
 
 ## Steps
 
-- [ ] T1 core: `applyTemplate` interpreter + `slot://`≡`@alias` resolution + errors + unit tests
-- [ ] T2 core: `git://?slot=` in-place source/target: scope, message order, journal fallback, alias-expanded commit check; tests (dirty tree, monorepo subdir, no git, gitignored)
-- [ ] T3 core: `mt.json slots` binding loader hooked into `loadRunnable`/`collectPipelines`; globs, exclude, order; tests
-- [ ] T4 tools: `gitMessageCreator`, `commitTiming`; waypoint: template sources + metrics template; tests
-- [ ] T5 cli: `mt init` / `mt install` write `slots/*.ts` once + `mt.json slots` block (idempotent, no overwrite); tests
-- [ ] T6 sample2: add binding only; IT proves one commit per pipe + chained reads; sample1 `pipe12-slots.ts`
+- [x] T1 core: `applyTemplate` interpreter + `slot://`≡`@alias` resolution + errors + unit tests
+- [x] T2 core: `git://?inner=` in-place source/target: scope, message order, journal fallback, alias-expanded commit check; tests (dirty tree, monorepo subdir, no git, gitignored)
+- [x] T3 core: `mt.json slots` binding loader hooked into `loadRunnable`/`collectPipelines`; globs, exclude, order; tests
+- [x] T4 tools: `gitMessageCreator`, `commitTiming`, `metricsAround`; waypoint: template sources + metrics template; tests
+- [x] T5 cli: `mt init` / `mt install` write `slots/*.ts` once + `mt.json slots` block (idempotent, no overwrite); tests
+- [x] T6 sample2: add binding only; IT proves one commit per pipe + chained reads; sample1 `pipe13-slots.ts`
 - [ ] T7 docs: steering `core/slots.md`, `waypoint` git mode, guiding sample, `docs/SKILL.md` bump + `gen:skill`; `pnpm build:bin` + `smoke:bin`
 
 ## Done when
 
 - plain sample2 pipes + one `mt.json` binding → commit per run, nothing else configured
-- explicit `definePipeline(cfg, template)` with `slot://book2` behaves identically to the bound form
+- explicit `definePipeline(cfg, template)` behaves identically to the bound form
 - `pnpm test`, `lint`, `typecheck`, samples IT, `pnpm ci:local`, skill drift test green

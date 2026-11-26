@@ -30,7 +30,7 @@ definePipeline()
 
 | Method | Signature | Effect |
 |---|---|---|
-| `definePipeline()` | `definePipeline({ id?, retry?, onError? }?)` | Entry point — creates the builder. `id` defaults to the pipeline filename (parent dir for `index.ts`/`pipeline.ts`); defaults: `retry { max: 3, backoffMs: 1000, strategy: 'exp' }`, `onError: 'fail-run'`. |
+| `definePipeline()` | `definePipeline({ id?, retry?, onError?, defaultSlot? }?, ...templates)` | Entry point — creates the builder. `id` defaults to the pipeline filename (parent dir for `index.ts`/`pipeline.ts`); defaults: `retry { max: 3, backoffMs: 1000, strategy: 'exp' }`, `onError: 'fail-run'`. Extra `templates` are [slot templates](slots.md) applied outermost-first at materialization. |
 | `pipe()` | `pipe<I, O>(config?)` | Same builder, child-oriented name for a subflow child: `pipe({ id: 'titles' }).use(...)` inside `.subflow('batch://?size=5', pipe())`. No separate semantics — see `definePipeline()`. |
 | `defineProcess()` (process form) | `defineProcess(pipelines, { id?, mode? }?)` | Wraps pipelines into a runnable process (`mode` defaults to `'sync'`); call `await proc.run()`. `.parallel(true\|false)` returns a copy with the mode switched. |
 | `.from()` | `.from(Source<T> \| string)` | Sets the Source. URI string (resolved via the registry; a named `mt.json` alias defers to the Runner at run time) or instance (carried through as-is — what lets `defineWaypoint` wrappers reach the run). |
