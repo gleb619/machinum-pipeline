@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Runner } from '@mt/core'
@@ -91,6 +91,29 @@ describe('install command', () => {
       expect.objectContaining({ pipelineFile: join('scripts', 'install.ts') }),
     )
     expect(mockStart).toHaveBeenCalled()
+  })
+
+  it('adds the slot scaffold to an existing project, idempotently', async () => {
+    await writeFile(
+      join(testDir, 'mt.json'),
+      JSON.stringify({
+        project: { name: 'p' },
+        scripts: { install: './scripts/install.ts' },
+      }),
+    )
+    await writeInstallScript('install-pipeline')
+
+    await installCommand([])
+
+    const config = JSON.parse(await readFile(join(testDir, 'mt.json'), 'utf-8'))
+    expect(config.meta).toEqual({ slot: 'main' })
+    expect(Object.keys(config.slots)).toEqual(['metrics', 'git'])
+    await access(join(testDir, 'slots', 'git.ts'))
+    await access(join(testDir, 'slots', 'metrics.ts'))
+
+    const before = await readFile(join(testDir, 'mt.json'), 'utf-8')
+    await installCommand([])
+    expect(await readFile(join(testDir, 'mt.json'), 'utf-8')).toBe(before)
   })
 
   it('exits 1 with a clear message when the script file is missing', async () => {

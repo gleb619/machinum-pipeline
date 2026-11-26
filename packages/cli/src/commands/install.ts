@@ -6,6 +6,7 @@ import '@mt/waypoint'
 import '@mt/filters'
 
 import { runLifecycleScript } from './utils/lifecycle.js'
+import { ensureSlotScaffold, logSlotScaffold } from './utils/slot-scaffold.js'
 
 const USAGE = `Usage: mt install
 
@@ -74,6 +75,9 @@ async function dispatch(args: string[]): Promise<void> {
   if (!config.scripts?.install) {
     fail('no scripts.install defined in mt.json')
   }
+
+  // Existing projects get the slot templates on their next install; user edits win
+  logSlotScaffold(await ensureSlotScaffold(projectRoot))
 
   const ctx = await loadGlobalContext(projectRoot)
   await runLifecycleScript(ctx, 'install', {

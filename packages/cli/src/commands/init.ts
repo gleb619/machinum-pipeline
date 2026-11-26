@@ -4,6 +4,12 @@ import type { MtConfig, Settings } from '@mt/core'
 import { DEFAULT_MT_CONFIG, Store, annotate, useCase } from '@mt/core'
 import { VAULT_IGNORE_PATTERNS, ensureIgnorePatterns } from '../utils/gitignore.js'
 import { ensureProjectMasterKey } from './master-key.js'
+import {
+  ensureSlotConfig,
+  ensureSlotScaffold,
+  logSlotScaffold,
+  readSlotConfigOverrides,
+} from './utils/slot-scaffold.js'
 
 export type { Settings }
 
@@ -52,11 +58,16 @@ export async function initCommand(options: InitOptions = {}): Promise<void> {
     process.exit(1)
   }
 
+  // `--force` rewrites mt.json but never drops the operator's slot setup
+  const slotOverrides = options.force ? await readSlotConfigOverrides(projectRoot) : {}
+
   const config: MtConfig = {
     ...DEFAULT_MT_CONFIG,
     project: { ...DEFAULT_MT_CONFIG.project, name: projectName },
+    ...slotOverrides,
     ...(hasSettings && { settings: options.settings }),
   }
+  ensureSlotConfig(config as unknown as Record<string, unknown>)
 
   const store = new Store(join(projectRoot, '.mt'))
 
@@ -64,6 +75,9 @@ export async function initCommand(options: InitOptions = {}): Promise<void> {
   const { writeFile: fsWriteFile, mkdir } = await import('node:fs/promises')
   await fsWriteFile(configPath, `${JSON.stringify(config, null, 2)}\n`, 'utf-8')
   console.log(`Created ${configPath}`)
+
+  // Slot templates are written once; an existing edited file is skipped, even with --force
+  logSlotScaffold(await ensureSlotScaffold(projectRoot))
 
   // Create .mt/ directories
   await store.ensureDir()

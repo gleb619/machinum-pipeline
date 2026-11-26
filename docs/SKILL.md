@@ -34,7 +34,8 @@ pipelines/*.ts       pipeline modules (default export = the pipeline)
   worker/<mainId>/              worker-side project mirror (T205)
 ```text
 
-`mt init` scaffolds `mt.json`, `.mt/`, `.gitignore` entries and `.mt/master.key`.
+`mt init` scaffolds `mt.json`, `.mt/`, `.gitignore` entries, `.mt/master.key` and the
+`slots/{metrics,git}.ts` template files (written once, never overwritten).
 
 `mt.json` keys you will touch: `project.name`, `pipelines[]`, `uris{}` (named aliases),
 `filters{}` (project `filter://` names, see Pipeline DSL),
@@ -42,6 +43,8 @@ pipelines/*.ts       pipeline modules (default export = the pipeline)
 `settings.translate.body.{blockLines,concurrency,maxTokens,terms}` (chapter body translation; env
 `MT_TRANSLATE_BLOCK_LINES` / `_CONCURRENCY` / `_MAX_TOKENS` / `_TERMS` overrides), `secrets.envFile`,
 `imports[]`, `defaults.{retry,onError,concurrency}`,
+`meta.slot` (default slot name) and `slots{}` (slot-template bindings: `from`, `pipelines[]`,
+`exclude[]`, `enabled`; declaration order outermost first),
 `scripts.{install,start,end,stop,exit,resume,error}` (paths to hook pipelines), `router.port`,
 `serve.tokenRef` (secret ref for the admin-API bearer token; never plaintext),
 `remote.{url,tokenRef,projectId,sync.{include,exclude,maxFileBytes,mode}}` (project sync peer;
@@ -300,10 +303,10 @@ All commands run from the project root. Exit code 0 ok, 1 error/usage (messages 
 
 | Command | What it does |
 |---|---|
-| `mt init [--settings <json>\|-s] [--force] [--no-master-key]` | scaffold project; `--settings` also writes `pipelines/example.ts`; `--force` overwrites |
+| `mt init [--settings <json>\|-s] [--force] [--no-master-key]` | scaffold project; `--settings` also writes `pipelines/example.ts`; writes `slots/*.ts` once and the `mt.json` `meta.slot`/`slots` block; `--force` overwrites `mt.json`/sample but never slot files or an existing `slots` block |
 | `mt run <pipeline.ts>` | run in foreground; runs `scripts.start/end/error/stop/exit` hooks; Ctrl-C pauses. `--remote [url]` pushes, starts, streams, and pulls on a remote `mt serve`; `--json`/`--jsonl` = JSONL on console, `run.log` and step logs |
 | `mt explain <pipeline.ts> [--pipeline <name>] [--json]` | import the module but describe the declared dataflow without running it; no `GlobalContext`/`.env`/vault, no run id or `.mt` writes |
-| `mt install` | run the `scripts.install` hook pipeline |
+| `mt install` | add any missing `slots/*.ts` + `mt.json` `slots` block, then run the `scripts.install` hook pipeline |
 | `mt resume <runId> [pipeline.ts]` | resume from the first non-done node; file comes from `state.json` unless given. `--remote [url]` re-attaches to a live remote run (unpauses when paused); `--json`/`--jsonl` = JSONL on console, `run.log` and step logs |
 | `mt ls runs` | table of runs (id, pipeline, state, start) |
 | `mt inspect <runId>` | checkpoint tree, events, metadata |
