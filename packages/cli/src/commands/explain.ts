@@ -438,7 +438,10 @@ function renderPipeline(
       : ''
     const concurrency =
       step.concurrency !== undefined ? `concurrency \`${step.concurrency}\`` : undefined
-    const detail = [step.description, policy, concurrency].filter(Boolean).join('; ')
+    const parallel = step.parallel
+      ? `parallel: ${step.parallelNote ?? 'branches run in parallel'}`
+      : undefined
+    const detail = [step.description, policy, concurrency, parallel].filter(Boolean).join('; ')
     const ids = [
       `step: \`${step.stepIdPattern}\``,
       step.eventStepId ? `event: \`${step.eventStepId}\`` : undefined,
@@ -512,7 +515,7 @@ function dataflowDetail(step: ExplainedStep): string {
     case 'batch':
       return step.nested ? `batch (scope ${step.nested[0]?.id ?? ''})` : 'batch'
     case 'fork':
-      return `fork ${step.nested?.length ?? 0} pipeline(s)`
+      return `fork ${step.nested?.length ?? 0} pipeline(s)${step.parallel ? ' (parallel)' : ''}`
     case 'subflow':
       return `subflow ${step.nested?.[0]?.id ?? ''}`
     default:

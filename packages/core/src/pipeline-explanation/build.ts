@@ -6,15 +6,25 @@ import { loadRunnable } from '../runnable-loader.js'
 import type { LoadRunnableOptions } from '../runnable-loader.js'
 import { duplicatePipelineIdWarnings } from './duplicates.js'
 import { declaredLlm, effectiveDefaults, settingsOf } from './settings.js'
-import { explainPipeline } from './steps.js'
+import { type ExplainContext, createExplainContext, explainPipeline } from './steps.js'
 import type { ExplainedRunnable, PipelineExplanation } from './types.js'
+
+/** Extra build knobs; the loader options are passed through to {@link loadRunnable}. */
+export interface BuildExplanationOptions extends LoadRunnableOptions {
+  /**
+   * Reuse the explanation of shared nested pipelines across several `buildExplanation` calls
+   * (the webui graphs every export of one module). Callers that also import the module once can
+   * pass the same module through {@link LoadRunnableOptions.module}.
+   */
+  explainContext?: ExplainContext
+}
 
 /** Build the explanation model for one pipeline file. */
 export async function buildExplanation(
   pipelineFile: string,
   pipelineName: string | undefined,
   projectRoot: string,
-  options?: LoadRunnableOptions,
+  options?: BuildExplanationOptions,
 ): Promise<PipelineExplanation> {
   // Project-scoped mt.json filters resolve at definition time inside the pipeline module.
   await registerConfiguredFilters(projectRoot)
@@ -23,6 +33,7 @@ export async function buildExplanation(
   const settings = settingsOf(config)
   const defaults = effectiveDefaults(config)
   const warnings: string[] = []
+  const context = options?.explainContext ?? createExplainContext()
 
   const explained: ExplainedRunnable = isProcess(runnable)
     ? {
@@ -31,14 +42,14 @@ export async function buildExplanation(
         pipelineCount: runnable.pipelines.length,
         mode: runnable.mode,
         pipelines: runnable.pipelines.map((pipeline) =>
-          explainPipeline(pipeline, settings, defaults, warnings),
+          explainPipeline(pipeline, settings, defaults, warnings, context),
         ),
       }
     : {
         kind: 'pipeline',
         id: runnable.id,
         pipelineCount: 1,
-        pipelines: [explainPipeline(runnable, settings, defaults, warnings)],
+        pipelines: [explainPipeline(runnable, settings, defaults, warnings, context)],
       }
 
   warnings.push(...duplicatePipelineIdWarnings(runnable))

@@ -17,27 +17,63 @@ import { registry } from '../uri.js'
 import { type EffectiveDefaults, maskEnvDefaults } from './settings.js'
 import type { AnnotationInfo, ExplainedPipeline, ExplainedStep } from './types.js'
 
+/** Per-build memo so a ladder DAG (one stage reused by several parents) is explained once. */
+export interface ExplainContext {
+  memo: WeakMap<Pipeline, ExplainedPipeline>
+  visiting: Set<Pipeline>
+}
+
+/** Fresh context; `buildExplanation` reuses one for every pipeline of the same runnable. */
+export function createExplainContext(): ExplainContext {
+  return { memo: new WeakMap(), visiting: new Set() }
+}
+
 export function explainPipeline(
   pipeline: Pipeline,
   settings: Settings,
   defaults: EffectiveDefaults,
   warnings: string[],
+  context: ExplainContext = createExplainContext(),
 ): ExplainedPipeline {
+  const memoized = context.memo.get(pipeline)
+  if (memoized) return memoized
+  const retry = resolveRetryPolicy(undefined, pipeline.retry, defaults.retry)
+  const onError = pipeline.onError ?? defaults.onError
+  if (context.visiting.has(pipeline)) {
+    warnings.push(
+      `Pipeline '${pipeline.id}' references itself through a nested step; the recursive branch is shown without its steps`,
+    )
+    return {
+      id: pipeline.id,
+      retry,
+      onError,
+      ...(pipeline.envDefaults ? { envDefaults: maskEnvDefaults(pipeline.envDefaults) } : {}),
+      stepCount: Array.isArray(pipeline.steps) ? pipeline.steps.length : 0,
+      steps: [],
+    }
+  }
   if (!Array.isArray(pipeline.steps)) {
     warnings.push(
       `Pipeline '${pipeline.id}' has no steps array (legacy id-only pipeline); nothing can be explained`,
     )
   }
   const steps = Array.isArray(pipeline.steps) ? pipeline.steps : []
-  return {
-    id: pipeline.id,
-    retry: resolveRetryPolicy(undefined, pipeline.retry, defaults.retry),
-    onError: pipeline.onError ?? defaults.onError,
-    ...(pipeline.envDefaults ? { envDefaults: maskEnvDefaults(pipeline.envDefaults) } : {}),
-    stepCount: steps.length,
-    steps: steps.map((step, index) =>
-      explainStep(step, index + 1, pipeline, settings, defaults, warnings),
-    ),
+  context.visiting.add(pipeline)
+  try {
+    const explained: ExplainedPipeline = {
+      id: pipeline.id,
+      retry,
+      onError,
+      ...(pipeline.envDefaults ? { envDefaults: maskEnvDefaults(pipeline.envDefaults) } : {}),
+      stepCount: steps.length,
+      steps: steps.map((step, index) =>
+        explainStep(step, index + 1, pipeline, settings, defaults, warnings, context),
+      ),
+    }
+    context.memo.set(pipeline, explained)
+    return explained
+  } finally {
+    context.visiting.delete(pipeline)
   }
 }
 
@@ -48,6 +84,7 @@ function explainStep(
   settings: Settings,
   defaults: EffectiveDefaults,
   warnings: string[],
+  context: ExplainContext,
 ): ExplainedStep {
   const configuredName = stepConfigName(step)
   const stepIdName = configuredName ?? step.type
@@ -170,7 +207,9 @@ function explainStep(
         description: nested
           ? `batch subflow ${batchSubflowUri(declaredSize, slide)} - run nested pipeline '${nested.id}' once per package and continue with the patched member stream${sizeSource}`
           : `group every ${size}${slide ? ' (sliding windows)' : ' (tumbling; flushes the remainder)'}; emit one batched Exchange per group${sizeSource}`,
-        nested: nested ? [explainPipeline(nested, settings, defaults, warnings)] : undefined,
+        nested: nested
+          ? [explainPipeline(nested, settings, defaults, warnings, context)]
+          : undefined,
       }
     }
     case 'flatmap': {
@@ -194,21 +233,33 @@ function explainStep(
     case 'split': {
       const splitter = step.config.splitter as Splitter<unknown> | undefined
       const splitterType = String(step.config.splitterType ?? '')
+      const child = step.config.pipeline as Pipeline | undefined
       if (!splitter) {
         warnings.push(
           `Step ${index} (${stepIdPattern}): split step has no splitter instance; Runner throws when the stream is consumed`,
         )
       }
+      if (!child) {
+        warnings.push(
+          `Step ${index} (${stepIdPattern}): split step has no nested pipeline; Runner throws when the stream is consumed`,
+        )
+      }
       const displayName = splitter?.name ?? (splitterType || '<missing>')
       return {
         ...base,
-        ...(!splitter ? { eventStepId: undefined } : {}),
+        ...(!splitter || !child ? { eventStepId: undefined } : {}),
         name: splitter?.name,
         splitterType: splitterType || undefined,
-        cardinality: '1 → N',
+        checkpointNode: child ? `${stepIdPattern}/split-branch` : undefined,
+        cardinality: '1 → N (parent stream preserved)',
         description: `fan out 1 → N with splitter '${displayName}'${
           splitterType ? ` (${splitterType})` : ''
+        }${
+          child
+            ? `; run nested pipeline '${child.id}' once as a synchronous side branch — the parent stream passes through unchanged`
+            : ''
         }`,
+        nested: child ? [explainPipeline(child, settings, defaults, warnings, context)] : undefined,
       }
     }
     case 'tap': {
@@ -239,6 +290,7 @@ function explainStep(
       }
       return {
         ...base,
+        ...(parallel ? { parallel: true as const, parallelNote: 'branches run in parallel' } : {}),
         ...(!parallel && !child ? { eventStepId: undefined } : {}),
         checkpointNode:
           parallel && branches.length > 0
@@ -252,7 +304,7 @@ function explainStep(
         description: parallel
           ? `run ${branches.length} branches per envelope concurrently (isolated clone per branch; declaration-order merge; a failure fails the run after all settle)`
           : `run nested pipeline '${child?.id ?? '<unknown>'}' once per envelope, sequentially; outputs merge back in arrival order`,
-        nested: nested.map((p) => explainPipeline(p, settings, defaults, warnings)),
+        nested: nested.map((p) => explainPipeline(p, settings, defaults, warnings, context)),
       }
     }
     case 'subflow': {
@@ -273,7 +325,7 @@ function explainStep(
             ? `run self-contained nested pipeline '${child.id}' after the upstream drains; its output is drained and discarded, so the parent stream continues unchanged`
             : `splice inline nested pipeline '${child.id}' into the current stream`
           : 'invalid subflow step',
-        nested: child ? [explainPipeline(child, settings, defaults, warnings)] : undefined,
+        nested: child ? [explainPipeline(child, settings, defaults, warnings, context)] : undefined,
       }
     }
     case 'filter': {

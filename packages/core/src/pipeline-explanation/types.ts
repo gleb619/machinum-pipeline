@@ -62,6 +62,14 @@ export interface ExplainedStep {
   splitterType?: string
   /** Declared batch size (`step.config.size`); absent when deferred to MT_BATCH_SIZE. */
   size?: number
+  /**
+   * True on a `.fork(a, b, …)` step: one isolated envelope clone per branch, every branch runs
+   * concurrently and outputs merge in declaration order. A `.forkSync()` step (sequential
+   * branches) leaves it absent.
+   */
+  parallel?: true
+  /** Human note for a parallel step; mirrors {@link parallel} in `mt explain` output. */
+  parallelNote?: string
   /** Nested pipelines (fork/subflow/batch scope). */
   nested?: ExplainedPipeline[]
   /** DSL call site of the step (absent for synthetic injected steps). */

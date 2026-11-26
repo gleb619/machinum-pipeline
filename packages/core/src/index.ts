@@ -454,7 +454,9 @@ export {
   setPipelineModuleLoader,
 } from './module-loader.js'
 export type { ImportPipelineOptions, PipelineModuleLoader } from './module-loader.js'
+export { createExplainContext } from './pipeline-explanation.js'
 export { buildExplanation } from './pipeline-explanation.js'
+export type { BuildExplanationOptions, ExplainContext } from './pipeline-explanation.js'
 export type {
   ExplainedPipeline,
   ExplainedRunnable,

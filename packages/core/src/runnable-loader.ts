@@ -11,6 +11,12 @@ export type Runnable = Pipeline | Process
 export interface LoadRunnableOptions {
   /** Opaque key appended to the import specifier to defeat the ESM module cache. */
   cacheBust?: string
+  /**
+   * Already-imported module namespace to resolve the export from. The webui imports a pipeline
+   * module once per file version and explains several exports; re-importing through the dev
+   * `tsx` loader costs seconds per call, so callers that already hold the module pass it here.
+   */
+  module?: Record<string, unknown>
 }
 
 /**
@@ -53,7 +59,8 @@ export async function loadRunnable(
   name?: string,
   options?: LoadRunnableOptions,
 ): Promise<Runnable> {
-  const mod = (await importPipelineModule(filePath, options)) as Record<string, unknown>
+  const mod =
+    options?.module ?? ((await importPipelineModule(filePath, options)) as Record<string, unknown>)
 
   if (name) {
     const selected = name in mod ? mod[name] : undefined

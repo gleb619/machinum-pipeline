@@ -76,6 +76,8 @@ export interface PipelineGraphNode {
   step: PipelineStep['type']
   /** Operator-facing one-line explanation of the step (from `mt explain`). */
   description?: string
+  /** Declared data-shape change, e.g. `1 → N` or the batch grouping rule. */
+  cardinality?: string
   /** Expanded URI for source/target (and tool) steps, when the explanation carries one. */
   uri?: string
   /** Effective merged retry policy of a tool step. */
@@ -92,6 +94,10 @@ export interface PipelineGraphNode {
   args?: readonly ToolArgInfo[]
   /** Runtime annotations of a tool/filter step; unknown kinds are preserved. */
   annotations?: readonly AnnotationInfo[]
+  /** True on a `.fork(a, b, …)` step: the branches run concurrently. */
+  parallel?: true
+  /** Human note for a parallel step ("branches run in parallel"). */
+  parallelNote?: string
   /** Parallel lanes of a `fork` step, one per nested pipeline; absent on every other node. */
   branches?: PipelineGraphBranch[]
   /** Nested pipeline of a `subflow`/`batch` step; absent on every other node. */
@@ -141,10 +147,18 @@ function buildNodes(explanation: ExplainedPipeline, prefix: string): GraphParts 
     if (step.type === 'fork' && step.nested && step.nested.length > 0) {
       node.branches = step.nested.map((nested) => buildBranch(nested, node.id))
     }
-    if (step.type === 'subflow' || step.type === 'batch') {
+    // A split-form `.subflow('<scheme>://', pipe)` is a fan-out whose child pipeline runs once
+    // as a side branch; show it as a container under the split node like an inline subflow.
+    const containerMode =
+      step.type === 'subflow' || step.type === 'batch'
+        ? step.type
+        : step.type === 'split'
+          ? 'subflow'
+          : undefined
+    if (containerMode) {
       const nested = step.nested?.[0]
       if (nested) {
-        node.container = buildContainer(nested, node.id, step.type, step.size)
+        node.container = buildContainer(nested, node.id, containerMode, step.size)
       }
     }
     return node
@@ -199,6 +213,7 @@ function buildContainer(
 function detailsOf(step: ExplainedStep): Partial<PipelineGraphNode> {
   const details: {
     description?: string
+    cardinality?: string
     uri?: string
     retry?: RetryPolicy
     onError?: ErrorPolicy
@@ -208,9 +223,12 @@ function detailsOf(step: ExplainedStep): Partial<PipelineGraphNode> {
     version?: string
     args?: readonly ToolArgInfo[]
     annotations?: readonly AnnotationInfo[]
+    parallel?: true
+    parallelNote?: string
     loc?: StepLoc
   } = {}
   if (step.description) details.description = step.description
+  if (step.cardinality) details.cardinality = step.cardinality
   if (step.uri) details.uri = step.uri
   if (step.retry) details.retry = step.retry
   if (step.onError) details.onError = step.onError
@@ -221,6 +239,10 @@ function detailsOf(step: ExplainedStep): Partial<PipelineGraphNode> {
   if (step.args) details.args = step.args.map((arg) => copyToolArg(arg))
   if (step.annotations) {
     details.annotations = step.annotations.map((annotation) => ({ ...annotation }))
+  }
+  if (step.parallel) {
+    details.parallel = true
+    if (step.parallelNote) details.parallelNote = step.parallelNote
   }
   if (step.loc) details.loc = { ...step.loc }
   return details
@@ -283,9 +305,12 @@ function nodeName(step: ExplainedStep): string {
     case 'target':
       return step.uri ?? step.name ?? step.type
     case 'subflow':
-    case 'fork':
     case 'batch':
       return step.name ?? step.nested?.[0]?.id ?? step.type
+    case 'fork':
+      // A fan-out used to be labelled with its first branch id (`pipe04-counts`), which reads
+      // like the branch owns the fan-out. Name the step itself; the lanes carry branch labels.
+      return step.name ?? (step.parallel ? step.type : (step.nested?.[0]?.id ?? step.type))
     default:
       return step.name ?? step.type
   }

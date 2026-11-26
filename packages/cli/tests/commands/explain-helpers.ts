@@ -25,6 +25,9 @@ export interface JsonStep {
   sourceResumable?: boolean
   targetDurableCheckpoint?: boolean
   splitterType?: string
+  /** `.fork(a, b, …)`: branches run concurrently. */
+  parallel?: true
+  parallelNote?: string
   nested?: JsonPipeline[]
 }
 

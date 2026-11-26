@@ -111,6 +111,8 @@ describe('explain command — branching', () => {
             type: string
             cardinality?: string
             checkpointNode?: string
+            parallel?: true
+            parallelNote?: string
             nested?: Array<{ id: string }>
           }>
         }>
@@ -121,6 +123,8 @@ describe('explain command — branching', () => {
     expect(fork?.checkpointNode).toBe('fork-fork-<seq>/fork-<parent>/branch-<branch>')
     expect(fork?.cardinality).toContain('sum of 2 branch outputs')
     expect(fork?.nested?.map((p) => p.id)).toEqual(['branch-a', 'branch-b'])
+    expect(fork?.parallel).toBe(true)
+    expect(fork?.parallelNote).toBe('branches run in parallel')
   })
 
   it('explains a process in declaration order', async () => {
@@ -228,8 +232,10 @@ describe('explain command — branching', () => {
       splitterType: '#paragraphs',
       stepIdName: 'split',
       stepIdPattern: 'split-split-<seq>',
-      eventStepId: 'split-split-<seq>',
-      cardinality: '1 → N',
+      cardinality: '1 → N (parent stream preserved)',
     })
+    // A split without a child pipeline throws at run time, so it has no step-done event.
+    expect(split?.eventStepId).toBeUndefined()
+    expect(parsed.warnings.join('\n')).toContain('split step has no nested pipeline')
   })
 })
