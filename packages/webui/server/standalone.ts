@@ -23,6 +23,7 @@ import agentAbortRoute from './routes/api/agent/sessions/[id]/abort.js'
 import agentEventsRoute from './routes/api/agent/sessions/[id]/events.js'
 import agentPromptRoute from './routes/api/agent/sessions/[id]/prompt.js'
 import agentSessionsRoute from './routes/api/agent/sessions/index.js'
+import editorTypingsRoute from './routes/api/editor/typings.js'
 import { createHealthRoute } from './routes/api/health.js'
 import infoRoute from './routes/api/info.js'
 import registerIngestRoute from './routes/api/ingest/register.js'
@@ -193,6 +194,7 @@ export function createBackendApp(
   adminRouter.use('/api/agent/sessions/:id/events', agentEventsRoute)
   adminRouter.use('/api/agent/sessions/:id/abort', agentAbortRoute)
   adminRouter.use('/api/info', infoRoute)
+  adminRouter.use('/api/editor/typings', editorTypingsRoute)
   adminRouter.use('/api/pipelines', pipelinesRoute)
   adminRouter.use('/api/pipelines/graph', pipelinesGraphRoute)
   adminRouter.use('/api/pipelines/explain', pipelinesExplainRoute)

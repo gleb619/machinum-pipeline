@@ -3,8 +3,19 @@ import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
 import TsWorker from 'monaco-editor/language/typescript/ts.worker?worker'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { EditorTypingsPayload } from '../lib/editor-typings-api'
+import {
+  editorTypingUri,
+  fetchEditorTypings,
+  readCachedEditorTypings,
+} from '../lib/editor-typings-api'
 import type { EditorTheme } from './editor-theme'
-import { MT_CORE_TYPINGS, MT_CORE_TYPING_FILE } from './editor-typings'
+import {
+  MT_CORE_TYPINGS_FALLBACK,
+  MT_CORE_TYPING_FILE,
+  MT_EDITOR_COMPILER_OPTIONS,
+  MT_EDITOR_MODEL_URI,
+} from './editor-typings'
 import type { PipelineCodeEditorHandle } from './types'
 
 /**
@@ -13,6 +24,10 @@ import type { PipelineCodeEditorHandle } from './types'
  *
  * The editor is editable: user input is emitted as `update:value`/`change`, while programmatic
  * value changes (load/revert) are applied only when the pane is not dirty.
+ *
+ * Typings (plan T447): the real `@mt/*` declaration files come from `GET /api/editor/typings` and
+ * are registered as `file:///node_modules/...` extra libs; the curated string is only the
+ * fallback for a cold offline start. See `./editor-typings.ts` for the model URI / `paths` bridge.
  */
 const props = withDefaults(defineProps<{ value: string; theme: EditorTheme; dirty?: boolean }>(), {
   dirty: false,
@@ -31,22 +46,93 @@ globalThis.MonacoEnvironment = {
   },
 }
 
-monaco.typescript.typescriptDefaults.setCompilerOptions({
+const typescript = monaco.typescript
+
+function enumValue<T>(table: unknown, name: string | undefined, fallback: T): T {
+  if (name === undefined) return fallback
+  const value = (table as Record<string, unknown>)[name]
+  return typeof value === 'number' ? (value as T) : fallback
+}
+
+typescript.typescriptDefaults.setCompilerOptions({
   allowNonTsExtensions: true,
-  noEmit: true,
-  strict: true,
-  target: monaco.typescript.ScriptTarget.ESNext,
-  module: monaco.typescript.ModuleKind.ESNext,
-  moduleResolution: monaco.typescript.ModuleResolutionKind.NodeJs,
+  noEmit: MT_EDITOR_COMPILER_OPTIONS.noEmit,
+  strict: MT_EDITOR_COMPILER_OPTIONS.strict,
+  noImplicitAny: MT_EDITOR_COMPILER_OPTIONS.noImplicitAny,
+  skipLibCheck: MT_EDITOR_COMPILER_OPTIONS.skipLibCheck,
+  esModuleInterop: MT_EDITOR_COMPILER_OPTIONS.esModuleInterop,
+  allowJs: MT_EDITOR_COMPILER_OPTIONS.allowJs,
+  types: MT_EDITOR_COMPILER_OPTIONS.types,
+  baseUrl: MT_EDITOR_COMPILER_OPTIONS.baseUrl,
+  paths: MT_EDITOR_COMPILER_OPTIONS.paths,
+  target: enumValue<monaco.typescript.ScriptTarget>(
+    typescript.ScriptTarget,
+    MT_EDITOR_COMPILER_OPTIONS.target,
+    typescript.ScriptTarget.ESNext,
+  ),
+  module: enumValue<monaco.typescript.ModuleKind>(
+    typescript.ModuleKind,
+    MT_EDITOR_COMPILER_OPTIONS.module,
+    typescript.ModuleKind.ESNext,
+  ),
+  moduleResolution: enumValue<monaco.typescript.ModuleResolutionKind>(
+    typescript.ModuleResolutionKind,
+    MT_EDITOR_COMPILER_OPTIONS.moduleResolution,
+    typescript.ModuleResolutionKind.NodeJs,
+  ),
 })
-monaco.typescript.typescriptDefaults.addExtraLib(MT_CORE_TYPINGS, MT_CORE_TYPING_FILE)
+
+let fallbackLib: monaco.IDisposable | undefined = typescript.typescriptDefaults.addExtraLib(
+  MT_CORE_TYPINGS_FALLBACK,
+  MT_CORE_TYPING_FILE,
+)
+let realLibs: monaco.IDisposable[] = []
+let appliedVersion: string | null = null
+let typingsRequested = false
+
+/**
+ * Swap the fallback for the real declaration bundle. Re-applying the same `version` is a no-op,
+ * so the cached copy and a later fetch of the same bundle do not register duplicate libs.
+ */
+function applyEditorTypings(payload: EditorTypingsPayload): void {
+  if (payload.version === appliedVersion) return
+  for (const lib of realLibs) lib.dispose()
+  realLibs = payload.files.map((file) =>
+    typescript.typescriptDefaults.addExtraLib(file.content, editorTypingUri(file.path)),
+  )
+  appliedVersion = payload.version
+  fallbackLib?.dispose()
+  fallbackLib = undefined
+}
+
+/** Cached bundle synchronously, then a background refresh — the editor never waits on the API. */
+function loadEditorTypings(): void {
+  const cached = readCachedEditorTypings()
+  if (cached) applyEditorTypings(cached)
+  if (typingsRequested) return
+  typingsRequested = true
+  void fetchEditorTypings().then((payload) => {
+    if (payload) applyEditorTypings(payload)
+  })
+}
 
 const host = ref<HTMLDivElement | null>(null)
 const styled = ref(false)
 let editor: monaco.editor.IStandaloneCodeEditor | undefined
+let model: monaco.editor.ITextModel | undefined
 let markerSubscription: { dispose(): void } | undefined
 let frame: number | undefined
 let applyingExternal = false
+
+function editorModel(value: string): monaco.editor.ITextModel {
+  const uri = monaco.Uri.parse(MT_EDITOR_MODEL_URI)
+  const existing = monaco.editor.getModel(uri)
+  if (existing) {
+    if (existing.getValue() !== value) existing.setValue(value)
+    return existing
+  }
+  return monaco.editor.createModel(value, 'typescript', uri)
+}
 
 /**
  * Monaco splits its stylesheet from its JS chunk. If the editor is created before that CSS is
@@ -67,9 +153,9 @@ function monacoCssReady(): boolean {
 }
 
 function markerCount(): number {
-  const model = editor?.getModel()
-  if (!model) return 0
-  return monaco.editor.getModelMarkers({ resource: model.uri }).length
+  const current = editor?.getModel()
+  if (!current) return 0
+  return monaco.editor.getModelMarkers({ resource: current.uri }).length
 }
 
 function updateMarkers(): void {
@@ -78,9 +164,9 @@ function updateMarkers(): void {
 
 function createEditor(): void {
   if (!host.value) return
+  model = editorModel(props.value)
   const instance = monaco.editor.create(host.value, {
-    value: props.value,
-    language: 'typescript',
+    model,
     theme: props.theme,
     automaticLayout: true,
     minimap: { enabled: false },
@@ -134,6 +220,7 @@ function mountWhenStyled(attempt = 0): void {
 }
 
 onMounted(() => {
+  loadEditorTypings()
   mountWhenStyled()
 })
 
@@ -192,6 +279,8 @@ onBeforeUnmount(() => {
   markerSubscription = undefined
   editor?.dispose()
   editor = undefined
+  model?.dispose()
+  model = undefined
 })
 </script>
 
