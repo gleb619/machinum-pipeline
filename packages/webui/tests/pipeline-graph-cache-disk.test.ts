@@ -77,6 +77,22 @@ describe('pipeline graph disk cache', () => {
     expect(cold.builtAt).toBe(first.builtAt)
   })
 
+  it('imports the module once for every exported pipeline of one build', async () => {
+    const args = await makeProject()
+    await writeFile(
+      args.path,
+      `${SOURCE}
+export const second = definePipeline({ id: 'second' }).from(input).to(output)
+export const third = definePipeline({ id: 'third' }).from(input).to(output)
+`,
+    )
+    const result = await pipelineGraphResultFor(args)
+    expect(result.graphs.map((graph) => graph.name)).toEqual(['cache-demo', 'second', 'third'])
+    // Re-importing per export through the dev tsx loader cost ~2 s each; the build must reuse
+    // the namespace it already has.
+    expect(vi.mocked(importPipelineModule)).toHaveBeenCalledTimes(1)
+  })
+
   it('writes a versioned wrapper with the live fingerprint', async () => {
     const args = await makeProject()
     const built = await pipelineGraphResultFor(args)
@@ -92,16 +108,49 @@ describe('pipeline graph disk cache', () => {
       builtAt: number
       pipelineMtimeMs: number
       pipelineSize: number
-      configMtimeMs: number
+      configHash: string
       graphs: unknown[]
     }
-    expect(raw.version).toBe(1)
+    expect(raw.version).toBe(2)
     expect(raw.declared).toBe('pipelines/basic.mjs')
     expect(raw.builtAt).toBe(built.builtAt)
     expect(typeof raw.pipelineMtimeMs).toBe('number')
     expect(raw.pipelineSize).toBe(SOURCE.length)
-    expect(typeof raw.configMtimeMs).toBe('number')
+    expect(raw.configHash).toMatch(/^[0-9a-f]{64}$/)
     expect(raw.graphs).toHaveLength(1)
+  })
+
+  it('keeps the graph when only UI settings change in mt.json', async () => {
+    const args = await makeProject()
+    const first = await pipelineGraphResultFor(args)
+    await writeFile(
+      join(args.projectRoot, 'mt.json'),
+      JSON.stringify({
+        pipelines: ['pipelines/basic.mjs'],
+        settings: { ui: { mode: 'flow', split: 30, sidebar: { panel: 'runs' } } },
+      }),
+    )
+    // The Studio writes settings.ui on every layout change; that cannot change a graph.
+    const second = await pipelineGraphResultFor(args)
+    expect(second.cache).toBe('memory')
+    expect(second.etag).toBe(first.etag)
+    expect(vi.mocked(importPipelineModule)).toHaveBeenCalledTimes(1)
+  })
+
+  it('rebuilds when a graph-relevant config value changes', async () => {
+    const args = await makeProject()
+    const first = await pipelineGraphResultFor(args)
+    await writeFile(
+      join(args.projectRoot, 'mt.json'),
+      JSON.stringify({
+        pipelines: ['pipelines/basic.mjs'],
+        uris: { en: 'mock://in' },
+      }),
+    )
+    const second = await pipelineGraphResultFor(args)
+    expect(second.cache).toBe('built')
+    expect(second.etag).not.toBe(first.etag)
+    expect(vi.mocked(importPipelineModule)).toHaveBeenCalledTimes(2)
   })
 
   it('rebuilds when the file fingerprint changes and ignores the old disk entry', async () => {

@@ -5,15 +5,17 @@ import {
   atomicWriteFile,
   buildExplanation,
   buildPipelineGraph,
+  createExplainContext,
   formatLogLine,
   importPipelineModule,
   isPipeline,
   isProcess,
+  readMtConfig,
 } from '@mt/core'
-import type { PipelineGraph } from '@mt/core'
+import type { MtConfig, PipelineGraph } from '@mt/core'
 
 /** Bump when the on-disk shape or the explained graph shape changes. */
-const DISK_VERSION = 1
+const DISK_VERSION = 2
 const DISK_DIR = join('.mt', 'cache', 'graph')
 const DISK_MAX_FILES = 20
 const DISK_MAX_BYTES = 2 * 1024 * 1024
@@ -21,8 +23,13 @@ const DISK_MAX_BYTES = 2 * 1024 * 1024
 interface Fingerprint {
   pipelineMtimeMs: number
   pipelineSize: number
-  configMtimeMs: number
-  /** `sha256(declared|mtime|size|configMtime)`; also the disk file name and the ETag. */
+  /**
+   * Hash of the graph-relevant config only. A UI settings write (mode, split, sidebar panel)
+   * touches `mt.json` but cannot change a graph; hashing the raw mtime made every such write
+   * invalidate the cache and re-import the module (seconds per request).
+   */
+  configHash: string
+  /** `sha256(declared|mtime|size|configHash)`; also the disk file name and the ETag. */
   hash: string
 }
 
@@ -39,7 +46,7 @@ interface DiskEntry {
   builtAt?: unknown
   pipelineMtimeMs?: unknown
   pipelineSize?: unknown
-  configMtimeMs?: unknown
+  configHash?: unknown
   graphs?: unknown
 }
 
@@ -71,6 +78,13 @@ export interface PipelineGraphResult {
 const cache = new Map<string, CacheEntry>()
 /** In-flight builds, so two simultaneous requests import the module once. */
 const inFlight = new Map<string, { fingerprint: string; promise: Promise<CacheEntry> }>()
+/**
+ * Imported pipeline modules keyed by `path\0mtime\0size`. The dev `tsx` loader re-transforms and
+ * re-resolves the module on every `tsImport` call (~2 s), so a rebuild for the same file version
+ * must reuse the namespace instead of importing it again per export.
+ */
+const moduleCache = new Map<string, Promise<Record<string, unknown>>>()
+const MODULE_CACHE_MAX = 8
 /** Request generation per key: a slower older build must not overwrite a newer result. */
 const latestBuild = new Map<string, number>()
 let buildCounter = 0
@@ -167,22 +181,33 @@ export function clearPipelineGraphCache(): void {
 
 async function fingerprintFor(args: PipelineGraphOptions): Promise<Fingerprint> {
   const pipelineStat = await stat(args.path)
-  const configMtimeMs = await stat(join(args.projectRoot, 'mt.json')).then(
-    (value) => value.mtimeMs,
-    () => 0,
-  )
+  const config = await readMtConfig(args.projectRoot)
+  const configHash = createHash('sha256').update(graphConfigKey(config), 'utf8').digest('hex')
   const hash = createHash('sha256')
-    .update(
-      `${args.declared}|${pipelineStat.mtimeMs}|${pipelineStat.size}|${configMtimeMs}`,
-      'utf8',
-    )
+    .update(`${args.declared}|${pipelineStat.mtimeMs}|${pipelineStat.size}|${configHash}`, 'utf8')
     .digest('hex')
   return {
     pipelineMtimeMs: pipelineStat.mtimeMs,
     pipelineSize: pipelineStat.size,
-    configMtimeMs,
+    configHash,
     hash,
   }
+}
+
+/**
+ * Config values that can change the explained graph: URI aliases (`settings.uris`/`uris`),
+ * project filters (bound before the module loads) and `defaults` (copied onto step policies).
+ * `settings.ui` is written by the Studio on every layout change and is deliberately ignored.
+ */
+function graphConfigKey(config: Partial<MtConfig>): string {
+  const settings = (config.settings ?? {}) as Record<string, unknown>
+  const { ui: _ui, ...graphSettings } = settings
+  return JSON.stringify({
+    uris: config.uris ?? null,
+    filters: (config as { filters?: unknown }).filters ?? null,
+    defaults: config.defaults ?? null,
+    settings: graphSettings,
+  })
 }
 
 function toResult(
@@ -229,19 +254,19 @@ async function buildEntry(
   args: PipelineGraphOptions,
   fingerprint: Fingerprint,
 ): Promise<CacheEntry> {
-  const { projectRoot, declared, path } = args
-  // Node's ESM cache would otherwise return the previous version of an edited module.
-  const cacheBust = String(fingerprint.pipelineMtimeMs)
-  const mod = await importPipelineModule(path, { cacheBust })
+  const { projectRoot, declared } = args
+  const mod = await importModule(args, fingerprint)
   const graphs: PipelineGraph[] = []
   const seen = new Set<string>()
+  // One memo for every export: a ladder reuses the same stage pipelines across parents.
+  const explainContext = createExplainContext()
   let firstError: unknown
 
   for (const exportName of runnableExportKeys(mod)) {
     try {
-      // Same `cacheBust`, so loadRunnable reuses the module imported above.
       const explanation = await buildExplanation(declared, exportName, projectRoot, {
-        cacheBust,
+        module: mod,
+        explainContext,
       })
       for (const pipeline of explanation.runnable.pipelines) {
         if (seen.has(pipeline.id)) continue
@@ -261,6 +286,33 @@ async function buildEntry(
   return { fingerprint, graphs, builtAt: Date.now() }
 }
 
+/**
+ * Import one module per (path, mtime, size) and share it with every explanation of the same
+ * build. The cache-busting key still makes an edited file re-import; an unchanged file never
+ * crosses the `tsx` loader again.
+ */
+function importModule(
+  args: PipelineGraphOptions,
+  fingerprint: Fingerprint,
+): Promise<Record<string, unknown>> {
+  // The module's top-level code may read mt.json (LLM choices, filters), so a graph-relevant
+  // config change re-imports as well.
+  const key = `${args.path}\0${fingerprint.pipelineMtimeMs}\0${fingerprint.pipelineSize}\0${fingerprint.configHash}`
+  const cached = moduleCache.get(key)
+  if (cached) return cached
+  // Node's ESM cache would otherwise return the previous version of an edited module.
+  const promise = importPipelineModule(args.path, {
+    cacheBust: String(fingerprint.pipelineMtimeMs),
+  })
+  moduleCache.set(key, promise)
+  if (moduleCache.size > MODULE_CACHE_MAX) {
+    const oldest = moduleCache.keys().next().value
+    if (oldest !== undefined) moduleCache.delete(oldest)
+  }
+  promise.catch(() => moduleCache.delete(key))
+  return promise
+}
+
 /** Read a validated disk entry. Any cache problem is a miss, never a request failure. */
 async function readDiskEntry(
   args: PipelineGraphOptions,
@@ -275,7 +327,7 @@ async function readDiskEntry(
     if (raw.declared !== args.declared) return undefined
     if (raw.pipelineMtimeMs !== fingerprint.pipelineMtimeMs) return undefined
     if (raw.pipelineSize !== fingerprint.pipelineSize) return undefined
-    if (raw.configMtimeMs !== fingerprint.configMtimeMs) return undefined
+    if (raw.configHash !== fingerprint.configHash) return undefined
     if (!Array.isArray(raw.graphs) || raw.graphs.length === 0) return undefined
     return {
       fingerprint,
@@ -301,7 +353,7 @@ async function writeDiskEntry(
       builtAt: entry.builtAt,
       pipelineMtimeMs: fingerprint.pipelineMtimeMs,
       pipelineSize: fingerprint.pipelineSize,
-      configMtimeMs: fingerprint.configMtimeMs,
+      configHash: fingerprint.configHash,
       graphs: entry.graphs,
     })
     if (Buffer.byteLength(text, 'utf8') > DISK_MAX_BYTES) return
