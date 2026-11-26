@@ -4,6 +4,11 @@
 
 Keywords: search, index, events://, pipeline, webui, tui, fuzzy, navbar
 
+## Goal
+
+Navbar/TUI search over a JSON index built by a Machinum pipeline from `events://` and `jsonl://`
+sources, served offline by `GET /api/search`.
+
 ## Problem statement
 
 The admin UI has no way to find content: runs, chapters, pipeline outputs, events. We want an
@@ -167,7 +172,7 @@ if exceeded, degrade to exact+prefix only (record `degraded: true` in response).
 - **Empty query / all-stopword query**: return recent docs by `mtime` (or empty results).
 - **TUI server unreachable / 404 index**: toast per layout.md, not crash.
 
-## Implementation steps
+## Steps
 
 1. `packages/tools/src/normalization/tokenize-index.ts` — promote tokenizer + stopwords out of
    `stat-freq.ts` (keep stat-freq behavior identical); tests.
@@ -214,6 +219,15 @@ if exceeded, degrade to exact+prefix only (record `degraded: true` in response).
 - Index file `.mt/index/search.json`, per project.
 - Webui backend never writes `.mt/` directly — rebuild goes through the Runner.
 - Plain tf·idf ranking, caps as listed; tuned later with real corpora.
+
+## Done when
+
+- `GET /api/search?q=` answers from `.mt/index/search.json` (200), 404 when the index is missing
+  or has an unknown version, never throws.
+- A sample pipeline rebuilds the index from `events://`/`jsonl://` and the webui navbar plus the
+  TUI search screen both query it with keyboard navigation and a degraded-mode hint.
+- Index write is atomic, capped, and versioned; tests cover ranking, fuzzy typo hits, 404 and
+  corrupt-file paths.
 
 ## Time
 
