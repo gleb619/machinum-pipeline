@@ -11,12 +11,6 @@ const PIPELINES = [
 
 const RUNS = [{ id: 'abcdef12-3456', state: 'running' }]
 
-const MANY_RUNS = [
-  { id: 'abcdef12-3456', state: 'running' },
-  { id: 'beef9999-0001', state: 'done' },
-  { id: 'cafe0000-0002', state: 'failed' },
-]
-
 /** Attached wrappers must be unmounted or their window keydown listeners outlive the test. */
 const mounted: { unmount(): void }[] = []
 
@@ -29,6 +23,7 @@ function mountSidebar(
     pipelines: PipelineInfo[]
     runs: RunInfo[]
     activeDoc: string | null
+    activeRun: string | null
   }> = {},
 ) {
   const wrapper = mount(Sidebar, {
@@ -43,6 +38,7 @@ function mountSidebar(
       pipelines: overrides.pipelines ?? PIPELINES,
       runs: overrides.runs ?? RUNS,
       activeDoc: overrides.activeDoc ?? null,
+      activeRun: overrides.activeRun ?? null,
     },
   })
   mounted.push(wrapper)
@@ -486,113 +482,5 @@ describe('Sidebar', () => {
     const list = wrapper.get('[data-testid="lab-tool-list"]')
     expect(list.text()).toContain('ru-grammar')
     expect(list.text()).not.toContain('word-counter')
-  })
-
-  it('renders a compact runs filter and an unfiltered footer count', () => {
-    const wrapper = mountSidebar({ panel: 'runs' })
-    const filter = wrapper.get('[data-testid="sidebar-runs-filter"]')
-    expect(filter.attributes('placeholder')).toBe('Filter runs…')
-    expect(filter.attributes('aria-label')).toBe('Filter runs')
-    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('1 run')
-    expect(wrapper.get('[data-testid="sidebar-runs-count"]').classes()).toContain('h-6')
-    expect(wrapper.find('[data-testid="sidebar-runs-clear"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="sidebar-runs-list"] button').classes()).toContain('py-0.5')
-  })
-
-  it('filters runs by id or state and reports M of N', async () => {
-    const wrapper = mountSidebar({ panel: 'runs', runs: MANY_RUNS })
-    await wrapper.get('[data-testid="sidebar-runs-filter"]').setValue('BEEF')
-
-    const list = wrapper.get('[data-testid="sidebar-runs-list"]')
-    expect(list.text()).toContain('beef9999-0001')
-    expect(list.text()).not.toContain('abcdef12-3456')
-    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('1 of 3 runs')
-
-    await wrapper.get('[data-testid="sidebar-runs-filter"]').setValue('failed')
-    expect(wrapper.get('[data-testid="sidebar-runs-list"]').text()).toContain('cafe0000-0002')
-    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('1 of 3 runs')
-  })
-
-  it('shows the runs empty state and zero count when nothing matches', async () => {
-    const wrapper = mountSidebar({ panel: 'runs', runs: MANY_RUNS })
-    await wrapper.get('[data-testid="sidebar-runs-filter"]').setValue('zzz')
-
-    expect(wrapper.get('[data-testid="sidebar-runs-empty"]').text()).toBe('No matching runs.')
-    expect(wrapper.get('[data-testid="sidebar-runs-list"]').text()).not.toContain('No runs yet.')
-    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('0 of 3 runs')
-  })
-
-  it('clears the runs filter and opens the first match with Enter', async () => {
-    const wrapper = mountSidebar({ panel: 'runs', runs: MANY_RUNS })
-    const filter = wrapper.get('[data-testid="sidebar-runs-filter"]')
-
-    await filter.setValue('beef')
-    await filter.trigger('keydown', { key: 'Enter' })
-    expect(wrapper.emitted('open-doc')).toEqual([
-      [{ id: 'run:beef9999-0001', kind: 'doc', title: 'run beef', preview: true }],
-    ])
-
-    await wrapper.get('[data-testid="sidebar-runs-clear"]').trigger('click')
-    expect((filter.element as HTMLInputElement).value).toBe('')
-    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('3 runs')
-  })
-
-  const runRows = (wrapper: ReturnType<typeof mountSidebar>) =>
-    wrapper.findAll('[data-testid="sidebar-runs-list"] button').map((row) => row.text())
-
-  it('cycles the runs sort newest → oldest → state and exposes the current one', async () => {
-    const wrapper = mountSidebar({ panel: 'runs', runs: MANY_RUNS })
-    const button = wrapper.get('[data-testid="sidebar-runs-sort"]')
-    expect(button.attributes('data-sort')).toBe('newest')
-    expect(button.attributes('title')).toBe('Sort: newest')
-    expect(button.attributes('aria-label')).toBe('Sort: newest')
-    expect(button.find('svg').exists()).toBe(true)
-
-    await button.trigger('click')
-    expect(button.attributes('data-sort')).toBe('oldest')
-    expect(button.attributes('title')).toBe('Sort: oldest')
-
-    await button.trigger('click')
-    expect(button.attributes('data-sort')).toBe('state')
-    expect(button.attributes('aria-label')).toBe('Sort: state')
-
-    await button.trigger('click')
-    expect(button.attributes('data-sort')).toBe('newest')
-    expect(button.attributes('title')).toBe('Sort: newest')
-  })
-
-  it('sorts rows by newest, oldest and state', async () => {
-    const wrapper = mountSidebar({ panel: 'runs', runs: MANY_RUNS })
-    expect(runRows(wrapper)).toEqual(['cafe0000-0002', 'beef9999-0001', 'abcdef12-3456'])
-
-    await wrapper.get('[data-testid="sidebar-runs-sort"]').trigger('click')
-    expect(runRows(wrapper)).toEqual(['abcdef12-3456', 'beef9999-0001', 'cafe0000-0002'])
-
-    await wrapper.get('[data-testid="sidebar-runs-sort"]').trigger('click')
-    expect(runRows(wrapper)).toEqual(['beef9999-0001', 'cafe0000-0002', 'abcdef12-3456'])
-    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('3 runs')
-  })
-
-  it('orders by started when the run has one', async () => {
-    const runs = [
-      { id: 'run-b', state: 'done', started: '2026-01-02T00:00:00.000Z' },
-      { id: 'run-a', state: 'done', started: '2026-01-01T00:00:00.000Z' },
-    ]
-    const wrapper = mountSidebar({ panel: 'runs', runs })
-    expect(runRows(wrapper)).toEqual(['run-b', 'run-a'])
-
-    await wrapper.get('[data-testid="sidebar-runs-sort"]').trigger('click')
-    expect(runRows(wrapper)).toEqual(['run-a', 'run-b'])
-  })
-
-  it('composes the runs filter with the sort order and keeps the count accurate', async () => {
-    const wrapper = mountSidebar({ panel: 'runs', runs: MANY_RUNS })
-    await wrapper.get('[data-testid="sidebar-runs-filter"]').setValue('a')
-    expect(runRows(wrapper)).toEqual(['cafe0000-0002', 'abcdef12-3456'])
-    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('2 of 3 runs')
-
-    await wrapper.get('[data-testid="sidebar-runs-sort"]').trigger('click')
-    expect(runRows(wrapper)).toEqual(['abcdef12-3456', 'cafe0000-0002'])
-    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('2 of 3 runs')
   })
 })

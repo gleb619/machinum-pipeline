@@ -12,6 +12,14 @@ const pipelines = ref<PipelineInfo[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
 
+/**
+ * Row contract shared with `RunsView` (`runs-list`): both lists are one family, so the token
+ * string must stay byte-identical across the two files (36 px row, same padding/border/hover).
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const ROW_CLASS =
+  'flex h-9 items-center justify-between gap-2 rounded-md border border-gray-300 bg-gray-100/70 px-2.5 py-1.5 hover:border-gray-400 transition-colors'
+
 /** Test-id-safe fragment, same rule as the tab strip (`TabStrip.vue`). */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function slug(value: string): string {
@@ -72,7 +80,7 @@ onMounted(fetchPipelines)
       <li
         v-for="pipe in pipelines"
         :key="pipe.declared"
-        class="flex h-9 items-center justify-between gap-2 rounded-md border border-gray-300 bg-gray-100/70 px-2.5 py-1.5 hover:border-gray-400 transition-colors"
+        :class="ROW_CLASS"
         :data-testid="`pipeline-row-${slug(pipe.declared)}`"
         @click="emit('open-pipeline', pipe.declared)"
       >

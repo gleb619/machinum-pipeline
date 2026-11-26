@@ -12,16 +12,22 @@ vi.mock('./RunFlowPane.vue', async () => {
       name: 'RunFlowPaneStub',
       props: {
         pipelineFile: { type: String, default: null },
+        pipelineId: { type: String, default: null },
+        pipelineName: { type: String, default: null },
         runStates: { type: Object, default: () => ({}) },
         focusStepId: { type: String, default: null },
       },
-      setup(props) {
+      emits: ['select-node'],
+      setup(props, { emit }) {
         return () =>
           h('div', {
             'data-testid': 'run-flow-stub',
             'data-pipeline': props.pipelineFile ?? '',
+            'data-pipeline-id': props.pipelineId ?? '',
+            'data-pipeline-name': props.pipelineName ?? '',
             'data-focus': props.focusStepId ?? '',
             'data-states': JSON.stringify(props.runStates),
+            onClick: () => emit('select-node', { nodeId: 'demo-pipe#2', name: 'x', kind: 'tool' }),
           })
       },
     }),
@@ -53,6 +59,47 @@ const DOCUMENT: InspectDocument = {
   ],
   deadLetters: [],
   files: ['run.log', 'state.json'],
+}
+
+const TRACED: InspectDocument = {
+  ...DOCUMENT,
+  pipelineName: 'demo-chain',
+  checkpoint: { stepId: 'demo-pipe#1', state: 'done' },
+  steps: undefined,
+  trace: [
+    {
+      stepId: 'demo-pipe#1',
+      name: 'source',
+      index: 1,
+      type: 'source',
+      state: 'done',
+      durationMs: 5,
+    },
+    {
+      stepId: 'demo-pipe#2',
+      name: 'chapterValidator',
+      index: 2,
+      type: 'tool',
+      state: 'done',
+      durationMs: 1200,
+      before: {
+        id: 'before',
+        item: { text: 'hello world' },
+        meta: { chapterId: 'ch-1' },
+        variables: [],
+      },
+      after: {
+        id: 'after',
+        item: { text: 'hello world!' },
+        meta: { chapterId: 'ch-1' },
+        variables: [],
+      },
+    },
+  ],
+  logFiles: [
+    { name: 'demo#1.log', lines: 2, bytes: 80, content: '[INFO] start\n[INFO] more' },
+    { name: 'demo#2.log', lines: 1, bytes: 42, content: '[INFO] done' },
+  ],
 }
 
 const DEBUG: DebugSnapshot = {
@@ -154,28 +201,107 @@ describe('RunDetailView', () => {
     const timing = wrapper.get('[data-testid="run-detail-timing-demo-pipe#2"]')
     expect(timing.text()).toContain('demo-pipe#2')
     expect(timing.text()).toContain('1s')
-    expect(wrapper.get('[data-testid="run-detail-log-lines"]').text()).toContain('[INFO] done')
-    expect(wrapper.get('[data-testid="run-detail-log-file-demo-1-log"]').text()).toBe('demo#1.log')
+    expect(wrapper.get('[data-testid="run-detail-logs-merged"]').text()).toContain('[INFO] done')
+    expect(wrapper.find('[data-testid="run-detail-report"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('filters logs and can focus a timing row in the flow', async () => {
+  it('filters logs, shows the per-file list when All logs is off, and focuses timings', async () => {
     const wrapper = mountView()
     await flushPromises()
+
+    const all = wrapper.get('[data-testid="run-detail-logs-all"]')
+    expect(all.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[data-testid="run-detail-logs-merged"]').text()).toContain('[INFO] done')
+    await wrapper.get('[data-testid="run-detail-log-filter"]').setValue('start')
+    const merged = wrapper.get('[data-testid="run-detail-logs-merged"]').text()
+    expect(merged).toContain('[INFO] start')
+    expect(merged).not.toContain('done')
+
+    await all.trigger('click')
+    expect(all.attributes('aria-pressed')).toBe('false')
+    expect(wrapper.find('[data-testid="run-detail-logs-merged"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="run-detail-log-lines"]').text()).toContain('[INFO] start')
+    await wrapper.get('[data-testid="run-detail-log-file-demo-2-log"]').trigger('click')
+    expect(
+      (wrapper.get('[data-testid="run-detail-log-filter"]').element as HTMLInputElement).value,
+    ).toBe('demo#2.log')
 
     await wrapper.get('[data-testid="run-detail-timing-demo-pipe#2"]').trigger('click')
     expect(wrapper.get('[data-testid="run-flow-stub"]').attributes('data-focus')).toBe(
       'demo-pipe#2',
     )
+    expect(wrapper.get('[data-testid="run-detail-timing-demo-pipe#2"]').classes()).toContain(
+      'bg-blue-50',
+    )
+    expect(wrapper.find('[data-testid="run-step-details"]').exists()).toBe(true)
 
-    await wrapper.get('[data-testid="run-detail-log-filter"]').setValue('start')
-    expect(wrapper.get('[data-testid="run-detail-log-lines"]').text()).toContain('[INFO] start')
-    expect(wrapper.get('[data-testid="run-detail-log-lines"]').text()).not.toContain('done')
+    await wrapper.get('[data-testid="run-detail-timing-demo-pipe#1"]').trigger('click')
+    expect(wrapper.get('[data-testid="run-flow-stub"]').attributes('data-focus')).toBe(
+      'demo-pipe#1',
+    )
+    expect(wrapper.get('[data-testid="run-detail-timing-demo-pipe#1"]').classes()).toContain(
+      'bg-blue-50',
+    )
+    wrapper.unmount()
+  })
 
-    await wrapper.get('[data-testid="run-detail-log-file-demo-2-log"]').trigger('click')
-    expect(
-      (wrapper.get('[data-testid="run-detail-log-filter"]').element as HTMLInputElement).value,
-    ).toBe('demo#2.log')
+  it('merges every inline log file body with --- dividers', async () => {
+    fetchInspectMock.mockResolvedValue(TRACED)
+    const wrapper = mountView()
+    await flushPromises()
+
+    const merged = wrapper.get('[data-testid="run-detail-logs-merged"]').text()
+    expect(merged).toContain('[INFO] start\n[INFO] more\n---\n[INFO] done')
+    wrapper.unmount()
+  })
+
+  it('rebuilds the step list from the trace when the checkpoint has only a root', async () => {
+    fetchInspectMock.mockResolvedValue(TRACED)
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="run-detail-step-demo-pipe#2"]').exists()).toBe(false)
+    const trace = wrapper.get('[data-testid="run-detail-steps-trace"]')
+    expect(trace.findAll('li')).toHaveLength(2)
+    expect(trace.text()).toContain('demo-pipe#2')
+    expect(trace.text()).toContain('1s')
+    expect(wrapper.get('[data-testid="run-detail-steps-trace-note"]').text()).toContain('trace')
+    expect(wrapper.get('[data-testid="run-detail-checkpoint-summary"]').text()).toContain('2 / 2')
+    wrapper.unmount()
+  })
+
+  it('opens the step inspector from a flow node with before/after exchanges', async () => {
+    fetchInspectMock.mockResolvedValue(TRACED)
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="run-flow-stub"]').trigger('click')
+    expect(wrapper.get('[data-testid="run-flow-stub"]').attributes('data-focus')).toBe(
+      'demo-pipe#2',
+    )
+    const drawer = wrapper.get('[data-testid="run-step-details"]')
+    expect(drawer.text()).toContain('chapterValidator')
+    expect(drawer.text()).toContain('tool')
+    expect(drawer.text()).toContain('1s')
+    expect(wrapper.get('[data-testid="run-step-before-item"]').text()).toContain('hello world')
+    expect(wrapper.get('[data-testid="run-step-after-item"]').text()).toContain('hello world!')
+
+    await wrapper.get('[data-testid="run-step-view-raw"]').trigger('click')
+    expect(wrapper.get('[data-testid="run-step-before-item"]').text()).toBe(
+      '{"text":"hello world"}',
+    )
+    await wrapper.get('[data-testid="run-step-close"]').trigger('click')
+    expect(wrapper.find('[data-testid="run-step-details"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('explains the missing trace when the run was launched without tracing', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="run-detail-timing-demo-pipe#2"]').trigger('click')
+    expect(wrapper.get('[data-testid="run-step-empty"]').text()).toContain('No trace for this step')
     wrapper.unmount()
   })
 

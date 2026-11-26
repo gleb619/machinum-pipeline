@@ -48,12 +48,10 @@ const rootClass = computed(() =>
 )
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const RUN_ACTION = { label: '▶ Run', title: 'Run step (Ctrl+Enter)' }
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const REPLAY_ACTION = { label: '↻ Replay', title: 'Replay to this step (Ctrl+Shift+Enter)' }
 
 const emit = defineEmits<{
-  run: []
   replay: []
   save: []
   format: []
@@ -95,17 +93,6 @@ function command(action: 'format' | 'find' | 'problems'): void {
       >{{ status }}</span
     >
 
-    <button
-      type="button"
-      data-testid="editor-run"
-      class="rounded px-1.5 py-0.5 hover:bg-gray-200 disabled:opacity-40"
-      :disabled="disabled || saving || !hasStep"
-      :title="RUN_ACTION.title"
-      :aria-label="RUN_ACTION.title"
-      @click="emit('run')"
-    >
-      {{ RUN_ACTION.label }}
-    </button>
     <button
       type="button"
       data-testid="editor-replay"

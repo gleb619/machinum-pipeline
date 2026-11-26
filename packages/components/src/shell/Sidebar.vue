@@ -28,7 +28,34 @@ const props = defineProps<{
   runs: RunInfo[]
   /** `declared` of the active pipeline tab; highlights its row in the Pipelines panel. */
   activeDoc?: string | null
+  /** `id` of the active run tab; highlights and marks its row in the Runs panel. */
+  activeRun?: string | null
 }>()
+
+/**
+ * Shared document-row contract: Pipelines and Runs rows must read as one list family, so both
+ * use these exact tokens (24 px tall, 12 px mono, 2 px left accent) and differ only in content.
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const DOC_ROW_CLASS =
+  'flex h-6 w-full items-center border-l-2 pr-3 pl-[10px] text-left font-mono text-xs hover:bg-gray-100'
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const DOC_ROW_ACTIVE = 'border-blue-400 bg-blue-50/70 font-medium text-blue-700'
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const DOC_ROW_IDLE = 'border-transparent text-gray-700'
+
+/** Compact state dot: keeps the run state visible without adding a second text line. */
+const RUN_STATE_DOT: Readonly<Record<string, string>> = {
+  running: 'bg-green-400',
+  paused: 'bg-yellow-400',
+  done: 'bg-blue-400',
+  failed: 'bg-red-400',
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function runDotClass(state: string): string {
+  return RUN_STATE_DOT[state] ?? 'bg-gray-400'
+}
 
 /** Rail marker: owning screen of a doc tab wins, then the active view screen. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -468,16 +495,14 @@ onBeforeUnmount(() => {
           <li v-for="pipe in filteredPipelines" :key="pipe.declared">
             <button
               type="button"
-              class="block w-full truncate border-l-2 py-1 pl-[10px] pr-3 text-left font-mono text-xs hover:bg-gray-100"
-              :class="
-                pipe.declared === props.activeDoc
-                  ? 'border-blue-400 bg-blue-50/70 font-medium text-blue-700'
-                  : 'border-transparent text-gray-700'
-              "
+              :class="[
+                DOC_ROW_CLASS,
+                pipe.declared === props.activeDoc ? DOC_ROW_ACTIVE : DOC_ROW_IDLE,
+              ]"
               :aria-current="pipe.declared === props.activeDoc ? 'page' : undefined"
               @click="openPipeline(pipe.declared)"
             >
-              {{ pipe.declared }}
+              <span class="min-w-0 flex-1 truncate">{{ pipe.declared }}</span>
             </button>
           </li>
           <li v-if="pipelines.length === 0" class="px-3 py-1 text-xs text-gray-500">
@@ -573,10 +598,21 @@ onBeforeUnmount(() => {
           <li v-for="run in sortedRuns" :key="run.id">
             <button
               type="button"
-              class="block w-full truncate border-l-2 border-transparent py-0.5 pl-[10px] pr-3 text-left font-mono text-[11px] leading-tight text-gray-700 hover:bg-gray-100"
+              :class="[
+                DOC_ROW_CLASS,
+                run.id === props.activeRun ? DOC_ROW_ACTIVE : DOC_ROW_IDLE,
+              ]"
+              :aria-current="run.id === props.activeRun ? 'page' : undefined"
+              :title="`${run.id} · ${run.state}`"
+              :data-testid="`sidebar-run-${run.id}`"
               @click="openRun(run.id)"
             >
-              {{ run.id }}
+              <span
+                aria-hidden="true"
+                class="mr-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
+                :class="runDotClass(run.state)"
+              ></span>
+              <span class="min-w-0 flex-1 truncate">{{ run.id }}</span>
             </button>
           </li>
           <li v-if="runs.length === 0" class="px-3 py-1 text-xs text-gray-500">No runs yet.</li>

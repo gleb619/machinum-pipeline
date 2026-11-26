@@ -39,6 +39,7 @@ vi.mock('@vue-flow/core', async () => {
                   'button',
                   {
                     'data-testid': `node-${node.id}`,
+                    'data-id': node.id,
                     class: node.class,
                     'data-run-state': node.data?.runState,
                     onClick: () => emit('node-click', { node }),
@@ -156,23 +157,27 @@ const STATS = graph('practical-stats', ['source', 'tool', 'subflow', 'target'], 
   },
 })
 const SPLIT = graph('practical-split', ['source', 'subflow', 'subflow', 'target'])
+const NORMALIZATION = { declared: 'pipelines/normalization.ts', pipelines: [BARE, STATS, SPLIT] }
 async function settle(): Promise<void> {
   await flushPromises()
   await nextTick()
   await flushPromises()
 }
+const scrollIntoView = vi.fn()
 beforeEach(() => {
   fetchMock.mockReset()
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+    configurable: true,
+    value: scrollIntoView,
+  })
+  scrollIntoView.mockClear()
 })
 afterEach(() => {
   vi.clearAllMocks()
 })
 describe('GraphPane process selection', () => {
   it('defaults to the aggregate All pipelines lane view for a process', async () => {
-    fetchMock.mockResolvedValue({
-      declared: 'pipelines/normalization.ts',
-      pipelines: [BARE, STATS, SPLIT],
-    })
+    fetchMock.mockResolvedValue(NORMALIZATION)
     const wrapper = mount(GraphPane, { props: { declared: 'pipelines/normalization.ts' } })
     await settle()
     const select = wrapper.get('[data-testid="graph-pipeline-select"]')
@@ -193,10 +198,7 @@ describe('GraphPane process selection', () => {
     )
   })
   it('switches the rendered graph through the selector', async () => {
-    fetchMock.mockResolvedValue({
-      declared: 'pipelines/normalization.ts',
-      pipelines: [BARE, STATS, SPLIT],
-    })
+    fetchMock.mockResolvedValue(NORMALIZATION)
     const wrapper = mount(GraphPane, { props: { declared: 'pipelines/normalization.ts' } })
     await settle()
     await wrapper.get('[data-testid="graph-pipeline-select"]').setValue('practical-split')
@@ -207,6 +209,22 @@ describe('GraphPane process selection', () => {
     expect(wrapper.get('[data-testid="graph-node-count"]').text()).toBe('2 nodes')
     await wrapper.get('[data-testid="graph-pipeline-select"]').setValue(ALL_PIPELINES)
     expect(wrapper.get('[data-testid="graph-node-count"]').text()).toBe('10 nodes')
+  })
+  it('locks a run flow to one pipeline and hides the selector', async () => {
+    fetchMock.mockResolvedValue(NORMALIZATION)
+    const wrapper = mount(GraphPane, {
+      props: {
+        declared: 'pipelines/normalization.ts',
+        lockedPipeline: 'practical-split',
+        hidePipelineSelector: true,
+      },
+    })
+    await settle()
+    expect(wrapper.find('[data-testid="graph-pipeline-select"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="graph-header"]').text()).toContain('practical-split')
+    expect(wrapper.get('[data-testid="graph-node-count"]').text()).toBe('4 nodes')
+    expect(wrapper.find('[data-testid="node-practical-split#1"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="node-lane:0:practical-extract-en"]').exists()).toBe(false)
   })
   it('hides the selector for a plain single-pipeline file', async () => {
     fetchMock.mockResolvedValue({ declared: 'pipelines/basic.ts', pipelines: [BARE] })
@@ -253,14 +271,19 @@ describe('GraphPane run overlay', () => {
     expect(wrapper.find('[data-testid="graph-details"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="graph-action-run"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="graph-action-replay"]').exists()).toBe(false)
+    expect(wrapper.emitted('select-node')).toEqual([
+      [{ nodeId: 'practical-extract-en#2', name: 'target', kind: 'target' }],
+    ])
+    expect(scrollIntoView).toHaveBeenCalled()
+    await wrapper.setProps({ focusStepId: 'practical-extract-en#1' })
+    await settle()
+    const focused = scrollIntoView.mock.contexts.at(-1) as HTMLElement | undefined
+    expect(focused?.getAttribute('data-id')).toBe('practical-extract-en#1')
   })
 })
 describe('GraphPane node details and actions', () => {
   async function openDetails(extraProps: Record<string, unknown> = {}) {
-    fetchMock.mockResolvedValue({
-      declared: 'pipelines/normalization.ts',
-      pipelines: [BARE, STATS, SPLIT],
-    })
+    fetchMock.mockResolvedValue(NORMALIZATION)
     const wrapper = mount(GraphPane, {
       props: { declared: 'pipelines/normalization.ts', ...extraProps },
     })
@@ -324,10 +347,7 @@ describe('GraphPane node details and actions', () => {
     ])
   })
   it('emits an empty payload for the aggregate All view', async () => {
-    fetchMock.mockResolvedValue({
-      declared: 'pipelines/normalization.ts',
-      pipelines: [BARE, STATS, SPLIT],
-    })
+    fetchMock.mockResolvedValue(NORMALIZATION)
     const wrapper = mount(GraphPane, { props: { declared: 'pipelines/normalization.ts' } })
     await settle()
     await wrapper.get('[data-testid="node-practical-stats::practical-stats#2"]').trigger('click')
@@ -448,53 +468,21 @@ describe('GraphPane run dialog arguments', () => {
 const FORK = graph('pipe04-forks', ['source', 'fork', 'target'], {
   2: {
     name: 'fork',
-    branches: [
-      {
-        name: 'translate',
-        pipelineId: 'translate',
-        entry: 'pipe04-forks#2::translate#1',
-        exit: 'pipe04-forks#2::translate#1',
-        nodes: [
-          {
-            id: 'pipe04-forks#2::translate#1',
-            kind: 'tool',
-            name: 'translateTool',
-            step: 'tool',
-          },
-        ],
-        edges: [],
-      },
-      {
-        name: 'summarize',
-        pipelineId: 'summarize',
-        entry: 'pipe04-forks#2::summarize#1',
-        exit: 'pipe04-forks#2::summarize#1',
-        nodes: [
-          {
-            id: 'pipe04-forks#2::summarize#1',
-            kind: 'tool',
-            name: 'summarizeTool',
-            step: 'tool',
-          },
-        ],
-        edges: [],
-      },
-      {
-        name: 'review',
-        pipelineId: 'review',
-        entry: 'pipe04-forks#2::review#1',
-        exit: 'pipe04-forks#2::review#1',
-        nodes: [
-          {
-            id: 'pipe04-forks#2::review#1',
-            kind: 'tool',
-            name: 'reviewTool',
-            step: 'tool',
-          },
-        ],
-        edges: [],
-      },
-    ],
+    branches: ['translate', 'summarize', 'review'].map((branch) => ({
+      name: branch,
+      pipelineId: branch,
+      entry: `pipe04-forks#2::${branch}#1`,
+      exit: `pipe04-forks#2::${branch}#1`,
+      nodes: [
+        {
+          id: `pipe04-forks#2::${branch}#1`,
+          kind: 'tool' as const,
+          name: `${branch}Tool`,
+          step: 'tool',
+        },
+      ],
+      edges: [],
+    })),
   },
 })
 describe('GraphPane fork branches', () => {

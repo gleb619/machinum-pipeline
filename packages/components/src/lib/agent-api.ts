@@ -45,7 +45,7 @@ export class AgentApiError extends Error {
  * the server has no `AgentRuntime`. `null` means "show the raw error instead".
  */
 export function agentErrorHint(status: number): string | null {
-  if (status === 403) return 'Agent API is off. Start the server with MT_AGENT_WEB=1.'
+  if (status === 403) return 'Agent API is off. Unset MT_AGENT_WEB=0 to enable it.'
   if (status === 503) return 'Agent runtime is unavailable on this server.'
   return null
 }
@@ -68,6 +68,11 @@ export async function createAgentSession(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   })
+}
+
+/** Live sessions, newest first — the drawer's history view. */
+export async function listAgentSessions(): Promise<AgentSessionView[]> {
+  return requestJson<AgentSessionView[]>('/api/agent/sessions')
 }
 
 export async function promptAgentSession(id: string, text: string): Promise<AgentSessionView> {

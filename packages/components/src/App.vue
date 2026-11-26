@@ -238,6 +238,12 @@ const activeView = computed<ViewName | null>(() =>
   activeTab.value ? viewNameFromId(activeTab.value.id) : null,
 )
 
+/** Active run document id, for the Runs sidebar's selected row. */
+const activeRunId = computed<string | null>(() => {
+  const id = activeTab.value?.id
+  return id?.startsWith('run:') ? id.slice('run:'.length) : null
+})
+
 /** Rail marker: a doc tab keeps its owning screen lit (`pipelines` / `runs`). */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const activeRoute = computed<ViewName | null>(() => {
@@ -933,6 +939,7 @@ onBeforeUnmount(() => {
         :pipelines="pipelines"
         :runs="runs"
         :active-doc="activePipeline"
+        :active-run="activeRunId"
         @open-screen="onOpenScreen"
         @open-doc="(doc) => workspace.openTab(doc)"
         @select-panel="onSelectPanel"

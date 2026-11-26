@@ -4,6 +4,7 @@ import type {
   InspectCheckpointNode,
   InspectDocument,
   InspectStepTiming,
+  RunStepTrace,
 } from './chrome-api'
 
 /**
@@ -132,7 +133,27 @@ export function runStateMap(doc: InspectDocument | null | undefined): Record<str
   for (const step of doc?.steps ?? []) {
     out[step.stepId] = normalizeRunState(step.state)
   }
+  for (const row of doc?.trace ?? []) {
+    out[row.stepId] = normalizeRunState(row.state)
+  }
   return out
+}
+
+/**
+ * Trace rows reshaped as step timings (depth 0), used when the checkpoint tree only carries the
+ * root. Older backends also report `endedAt` instead of `finishedAt`.
+ */
+export function traceStepRows(doc: InspectDocument | null | undefined): RunStepTiming[] {
+  return (doc?.trace ?? []).map((row, index) => ({
+    index,
+    depth: 0,
+    stepId: row.stepId,
+    state: row.state,
+    ...(row.error === undefined ? {} : { error: row.error }),
+    ...(row.startedAt === undefined ? {} : { startedAt: row.startedAt }),
+    ...(row.endedAt === undefined ? {} : { finishedAt: row.endedAt }),
+    ...(row.durationMs === undefined ? {} : { durationMs: row.durationMs }),
+  }))
 }
 
 /**
@@ -142,8 +163,14 @@ export function runStateMap(doc: InspectDocument | null | undefined): Record<str
  * fields when the engine recorded them).
  */
 export function stepTimings(doc: InspectDocument | null | undefined): RunStepTiming[] {
+  const checkpointSteps = flattenCheckpoint(doc?.checkpoint)
+  const traceRows = traceStepRows(doc)
   const source: Array<InspectStepTiming | FlattenedCheckpointStep> =
-    doc?.steps && doc.steps.length > 0 ? doc.steps : flattenCheckpoint(doc?.checkpoint)
+    doc?.steps && doc.steps.length > 0
+      ? doc.steps
+      : traceRows.length > 0 && checkpointSteps.length <= 1
+        ? traceRows
+        : checkpointSteps
   return source.map((step, index) => {
     const depth = 'depth' in step ? step.depth : 0
     return {
@@ -169,6 +196,43 @@ export function logFileNames(doc: InspectDocument | null | undefined): string[] 
   const files = new Set<string>()
   for (const timing of stepTimings(doc)) if (timing.logFile) files.add(timing.logFile)
   return [...files]
+}
+
+/** Log files with an inlined body, in order; falls back to the aggregated `logTail`. */
+export function logFileContents(
+  doc: InspectDocument | null | undefined,
+): Array<{ name: string; content: string }> {
+  const out: Array<{ name: string; content: string }> = []
+  for (const file of doc?.logFiles ?? []) {
+    if (typeof file === 'string') continue
+    if (typeof file.content === 'string') out.push({ name: file.name, content: file.content })
+  }
+  if (out.length > 0) return out
+  return doc && doc.logTail.length > 0 ? [{ name: 'run.log', content: doc.logTail.join('\n') }] : []
+}
+
+/**
+ * Every log file body concatenated with a `---` divider, optionally filtered line by line.
+ *
+ * The divider survives filtering so the merged view keeps the file boundaries visible.
+ */
+export function mergedLogText(doc: InspectDocument | null | undefined, query = ''): string {
+  return logFileContents(doc)
+    .map((file) =>
+      filterLogLines(file.content.replace(/\r\n?/g, '\n').split('\n'), query).join('\n'),
+    )
+    .join('\n---\n')
+}
+
+/** Trace row for a graph step id (exact, then nested `::<id>` suffix for aggregate lanes). */
+export function traceRowFor(
+  doc: InspectDocument | null | undefined,
+  stepId: string,
+): RunStepTrace | undefined {
+  const rows = doc?.trace ?? []
+  const direct = rows.find((row) => row.stepId === stepId)
+  if (direct) return direct
+  return rows.find((row) => stepId.endsWith(`::${row.stepId}`))
 }
 
 /** Duration of a finished step (or `—` when the backend did not record one). */

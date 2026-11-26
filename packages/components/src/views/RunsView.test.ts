@@ -1,18 +1,32 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { type RunInfo, listRuns, pauseRun, resumeRun } from '../lib/api'
+import {
+  type PipelineInfo,
+  type RunInfo,
+  listPipelines,
+  listRuns,
+  pauseRun,
+  resumeRun,
+  startRun,
+} from '../lib/api'
 import { BUTTONS, TEXT } from '../lib/contract'
+import PipelinesView from './PipelinesView.vue'
 import RunsView from './RunsView.vue'
 
 vi.mock('../lib/api', () => ({
+  listPipelines: vi.fn(),
   listRuns: vi.fn(),
   pauseRun: vi.fn(),
   resumeRun: vi.fn(),
+  startRun: vi.fn(),
 }))
 
 const listRunsMock = vi.mocked(listRuns)
 const pauseRunMock = vi.mocked(pauseRun)
 const resumeRunMock = vi.mocked(resumeRun)
+// Only the cross-view row-contract test mounts PipelinesView.
+const listPipelinesMock = vi.mocked(listPipelines)
+const startRunMock = vi.mocked(startRun)
 
 /** `flushPromises` schedules with setImmediate, which fake timers freeze. */
 async function drain(): Promise<void> {
@@ -32,6 +46,8 @@ beforeEach(() => {
   pauseRunMock.mockResolvedValue(undefined)
   resumeRunMock.mockResolvedValue(undefined)
   listRunsMock.mockResolvedValue([])
+  listPipelinesMock.mockResolvedValue([])
+  startRunMock.mockResolvedValue({ runId: 'run-1' })
 })
 
 afterEach(() => {
@@ -71,6 +87,55 @@ describe('RunsView rows', () => {
     expect(row.text()).toContain('2026-11-24T10:00:00Z')
     expect(row.get('span').classes()).toContain('text-green-400')
     wrapper.unmount()
+  })
+
+  it('uses the same row contract as PipelinesView so both lists look like one family', async () => {
+    const pipelines: PipelineInfo[] = [{ declared: 'book-translate', path: 'pipelines/book.ts' }]
+    listPipelinesMock.mockResolvedValue(pipelines)
+    listRunsMock.mockResolvedValue([run('r-1', 'done', '2026-11-24T10:00:00Z')])
+
+    const runs = mount(RunsView)
+    await drain()
+    const pipes = mount(PipelinesView)
+    await flushPromises()
+
+    const shared = [
+      'flex',
+      'h-9',
+      'items-center',
+      'justify-between',
+      'gap-2',
+      'rounded-md',
+      'border',
+      'border-gray-300',
+      'bg-gray-100/70',
+      'px-2.5',
+      'py-1.5',
+      'hover:border-gray-400',
+      'transition-colors',
+    ]
+    const runRow = runs.get('[data-testid="run-row-r-1"]')
+    const pipeRow = pipes.get('[data-testid="pipeline-row-book-translate"]')
+
+    expect(runRow.classes()).toEqual(expect.arrayContaining(shared))
+    expect(pipeRow.classes()).toEqual(expect.arrayContaining(shared))
+    expect(runRow.classes()).not.toContain('py-3')
+    expect(runRow.classes()).not.toContain('rounded-lg')
+
+    // Same list rhythm and same typography for the primary (mono) and secondary lines.
+    expect(runs.get('[data-testid="runs-list"]').classes()).toEqual(
+      expect.arrayContaining(['space-y-1']),
+    )
+    expect(pipes.get('[data-testid="pipelines-list"]').classes()).toEqual(
+      expect.arrayContaining(['space-y-1']),
+    )
+    expect(runRow.get('code').classes()).toEqual(expect.arrayContaining(['text-xs', 'truncate']))
+    expect(pipeRow.get('code').classes()).toEqual(expect.arrayContaining(['text-xs', 'truncate']))
+    expect(runRow.get('span').classes()).toContain('text-[10px]')
+    expect(pipeRow.get('span').classes()).toContain('text-[10px]')
+
+    runs.unmount()
+    pipes.unmount()
   })
 
   it('shows Pause only while running and Resume only while paused', async () => {

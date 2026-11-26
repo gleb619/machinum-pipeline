@@ -13,12 +13,19 @@ import GraphPane from '../panes/GraphPane.vue'
 const props = defineProps<{
   /** `mt.json` relative pipeline path (`doc.pipelineFile`). */
   pipelineFile?: string | null
-  /** Run's pipeline id, preselected in the graph selector. */
+  /** Run's pipeline id — the graph is locked to it (a run is one runnable, never "All"). */
   pipelineId?: string | null
+  /** Run's export/process name, shown in the graph header when known. */
+  pipelineName?: string | null
   /** Graph node id → checkpoint state. */
   runStates?: Record<string, RunNodeState>
   /** Step currently highlighted in the Info pane. */
   focusStepId?: string | null
+}>()
+
+const emit = defineEmits<{
+  /** A flow node was picked: opens the run's per-step inspector. */
+  'select-node': [payload: { nodeId: string; name: string; kind: string }]
 }>()
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -37,9 +44,12 @@ const stateCounts = computed(() => {
       v-if="pipelineFile"
       :declared="pipelineFile"
       :initial-pipeline="pipelineId ?? null"
+      :locked-pipeline="pipelineId ?? null"
       :run-states="runStates ?? {}"
       :focus-step-id="focusStepId ?? null"
+      hide-pipeline-selector
       read-only
+      @select-node="emit('select-node', $event)"
     />
     <div
       v-else

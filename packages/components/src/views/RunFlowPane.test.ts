@@ -11,19 +11,25 @@ vi.mock('../panes/GraphPane.vue', async () => {
       props: {
         declared: { type: String, default: '' },
         initialPipeline: { type: String, default: null },
+        lockedPipeline: { type: String, default: null },
+        hidePipelineSelector: { type: Boolean, default: false },
         runStates: { type: Object, default: () => ({}) },
         focusStepId: { type: String, default: null },
         readOnly: { type: Boolean, default: false },
       },
-      setup(props) {
+      emits: ['select-node'],
+      setup(props, { emit }) {
         return () =>
           h('div', {
             'data-testid': 'graph-stub',
             'data-declared': props.declared,
             'data-pipeline': props.initialPipeline ?? '',
+            'data-locked': props.lockedPipeline ?? '',
+            'data-selector-hidden': String(props.hidePipelineSelector),
             'data-focus': props.focusStepId ?? '',
             'data-states': JSON.stringify(props.runStates),
             'data-readonly': String(props.readOnly),
+            onClick: () => emit('select-node', { nodeId: 'demo#2', name: 'tool', kind: 'tool' }),
           })
       },
     }),
@@ -37,11 +43,22 @@ const STATES: Record<string, RunNodeState> = {
 }
 
 describe('RunFlowPane', () => {
-  it('preselects the run pipeline in the graph', () => {
+  it('locks the run pipeline and hides the selector', () => {
     const wrapper = mount(RunFlowPane, {
-      props: { pipelineFile: 'pipelines/demo.ts', pipelineId: 'demo' },
+      props: { pipelineFile: 'pipelines/demo.ts', pipelineId: 'demo', pipelineName: 'chain' },
     })
-    expect(wrapper.get('[data-testid="graph-stub"]').attributes('data-pipeline')).toBe('demo')
+    const graph = wrapper.get('[data-testid="graph-stub"]')
+    expect(graph.attributes('data-pipeline')).toBe('demo')
+    expect(graph.attributes('data-locked')).toBe('demo')
+    expect(graph.attributes('data-selector-hidden')).toBe('true')
+  })
+
+  it('forwards a selected flow node as the run step id', async () => {
+    const wrapper = mount(RunFlowPane, { props: { pipelineFile: 'pipelines/demo.ts' } })
+    await wrapper.get('[data-testid="graph-stub"]').trigger('click')
+    expect(wrapper.emitted('select-node')).toEqual([
+      [{ nodeId: 'demo#2', name: 'tool', kind: 'tool' }],
+    ])
   })
 
   it('renders a read-only graph for the run pipeline file', () => {

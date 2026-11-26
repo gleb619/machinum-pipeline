@@ -5,6 +5,7 @@ import {
   agentErrorHint,
   agentEventsUrl,
   createAgentSession,
+  listAgentSessions,
   promptAgentSession,
 } from './agent-api'
 
@@ -55,6 +56,14 @@ describe('agent api', () => {
     })
   })
 
+  it('lists live sessions with a GET', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(okResponse([VIEW]))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(listAgentSessions()).resolves.toEqual([VIEW])
+    expect(fetchMock).toHaveBeenCalledWith('/api/agent/sessions', undefined)
+  })
+
   it('throws AgentApiError with the status', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 403 }))
     await expect(createAgentSession()).rejects.toBeInstanceOf(AgentApiError)
@@ -62,7 +71,7 @@ describe('agent api', () => {
   })
 
   it('maps 403 and 503 to a hint and everything else to null', () => {
-    expect(agentErrorHint(403)).toContain('MT_AGENT_WEB=1')
+    expect(agentErrorHint(403)).toContain('MT_AGENT_WEB=0')
     expect(agentErrorHint(503)).toContain('unavailable')
     expect(agentErrorHint(500)).toBeNull()
     expect(agentErrorHint(404)).toBeNull()

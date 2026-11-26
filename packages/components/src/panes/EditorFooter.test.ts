@@ -31,7 +31,6 @@ describe('EditorFooter', () => {
   it('exposes one test id per editor action and the marker count', () => {
     const wrapper = mount(EditorFooter, { props: { problems: 4 } })
     for (const id of [
-      'editor-run',
       'editor-replay',
       'editor-save',
       'editor-format',
@@ -70,47 +69,36 @@ describe('EditorFooter', () => {
     expect(wrapper.emitted('revert')).toHaveLength(1)
   })
 
-  it('places Run and Replay before Save with the shared shortcuts in their titles', () => {
+  it('places Replay before Save with the shared shortcut in its title', () => {
     const wrapper = mount(EditorFooter, { props: { hasStep: true } })
     const buttons = wrapper
       .findAll('[data-testid^="editor-"]')
       .filter((node) => node.element.tagName === 'BUTTON')
     const ids = buttons.map((node) => node.attributes('data-testid'))
-    expect(ids.indexOf('editor-run')).toBeLessThan(ids.indexOf('editor-save'))
     expect(ids.indexOf('editor-replay')).toBeLessThan(ids.indexOf('editor-save'))
-    expect(wrapper.get('[data-testid="editor-run"]').text()).toBe('▶ Run')
-    expect(wrapper.get('[data-testid="editor-run"]').attributes('title')).toBe(
-      'Run step (Ctrl+Enter)',
-    )
     expect(wrapper.get('[data-testid="editor-replay"]').text()).toBe('↻ Replay')
     expect(wrapper.get('[data-testid="editor-replay"]').attributes('title')).toBe(
       'Replay to this step (Ctrl+Shift+Enter)',
     )
   })
 
-  it('disables Run/Replay without a cursor step or while loading or saving', async () => {
+  it('disables Replay without a cursor step or while loading or saving', async () => {
     const noStep = mount(EditorFooter)
-    expect(noStep.get('[data-testid="editor-run"]').attributes('disabled')).toBeDefined()
     expect(noStep.get('[data-testid="editor-replay"]').attributes('disabled')).toBeDefined()
 
     const enabled = mount(EditorFooter, { props: { hasStep: true } })
-    expect(enabled.get('[data-testid="editor-run"]').attributes('disabled')).toBeUndefined()
     expect(enabled.get('[data-testid="editor-replay"]').attributes('disabled')).toBeUndefined()
 
     await enabled.setProps({ saving: true })
-    expect(enabled.get('[data-testid="editor-run"]').attributes('disabled')).toBeDefined()
     expect(enabled.get('[data-testid="editor-replay"]').attributes('disabled')).toBeDefined()
 
     await enabled.setProps({ saving: false, disabled: true })
-    expect(enabled.get('[data-testid="editor-run"]').attributes('disabled')).toBeDefined()
     expect(enabled.get('[data-testid="editor-replay"]').attributes('disabled')).toBeDefined()
   })
 
-  it('forwards Run/Replay clicks', async () => {
+  it('forwards Replay clicks', async () => {
     const wrapper = mount(EditorFooter, { props: { hasStep: true } })
-    await wrapper.get('[data-testid="editor-run"]').trigger('click')
     await wrapper.get('[data-testid="editor-replay"]').trigger('click')
-    expect(wrapper.emitted('run')).toHaveLength(1)
     expect(wrapper.emitted('replay')).toHaveLength(1)
   })
 

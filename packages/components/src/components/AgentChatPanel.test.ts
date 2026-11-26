@@ -56,8 +56,10 @@ async function sendPrompt(wrapper: ReturnType<typeof mount>, text: string) {
 
 beforeEach(() => {
   FakeEventSource.instances = []
-  fetchMock = vi.fn(async (url: string) => {
-    if (url === '/api/agent/sessions') return jsonResponse(VIEW)
+  fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/agent/sessions') {
+      return init?.method === 'POST' ? jsonResponse(VIEW) : jsonResponse([VIEW])
+    }
     if (url.endsWith('/prompt')) return jsonResponse({ ...VIEW, status: 'running' })
     if (url.endsWith('/abort')) return jsonResponse(VIEW)
     return jsonResponse({}, 404)
@@ -86,6 +88,122 @@ describe('AgentChatPanel', () => {
     wrapper.unmount()
   })
 
+  it('stacks the composer: mode picker left, send icon right', async () => {
+    const wrapper = mount(AgentChatPanel)
+    await openPanel(wrapper)
+
+    const form = wrapper.get('form')
+    const textarea = form.get('[data-testid="agent-chat-input"]')
+    const mode = form.get('[data-testid="agent-chat-mode"]')
+    const send = form.get('[data-testid="agent-chat-send"]')
+
+    expect(textarea.element.compareDocumentPosition(mode.element)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(mode.element.compareDocumentPosition(send.element)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(mode.findAll('option').map((option) => option.attributes('value'))).toEqual([
+      'assist',
+      'book',
+    ])
+    expect(send.attributes('aria-label')).toBe('Send')
+    expect(send.find('svg').exists()).toBe(true)
+    expect(send.attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-testid="agent-chat-input"]').setValue('hello')
+    expect(send.attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('starts a session in the mode picked from the composer', async () => {
+    const wrapper = mount(AgentChatPanel)
+    await openPanel(wrapper)
+    fetchMock.mockClear()
+
+    await wrapper.get('[data-testid="agent-chat-mode"]').setValue('book')
+    await flushPromises()
+
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/agent/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'book' }),
+    })
+    expect(
+      (wrapper.get('[data-testid="agent-chat-mode"]').element as HTMLSelectElement).value,
+    ).toBe('book')
+    expect(FakeEventSource.instances.at(-1)?.url).toBe('/api/agent/sessions/s-1/events')
+    wrapper.unmount()
+  })
+
+  it('lists sessions in history and restores one on click', async () => {
+    const older = {
+      ...VIEW,
+      id: 's-2',
+      mode: 'book' as const,
+      status: 'idle' as const,
+      updatedAt: '2026-01-02T00:00:00.000Z',
+    }
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/agent/sessions') {
+        return init?.method === 'POST' ? jsonResponse(VIEW) : jsonResponse([older, VIEW])
+      }
+      if (url.endsWith('/abort')) return jsonResponse(VIEW)
+      return jsonResponse({}, 404)
+    })
+
+    const wrapper = mount(AgentChatPanel)
+    await openPanel(wrapper)
+    await wrapper.get('[data-testid="agent-chat-history"]').trigger('click')
+    await flushPromises()
+
+    expect(
+      wrapper
+        .findAll('[data-testid="agent-chat-history"], [data-testid="agent-chat-close"]')
+        .map((node) => node.attributes('data-testid')),
+    ).toEqual(['agent-chat-history', 'agent-chat-close'])
+    expect(wrapper.find('[data-testid="agent-chat-history-view"]').exists()).toBe(true)
+    expect(wrapper.find('form').exists()).toBe(false)
+
+    const items = wrapper.findAll('[data-testid="agent-chat-history-item"]')
+    expect(items).toHaveLength(2)
+    expect(items[0]?.text()).toContain('s-2')
+    expect(items[0]?.text()).toContain('book')
+
+    await items[0]?.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="agent-chat-history-view"]').exists()).toBe(false)
+    expect(FakeEventSource.instances.at(-1)?.url).toBe('/api/agent/sessions/s-2/events')
+    expect(
+      (wrapper.get('[data-testid="agent-chat-mode"]').element as HTMLSelectElement).value,
+    ).toBe('book')
+    expect(wrapper.get('[data-testid="agent-chat-messages"]').text()).toContain('Ask the agent')
+    wrapper.unmount()
+  })
+
+  it('returns from history with the back button and shows the empty state', async () => {
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/agent/sessions') {
+        return init?.method === 'POST' ? jsonResponse(VIEW) : jsonResponse([])
+      }
+      return jsonResponse({}, 404)
+    })
+
+    const wrapper = mount(AgentChatPanel)
+    await openPanel(wrapper)
+    await wrapper.get('[data-testid="agent-chat-history"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="agent-chat-history-empty"]').text()).toContain('No sessions')
+    await wrapper.get('[data-testid="agent-chat-back"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="agent-chat-history-view"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="agent-chat-empty"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('opens a right drawer and starts one session', async () => {
     const wrapper = mount(AgentChatPanel)
     await openPanel(wrapper)
@@ -101,7 +219,7 @@ describe('AgentChatPanel', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/agent/sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: '{}',
+      body: JSON.stringify({ mode: 'assist' }),
     })
     expect(FakeEventSource.instances).toHaveLength(1)
     expect(FakeEventSource.instances[0]?.url).toBe('/api/agent/sessions/s-1/events')
@@ -160,7 +278,7 @@ describe('AgentChatPanel', () => {
     await openPanel(wrapper)
 
     const hint = wrapper.get('[data-testid="agent-chat-hint"]')
-    expect(hint.text()).toContain('MT_AGENT_WEB=1')
+    expect(hint.text()).toContain('MT_AGENT_WEB')
     expect(wrapper.get('[data-testid="agent-chat-input"]').attributes('disabled')).toBeDefined()
     expect(FakeEventSource.instances).toHaveLength(0)
     wrapper.unmount()

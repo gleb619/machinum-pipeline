@@ -68,6 +68,8 @@ export interface InspectLogFile {
   name: string
   lines: number
   bytes: number
+  /** Full file body when the backend inlines it (newer servers only). */
+  content?: string
 }
 
 /** One row of the aggregated step timing list (backend addition; optional). */
@@ -80,9 +82,31 @@ export interface InspectStepTiming {
   logFile?: string
 }
 
+/**
+ * One executed step in the runtime trace (`inspect.trace`, newer backend only).
+ *
+ * `before`/`after` are the exchange entering and leaving the step; only runs launched with
+ * tracing enabled carry them.
+ */
+export interface RunStepTrace {
+  stepId: string
+  name: string
+  index: number
+  type: string
+  state: string
+  startedAt?: string
+  endedAt?: string
+  durationMs?: number
+  before?: DebugExchange
+  after?: DebugExchange
+  error?: string
+}
+
 export interface InspectDocument {
   runId: string
   pipelineId: string
+  /** Export/process name of the run's pipeline (newer servers only). */
+  pipelineName?: string
   /** `mt.json` relative path of the pipeline module, used to render the run flow graph. */
   pipelineFile?: string
   state: string
@@ -96,6 +120,8 @@ export interface InspectDocument {
   logFiles?: Array<InspectLogFile | string>
   /** Aggregated step timings; falls back to the checkpoint tree when absent. */
   steps?: InspectStepTiming[]
+  /** Per-step runtime trace (`startedAt`/`endedAt`/before/after); newer backends only. */
+  trace?: RunStepTrace[]
   deadLetters: InspectDeadLetter[]
   files: string[]
 }

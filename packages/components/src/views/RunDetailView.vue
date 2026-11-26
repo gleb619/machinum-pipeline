@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { type DebugExchange, type InspectDocument, fetchInspect } from '../lib/chrome-api'
+import {
+  type DebugExchange,
+  type InspectDocument,
+  type RunStepTrace,
+  fetchInspect,
+} from '../lib/chrome-api'
 import { stateColor, stateLabel } from '../lib/contract'
 import {
   type RunNodeState,
@@ -13,12 +18,15 @@ import {
   formatStepDuration,
   inspectToMarkdown,
   isReachedState,
+  logFileContents,
   logFileNames,
+  mergedLogText,
   prettyJson,
   runStateMap,
   stepTimings,
+  traceRowFor,
+  traceStepRows,
 } from '../lib/run-detail'
-import MarkdownLog from '../panes/MarkdownLog.vue'
 import { pipelineTab, tabToHash } from '../workspace/routes'
 import RunFlowPane from './RunFlowPane.vue'
 import RunInspectDrawer from './RunInspectDrawer.vue'
@@ -40,7 +48,11 @@ const error = ref<string | null>(null)
 const copyMessage = ref('')
 const inspectOpen = ref(false)
 const logFilter = ref('')
+const logsAll = ref(true)
 const debugView = ref<'pretty' | 'raw'>('pretty')
+const stepView = ref<'pretty' | 'raw'>('pretty')
+const stepOpen = ref(false)
+const selectedStepId = ref<string | null>(null)
 const mode = ref<RunMode>('info')
 const modePinned = ref(false)
 const focusStepId = ref<string | null>(null)
@@ -74,6 +86,53 @@ const debugDuration = computed(() =>
 )
 
 const filteredLog = computed(() => filterLogLines(doc.value?.logTail ?? [], logFilter.value))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const logContents = computed(() => logFileContents(doc.value))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const mergedLog = computed(() => mergedLogText(doc.value, logFilter.value))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const mergedLogEmpty = computed(
+  () => mergedLog.value.trim().length === 0 && logContents.value.length > 0,
+)
+
+/** Trace rows used when the checkpoint tree only carries its root (older runs). */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const traceRows = computed(() => traceStepRows(doc.value))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const usesTraceSteps = computed(() => checkpoint.value.length <= 1 && traceRows.value.length > 0)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const stepSummary = computed(() => {
+  if (!usesTraceSteps.value) return checkpointStats.value
+  const rows = traceRows.value
+  return {
+    total: rows.length,
+    done: rows.filter((row) => row.state === 'done').length,
+    failed: rows.filter((row) => row.state === 'failed').length,
+  }
+})
+const stepTrace = computed<RunStepTrace | null>(() => {
+  const stepId = selectedStepId.value
+  return stepId ? (traceRowFor(doc.value, stepId) ?? null) : null
+})
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const stepSides = computed<{ before?: DebugExchange; after?: DebugExchange }>(() => {
+  const row = stepTrace.value
+  if (!row) return {}
+  const dbg = debug.value
+  const matchesDebug =
+    dbg !== null &&
+    ((dbg.stepIndex > 0 && dbg.stepIndex === row.index) ||
+      (dbg.stepIndex > 0 && dbg.stepIndex === stepSuffix(row.stepId)) ||
+      (dbg.step !== undefined && dbg.step === row.name))
+  return {
+    ...((row.before ?? (matchesDebug ? sides.value.before : undefined))
+      ? { before: (row.before ?? sides.value.before) as DebugExchange }
+      : {}),
+    ...((row.after ?? (matchesDebug ? sides.value.after : undefined))
+      ? { after: (row.after ?? sides.value.after) as DebugExchange }
+      : {}),
+  }
+})
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const logEmpty = computed(
   () => (doc.value?.logTail.length ?? 0) > 0 && filteredLog.value.length === 0,
@@ -122,6 +181,41 @@ function focusStep(stepId: string): void {
   focusStepId.value = focusStepId.value === stepId ? null : stepId
 }
 
+function stepSuffix(stepId: string): number {
+  const match = /#(\d+)$/.exec(stepId)
+  return match ? Number(match[1]) : 0
+}
+
+/** Info-pane step selection: highlight the flow node and open the per-step inspector. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function selectStep(stepId: string): void {
+  focusStepId.value = stepId
+  openStep(stepId)
+}
+
+function openStep(stepId: string): void {
+  selectedStepId.value = stepId
+  stepView.value = 'pretty'
+  stepOpen.value = true
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function closeStep(): void {
+  stepOpen.value = false
+}
+
+/** Flow node click: same focus as the timing rows, plus the trace inspector. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onFlowSelect(payload: { nodeId: string }): void {
+  focusStepId.value = payload.nodeId
+  openStep(payload.nodeId)
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function toggleLogsAll(): void {
+  logsAll.value = !logsAll.value
+}
+
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function useLogFile(file: string): void {
   logFilter.value = logFilter.value === file ? '' : file
@@ -142,10 +236,18 @@ function rawJson(value: unknown): string {
 }
 
 /** Pretty/raw rendering of one side of the replay snapshot (item/meta/variables). */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-function exchangeText(exchange: DebugExchange | undefined, part: 'item' | 'meta' | 'variables') {
+function exchangeText(
+  exchange: DebugExchange | undefined,
+  part: 'item' | 'meta' | 'variables',
+  view: 'pretty' | 'raw' = debugView.value,
+) {
   const value = exchange?.[part]
-  return debugView.value === 'pretty' ? prettyJson(value) : rawJson(value)
+  return view === 'pretty' ? prettyJson(value) : rawJson(value)
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function stepText(exchange: DebugExchange | undefined, part: 'item' | 'meta' | 'variables') {
+  return exchangeText(exchange, part, stepView.value)
 }
 
 function syncTick(): void {
@@ -248,7 +350,11 @@ watch(
     copyMessage.value = ''
     inspectOpen.value = false
     logFilter.value = ''
+    logsAll.value = true
     debugView.value = 'pretty'
+    stepView.value = 'pretty'
+    stepOpen.value = false
+    selectedStepId.value = null
     focusStepId.value = null
     modePinned.value = false
     mode.value = 'info'
@@ -256,11 +362,17 @@ watch(
   },
 )
 
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && stepOpen.value) stepOpen.value = false
+}
+
 onMounted(() => {
   void load()
+  window.addEventListener('keydown', onKeydown)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
   loadSeq += 1
   if (copyTimer !== undefined) clearTimeout(copyTimer)
   if (tick !== undefined) clearInterval(tick)
@@ -293,7 +405,9 @@ onBeforeUnmount(() => {
           <span v-if="copyMessage" class="text-[11px] text-gray-500">{{ copyMessage }}</span>
         </div>
         <p v-if="doc" class="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px] text-gray-500">
-          <span class="truncate font-mono">{{ doc.pipelineId }}</span>
+          <span class="truncate font-mono" :title="doc.pipelineName ?? doc.pipelineId">{{
+            doc.pipelineName ?? doc.pipelineId
+          }}</span>
           <span v-if="doc.startedAt" class="text-gray-300">·</span>
           <span v-if="doc.startedAt" class="uppercase tracking-wide text-gray-400">Duration</span>
           <span
@@ -448,18 +562,18 @@ onBeforeUnmount(() => {
               Checkpoint
             </h2>
             <span
-              v-if="checkpoint.length > 0"
+              v-if="stepSummary.total > 0"
               data-testid="run-detail-checkpoint-summary"
               class="font-mono text-[10px] text-gray-500"
-              :title="`${checkpointStats.done} of ${checkpointStats.total} steps done`"
+              :title="`${stepSummary.done} of ${stepSummary.total} steps done`"
             >
-              {{ checkpointStats.done }} / {{ checkpointStats.total }}
-              <span v-if="checkpointStats.failed > 0" class="text-red-600">
-                · {{ checkpointStats.failed }} failed
+              {{ stepSummary.done }} / {{ stepSummary.total }}
+              <span v-if="stepSummary.failed > 0" class="text-red-600">
+                · {{ stepSummary.failed }} failed
               </span>
             </span>
           </div>
-          <ul v-if="checkpoint.length > 0" class="mt-1 space-y-0.5 font-mono text-[11px] text-gray-700">
+          <ul v-if="checkpoint.length > 1" class="mt-1 space-y-0.5 font-mono text-[11px] text-gray-700">
             <li
               v-for="(step, index) in checkpoint"
               :key="`${step.stepId}:${index}`"
@@ -479,8 +593,38 @@ onBeforeUnmount(() => {
               <span v-if="step.error" class="truncate text-red-600">— {{ step.error }}</span>
             </li>
           </ul>
+          <ul
+            v-else-if="usesTraceSteps"
+            data-testid="run-detail-steps-trace"
+            class="mt-1 space-y-0.5 font-mono text-[11px] text-gray-700"
+          >
+            <li
+              v-for="(step, index) in traceRows"
+              :key="`${step.stepId}:${index}`"
+              :data-testid="`run-detail-trace-step-${step.stepId}`"
+              class="flex min-w-0 cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 hover:bg-gray-100"
+              :class="focusStepId === step.stepId ? 'bg-blue-50 text-blue-700' : ''"
+              :title="`Focus ${step.stepId} in the flow`"
+              @click="selectStep(step.stepId)"
+            >
+              <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="stepDot(step.state)" />
+              <span class="w-14 shrink-0 text-[10px] uppercase text-gray-500">{{ step.state }}</span>
+              <span class="truncate">{{ step.stepId }}</span>
+              <span class="ml-auto shrink-0 tabular-nums text-gray-500">{{
+                formatStepDuration(step)
+              }}</span>
+            </li>
+          </ul>
           <p v-else class="mt-1 text-gray-500" data-testid="run-detail-checkpoint-empty">
             No checkpoint yet.
+          </p>
+          <p
+            v-if="usesTraceSteps"
+            data-testid="run-detail-steps-trace-note"
+            class="mt-1 text-[10px] text-gray-400"
+          >
+            Checkpoint stores only the root step for this run; the list is rebuilt from the run
+            trace.
           </p>
         </section>
 
@@ -494,7 +638,7 @@ onBeforeUnmount(() => {
               class="flex min-w-0 cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-gray-700 hover:bg-gray-100"
               :class="focusStepId === timing.stepId ? 'bg-blue-50 text-blue-700' : ''"
               :title="`Focus ${timing.stepId} in the flow`"
-              @click="focusStep(timing.stepId)"
+              @click="selectStep(timing.stepId)"
             >
               <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="stepDot(timing.state)" />
               <span class="w-6 shrink-0 text-right text-[10px] text-gray-400">{{
@@ -514,15 +658,47 @@ onBeforeUnmount(() => {
         <section data-testid="run-detail-logs" class="mt-3">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Log</h2>
-            <input
-              v-model="logFilter"
-              type="search"
-              data-testid="run-detail-log-filter"
-              placeholder="Filter log…"
-              aria-label="Filter log"
-              class="w-32 rounded border border-gray-300 bg-white px-1.5 py-0.5 font-mono text-[10px] text-gray-700 placeholder:text-gray-400 focus:border-gray-400 focus:outline-none"
-            />
+            <div class="flex min-w-0 items-center gap-1">
+              <button
+                type="button"
+                data-testid="run-detail-logs-all"
+                class="rounded border px-1.5 py-0.5 text-[10px] font-medium"
+                :class="
+                  logsAll
+                    ? 'border-blue-300 bg-blue-50 text-blue-700'
+                    : 'border-gray-300 bg-white text-gray-600 hover:border-gray-400'
+                "
+                :aria-pressed="logsAll"
+                title="Show every log file concatenated with --- dividers"
+                @click="toggleLogsAll"
+              >
+                All logs
+              </button>
+              <input
+                v-model="logFilter"
+                type="search"
+                data-testid="run-detail-log-filter"
+                placeholder="Filter log…"
+                aria-label="Filter log"
+                class="w-32 rounded border border-gray-300 bg-white px-1.5 py-0.5 font-mono text-[10px] text-gray-700 placeholder:text-gray-400 focus:border-gray-400 focus:outline-none"
+              />
+            </div>
           </div>
+          <pre
+            v-if="logsAll && mergedLog.length > 0"
+            data-testid="run-detail-logs-merged"
+            class="mt-1 max-h-56 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] text-gray-700"
+            >{{ mergedLog }}</pre
+          >
+          <p
+            v-else-if="logsAll && mergedLogEmpty"
+            data-testid="run-detail-log-empty"
+            class="mt-1 text-gray-500"
+          >
+            No matching lines.
+          </p>
+          <p v-else-if="logsAll" class="mt-1 text-gray-500">No log lines.</p>
+          <template v-else>
           <div v-if="logFiles.length > 0" class="mt-1 flex flex-wrap gap-1">
             <button
               v-for="file in logFiles"
@@ -553,6 +729,7 @@ onBeforeUnmount(() => {
           <p v-else class="mt-1 text-gray-500">
             {{ logFiles.length > 0 ? 'No aggregated log lines.' : 'No log lines.' }}
           </p>
+          </template>
         </section>
 
         <section data-testid="run-detail-dead-letters" class="mt-3">
@@ -666,12 +843,6 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <details data-testid="run-detail-report" class="mt-3 rounded-md border border-gray-300 bg-white p-2">
-          <summary class="cursor-pointer text-[10px] font-semibold uppercase tracking-wide text-gray-500">
-            Markdown report
-          </summary>
-          <div class="mt-2"><MarkdownLog :markdown="markdown" /></div>
-        </details>
       </div>
 
       <div
@@ -682,10 +853,172 @@ onBeforeUnmount(() => {
         <RunFlowPane
           :pipeline-file="doc.pipelineFile ?? null"
           :pipeline-id="doc.pipelineId"
+          :pipeline-name="doc.pipelineName ?? null"
           :run-states="runStates"
           :focus-step-id="focusStepId"
+          @select-node="onFlowSelect"
         />
       </div>
+    </div>
+
+    <div
+      v-if="stepOpen"
+      data-testid="run-step-details"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Step details"
+      class="fixed inset-0 z-40 flex justify-end"
+    >
+      <div class="absolute inset-0 bg-gray-900/20" aria-hidden="true" @click="closeStep" />
+      <aside
+        class="relative flex h-full w-[440px] max-w-[94vw] flex-col border-l border-gray-300 bg-gray-50 shadow-xl"
+      >
+        <header
+          class="flex h-10 shrink-0 items-center justify-between border-b border-gray-300 px-3"
+        >
+          <div class="flex min-w-0 items-center gap-2">
+            <span class="text-xs font-semibold uppercase tracking-wide text-gray-600">Step</span>
+            <code class="truncate font-mono text-[11px] text-gray-500">{{
+              selectedStepId
+            }}</code>
+          </div>
+          <button
+            type="button"
+            data-testid="run-step-close"
+            aria-label="Close step details"
+            title="Close (Esc)"
+            class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-200 hover:text-gray-900"
+            @click="closeStep"
+          >
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </header>
+
+        <div class="min-h-0 flex-1 overflow-auto p-3 text-[11px] text-gray-700">
+          <template v-if="stepTrace">
+            <dl class="grid grid-cols-2 gap-x-3 gap-y-1">
+              <div class="min-w-0">
+                <dt class="text-[10px] uppercase tracking-wide text-gray-400">Step</dt>
+                <dd class="truncate font-mono">{{ stepTrace.name }}</dd>
+              </div>
+              <div class="min-w-0">
+                <dt class="text-[10px] uppercase tracking-wide text-gray-400">Type</dt>
+                <dd class="truncate font-mono">{{ stepTrace.type }}</dd>
+              </div>
+              <div class="min-w-0">
+                <dt class="text-[10px] uppercase tracking-wide text-gray-400">State</dt>
+                <dd class="font-medium uppercase" :class="stateColor(stepTrace.state)">
+                  {{ stateLabel(stepTrace.state) }}
+                </dd>
+              </div>
+              <div class="min-w-0">
+                <dt class="text-[10px] uppercase tracking-wide text-gray-400">Duration</dt>
+                <dd class="font-mono tabular-nums">
+                  {{
+                    stepTrace.durationMs === undefined
+                      ? '—'
+                      : formatMillis(stepTrace.durationMs)
+                  }}
+                </dd>
+              </div>
+            </dl>
+            <p v-if="stepTrace.error" class="mt-2 rounded border border-red-300 bg-red-50 px-2 py-1 text-red-600">
+              {{ stepTrace.error }}
+            </p>
+
+            <div class="mt-2 flex items-center justify-end gap-1 text-[10px]">
+              <button
+                type="button"
+                data-testid="run-step-view-pretty"
+                class="rounded border px-1 py-0.5"
+                :class="
+                  stepView === 'pretty'
+                    ? 'border-gray-400 bg-white text-gray-800'
+                    : 'border-gray-200 text-gray-500'
+                "
+                @click="stepView = 'pretty'"
+              >
+                Pretty
+              </button>
+              <button
+                type="button"
+                data-testid="run-step-view-raw"
+                class="rounded border px-1 py-0.5"
+                :class="
+                  stepView === 'raw'
+                    ? 'border-gray-400 bg-white text-gray-800'
+                    : 'border-gray-200 text-gray-500'
+                "
+                @click="stepView = 'raw'"
+              >
+                Raw
+              </button>
+            </div>
+
+            <div class="mt-2 grid grid-cols-1 gap-2">
+              <div data-testid="run-step-before" class="min-w-0">
+                <h3 class="font-semibold uppercase tracking-wide text-gray-500">
+                  Before (input)
+                </h3>
+                <template v-if="stepSides.before">
+                  <h4 class="mt-1 text-[10px] uppercase text-gray-400">Item</h4>
+                  <pre
+                    data-testid="run-step-before-item"
+                    class="mt-0.5 max-h-40 overflow-auto rounded border border-gray-200 bg-white p-1.5 font-mono"
+                    >{{ stepText(stepSides.before, 'item') }}</pre
+                  >
+                  <h4 class="mt-1 text-[10px] uppercase text-gray-400">Meta</h4>
+                  <pre
+                    data-testid="run-step-before-meta"
+                    class="mt-0.5 max-h-24 overflow-auto rounded border border-gray-200 bg-white p-1.5 font-mono"
+                    >{{ stepText(stepSides.before, 'meta') }}</pre
+                  >
+                  <h4 class="mt-1 text-[10px] uppercase text-gray-400">Variables</h4>
+                  <pre
+                    data-testid="run-step-before-variables"
+                    class="mt-0.5 max-h-24 overflow-auto rounded border border-gray-200 bg-white p-1.5 font-mono"
+                    >{{ stepText(stepSides.before, 'variables') }}</pre
+                  >
+                </template>
+                <p v-else data-testid="run-step-before-empty" class="mt-1 text-gray-500">
+                  Not captured.
+                </p>
+              </div>
+              <div data-testid="run-step-after" class="min-w-0">
+                <h3 class="font-semibold uppercase tracking-wide text-gray-500">
+                  After (output)
+                </h3>
+                <template v-if="stepSides.after">
+                  <h4 class="mt-1 text-[10px] uppercase text-gray-400">Item</h4>
+                  <pre
+                    data-testid="run-step-after-item"
+                    class="mt-0.5 max-h-40 overflow-auto rounded border border-gray-200 bg-white p-1.5 font-mono"
+                    >{{ stepText(stepSides.after, 'item') }}</pre
+                  >
+                  <h4 class="mt-1 text-[10px] uppercase text-gray-400">Meta</h4>
+                  <pre
+                    data-testid="run-step-after-meta"
+                    class="mt-0.5 max-h-24 overflow-auto rounded border border-gray-200 bg-white p-1.5 font-mono"
+                    >{{ stepText(stepSides.after, 'meta') }}</pre
+                  >
+                  <h4 class="mt-1 text-[10px] uppercase text-gray-400">Variables</h4>
+                  <pre
+                    data-testid="run-step-after-variables"
+                    class="mt-0.5 max-h-24 overflow-auto rounded border border-gray-200 bg-white p-1.5 font-mono"
+                    >{{ stepText(stepSides.after, 'variables') }}</pre
+                  >
+                </template>
+                <p v-else data-testid="run-step-after-empty" class="mt-1 text-gray-500">
+                  Not captured.
+                </p>
+              </div>
+            </div>
+          </template>
+          <p v-else data-testid="run-step-empty" class="text-gray-500">
+            No trace for this step (launch the run with tracing enabled).
+          </p>
+        </div>
+      </aside>
     </div>
 
     <RunInspectDrawer :doc="doc" :open="inspectOpen" @close="inspectOpen = false" />

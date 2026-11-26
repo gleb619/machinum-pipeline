@@ -71,6 +71,10 @@ const props = defineProps<{
   focusStepId?: string | null
   /** Observer mode: node Run/Replay and the run dialog are disabled. */
   readOnly?: boolean
+  /** Run detail: hide the selector so a run can never switch branch or "All pipelines". */
+  hidePipelineSelector?: boolean
+  /** Force this pipeline whenever the graph offers it (the run's own pipeline id). */
+  lockedPipeline?: string | null
 }>()
 
 type RetryStrategy = 'fixed' | 'linear' | 'exp'
@@ -81,6 +85,8 @@ const ERROR_POLICIES: readonly GraphErrorPolicy[] = ['fail-run', 'skip-item', 'd
 
 const emit = defineEmits<{
   'select-step': [loc: StepLocation]
+  /** Node selection with its graph id (run flow opens the per-step inspector). */
+  'select-node': [payload: { nodeId: string; name: string; kind: string }]
   'run-pipeline': [payload: { pipelineName?: string; args?: Record<string, string>; json?: string }]
   /** Tool-node Run: invoke one tool standalone (`mt tool` path), never the whole pipeline. */
   'run-tool': [payload: { pipelineName?: string; toolName: string; json?: string }]
@@ -358,6 +364,7 @@ function selectGraph(value: string, relayout = false): void {
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onSelectPipeline(event: Event): void {
+  if (props.hidePipelineSelector) return
   const value = (event.target as HTMLSelectElement).value
   selectGraph(value)
   // The pane is already measured, so `nodes-initialized` will not fire again for the new graph.
@@ -686,17 +693,27 @@ async function reload(declared: string | null, switching = false): Promise<void>
     // Keep the operator's choice across a reload while it still exists; a fresh process lands on
     // the aggregate lane view, a single pipeline on itself.
     const available = pipelineSelector(response.pipelines)
-    const keep = available.options.some((option) => option.value === selectedName.value)
-    const preferred =
-      props.initialPipeline &&
-      available.options.some((option) => option.value === props.initialPipeline)
-        ? props.initialPipeline
-        : available.defaultValue
-    const nextValue = keep ? (selectedName.value as string) : preferred
+    const exists = (value: string | null | undefined): value is string =>
+      Boolean(value) && available.options.some((option) => option.value === value)
+    const keep = exists(selectedName.value)
+    // A run flow is locked to its own pipeline: never fall back to another branch or "All".
+    const locked = exists(props.lockedPipeline) ? props.lockedPipeline : null
+    // A hidden selector must never land on "All pipelines": fall back to the first real one.
+    const firstSingle = available.options.find((option) => option.value !== ALL_PIPELINES)?.value
+    const fallback = props.hidePipelineSelector
+      ? (firstSingle ?? available.defaultValue)
+      : available.defaultValue
+    const preferred = locked ?? (exists(props.initialPipeline) ? props.initialPipeline : fallback)
+    const nextValue = locked ?? (keep ? (selectedName.value as string) : preferred)
     selectGraph(nextValue)
     // The first graph of a run/initialPipeline selection still needs a fit after Vue Flow measures
     // the (possibly new) node set; `nodes-initialized` only fires on the first mount.
-    void nextTick().then(() => requestFit())
+    void nextTick().then(() => {
+      requestFit()
+      // Deep-linked run focus (the pane may mount already focused): nudge it into view once the
+      // node set exists; later focus changes go through the `focusStepId` watch below.
+      if (props.focusStepId) scrollToFocused(props.focusStepId)
+    })
   } catch (err) {
     if (seq !== loadSeq) return
     error.value = err instanceof Error ? err.message : 'Failed to load graph'
@@ -723,6 +740,7 @@ function onNodeClick(event: NodeMouseEvent): void {
   if (!node) return
   selectedNode.value = node
   resetPolicy(node)
+  emit('select-node', { nodeId: node.id, name: node.name, kind: node.kind })
   const data = event.node.data as StepNodeData | undefined
   if (data?.loc) emit('select-step', data.loc)
 }
@@ -830,6 +848,29 @@ watch(
   { deep: true },
 )
 
+/**
+ * Cheap focus scroll used by the run detail: bring the highlighted node into view instead of
+ * refitting the whole graph (a refit would throw away the operator's pan/zoom).
+ */
+function scrollToFocused(stepId: string): void {
+  void nextTick(() => {
+    const root = paneRoot.value
+    if (!root) return
+    const escaped = stepId.replace(/["\\]/g, '\\$&')
+    const target =
+      root.querySelector<HTMLElement>(`.vue-flow__node[data-id="${escaped}"]`) ??
+      root.querySelector<HTMLElement>(`[data-id="${escaped}"]`)
+    target?.scrollIntoView?.({ block: 'center', inline: 'center', behavior: 'smooth' })
+  })
+}
+
+watch(
+  () => props.focusStepId,
+  (stepId) => {
+    if (stepId) scrollToFocused(stepId)
+  },
+)
+
 onMounted(() => {
   if (!paneRoot.value || typeof ResizeObserver === 'undefined') return
   observer = new ResizeObserver(onResize)
@@ -857,7 +898,7 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
       data-testid="graph-header"
       class="flex shrink-0 items-center gap-2 border-b border-gray-300 bg-gray-100 px-2 py-1 text-[11px] text-gray-600"
     >
-      <label v-if="graphs.length > 1" class="flex min-w-0 items-center gap-1">
+      <label v-if="graphs.length > 1 && !hidePipelineSelector" class="flex min-w-0 items-center gap-1">
         <span class="sr-only">Pipeline</span>
         <select
           data-testid="graph-pipeline-select"

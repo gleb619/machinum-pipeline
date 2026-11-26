@@ -11,11 +11,15 @@ import {
   inspectToMarkdown,
   inspectToRunExplain,
   isReachedState,
+  logFileContents,
   logFileNames,
+  mergedLogText,
   normalizeRunState,
   prettyJson,
   runStateMap,
   stepTimings,
+  traceRowFor,
+  traceStepRows,
 } from './run-detail'
 
 const DEBUG_EXCHANGE = {
@@ -377,5 +381,82 @@ describe('inspectToRunExplain', () => {
     expect(text).toContain('## Checkpoint tree')
     expect(text).toContain('bad envelope')
     expect(text).toContain('[ERROR] boom')
+  })
+})
+
+const TRACE_DOC: InspectDocument = {
+  ...DOCUMENT,
+  checkpoint: { stepId: 'source', state: 'done' },
+  steps: undefined,
+  trace: [
+    {
+      stepId: 'source',
+      name: 'source',
+      index: 1,
+      type: 'source',
+      state: 'done',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      endedAt: '2026-01-01T00:00:01.250Z',
+      durationMs: 1250,
+      before: DEBUG_EXCHANGE,
+      after: { ...DEBUG_EXCHANGE, id: 'exchange-after' },
+    },
+    {
+      stepId: 'tool',
+      name: 'wordCounter',
+      index: 2,
+      type: 'tool',
+      state: 'failed',
+      durationMs: 40,
+      error: 'boom',
+    },
+  ],
+}
+
+describe('trace fallback and merged logs', () => {
+  it('rebuilds step timings from the trace when the checkpoint only has a root', () => {
+    const rows = stepTimings(TRACE_DOC)
+    expect(rows.map((row) => row.stepId)).toEqual(['source', 'tool'])
+    expect(rows[0]?.finishedAt).toBe('2026-01-01T00:00:01.250Z')
+    expect(rows[0]?.durationMs).toBe(1250)
+    expect(rows[1]?.error).toBe('boom')
+    expect(traceStepRows(TRACE_DOC)).toHaveLength(2)
+  })
+
+  it('keeps the rich checkpoint tree over the trace rows', () => {
+    const rows = stepTimings({ ...TRACE_DOC, checkpoint: DOCUMENT.checkpoint })
+    expect(rows.map((row) => row.stepId)).toEqual(['source', 'tool'])
+    expect(rows[1]?.state).toBe('failed')
+  })
+
+  it('maps trace states into the flow overlay and finds a row by id', () => {
+    expect(runStateMap(TRACE_DOC)).toMatchObject({ source: 'done', tool: 'failed' })
+    expect(traceRowFor(TRACE_DOC, 'tool')?.name).toBe('wordCounter')
+    expect(traceRowFor(TRACE_DOC, 'lane::tool')?.stepId).toBe('tool')
+    expect(traceRowFor(TRACE_DOC, 'missing')).toBeUndefined()
+  })
+
+  it('concatenates inline log files with --- dividers and filters each body', () => {
+    const doc: InspectDocument = {
+      ...DOCUMENT,
+      logFiles: [
+        { name: 'a.log', lines: 2, bytes: 10, content: '[INFO] one\n[INFO] two' },
+        { name: 'b.log', lines: 1, bytes: 5, content: '[ERROR] boom' },
+      ],
+    }
+    expect(mergedLogText(doc)).toBe('[INFO] one\n[INFO] two\n---\n[ERROR] boom')
+    expect(mergedLogText(doc, 'boom')).toBe('\n---\n[ERROR] boom')
+    expect(logFileContents(doc).map((file) => file.name)).toEqual(['a.log', 'b.log'])
+  })
+
+  it('falls back to the aggregated log tail when no file body is inlined', () => {
+    const doc: InspectDocument = {
+      ...DOCUMENT,
+      logFiles: [{ name: 'run.log', lines: 2, bytes: 9 }],
+    }
+    expect(logFileContents(doc)).toEqual([
+      { name: 'run.log', content: '[INFO] start\n[ERROR] boom' },
+    ])
+    expect(mergedLogText(doc)).toBe('[INFO] start\n[ERROR] boom')
   })
 })
