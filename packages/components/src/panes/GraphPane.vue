@@ -39,6 +39,7 @@ import {
   nodeTypes,
   toStepNodeData,
 } from '../graph/nodes'
+import { type RunStepRef, buildRunOverlay, nodeStepIndex } from '../graph/run-overlay'
 import type { ToolRunResult } from '../lib/api'
 import { TEXT } from '../lib/contract'
 import type { RunNodeState } from '../lib/run-detail'
@@ -69,6 +70,11 @@ const props = defineProps<{
   runStates?: Record<string, RunNodeState>
   /** Runtime overlay: node to highlight (step selected in the run Info pane). */
   focusStepId?: string | null
+  /**
+   * Runtime overlay: engine step id → graph index. Graph ids are `<pipeline>#<index>` while
+   * `runStates`/`focusStepId` are engine ids (`source-source-1`), so this bridges the two.
+   */
+  steps?: readonly RunStepRef[]
   /** Observer mode: node Run/Replay and the run dialog are disabled. */
   readOnly?: boolean
   /** Run detail: hide the selector so a run can never switch branch or "All pipelines". */
@@ -155,29 +161,20 @@ const flowActive = computed(() =>
   Object.values(props.runStates ?? {}).some((state) => state === 'running'),
 )
 
-/** Exact node-id match first, then a nested `::<id>` suffix (aggregate lanes). */
-function runStateFor(nodeId: string): RunNodeState | undefined {
-  const states = props.runStates
-  if (!states) return undefined
-  const direct = states[nodeId]
-  if (direct) return direct
-  for (const [id, state] of Object.entries(states)) {
-    if (nodeId.endsWith(`::${id}`)) return state
-  }
-  return undefined
-}
-
-function isFocused(nodeId: string): boolean {
-  const focus = props.focusStepId
-  if (!focus) return false
-  return nodeId === focus || nodeId.endsWith(`::${focus}`)
-}
+/** Engine-id ↔ graph-id bridge for the run overlay (see `graph/run-overlay.ts`). */
+const runOverlay = computed(() =>
+  buildRunOverlay({
+    runStates: props.runStates,
+    focusStepId: props.focusStepId,
+    steps: props.steps,
+  }),
+)
 
 /** Add run-state/focus classes without touching the graph node shape itself. */
 function decorateRunNode(node: Node): Node {
   if (node.type === 'group' || node.type === 'lane') return node
-  const state = runStateFor(node.id)
-  const focused = isFocused(node.id)
+  const state = runOverlay.value.stateFor(node.id)
+  const focused = runOverlay.value.focused(node.id)
   if (!state && !focused) return node
   const classes = [node.class, state ? `run-state--${state}` : '', focused ? 'run-focus' : '']
     .filter(Boolean)
@@ -759,15 +756,6 @@ function actionPayload(): { pipelineName?: string } {
   return { pipelineName: selectedName.value }
 }
 
-/** 1-based step index from the node id suffix (`…#3`), including branch/container ids. */
-function stepIndexOf(nodeId: string): number | undefined {
-  const match = /#(\d+)$/.exec(nodeId)
-  const raw = match?.[1]
-  if (!raw) return undefined
-  const index = Number(raw)
-  return Number.isInteger(index) && index > 0 ? index : undefined
-}
-
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function runSelected(): void {
   if (props.readOnly || !selectedNode.value) return
@@ -819,7 +807,7 @@ function replaySelected(): void {
   const payload: { pipelineName?: string; stopAfter?: { stepIndex: number } } = actionPayload()
   // The aggregate graph has no single runnable pipeline; keep the process-wide fallback.
   if (!isAggregate.value) {
-    const stepIndex = stepIndexOf(node.id)
+    const stepIndex = nodeStepIndex(node.id)
     if (stepIndex !== undefined) payload.stopAfter = { stepIndex }
   }
   emit('replay-pipeline', payload)
@@ -841,7 +829,7 @@ watch(
 )
 
 watch(
-  () => [props.runStates, props.focusStepId] as const,
+  () => [props.runStates, props.focusStepId, props.steps] as const,
   () => {
     if (graph.value) applyGraph(graph.value, false)
   },
@@ -856,7 +844,13 @@ function scrollToFocused(stepId: string): void {
   void nextTick(() => {
     const root = paneRoot.value
     if (!root) return
-    const escaped = stepId.replace(/["\\]/g, '\\$&')
+    // Engine ids never equal graph ids, so resolve the step to its rendered node first.
+    const nodeId = runOverlay.value.nodeIdForStep(
+      stepId,
+      nodes.value.map((node) => node.id),
+    )
+    if (!nodeId) return
+    const escaped = nodeId.replace(/["\\]/g, '\\$&')
     const target =
       root.querySelector<HTMLElement>(`.vue-flow__node[data-id="${escaped}"]`) ??
       root.querySelector<HTMLElement>(`[data-id="${escaped}"]`)
@@ -1299,20 +1293,37 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
   font: inherit;
 }
 
+/* Run overlay palette (run detail flow): border + tint, so the state reads at a glance.
+   pending  → grey dashed, nothing ran yet
+   running  → blue border/tint, pulsing halo
+   done     → green border/tint
+   paused   → yellow border/tint (replay stop)
+   failed   → red border/tint
+   run-focus→ blue ring on top of the state colours */
+.graph-surface :deep(.vue-flow__node.run-state--pending > div:first-child) {
+  border-color: rgb(var(--gray-400));
+  border-style: dashed;
+  background-color: rgb(var(--gray-50));
+}
+
 .graph-surface :deep(.vue-flow__node.run-state--done > div:first-child) {
   border-color: rgb(var(--green-400));
+  background-color: rgb(var(--green-50));
 }
 
 .graph-surface :deep(.vue-flow__node.run-state--failed > div:first-child) {
   border-color: rgb(var(--red-400));
+  background-color: rgb(var(--red-50));
 }
 
 .graph-surface :deep(.vue-flow__node.run-state--paused > div:first-child) {
-  border-color: rgb(var(--amber-400));
+  border-color: rgb(var(--yellow-400));
+  background-color: rgb(var(--yellow-50));
 }
 
 .graph-surface :deep(.vue-flow__node.run-state--running > div:first-child) {
   border-color: rgb(var(--blue-500));
+  background-color: rgb(var(--blue-50));
   animation: graph-run-pulse 1.6s ease-in-out infinite;
 }
 

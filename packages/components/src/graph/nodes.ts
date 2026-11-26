@@ -1,5 +1,5 @@
 import type { NodeComponent, NodeTypesObject } from '@vue-flow/core'
-import { type PropType, defineComponent, h } from 'vue'
+import { type PropType, defineComponent, h, markRaw } from 'vue'
 import StepNode from './StepNode.vue'
 
 /** The eight graph kinds served by `GET /api/pipelines/graph` (layout.md §10.5). */
@@ -137,14 +137,17 @@ const GroupNode = defineComponent({
   },
 })
 
-const LaneNodeComponent = LaneNode as unknown as NodeComponent
-const GroupNodeComponent = GroupNode as unknown as NodeComponent
+// Vue Flow keeps node types inside its reactive store; a component reached through `reactive()`
+// triggers "[Vue warn] Vue received a Component that was made a reactive object" once per node.
+// `markRaw` keeps every registered component out of the proxy so both panes stay warning-free.
+const LaneNodeComponent = markRaw(LaneNode) as unknown as NodeComponent
+const GroupNodeComponent = markRaw(GroupNode) as unknown as NodeComponent
 
 /** Vue Flow types the node component against its own `NodeProps`; our props are the data slot. */
-const StepNodeComponent = StepNode as unknown as NodeComponent
+const StepNodeComponent = markRaw(StepNode) as unknown as NodeComponent
 
 /** One custom Vue Flow node for every kind; the badge and body differ through the data. */
-export const nodeTypes = {
+export const nodeTypes = Object.freeze({
   source: StepNodeComponent,
   tool: StepNodeComponent,
   flatMap: StepNodeComponent,
@@ -155,7 +158,7 @@ export const nodeTypes = {
   events: StepNodeComponent,
   lane: LaneNodeComponent,
   group: GroupNodeComponent,
-} satisfies NodeTypesObject
+}) satisfies NodeTypesObject
 
 export function nodeTypeFor(kind: StepKind): NodeTypesObject[string] {
   return nodeTypes[kind]

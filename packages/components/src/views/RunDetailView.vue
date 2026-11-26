@@ -98,6 +98,14 @@ const mergedLogEmpty = computed(
 /** Trace rows used when the checkpoint tree only carries its root (older runs). */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const traceRows = computed(() => traceStepRows(doc.value))
+/**
+ * Engine step id → graph index: the flow graph names nodes `<pipeline>#<index>` while the run
+ * states are engine ids (`source-source-1`); the pane bridges them through this list.
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const stepIndexRefs = computed(() =>
+  (doc.value?.trace ?? []).map((row) => ({ id: row.stepId, index: row.index })),
+)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const usesTraceSteps = computed(() => checkpoint.value.length <= 1 && traceRows.value.length > 0)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -856,6 +864,7 @@ onBeforeUnmount(() => {
           :pipeline-name="doc.pipelineName ?? null"
           :run-states="runStates"
           :focus-step-id="focusStepId"
+          :steps="stepIndexRefs"
           @select-node="onFlowSelect"
         />
       </div>

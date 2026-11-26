@@ -37,6 +37,15 @@ describe('node kind mapping', () => {
     expect(nodeTypes.lane).toBeDefined()
   })
 
+  it('registers every node component as non-reactive (markRaw)', () => {
+    const kinds = [...STEP_KINDS, 'lane', 'group'] as const
+    for (const kind of kinds) {
+      const component = nodeTypes[kind] as unknown as Record<string, unknown>
+      expect(component.__v_skip).toBe(true)
+    }
+    expect(Object.isFrozen(nodeTypes)).toBe(true)
+  })
+
   it('normalises an unknown wire kind instead of rendering an empty node', () => {
     const data = toStepNodeData({ kind: 'mystery', name: 'x', step: 'tool' })
     expect(data.kind).toBe('tool')

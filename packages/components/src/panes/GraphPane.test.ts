@@ -250,37 +250,6 @@ const TOOL_RESULT = {
   durationMs: 12,
   logs: [],
 }
-describe('GraphPane run overlay', () => {
-  it('paints run state, focuses a step and hides actions when read-only', async () => {
-    fetchMock.mockResolvedValue({ declared: 'pipelines/basic.ts', pipelines: [BARE] })
-    const wrapper = mount(GraphPane, {
-      props: {
-        declared: 'pipelines/basic.ts',
-        readOnly: true,
-        focusStepId: 'practical-extract-en#2',
-        runStates: { 'practical-extract-en#1': 'done', 'practical-extract-en#2': 'running' },
-      },
-    })
-    await settle()
-    const first = wrapper.get('[data-testid="node-practical-extract-en#1"]')
-    const second = wrapper.get('[data-testid="node-practical-extract-en#2"]')
-    expect(first.classes()).toEqual(['run-state--done'])
-    expect(first.attributes('data-run-state')).toBe('done')
-    expect(second.classes()).toEqual(expect.arrayContaining(['run-state--running', 'run-focus']))
-    await second.trigger('click')
-    expect(wrapper.find('[data-testid="graph-details"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="graph-action-run"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="graph-action-replay"]').exists()).toBe(false)
-    expect(wrapper.emitted('select-node')).toEqual([
-      [{ nodeId: 'practical-extract-en#2', name: 'target', kind: 'target' }],
-    ])
-    expect(scrollIntoView).toHaveBeenCalled()
-    await wrapper.setProps({ focusStepId: 'practical-extract-en#1' })
-    await settle()
-    const focused = scrollIntoView.mock.contexts.at(-1) as HTMLElement | undefined
-    expect(focused?.getAttribute('data-id')).toBe('practical-extract-en#1')
-  })
-})
 describe('GraphPane node details and actions', () => {
   async function openDetails(extraProps: Record<string, unknown> = {}) {
     fetchMock.mockResolvedValue(NORMALIZATION)

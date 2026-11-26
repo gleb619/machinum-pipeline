@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { RunStepRef } from '../graph/run-overlay'
 import type { RunNodeState } from '../lib/run-detail'
 import GraphPane from '../panes/GraphPane.vue'
 
@@ -21,6 +22,8 @@ const props = defineProps<{
   runStates?: Record<string, RunNodeState>
   /** Step currently highlighted in the Info pane. */
   focusStepId?: string | null
+  /** Engine step id → graph node index, so the overlay can paint `<pipeline>#<index>` nodes. */
+  steps?: readonly RunStepRef[]
 }>()
 
 const emit = defineEmits<{
@@ -47,6 +50,7 @@ const stateCounts = computed(() => {
       :locked-pipeline="pipelineId ?? null"
       :run-states="runStates ?? {}"
       :focus-step-id="focusStepId ?? null"
+      :steps="steps ?? []"
       hide-pipeline-selector
       read-only
       @select-node="emit('select-node', $event)"
