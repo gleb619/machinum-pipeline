@@ -180,7 +180,7 @@ No new package. Core imports no waypoint.
 it on in a throwaway git repo. Pipes with a root `.to()` (`extractEn`, `stats`, `split`, `quality`,
 `cleanup`) produce one scoped commit per run with a generated message; chained reads still see earlier
 output; outside a repo, `.mt/history.jsonl` rows. Pipes that end in a subflow whose child owns the
-target stay plain (T427).
+target stay plain (T456).
 
 ## Risks / open questions
 
@@ -188,7 +188,7 @@ target stay plain (T427).
    `"enabled": false`, metrics enabled; the user flips git on.
 2. Host with several targets (fork/subflow): only the root target is wrapped in v1. **Realized:** pipes
    ending in a subflow whose child owns the target have no root `.to()`, so auto-binding leaves them
-   plain (sample2 `summary`, `ner`, `glossary`, `glossaryIndex`, all of `translation`) — T427.
+   plain (sample2 `summary`, `ner`, `glossary`, `glossaryIndex`, all of `translation`) — T456.
 3. Pipes run via direct `.run()` outside `loadRunnable()` are not wrapped — documented.
 4. Name clash with tool "slots" in `defineTool().with()` — documented distinction (composable tool slots
    vs pipeline slot templates).

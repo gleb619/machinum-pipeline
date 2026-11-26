@@ -122,7 +122,7 @@ Instead of touching a pipeline file, bind templates in config. `loadRunnable()` 
 
 - Only a host's **root** `.to()` is wrapped. A pipe that ends in a subflow whose child owns the
   target (sample2 `summary`, `ner`, `glossary`, `glossaryIndex`, all of `translation`) has no root
-  target, so `canBindTemplate` returns false and the pipe stays plain (T427).
+  target, so `canBindTemplate` returns false and the pipe stays plain (T456).
 - A pipeline run through a direct `.run()` call, outside `loadRunnable()` / `collectPipelines()`,
   is **not** wrapped by `mt.json` bindings; the explicit `definePipeline(cfg, template)` form
   still works because it runs at definition time.
