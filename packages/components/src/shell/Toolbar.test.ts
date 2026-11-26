@@ -359,3 +359,30 @@ describe('Toolbar', () => {
     wrapper.unmount()
   })
 })
+
+describe('Toolbar history entry', () => {
+  it('places the history button immediately left of the notification bell', () => {
+    const wrapper = mountToolbar(null)
+    const cluster = wrapper.findAll(
+      '[data-testid="history-button"], [data-testid="notifications-button"]',
+    )
+    expect(cluster.map((node) => node.attributes('data-testid'))).toEqual([
+      'history-button',
+      'notifications-button',
+    ])
+    const button = wrapper.get('[data-testid="history-button"]')
+    expect(button.attributes('aria-label')).toBe('Project history')
+    expect(button.attributes('title')).toBe('Project history')
+    expect(button.attributes('data-tooltip')).toBe('Project history')
+    expect(button.attributes('aria-haspopup')).toBe('dialog')
+    expect(button.find('svg').exists()).toBe(true)
+  })
+
+  it('opens the history drawer from the toolbar button', async () => {
+    const wrapper = mountToolbar(null)
+    expect(wrapper.find('[data-testid="history-drawer"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="history-button"]').trigger('click')
+    expect(wrapper.find('[data-testid="history-drawer"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+})
