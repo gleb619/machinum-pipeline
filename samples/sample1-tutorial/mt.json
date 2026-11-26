@@ -1,7 +1,5 @@
 {
-  "imports": [
-    "./mt.local.json"
-  ],
+  "imports": ["./mt.local.json"],
   "pipelines": [
     "pipelines/pipe01-beginning.ts",
     "pipelines/pipe02-waypoints.ts",

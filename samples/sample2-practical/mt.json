@@ -1,7 +1,5 @@
 {
-  "imports": [
-    "./mt.local.json"
-  ],
+  "imports": ["./mt.local.json"],
   "pipelines": [
     "pipelines/normalization.ts",
     "pipelines/preparation.ts",
