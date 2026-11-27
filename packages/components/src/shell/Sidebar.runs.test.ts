@@ -52,6 +52,20 @@ afterEach(() => {
   while (mounted.length > 0) mounted.pop()?.unmount()
 })
 
+const FAMILY_RUNS: RunInfo[] = [
+  { id: 'aaaa1111-20261127-blue-aaaa', state: 'done', family: 'dac5ffcf' },
+  { id: 'aaaa1111-20261126-red-bbbb', state: 'failed', family: 'dac5ffcf' },
+  { id: 'bbbb2222-20261127-green-cccc', state: 'done', family: '0f0f0f0f' },
+  { id: 'cccc3333-20261127-blue-dddd', state: 'running' },
+]
+
+const FAMILY_RUN = 'aaaa1111-20261127-blue-aaaa'
+const OTHER_FAMILY_RUN = 'bbbb2222-20261127-green-cccc'
+const NO_FAMILY_RUN = 'cccc3333-20261127-blue-dddd'
+
+const familyChip = (wrapper: ReturnType<typeof mountSidebar>) =>
+  wrapper.find('[data-testid="sidebar-runs-family"]')
+
 describe('Sidebar runs panel', () => {
   it('renders a compact runs filter and an unfiltered footer count', () => {
     const wrapper = mountSidebar({ panel: 'runs' })
@@ -211,6 +225,81 @@ describe('Sidebar runs panel', () => {
     // Newest sorts descending, so run-0000 is the final row.
     expect(rows().length).toBeLessThan(many.length)
     expect(rows().at(-1)?.text()).toContain('run-0000')
+  })
+
+  it('renders the family chip only while the active run carries a family', () => {
+    const scoped = mountSidebar({ panel: 'runs', runs: FAMILY_RUNS, activeRun: FAMILY_RUN })
+    const chip = scoped.get('[data-testid="sidebar-runs-family"]')
+    expect(chip.text()).toBe('dac5ffcf')
+    expect(chip.attributes('title')).toBe(
+      'Filter runs by family dac5ffcf — reruns of the same pipeline text',
+    )
+    expect(chip.attributes('aria-pressed')).toBe('true')
+
+    for (const activeRun of [NO_FAMILY_RUN, null]) {
+      const wrapper = mountSidebar({ panel: 'runs', runs: FAMILY_RUNS, activeRun })
+      expect(familyChip(wrapper).exists()).toBe(false)
+    }
+  })
+
+  it('scopes the runs list to the active family and toggles the scope off and on', async () => {
+    const wrapper = mountSidebar({ panel: 'runs', runs: FAMILY_RUNS, activeRun: FAMILY_RUN })
+    expect(runRows(wrapper)).toEqual(['aaaa1111-20261127-blue-aaaa', 'aaaa1111-20261126-red-bbbb'])
+    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('2 of 4 runs')
+
+    await wrapper.get('[data-testid="sidebar-runs-family"]').trigger('click')
+    expect(wrapper.get('[data-testid="sidebar-runs-family"]').attributes('aria-pressed')).toBe(
+      'false',
+    )
+    expect(wrapper.get('[data-testid="sidebar-runs-family"]').classes()).toContain('text-gray-400')
+    expect(runRows(wrapper)).toHaveLength(4)
+    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('4 runs')
+
+    await wrapper.get('[data-testid="sidebar-runs-family"]').trigger('click')
+    expect(wrapper.get('[data-testid="sidebar-runs-family"]').attributes('aria-pressed')).toBe(
+      'true',
+    )
+    expect(runRows(wrapper)).toHaveLength(2)
+    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('2 of 4 runs')
+  })
+
+  it('composes the family scope with the text filter and keeps the count truthful', async () => {
+    const wrapper = mountSidebar({ panel: 'runs', runs: FAMILY_RUNS, activeRun: FAMILY_RUN })
+    await wrapper.get('[data-testid="sidebar-runs-filter"]').setValue('done')
+    expect(runRows(wrapper)).toEqual(['aaaa1111-20261127-blue-aaaa'])
+    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('1 of 4 runs')
+
+    await wrapper.get('[data-testid="sidebar-runs-family"]').trigger('click')
+    expect(runRows(wrapper)).toEqual([
+      'bbbb2222-20261127-green-cccc',
+      'aaaa1111-20261127-blue-aaaa',
+    ])
+    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('2 of 4 runs')
+
+    await wrapper.get('[data-testid="sidebar-runs-filter"]').setValue('zzz')
+    expect(wrapper.get('[data-testid="sidebar-runs-empty"]').text()).toBe('No matching runs.')
+    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('0 of 4 runs')
+  })
+
+  it('re-scopes to another family when a row of that family is opened', async () => {
+    const wrapper = mountSidebar({ panel: 'runs', runs: FAMILY_RUNS, activeRun: FAMILY_RUN })
+    await wrapper.get('[data-testid="sidebar-runs-family"]').trigger('click')
+    expect(wrapper.get('[data-testid="sidebar-runs-family"]').attributes('aria-pressed')).toBe(
+      'false',
+    )
+
+    await wrapper.get(`[data-testid="sidebar-run-${OTHER_FAMILY_RUN}"]`).trigger('click')
+    expect(wrapper.emitted('open-doc')?.at(-1)).toEqual([
+      { id: `run:${OTHER_FAMILY_RUN}`, kind: 'doc', title: 'run bbbb', preview: true },
+    ])
+    await wrapper.setProps({ activeRun: OTHER_FAMILY_RUN })
+
+    expect(wrapper.get('[data-testid="sidebar-runs-family"]').text()).toBe('0f0f0f0f')
+    expect(wrapper.get('[data-testid="sidebar-runs-family"]').attributes('aria-pressed')).toBe(
+      'true',
+    )
+    expect(runRows(wrapper)).toEqual(['bbbb2222-20261127-green-cccc'])
+    expect(wrapper.get('[data-testid="sidebar-runs-count"]').text()).toBe('1 of 4 runs')
   })
 
   it('keeps the run state visible as a dot without growing the row', () => {

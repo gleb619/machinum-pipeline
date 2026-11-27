@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, onMounted, onUpdated, ref } from 'vue'
 import type { PipelineInfo, RunInfo } from '../lib/api'
 import { HOTKEYS } from '../lib/contract'
 import { windowedList } from '../lib/list-window'
+import type { ScriptRunRef } from '../lib/scripts-api'
+import ScriptsView from '../views/ScriptsView.vue'
 import { REGISTRY_STUBS, type RegistryName } from '../views/registry-content'
 import { type TabRef, VIEW_TITLES, type ViewName, pipelineTab, runTab } from '../workspace/routes'
 import { viewIconPaths } from './view-icons'
@@ -31,6 +33,8 @@ const props = defineProps<{
   activeDoc?: string | null
   /** `id` of the active run tab; highlights and marks its row in the Runs panel. */
   activeRun?: string | null
+  /** Recent `package.json` script runs shown in the Scripts panel (the shell owns the truth). */
+  scriptRuns?: ScriptRunRef[]
 }>()
 
 /**
@@ -69,6 +73,10 @@ const emit = defineEmits<{
   'open-doc': [ref: TabRef]
   'select-panel': [name: ViewName]
   toggle: [collapsed: boolean]
+  /** Scripts panel asked for a run; the shell starts it (panels never call the run API). */
+  'run-script': [payload: { name: string }]
+  /** Scripts panel asked to open one script run document. */
+  'open-script-run': [id: string]
 }>()
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -76,6 +84,7 @@ const RAIL_SCREENS: ViewName[] = [
   'info',
   'pipelines',
   'runs',
+  'scripts',
   'router',
   'workers',
   'lab',
@@ -92,6 +101,7 @@ const RAIL_SCREENS: ViewName[] = [
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const RAIL_TEST_IDS: Readonly<Partial<Record<ViewName, string>>> = {
   info: 'sidebar-info',
+  scripts: 'sidebar-scripts',
   lab: 'sidebar-lab',
   tools: 'sidebar-tools',
   waypoints: 'sidebar-waypoints',
@@ -164,10 +174,33 @@ const runSort = ref<RunSort>('newest')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const runSortLabel = computed(() => `Sort: ${runSort.value}`)
 
+/**
+ * Run family scope: every rerun of the same pipeline source text shares a CRC-32 family. While a
+ * run carrying a family is active the list defaults to that family; the header chip clears it and
+ * restoring is the same click again. No watcher: the scope is derived from props + `clearedFamily`.
+ */
+const clearedFamily = ref<string | null>(null)
+
+const activeFamily = computed<string | null>(() => {
+  const id = props.activeRun
+  if (!id) return null
+  return props.runs.find((run) => run.id === id)?.family ?? null
+})
+
+const familyActive = computed(
+  () => activeFamily.value !== null && clearedFamily.value !== activeFamily.value,
+)
+
+const familyRuns = computed(() => {
+  const family = activeFamily.value
+  if (!familyActive.value || family === null) return props.runs
+  return props.runs.filter((run) => run.family === family)
+})
+
 const filteredRuns = computed(() => {
   const query = runFilter.value.trim().toLowerCase()
-  if (!query) return props.runs
-  return props.runs.filter(
+  if (!query) return familyRuns.value
+  return familyRuns.value.filter(
     (run) => run.id.toLowerCase().includes(query) || run.state.toLowerCase().includes(query),
   )
 })
@@ -284,7 +317,7 @@ const runCountLabel = computed(() => {
   const total = props.runs.length
   const shown = filteredRuns.value.length
   const noun = (count: number) => `run${count === 1 ? '' : 's'}`
-  if (!runFilter.value.trim()) return `${total} ${noun(total)}`
+  if (!runFilter.value.trim() && !familyActive.value) return `${total} ${noun(total)}`
   return `${shown} of ${total} ${noun(total)}`
 })
 
@@ -345,7 +378,19 @@ function openPipeline(declared: string): void {
 }
 
 function openRun(runId: string): void {
+  const nextFamily = props.runs.find((run) => run.id === runId)?.family ?? null
+  // Opening a run of another family scopes to it by default again; same-family clicks keep the
+  // user's current cleared/active choice.
+  if (nextFamily !== activeFamily.value) clearedFamily.value = null
   emit('open-doc', { ...runTab(runId), preview: true })
+}
+
+/** Chip click: clear the active family scope, or restore it when already cleared. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function toggleRunFamily(): void {
+  const family = activeFamily.value
+  if (family === null) return
+  clearedFamily.value = familyActive.value ? family : null
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -695,6 +740,22 @@ onBeforeUnmount(() => {
               </svg>
             </button>
           </div>
+          <button
+            v-if="activeFamily"
+            type="button"
+            data-testid="sidebar-runs-family"
+            :title="`Filter runs by family ${activeFamily} — reruns of the same pipeline text`"
+            :aria-pressed="familyActive ? 'true' : 'false'"
+            class="mt-1.5 h-5 rounded border px-1.5 font-mono text-[11px] leading-none"
+            :class="
+              familyActive
+                ? 'border-blue-300 bg-blue-50 text-blue-700'
+                : 'border-gray-200 bg-white text-gray-400'
+            "
+            @click="toggleRunFamily"
+          >
+            {{ activeFamily }}
+          </button>
         </div>
 
         <ul
@@ -740,6 +801,18 @@ onBeforeUnmount(() => {
         >
           {{ runCountLabel }}
         </div>
+      </section>
+
+      <section
+        v-else-if="panel === 'scripts'"
+        data-testid="sidebar-scripts-panel"
+        class="flex min-h-0 flex-1 flex-col px-3 py-2"
+      >
+        <ScriptsView
+          :runs="props.scriptRuns ?? []"
+          @run-script="(payload) => emit('run-script', payload)"
+          @open-script-run="(id) => emit('open-script-run', id)"
+        />
       </section>
 
       <section

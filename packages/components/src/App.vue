@@ -33,6 +33,7 @@ import { installDirtyGuard } from './lib/dirty-guard'
 import { type NotificationSeverity, useNotifications } from './lib/notifications'
 import { activeProjectId, navigateToProject } from './lib/project'
 import { type ProjectOption, fetchProjects } from './lib/projects-api'
+import { type ScriptRunRef, startScript } from './lib/scripts-api'
 import { readCachedToolRun, readToolRunRequest, rememberToolRun } from './lib/tool-run-cache'
 import type { LiveState } from './lib/transport/live'
 import {
@@ -69,6 +70,8 @@ import RegistryStubView from './views/RegistryStubView.vue'
 import RouterView from './views/RouterView.vue'
 import RunDetailView from './views/RunDetailView.vue'
 import RunsView from './views/RunsView.vue'
+import ScriptsRunView from './views/ScriptsRunView.vue'
+import ScriptsView from './views/ScriptsView.vue'
 import SettingsView from './views/SettingsView.vue'
 import ToolRunView from './views/ToolRunView.vue'
 import WorkersView from './views/WorkersView.vue'
@@ -85,6 +88,7 @@ import {
   pipelineTab,
   resolveRoute,
   runTab,
+  scriptTab,
   tabToHash,
   toolTab,
   viewNameFromId,
@@ -134,6 +138,7 @@ const ExplainPanel = lazyComponent(paneModules, './panes/ExplainPanel.vue')
 const VIEW_COMPONENTS: Record<string, Component> = {
   'view:pipelines': PipelinesView,
   'view:runs': RunsView,
+  'view:scripts': ScriptsView,
   'view:router': RouterView,
   'view:workers': WorkersView,
   'view:settings': SettingsView,
@@ -251,6 +256,7 @@ const activeComponent = computed<Component>(() => {
   if (tab.kind === 'view') return VIEW_COMPONENTS[tab.id] ?? PlaceholderPane
   if (tab.id.startsWith('run:')) return RunDetailView
   if (tab.id.startsWith('tool:')) return ToolRunView
+  if (tab.id.startsWith('script:')) return ScriptsRunView
   return PlaceholderPane
 })
 
@@ -260,6 +266,7 @@ const activeProps = computed<Record<string, unknown>>(() => {
   if (!tab) return {}
   if (tab.id.startsWith('pipeline:')) return { label: 'Editor pane loads in T267.' }
   if (tab.id.startsWith('run:')) return { runId: tab.id.slice('run:'.length) }
+  if (tab.id.startsWith('script:')) return { scriptRunId: tab.id.slice('script:'.length) }
   if (tab.id.startsWith('tool:')) {
     const toolRunId = tab.id.slice('tool:'.length)
     const entry = toolRuns.value[toolRunId]
@@ -494,28 +501,52 @@ async function startPipeline(
   } = {},
 ): Promise<{ runId: string } | null> {
   const pipelineName = options.pipelineName
+  // Every start path (toolbar, editor, graph, re-run) shows the skeleton before the request:
+  // callers that already opened it (replay, toolbar pipeline) are left alone.
+  const previous = { open: runDrawerOpen.value, id: runDrawerId.value }
+  if (!runDrawerPending.value) openRunDrawerPending()
   try {
-    const { runId } = await startRun(declared, options)
-    startedRunIds.add(runId)
-    const suffix = pipelineName ? ` (${pipelineName})` : ''
-    showToast(`Run started${suffix}: ${runId}`, 'success')
-    notifications.push({
-      severity: 'success',
-      title: pipelineName ? `Run started: ${pipelineName}` : 'Run started',
-      message: runId,
-      source: 'run',
-    })
+    const result = await startRun(declared, options)
+    const runId = result.runId
+    const runIds = result.runIds && result.runIds.length > 0 ? result.runIds : [runId]
+    for (const id of runIds) startedRunIds.add(id)
+    if (runIds.length > 1) {
+      // A `defineProcess` start runs every child pipeline: one summary beats a toast per child.
+      const summary = result.family
+        ? `${result.family} · ${runIds.length} runs`
+        : `${runIds.length} runs`
+      const title = `Run started: ${runIds.length} pipelines`
+      showToast(`${title}: ${summary}`, 'success')
+      notifications.push({ severity: 'success', title, message: summary, source: 'run' })
+    } else {
+      const suffix = pipelineName ? ` (${pipelineName})` : ''
+      showToast(`Run started${suffix}: ${runId}`, 'success')
+      notifications.push({
+        severity: 'success',
+        title: pipelineName ? `Run started: ${pipelineName}` : 'Run started',
+        message: runId,
+        source: 'run',
+      })
+    }
     runDrawerPending.value = false
     runDrawerId.value = runId
     runDrawerOpen.value = true
+    // Preview tabs for the first two extras only: a process with many children must not spam
+    // the strip. The drawer already follows `runIds[0]`.
+    for (const id of runIds.slice(1, 3)) {
+      workspace.openTab({ ...runTab(id), preview: true })
+    }
     if (ui.editor.autosave === 'on-success-run') void editorRef.value?.save()
     void loadDocuments()
     return { runId }
   } catch (failure) {
-    // Only close a drawer this path opened optimistically; the toolbar path never opens one early.
+    // Only close a drawer this path opened optimistically. A real run was on screen before the
+    // attempt: put it back instead of hiding the user's drawer.
     if (runDrawerPending.value) {
       runDrawerPending.value = false
-      runDrawerOpen.value = false
+      const restore = previous.open && previous.id !== null
+      runDrawerId.value = restore ? previous.id : null
+      runDrawerOpen.value = restore
     }
     notifyFailure('Run failed', failure, 'run', {
       label: 'Retry',
@@ -533,6 +564,9 @@ async function onRun(): Promise<void> {
   const target = toolbarTarget.value
   if (!target) return
   if (target.kind === 'pipeline') {
+    // The start request can take seconds (module import + project load): show the drawer
+    // skeleton first instead of freezing the toolbar with no visible reaction.
+    openRunDrawerPending()
     await startPipeline(target.ref)
     return
   }
@@ -552,10 +586,17 @@ async function onRun(): Promise<void> {
   }
   // `GET /api/runs` carries the display label (file basename); the export key that
   // `POST /api/runs/start` expects lives in the inspect document (`default` = whole module).
+  // Inspect is another round trip: the skeleton covers it too, not only the start POST.
+  openRunDrawerPending()
   let exportName: string | undefined
   try {
     exportName = (await fetchInspect(target.ref)).pipelineName
   } catch {
+    // Do not leave a skeleton from a failed inspect: the fallback start opens its own.
+    if (runDrawerPending.value) {
+      runDrawerPending.value = false
+      runDrawerOpen.value = false
+    }
     exportName = undefined
   }
   await startPipeline(
@@ -940,6 +981,35 @@ watch(activePipeline, () => {
 
 /** Drawer "Details" → open the full run tab (markdown log view). */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
+/** Cap of the sidebar "recent script runs" strip; in-memory only (server keeps the truth). */
+const RECENT_SCRIPT_RUNS = 8
+const recentScripts = ref<ScriptRunRef[]>([])
+
+/** Sidebar Scripts panel Run: the panel never calls the API, the shell owns the request. */
+async function onRunScript(payload: { name: string }): Promise<void> {
+  try {
+    const started = await startScript(payload.name)
+    recentScripts.value = [
+      { id: started.id, name: started.name, status: started.status },
+      ...recentScripts.value.filter((entry) => entry.id !== started.id),
+    ].slice(0, RECENT_SCRIPT_RUNS)
+    workspace.openTab(scriptTab(started.id, started.name))
+    showToast(`Script started: ${payload.name}`, 'success')
+  } catch (failure) {
+    notifyFailure('Script failed to start', failure, 'run', {
+      label: 'Retry',
+      run: () => void onRunScript(payload),
+    })
+  }
+}
+
+/** Recent-runs strip: a script run tab is a plain doc tab (`script:<id>`). */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onOpenScriptRun(id: string): void {
+  const known = recentScripts.value.find((entry) => entry.id === id)
+  workspace.openTab(scriptTab(id, known?.name))
+}
+
 function onRunDrawerDetails(runId: string): void {
   runDrawerOpen.value = false
   workspace.openTab(runTab(runId))
@@ -1357,10 +1427,13 @@ onBeforeUnmount(() => {
         :runs="runs"
         :active-doc="activePipeline"
         :active-run="activeRunId"
+        :script-runs="recentScripts"
         @open-screen="onOpenScreen"
         @open-doc="(doc) => workspace.openTab(doc)"
         @select-panel="onSelectPanel"
         @toggle="onToggleSidebar"
+        @run-script="onRunScript"
+        @open-script-run="onOpenScriptRun"
       />
 
       <div class="flex min-w-0 flex-1 flex-col">

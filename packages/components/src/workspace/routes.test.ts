@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   type ResolvedRoute,
+  VIEW_TITLES,
   type WorkspaceState,
   parseHash,
   resolveRoute,
+  scriptTab,
   tabFromId,
   tabToHash,
+  viewTab,
 } from './routes'
 
 function ids(state: WorkspaceState): string[] {
@@ -25,6 +28,7 @@ describe('hash routes', () => {
     ['#/info', 'view:info', 'Info'],
     ['#/pipelines', 'view:pipelines', 'Pipelines'],
     ['#/runs', 'view:runs', 'Runs'],
+    ['#/scripts', 'view:scripts', 'Scripts'],
     ['#/router', 'view:router', 'Router'],
     ['#/workers', 'view:workers', 'Workers'],
     ['#/settings', 'view:settings', 'Settings'],
@@ -70,6 +74,36 @@ describe('hash routes', () => {
     expect(tabFromId('pipeline:')).toBeNull()
     expect(tabFromId('run:')).toBeNull()
     expect(tabFromId('tool:')).toBeNull()
+    expect(tabFromId('script:')).toBeNull()
+  })
+})
+
+describe('scripts route', () => {
+  it('opens the rail view tab and sits right after runs', () => {
+    expect(viewTab('scripts')).toEqual({ id: 'view:scripts', kind: 'view', title: 'Scripts' })
+    const names = Object.keys(VIEW_TITLES)
+    expect(names.indexOf('scripts')).toBe(names.indexOf('runs') + 1)
+  })
+
+  it('rebuilds a script tab from its persisted id with a short title', () => {
+    expect(tabFromId('script:abc123')).toEqual({
+      id: 'script:abc123',
+      kind: 'doc',
+      title: 'script abc123',
+    })
+  })
+
+  it('uses the script name in the title when given', () => {
+    expect(scriptTab('abc123', 'runner')).toEqual({
+      id: 'script:abc123',
+      kind: 'doc',
+      title: 'script runner',
+    })
+  })
+
+  it('returns null for an unknown script id', () => {
+    expect(tabFromId('script:')).toBeNull()
+    expect(tabFromId('scriptless:abc123')).toBeNull()
   })
 })
 

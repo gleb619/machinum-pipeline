@@ -2,10 +2,12 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { Pane } from 'splitpanes'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.vue'
-import { listPipelines, runTool, startRun } from './lib/api'
+import { type StartRunResult, listPipelines, listRuns, runTool, startRun } from './lib/api'
 import { BUTTONS } from './lib/contract'
+import { useNotifications } from './lib/notifications'
 import EditorPane from './panes/EditorPane.vue'
 import GraphPane from './panes/GraphPane.vue'
+import RunDrawer from './panes/RunDrawer.vue'
 import { idleLiveState } from './shell/transport-status'
 
 vi.mock('./graph/api', () => ({
@@ -168,6 +170,103 @@ describe('App shell actions', () => {
     expect(wrapper.get('[aria-label="Run run-1"]').attributes('data-phase')).not.toBe('pending')
     expect(wrapper.find('[data-testid="run-drawer-pending"]').exists()).toBe(false)
     wrapper.unmount()
+  })
+
+  it('shows the drawer skeleton before a process start resolves and follows the first id', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    let resolveStart: (value: StartRunResult) => void = () => {}
+    vi.mocked(startRun).mockReturnValueOnce(
+      new Promise<StartRunResult>((resolve) => {
+        resolveStart = resolve
+      }),
+    )
+    const notifications = useNotifications()
+    const before = notifications.notifications.length
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.get('button[data-testid="toolbar-run"]').trigger('click')
+    await flushPromises()
+
+    // The skeleton is up while the start POST is still unresolved.
+    expect(wrapper.find('[data-testid="run-drawer-loading"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="run-drawer-pending"]').text()).toContain('Starting run')
+    expect(wrapper.findComponent(RunDrawer).props('pending')).toBe(true)
+
+    const firstRunId = 'dac5ffcf-20261127-blue-khec'
+    const runIds = [
+      firstRunId,
+      'dac5ffcf-20261127-red-abcd',
+      'dac5ffcf-20261127-green-efgh',
+      'dac5ffcf-20261127-yellow-ijkl',
+    ]
+    resolveStart({ runId: firstRunId, runIds, family: 'dac5ffcf' })
+    await flushPromises()
+
+    const drawer = wrapper.findComponent(RunDrawer)
+    expect(drawer.props('pending')).toBe(false)
+    expect(drawer.props('runId')).toBe(firstRunId)
+    expect(drawer.props('open')).toBe(true)
+    expect(wrapper.find('[data-testid="run-drawer-pending"]').exists()).toBe(false)
+
+    // First two extras only: the third extra never gets a tab.
+    expect(
+      wrapper.find('[data-testid="tabstrip-tab-run-dac5ffcf-20261127-green-efgh"]').exists(),
+    ).toBe(true)
+    expect(
+      wrapper.find('[data-testid="tabstrip-tab-run-dac5ffcf-20261127-yellow-ijkl"]').exists(),
+    ).toBe(false)
+
+    const added = notifications.notifications.slice(0, notifications.notifications.length - before)
+    expect(added).toHaveLength(1)
+    expect(added[0]).toMatchObject({
+      severity: 'success',
+      title: 'Run started: 4 pipelines',
+      message: 'dac5ffcf · 4 runs',
+      source: 'run',
+    })
+    expect(wrapper.get('[data-testid="toast-row"]').text()).toContain('Run started: 4 pipelines')
+    wrapper.unmount()
+  })
+
+  it('opens the drawer skeleton before the run-tab re-run inspects the old run', async () => {
+    vi.mocked(listRuns).mockResolvedValueOnce([
+      { id: 'old-run', state: 'done', pipelineFile: 'samples/demo.ts' },
+    ])
+    let rejectInspect: (reason?: unknown) => void = () => {}
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = vi.fn((input: string | URL | Request): Promise<Response> => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url.includes('/inspect')) {
+        return new Promise<Response>((_, reject) => {
+          rejectInspect = reject
+        })
+      }
+      return Promise.reject(new Error(`unexpected fetch: ${url}`))
+    }) as unknown as typeof fetch
+
+    try {
+      window.history.replaceState(null, '', '/#/runs/old-run')
+      const wrapper = mount(App)
+      await flushPromises()
+
+      await wrapper.get('button[data-testid="toolbar-run"]').trigger('click')
+      await flushPromises()
+
+      // `fetchInspect` is still pending, yet the skeleton is already up.
+      expect(wrapper.find('[data-testid="run-drawer-loading"]').exists()).toBe(true)
+      expect(wrapper.get('[data-testid="run-drawer-pending"]').text()).toContain('Starting run')
+
+      rejectInspect(new Error('inspect down'))
+      await flushPromises()
+
+      // The inspect failure falls back to the whole module instead of freezing the drawer.
+      expect(vi.mocked(startRun)).toHaveBeenCalledWith('samples/demo.ts', {})
+      expect(wrapper.findComponent(RunDrawer).props('pending')).toBe(false)
+      wrapper.unmount()
+    } finally {
+      globalThis.fetch = originalFetch
+    }
   })
 
   it('opens the tool run sheet in form phase before invoking the tool', async () => {

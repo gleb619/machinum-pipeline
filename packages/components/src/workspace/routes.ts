@@ -33,6 +33,7 @@ export const VIEW_TITLES = {
   info: 'Info',
   pipelines: 'Pipelines',
   runs: 'Runs',
+  scripts: 'Scripts',
   router: 'Router',
   workers: 'Workers',
   lab: 'Lab',
@@ -97,6 +98,12 @@ export function runTab(runId: string): TabRef {
   return { id: `run:${runId}`, kind: 'doc', title: `run ${shortRunId(runId)}` }
 }
 
+/** `script <name>`: terminal output of one `package.json` script run (`GET /api/scripts/:id`). */
+export function scriptTab(scriptRunId: string, name?: string): TabRef {
+  const short = name ?? scriptRunId.slice(0, 6)
+  return { id: `script:${scriptRunId}`, kind: 'doc', title: `script ${short}` }
+}
+
 /** `tool <short id>`: one standalone tool invocation opened from the graph drawer. */
 export function toolTab(toolRunId: string): TabRef {
   const short = toolRunId.startsWith('tool-')
@@ -122,6 +129,10 @@ export function tabFromId(id: string): TabRef | null {
   if (id.startsWith('tool:')) {
     const toolRunId = id.slice('tool:'.length)
     return toolRunId.length > 0 ? toolTab(toolRunId) : null
+  }
+  if (id.startsWith('script:')) {
+    const scriptRunId = id.slice('script:'.length)
+    return scriptRunId.length > 0 ? scriptTab(scriptRunId) : null
   }
   return null
 }

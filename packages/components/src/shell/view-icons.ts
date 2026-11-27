@@ -10,6 +10,8 @@ export const VIEW_ICONS: Readonly<Record<ViewName, IconName>> = {
   info: 'info',
   pipelines: 'list',
   runs: 'run',
+  // Scripts is a terminal; the shared set has no shell glyph yet, so a local outline below.
+  scripts: 'run',
   router: 'router',
   workers: 'workers',
   tools: 'tools',
@@ -27,6 +29,7 @@ export const VIEW_ICONS: Readonly<Record<ViewName, IconName>> = {
 
 /** Local view icons that are not part of the shared shell set yet. */
 export const LOCAL_VIEW_ICONS: Readonly<Partial<Record<ViewName, readonly string[]>>> = {
+  scripts: ['M2.5 4.5h11v7h-11z', 'M5 7 6.5 8.5 5 10', 'M8 10h3'],
   lab: [
     'M6.5 2.5h3',
     'M7 2.5v3.4L3.85 11.6a1.1 1.1 0 0 0 .92 1.7h6.46a1.1 1.1 0 0 0 .92-1.7L9 5.9V2.5',

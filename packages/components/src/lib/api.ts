@@ -16,6 +16,8 @@ export interface RunInfo {
   id: string
   state: string
   started?: string
+  /** CRC-32 of the pipeline source text; every rerun of the same file shares it. */
+  family?: string
   /** Friendly pipe label from `GET /api/runs` (file basename, else export name, else id). */
   pipelineName?: string
   /** Declared pipeline file behind `pipelineName`, when the run recorded one. */
@@ -168,10 +170,21 @@ export interface StartRunOptions {
   logLevel?: RunLogLevel
 }
 
+/**
+ * `POST /api/runs/start` result. A `defineProcess` default start without `pipelineName` runs
+ * every child pipeline: `runId` is the first child, `runIds` lists all of them in declaration
+ * order and `family` is shared by the batch (and every rerun of the same source text).
+ */
+export interface StartRunResult {
+  runId: string
+  runIds?: string[]
+  family?: string
+}
+
 export async function startRun(
   declared: string,
   options: StartRunOptions = {},
-): Promise<{ runId: string }> {
+): Promise<StartRunResult> {
   const body: {
     pipeline: string
     pipelineName?: string
@@ -194,7 +207,7 @@ export async function startRun(
     body: JSON.stringify(body),
   })
   if (!res.ok) throw new Error(await httpError(res))
-  return (await res.json()) as { runId: string }
+  return (await res.json()) as StartRunResult
 }
 
 /** One tool invocation from the graph drawer (`POST /api/tools/run`). */

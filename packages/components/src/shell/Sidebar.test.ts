@@ -67,6 +67,7 @@ describe('Sidebar', () => {
       'Info',
       'Pipelines',
       'Runs',
+      'Scripts',
       'Router',
       'Workers',
       'Lab',

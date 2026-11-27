@@ -227,6 +227,19 @@ describe('run actions', () => {
     })
   })
 
+  it('passes through every process child id and the shared family', async () => {
+    const started = {
+      runId: 'dac5ffcf-20261127-blue-khec',
+      runIds: ['dac5ffcf-20261127-blue-khec', 'dac5ffcf-20261127-red-abcd'],
+      family: 'dac5ffcf',
+      pipelineId: 'books',
+      pipelineName: 'books',
+    }
+    stubFetch(response(started))
+
+    await expect(startRun('process.ts')).resolves.toEqual(started)
+  })
+
   it('omits an empty pipelineName so the body keeps its original shape', async () => {
     const fetchMock = stubFetch(response({ runId: 'r9' }))
 
