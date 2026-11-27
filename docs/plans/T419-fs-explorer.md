@@ -13,7 +13,7 @@ plus any project file. Read-only first (open in a tab); editing comes with the e
 ## Time
 
 Planned: 4h
-Estimated: -
+Estimated: 4h
 
 ## Steps
 
