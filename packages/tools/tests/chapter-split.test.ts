@@ -11,9 +11,16 @@ import { ctx, ctxWith } from './chapter-stage-helpers.js'
 const CHAPTER = (paragraphs: string[]) => `# Chapter 1: Start\n\n${paragraphs.join('\n\n')}\n`
 
 describe('splitChapterToParts', () => {
-  it('passes a chapter below the ceiling through as a single part with its heading', () => {
+  it('passes a chapter below the ceiling through as a single lossless part', () => {
     const md = CHAPTER(['Short body.'])
-    expect(splitChapterToParts(md, 10000)).toEqual([md.trimEnd()])
+    expect(splitChapterToParts(md, 10000)).toEqual([md])
+  })
+
+  it('is lossless: the parts rejoin into the source byte-identically', () => {
+    const md = `# Chapter 1: Start\n\nalpha text\n\n\n\nbeta text\nsingle newline\ngamma text\n`
+    for (const ceiling of [10, 25, 10000]) {
+      expect(splitChapterToParts(md, ceiling).join('')).toBe(md)
+    }
   })
 
   it('splits at paragraph boundaries so every part fits the ceiling', () => {
@@ -28,8 +35,8 @@ describe('splitChapterToParts', () => {
         expect(paragraphs).toContain(line)
       }
     }
-    expect(parts.join('\n\n')).toContain('alpha text')
-    expect(parts.join('\n\n')).toContain('epsilon text')
+    expect(parts.join('')).toContain('alpha text')
+    expect(parts.join('')).toContain('epsilon text')
   })
 
   it('keeps the original heading on part 0 only', () => {
@@ -45,9 +52,18 @@ describe('splitChapterToParts', () => {
     const parts = splitChapterToParts(CHAPTER(big), 40)
     expect(parts.length).toBeGreaterThan(1)
     for (const part of parts) {
-      expect(part.length).toBeLessThanOrEqual(40 + '# Chapter 1: Start\n\n'.length)
+      expect(part.length).toBeLessThanOrEqual(40)
     }
-    expect(parts.join('\n')).toContain('second line of a big paragraph')
+    expect(parts.join('')).toContain('second line of a big paragraph')
+  })
+
+  it('hard-splits a single line over the ceiling at the ceiling', () => {
+    const md = `# T\n\n${'x'.repeat(95)}\n`
+    const parts = splitChapterToParts(md, 40)
+    expect(parts.join('')).toBe(md)
+    for (const part of parts) {
+      expect(part.length).toBeLessThanOrEqual(40)
+    }
   })
 
   it('rejects a non-positive ceiling', () => {

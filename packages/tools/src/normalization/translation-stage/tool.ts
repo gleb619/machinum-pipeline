@@ -183,7 +183,7 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
       const chapters = exField<string[]>(env, 'chapters') ?? []
       // titleTranslator's assemble slot returns a batch as `item: [...]` (no `items`)
       const outs = env.items ?? (Array.isArray(env.item) ? env.item : [env.item])
-      const titles = outs.map((t) => titleOf(t.text))
+      const titles = outs.map((t) => titleOf(typeof t === 'string' ? t : (t?.text ?? '')))
       const slots = new Set(options.slots ?? translateSlots())
       const { env: runEnv } = readCtx(ctx)
       const cfg = resolveTranslateBodyConfig(ctx, options)

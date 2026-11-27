@@ -284,7 +284,7 @@ export function splitProduced(map: ChapterMap | undefined): boolean {
 /** Variable carrying the part envelopes of one chapter to the body stage. */
 export const VAR_CHAPTER_PARTS = 'chapterParts'
 
-/** One part of a chapter: original `# ` heading only on `partIndex` 0. */
+/** One part of a chapter: a lossless slice of the source, so the `# ` heading sits on part 0. */
 export interface ChapterPart {
   chapterNum: number
   /** 0-based part index. */
@@ -305,66 +305,70 @@ export interface ChapterPartSplitterOptions {
   partChars?: number
 }
 
-/** Splits `markdown` into paragraph-aligned parts of at most `partChars` chars. */
+/**
+ * Splits `markdown` into paragraph-aligned parts of at most `partChars` chars, losslessly:
+ * `parts.join('') === markdown`, so the translated parts reassemble into the exact line
+ * structure of the source (the line-parity gate compares empty-line positions). A single
+ * paragraph over the ceiling is hard-split at line boundaries (newlines kept); a single line
+ * over the ceiling is hard-split at the ceiling.
+ */
 export function splitChapterToParts(markdown: string, partChars: number): string[] {
   if (!Number.isInteger(partChars) || partChars < 1) {
     throw new Error(`chapter-part-splitter: partChars must be a positive integer, got ${partChars}`)
   }
-  const lines = markdown.split('\n')
-  const headingIndex = lines.findIndex((line) => /^#[ \t]+/.test(line))
-  const heading = headingIndex >= 0 ? (lines[headingIndex] ?? '') : undefined
-  const bodyLines = headingIndex >= 0 ? lines.filter((_, i) => i !== headingIndex) : lines
-  const paragraphs = bodyLines
-    .join('\n')
-    .split(/\n{2,}/)
-    .map((paragraph) => paragraph.trim())
-    .filter((paragraph) => paragraph !== '')
+  if (markdown === '') return ['']
 
-  const parts: string[] = []
-  let current: string[] = []
-  const currentChars = () => current.reduce((sum, p) => sum + p.length, 0)
-
-  const flush = () => {
-    if (current.length === 0) return
-    parts.push(current.join('\n\n'))
-    current = []
+  // Lossless segments: a paragraph plus the blank-line run that follows it.
+  const pieces = markdown.split(/(\n{2,})/)
+  const segments: string[] = []
+  for (let i = 0; i < pieces.length; i += 2) {
+    const text = pieces[i] ?? ''
+    const separator = pieces[i + 1] ?? ''
+    if (text === '' && separator === '') continue
+    segments.push(text + separator)
   }
-  /** A paragraph alone over the ceiling is hard-split at line boundaries. */
-  const pushOversized = (paragraph: string) => {
-    const chunk: string[] = []
-    let size = 0
-    for (const line of paragraph.split('\n')) {
-      if (size > 0 && size + 1 + line.length > partChars) {
-        current.push(chunk.join('\n'))
-        flush()
-        chunk.length = 0
-        size = 0
+
+  // Hard-split segments over the ceiling at line boundaries (newline stays at the line end).
+  const units: string[] = []
+  for (const segment of segments) {
+    if (segment.length <= partChars) {
+      units.push(segment)
+      continue
+    }
+    const lines = segment.match(/[^\n]*\n|[^\n]+$/g) ?? []
+    let current = ''
+    for (const line of lines) {
+      if (current !== '' && current.length + line.length > partChars) {
+        units.push(current)
+        current = ''
       }
-      chunk.push(line)
-      size += line.length + 1
+      if (line.length > partChars) {
+        if (current !== '') {
+          units.push(current)
+          current = ''
+        }
+        for (let i = 0; i < line.length; i += partChars) {
+          units.push(line.slice(i, i + partChars))
+        }
+        continue
+      }
+      current += line
     }
-    if (chunk.length > 0) current.push(chunk.join('\n'))
+    if (current !== '') units.push(current)
   }
 
-  for (const paragraph of paragraphs) {
-    const separator = current.length > 0 ? 2 : 0
-    if (current.length > 0 && currentChars() + separator + paragraph.length > partChars) {
-      flush()
+  // Greedy packing: whole units per part, source order.
+  const parts: string[] = []
+  let current = ''
+  for (const unit of units) {
+    if (current !== '' && current.length + unit.length > partChars) {
+      parts.push(current)
+      current = ''
     }
-    if (paragraph.length > partChars) {
-      pushOversized(paragraph)
-    } else {
-      current.push(paragraph)
-    }
+    current += unit
   }
-  flush()
-  if (parts.length === 0) parts.push('')
-
-  // The original `# ` heading rides on part 0 only.
-  return parts.map((part, index) => {
-    if (index !== 0 || heading === undefined) return part
-    return `${heading}\n\n${part}`.trimEnd()
-  })
+  if (current !== '') parts.push(current)
+  return parts.length > 0 ? parts : ['']
 }
 
 /**
@@ -378,7 +382,7 @@ export function createChapterPartSplitter(options: ChapterPartSplitterOptions) {
     name: 'chapter-part-splitter',
     version: '1.0.0',
     description:
-      'Splits one chapter into paragraph-aligned parts that fit the translate chunk budget; heading kept on part 0 only.',
+      'Splits one chapter into paragraph-aligned lossless parts that fit the translate chunk budget (parts rejoin byte-identically).',
     annotations: [
       tool('TL283', {
         name: 'chapter-part-splitter',
@@ -410,10 +414,11 @@ export function createChapterPartSplitter(options: ChapterPartSplitterOptions) {
         `[split] chapter=${chapterNum} parts=${texts.length} partChars=${partChars}`,
       )
       return setVariable(
-        withItem(
-          { ...env, meta: { ...env.meta, chapterNum, partIndex: 0, partCount: texts.length } },
-          texts,
-        ),
+        {
+          ...withItem(env, texts),
+          items: texts,
+          meta: { ...env.meta, chapterNum, partIndex: 0, partCount: texts.length },
+        },
         VAR_CHAPTER_PARTS,
         parts,
       )

@@ -11,6 +11,12 @@ export interface TranslateOutputsOptions {
   ruDir?: string
   /** Titles file name (target root). Default: `titles.json`. */
   titlesFile?: string
+  /**
+   * Merge the translated titles into `titlesFile`. Default: `true`. The chunks:// flow passes
+   * `false`: titles live in the ru chapter docs (pasted by `createPasteChapterTitle`), no
+   * `titles.json` is written (docs/plans/translation-slots-chunks.md).
+   */
+  titles?: boolean
   /** Log a one-line message. Default: true. */
   log?: boolean
 }
@@ -25,44 +31,67 @@ function readTitles(path: string): Record<string, { en: string; ru: string }> {
 }
 
 /**
- * Write intents for translated `{ en, ru }` pairs: `<ruDir>/chapter<N>.md` per chapter and the
- * merged `<titlesFile>`. Needs variables `chapterNums` and `titlesRu` (from
- * `createChapterBodyTranslator`). Item becomes `''`.
+ * Write intents for translated `{ en, ru }` pairs: `<ruDir>/chapter<N>.md` per chapter and,
+ * unless `titles: false`, the merged `<titlesFile>`. Needs variables `chapterNums` and
+ * `titlesRu` (from `createChapterBodyTranslator`). Item becomes `''`.
+ *
+ * Parts of one chapter (the chunks:// flow emits one pair per part, in `partIndex` order)
+ * are assembled back into a single chapter file: pairs are grouped by `chapterNums[i]` in
+ * arrival order and joined losslessly (the part splitter slices the source, so `join('')`
+ * restores the chapter's line structure).
  */
 export function createTranslateOutputs(options: TranslateOutputsOptions) {
   const ruDir = options.ruDir ?? 'ru'
   const titlesFile = options.titlesFile ?? 'titles.json'
+  const writeTitles = options.titles !== false
   return defineTool<LineParityInput, string>({
     name: 'translate-outputs',
-    version: '1.0.0',
-    description: `Emits ${ruDir}/chapter<N>.md and ${titlesFile}.`,
+    version: '1.1.0',
+    description: `Emits ${ruDir}/chapter<N>.md${writeTitles ? ` and ${titlesFile}` : ''} (parts of one chapter assembled in order).`,
     async invoke(env, ctx) {
       const pairs = env.items ?? [env.item]
       const nums = getVariable<number[]>(env, 'chapterNums') ?? []
       const titlesRu = getVariable<string[]>(env, 'titlesRu') ?? []
-      const titles = readTitles(join(options.chaptersDir, titlesFile))
-      let out = withItem(env, '')
+      const titles = writeTitles ? readTitles(join(options.chaptersDir, titlesFile)) : {}
+      const chapters = new Map<number, { en: string[]; ru: string[] }>()
       pairs.forEach((pair, i) => {
-        const n = nums[i]
+        const n = nums[i] ?? 0
+        const entry = chapters.get(n) ?? { en: [], ru: [] }
+        entry.en.push(pair.en)
+        entry.ru.push(pair.ru)
+        chapters.set(n, entry)
+        if (writeTitles) {
+          // Only the part carrying the heading contributes the title pair; later parts of the
+          // same chapter keep it (their `titlesRu` entry is body text, not a title).
+          const en = /^#\s+(.+)$/m.exec(pair.en)?.[1]?.trim()
+          const prev = titles[String(n)]
+          titles[String(n)] = {
+            en: en ?? prev?.en ?? '',
+            ru: en !== undefined ? (titlesRu[i] ?? '') : (prev?.ru ?? ''),
+          }
+        }
+      })
+      let out = withItem(env, '')
+      for (const [n, entry] of chapters) {
         out = appendMdOutput(out, {
           name: ruDir,
           subdir: ruDir,
           filename: `chapter${n}.md`,
-          content: pair.ru,
+          content: entry.ru.join(''),
         })
-        titles[String(n)] = {
-          en: /^#\s+(.+)$/m.exec(pair.en)?.[1]?.trim() ?? '',
-          ru: titlesRu[i] ?? '',
-        }
-      })
-      out = appendMdOutput(out, {
-        name: 'titles',
-        subdir: '',
-        filename: titlesFile,
-        content: `${JSON.stringify(titles, null, 2)}\n`,
-      })
+      }
+      if (writeTitles) {
+        out = appendMdOutput(out, {
+          name: 'titles',
+          subdir: '',
+          filename: titlesFile,
+          content: `${JSON.stringify(titles, null, 2)}\n`,
+        })
+      }
       if (options.log !== false) {
-        ctx.run.logger.info(`[translate] wrote ${pairs.length} chapter(s) [${nums.join(', ')}]`)
+        ctx.run.logger.info(
+          `[translate] wrote ${chapters.size} chapter(s) [${[...chapters.keys()].join(', ')}]`,
+        )
       }
       return out
     },

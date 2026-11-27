@@ -59,6 +59,19 @@ describe('createPasteChapterTitle', () => {
     expect(ctx.run.logger.info).toHaveBeenCalledWith('[translate] chapter=3 title pasted')
   })
 
+  it('pastes without adding frontmatter when the file has none (line parity safe)', async () => {
+    const dir = chaptersDir(false)
+    const plain = '# Old Title\n\nFirst paragraph.\n\nSecond paragraph.\n'
+    mkdirSync(join(dir, 'ru'), { recursive: true })
+    writeFileSync(join(dir, 'ru', 'chapter4.md'), plain)
+    const ctx = testCtx()
+    const tool = createPasteChapterTitle({ chaptersDir: dir, log: false })
+    await tool.invoke(env(4, 'Новое название'), ctx)
+    expect(readFileSync(join(dir, 'ru', 'chapter4.md'), 'utf-8')).toBe(
+      '# Новое название\n\nFirst paragraph.\n\nSecond paragraph.\n',
+    )
+  })
+
   it('is a no-op when the ru chapter file does not exist yet', async () => {
     const dir = chaptersDir(false)
     const ctx = testCtx()

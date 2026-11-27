@@ -1,16 +1,16 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { Chapter, category, defineTool, tool, withItem } from '@mt/core'
+import { category, defineTool, tool, withItem } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { atomicWriteFile } from '../core/fs-write.js'
-import { readChapterDoc, writeChapterDoc } from './chapter-doc.js'
 
 /**
- * Pastes a translated RU title into the matching `chapters/ru/chapter<N>.md`: frontmatter
- * `title:` and the `# ` heading are rewritten, the body is untouched. No-op when the ru file
- * does not exist yet — the body stage writes it later and takes the title from chapter meta
- * (docs/plans/translation-slots-chunks.md §3).
+ * Pastes a translated RU title into the matching `chapters/ru/chapter<N>.md`: the frontmatter
+ * `title:` line (only when the file already carries a frontmatter block) and the first `# `
+ * heading are rewritten surgically — every other byte is kept, so the EN/RU line parity of the
+ * body is untouched. No-op when the ru file does not exist yet — the body stage writes it
+ * later and takes the title from chapter meta (docs/plans/translation-slots-chunks.md §3).
  */
 
 /** Input of the paste tool: the chapter number and its translated title. */
@@ -26,8 +26,23 @@ export interface CreatePasteChapterTitleOptions {
   log?: boolean
 }
 
-const DOC_CHAPTER_ID = 'chapter-doc'
-const DOC_BOOK_ID = 'chapter-doc'
+const FRONTMATTER = /^---\n[\s\S]*?\n---/
+const TITLE_LINE = /^title:.*$/m
+const HEADING_LINE = /^#[ \t]+.*$/m
+
+/** Rewrites the title in `markdown`; returns the input unchanged when no heading exists. */
+export function pasteTitleIntoChapter(markdown: string, titleRu: string): string {
+  let out = markdown
+  const frontmatter = FRONTMATTER.exec(out)?.[0]
+  if (frontmatter !== undefined) {
+    const patched = TITLE_LINE.test(frontmatter)
+      ? frontmatter.replace(TITLE_LINE, `title: ${titleRu}`)
+      : frontmatter.replace(/^---\n/, `---\ntitle: ${titleRu}\n`)
+    out = patched + out.slice(frontmatter.length)
+  }
+  if (!HEADING_LINE.test(out)) return markdown
+  return out.replace(HEADING_LINE, `# ${titleRu}`)
+}
 
 export function createPasteChapterTitle(options: CreatePasteChapterTitleOptions) {
   const pasteOne = async (
@@ -41,14 +56,8 @@ export function createPasteChapterTitle(options: CreatePasteChapterTitleOptions)
       )
       return input
     }
-    const doc = readChapterDoc(await readFile(path, 'utf-8'))
-    doc.meta = { ...doc.meta, title: input.titleRu }
-    doc.chapter = new Chapter({
-      id: DOC_CHAPTER_ID,
-      meta: { bookId: DOC_BOOK_ID },
-      text: `# ${input.titleRu}\n\n${doc.chapter.content}`,
-    })
-    await atomicWriteFile(path, await writeChapterDoc(doc))
+    const pasted = pasteTitleIntoChapter(await readFile(path, 'utf-8'), input.titleRu)
+    await atomicWriteFile(path, pasted)
     if (options.log !== false) {
       ctx.run.logger.info(`[translate] chapter=${input.chapterNum} title pasted`)
     }
