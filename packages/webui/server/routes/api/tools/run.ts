@@ -68,7 +68,7 @@ export default defineEventHandler(async (event) => {
 
   let match: Awaited<ReturnType<typeof findToolStep>>
   try {
-    match = await findToolStep(resolvedPath, toolName, pipelineName)
+    match = await findToolStep(resolvedPath, toolName, pipelineName, projectRoot)
   } catch (error) {
     throw createError({
       statusCode: 500,

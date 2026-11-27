@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import { access } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
-import type { Pipeline, Process, RunLogLevel } from '@mt/core'
+import type { GlobalContext, Pipeline, Process, RunLogLevel } from '@mt/core'
 import {
   Runner,
   collectPipelines,
   createConsoleLogger,
+  createRunId,
+  familyFromSource,
   importPipelineModule,
   isNativeAddonError,
   isProcess,
@@ -17,6 +19,7 @@ import {
 } from '@mt/core'
 import { createError, defineEventHandler, readBody } from 'h3'
 import { PathOutsideRootError, resolveInsideRoot } from '../../../utils/resolve-inside-root.js'
+import { withProjectRootEnv } from '../../../utils/project-root-env.js'
 import { projectRootFor } from '../../../utils/run-dir.js'
 import {
   attachProjectRunner,
@@ -96,7 +99,11 @@ export default defineEventHandler(async (event) => {
 
     let pipelineModule: Record<string, unknown>
     try {
-      pipelineModule = (await importPipelineModule(resolvedPath)) as Record<string, unknown>
+      // Sample pipelines read mt.json at module scope through a helper that honours
+      // MT_PROJECT_ROOT; the server cwd is not the served project, so pin it while loading.
+      pipelineModule = (await withProjectRootEnv(projectRoot, () =>
+        importPipelineModule(resolvedPath),
+      )) as Record<string, unknown>
     } catch (err) {
       if (isNativeAddonError(err) || isPackageResolutionError(err)) {
         const hint = nativeAddonHint(err) || packageResolutionHint(err)
@@ -124,10 +131,33 @@ export default defineEventHandler(async (event) => {
     const { pipeline } = target
 
     const globalContext = await loadGlobalContext(projectRoot)
+    const sourceText = await readFile(resolvedPath, 'utf-8')
+    const family = familyFromSource(sourceText)
 
+    // A default-exported process with no explicit child selection runs every pipeline.
+    const defaultProcess = body.pipelineName === undefined ? defaultProcessOf(pipelineModule) : undefined
+    if (defaultProcess !== undefined) {
+      return await startProcessRuns({
+        proc: defaultProcess,
+        module: pipelineModule,
+        body,
+        projectRoot,
+        resolvedPath,
+        sourceText,
+        family,
+        globalContext,
+        stopAfter,
+        seed,
+        logLevel,
+      })
+    }
+
+    const runId = createRunId(sourceText)
     const runner = new Runner(pipeline, globalContext, {
       pipelineFile: relative(projectRoot, resolvedPath),
       pipelineName: target.exportName,
+      runId,
+      family,
       ...(stopAfter ? { debug: { stopAfterStep: stopAfter.stepIndex } } : {}),
       ...(seed ? { seed } : {}),
       ...(logLevel === undefined ? {} : { logLevel }),
@@ -135,13 +165,9 @@ export default defineEventHandler(async (event) => {
       traceSteps: body.trace !== false,
     })
 
-    // Fire-and-forget: start the run in background
+    // Fire-and-forget: start the run in background. The id was assigned in the options,
+    // so it is known (and registered) before the first await.
     const running = runner.start()
-    // start() mints the runId before its first await, so it is readable here
-    const runId = runner.getRunId()
-    if (!runId) {
-      throw createError({ statusCode: 500, statusMessage: 'Runner did not mint a run id' })
-    }
     registerRunner(runId, runner)
     if (body.projectId !== undefined) attachProjectRunner(body.projectId, runner)
 
@@ -163,6 +189,7 @@ export default defineEventHandler(async (event) => {
 
     return {
       runId,
+      family,
       projectId: body.projectId,
       pipelineId: pipeline.id,
       pipelineName: target.exportName ?? pipeline.id,
@@ -172,6 +199,114 @@ export default defineEventHandler(async (event) => {
     throw err
   }
 })
+
+/** The `default`/`pipeline` export when it is a runnable process (multi-child run). */
+function defaultProcessOf(mod: Record<string, unknown>): Process | undefined {
+  const primaryKey = 'default' in mod ? 'default' : 'pipeline' in mod ? 'pipeline' : undefined
+  if (primaryKey === undefined) return undefined
+  const primary = mod[primaryKey]
+  return isProcess(primary) ? primary : undefined
+}
+
+interface ProcessStartInput {
+  proc: Process
+  module: Record<string, unknown>
+  body: StartRunBody
+  projectRoot: string
+  resolvedPath: string
+  sourceText: string
+  family: string
+  globalContext: GlobalContext
+  stopAfter?: { stepIndex: number }
+  seed?: { args?: Record<string, string>; input?: unknown }
+  logLevel?: RunLogLevel
+}
+
+/**
+ * Start every pipeline of a process, one Runner/run id each (declaration order), sharing one
+ * family. Sync mode starts each run after the previous one settles; parallel mode starts all
+ * at once. The HTTP response returns immediately after the first run's event log exists.
+ */
+async function startProcessRuns(input: ProcessStartInput): Promise<{
+  runId: string
+  runIds: string[]
+  family: string
+  projectId?: string
+  pipelineId: string
+  pipelineName: string
+}> {
+  const { proc, module, body, projectRoot, resolvedPath, sourceText, family, globalContext } = input
+  const pipelines = [...proc.pipelines]
+  if (pipelines.length === 0) {
+    throw createError({ statusCode: 400, statusMessage: 'Process has no pipelines' })
+  }
+
+  const pipelineFile = relative(projectRoot, resolvedPath)
+  const runners: Runner[] = []
+  const runIds: string[] = []
+  for (const [index, pipeline] of pipelines.entries()) {
+    const runId = createRunId(sourceText)
+    const first = index === 0
+    const runner = new Runner(pipeline, globalContext, {
+      pipelineFile,
+      pipelineName: exportKeyOf(module, pipeline) ?? proc.id,
+      runId,
+      family,
+      // Replay/seed options target the pipeline the old single-run route would have run.
+      ...(first && input.stopAfter
+        ? { debug: { stopAfterStep: input.stopAfter.stepIndex } }
+        : {}),
+      ...(first && input.seed ? { seed: input.seed } : {}),
+      ...(input.logLevel === undefined ? {} : { logLevel: input.logLevel }),
+      traceSteps: body.trace !== false,
+    })
+    runIds.push(runId)
+    runners.push(runner)
+    registerRunner(runId, runner)
+  }
+
+  const firstRunner = runners[0]
+  const firstRunId = runIds[0]
+  if (firstRunner === undefined || firstRunId === undefined) {
+    throw createError({ statusCode: 500, statusMessage: 'Runner did not mint a run id' })
+  }
+  if (body.projectId !== undefined) attachProjectRunner(body.projectId, firstRunner)
+
+  const logger = createConsoleLogger()
+  const launch = (runner: Runner, runId: string): Promise<unknown> =>
+    runner.start().finally(() => {
+      removeRunner(runId)
+      if (body.projectId !== undefined) releaseProjectRun(body.projectId, runner)
+    })
+
+  // Fire-and-forget the loop; each Runner registers itself before this returns.
+  const loop = (async () => {
+    if (proc.mode === 'parallel') {
+      await Promise.all(runners.map((runner, index) => launch(runner, runIds[index] ?? '')))
+      return
+    }
+    for (const [index, runner] of runners.entries()) {
+      await launch(runner, runIds[index] ?? '')
+    }
+  })()
+  void loop.catch((err: unknown) => {
+    const message = err instanceof Error ? err.message : String(err)
+    logger.error(`[run:${firstRunId}] Background process failed: ${message}`)
+    // Sync mode stops after a failure: unstarted siblings must not stay in the registry.
+    for (const runId of runIds) removeRunner(runId)
+  })
+
+  await waitForFile(join(projectRoot, '.mt', 'runs', firstRunId, 'events.jsonl'))
+
+  return {
+    runId: firstRunId,
+    runIds,
+    family,
+    projectId: body.projectId,
+    pipelineId: proc.id,
+    pipelineName: proc.id,
+  }
+}
 
 /** A runnable pipeline resolved from a pipeline module. */
 interface RunTarget {
@@ -188,8 +323,9 @@ interface RunTarget {
  * Resolve the runnable pipeline of a module.
  *
  * A module may export a pipeline (`definePipeline`), a process (`defineProcess`) grouping
- * several pipelines, or plain named pipelines. The webui runs exactly one pipeline per run, so
- * a process resolves to its first child - or to the child selected by `pipelineName`.
+ * several pipelines, or plain named pipelines. A `pipelineName` selects one pipeline; without
+ * it a default-exported process is handled separately by {@link startProcessRuns}, and any
+ * other module resolves to one pipeline (a non-default process falls back to its first child).
  */
 function resolveRunTarget(
   mod: Record<string, unknown>,

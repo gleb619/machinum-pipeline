@@ -98,35 +98,56 @@ describe('POST /api/runs/start runs defineProcess modules', () => {
     })
   }
 
-  it('runs the first pipeline of a default process and echoes its name', async () => {
+  it('runs every pipeline of a default process under one run family', async () => {
     const response = await postStart('process.mjs')
     expect(response.status).toBe(200)
     const body = (await response.json()) as {
       runId: string
+      runIds: string[]
+      family: string
       pipelineId: string
       pipelineName: string
     }
-    expect(body.pipelineId).toBe('proc-first')
-    expect(body.pipelineName).toBe('first')
+    expect(body.pipelineId).toBe('process-two')
+    expect(body.pipelineName).toBe('process-two')
+    expect(body.runIds).toHaveLength(2)
+    expect(body.runId).toBe(body.runIds[0])
+    expect(body.family).toMatch(/^[0-9a-f]{8}$/)
+    for (const runId of body.runIds) {
+      expect(runId.startsWith(`${body.family}-`)).toBe(true)
+    }
 
     await vi.waitFor(
       async () => {
-        const run = await fetch(`${handle.url}/api/runs/${body.runId}`)
-        expect(run.status).toBe(200)
-        const state = (await run.json()) as { state: string; pipelineId?: string }
-        expect(state.state).toBe('done')
-        expect(state.pipelineId).toBe('proc-first')
+        const states = await Promise.all(
+          body.runIds.map(async (runId) => {
+            const run = await fetch(`${handle.url}/api/runs/${runId}`)
+            expect(run.status).toBe(200)
+            return (await run.json()) as { state: string; pipelineId?: string; family?: string }
+          }),
+        )
+        expect(states.map((state) => state.state)).toEqual(['done', 'done'])
+        expect(states.map((state) => state.pipelineId)).toEqual(['proc-first', 'proc-second'])
+        expect(states.map((state) => state.family)).toEqual([body.family, body.family])
       },
       { timeout: 5000 },
     )
   })
 
-  it('runs a process child selected by pipeline id', async () => {
+  it('runs only the process child selected by pipeline id', async () => {
     const response = await postStart('process.mjs', 'proc-second')
     expect(response.status).toBe(200)
-    const body = (await response.json()) as { pipelineId: string; pipelineName: string }
+    const body = (await response.json()) as {
+      runId: string
+      runIds?: string[]
+      family: string
+      pipelineId: string
+      pipelineName: string
+    }
     expect(body.pipelineId).toBe('proc-second')
     expect(body.pipelineName).toBe('second')
+    expect(body.runIds).toBeUndefined()
+    expect(body.runId.startsWith(`${body.family}-`)).toBe(true)
   })
 
   it('keeps the 400 for a module with no runnable export', async () => {

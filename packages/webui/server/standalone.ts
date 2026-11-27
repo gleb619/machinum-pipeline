@@ -44,6 +44,10 @@ import pauseRoute from './routes/api/runs/[id]/pause.js'
 import resumeRoute from './routes/api/runs/[id]/resume.js'
 import runsRoute from './routes/api/runs/index.js'
 import startRoute from './routes/api/runs/start.js'
+import scriptRunRoute from './routes/api/scripts/[id].js'
+import scriptStopRoute from './routes/api/scripts/[id]/stop.js'
+import scriptsRoute from './routes/api/scripts/index.js'
+import scriptsRunRoute from './routes/api/scripts/run.js'
 import syncFilesRoute from './routes/api/sync/files.js'
 import syncManifestRoute from './routes/api/sync/manifest.js'
 import toolsRunRoute from './routes/api/tools/run.js'
@@ -216,6 +220,10 @@ export function createBackendApp(
   adminRouter.use('/api/runs/:id/pause', pauseRoute)
   adminRouter.use('/api/runs/:id/resume', resumeRoute)
   adminRouter.use('/api/projects', projectsRoute)
+  adminRouter.use('/api/scripts', scriptsRoute)
+  adminRouter.use('/api/scripts/run', scriptsRunRoute)
+  adminRouter.use('/api/scripts/:id', scriptRunRoute)
+  adminRouter.use('/api/scripts/:id/stop', scriptStopRoute)
   adminRouter.use('/api/ui/settings', uiSettingsRoute)
   adminRouter.use('/api/sync/manifest', syncManifestRoute)
   adminRouter.use('/api/sync/files', syncFilesRoute)

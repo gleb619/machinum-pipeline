@@ -8,6 +8,8 @@ interface RunInfo {
   id: string
   state: string
   started?: string
+  /** Run family (CRC-32 of the pipeline source); reruns of one pipeline share it. */
+  family?: string
   /** Friendly pipe label for the row (file basename, else export name, else pipeline id). */
   pipelineName?: string
   /** Declared pipeline file, used as the row tooltip when the run recorded one. */
@@ -44,6 +46,9 @@ export default defineEventHandler(async (event) => {
             id: entry.name,
             state: state.state || 'unknown',
             started: state.startedAt,
+            ...(typeof state.family === 'string' && state.family !== ''
+              ? { family: state.family }
+              : {}),
             ...(pipelineName === undefined ? {} : { pipelineName }),
             ...(typeof state.pipelineFile === 'string' && state.pipelineFile !== ''
               ? { pipelineFile: state.pipelineFile }

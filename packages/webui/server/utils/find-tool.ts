@@ -1,5 +1,6 @@
 import { importPipelineModule } from '@mt/core'
 import type { Pipeline, PipelineStep, Tool } from '@mt/core'
+import { withProjectRootEnv } from './project-root-env.js'
 
 /**
  * Locate one tool step inside the exported pipelines of an already-resolved module file.
@@ -53,8 +54,14 @@ export async function findToolStep(
   pipelinePath: string,
   toolName: string,
   pipelineName?: string,
+  projectRoot?: string,
 ): Promise<ToolStepMatch | undefined> {
-  const module = (await importPipelineModule(pipelinePath)) as Record<string, unknown>
+  // Top-level pipeline code may read mt.json through a helper that honours MT_PROJECT_ROOT;
+  // the server's cwd is not the served project, so pin it while the module loads.
+  const loadModule = () => importPipelineModule(pipelinePath)
+  const module = (await (projectRoot === undefined
+    ? loadModule()
+    : withProjectRootEnv(projectRoot, loadModule))) as Record<string, unknown>
 
   if (pipelineName !== undefined) {
     const candidate = Object.prototype.hasOwnProperty.call(module, pipelineName)

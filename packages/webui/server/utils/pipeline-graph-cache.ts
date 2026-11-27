@@ -13,6 +13,7 @@ import {
   readMtConfig,
 } from '@mt/core'
 import type { MtConfig, PipelineGraph } from '@mt/core'
+import { withProjectRootEnv } from './project-root-env.js'
 
 /** Bump when the on-disk shape or the explained graph shape changes. */
 const DISK_VERSION = 2
@@ -301,9 +302,13 @@ function importModule(
   const cached = moduleCache.get(key)
   if (cached) return cached
   // Node's ESM cache would otherwise return the previous version of an edited module.
-  const promise = importPipelineModule(args.path, {
-    cacheBust: String(fingerprint.pipelineMtimeMs),
-  })
+  // Top-level code in the module may read mt.json through a project-root helper that honours
+  // MT_PROJECT_ROOT; pin it while importing, since the server's cwd is not the served project.
+  const promise = withProjectRootEnv(args.projectRoot, () =>
+    importPipelineModule(args.path, {
+      cacheBust: String(fingerprint.pipelineMtimeMs),
+    }),
+  )
   moduleCache.set(key, promise)
   if (moduleCache.size > MODULE_CACHE_MAX) {
     const oldest = moduleCache.keys().next().value

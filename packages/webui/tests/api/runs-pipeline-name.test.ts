@@ -56,6 +56,7 @@ describe('GET /api/runs pipeline label', () => {
       'run-file': state('run-file', {
         pipelineFile: 'pipelines/pipe03-tools-multitool.ts',
         pipelineName: 'pipe03-tool-chain',
+        family: 'cbf43926',
       }),
     })
 
@@ -69,6 +70,7 @@ describe('GET /api/runs pipeline label', () => {
       started: '2026-11-24T10:00:00.000Z',
       pipelineName: 'pipe03-tools-multitool.ts',
       pipelineFile: 'pipelines/pipe03-tools-multitool.ts',
+      family: 'cbf43926',
     })
   })
 
