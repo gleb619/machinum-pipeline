@@ -23,7 +23,7 @@ run alone. Fix flake: one shared run per file, and a timeout that matches real w
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 20m
-Estimated: -
+Estimated: 5m
 
 ## Done when
 
