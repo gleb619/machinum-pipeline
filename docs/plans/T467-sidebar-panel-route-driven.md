@@ -16,7 +16,7 @@ for a null route only. Regression guard: the T438 App test added on 1f883a4.
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 45m
-Estimated: -
+Estimated: 11m15s
 
 ## Steps
 
