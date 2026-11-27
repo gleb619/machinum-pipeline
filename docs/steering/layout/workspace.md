@@ -42,6 +42,8 @@ Rules:
    documents and opens `doc` tabs. `Info` is the first rail position (`#/info`, the `mt info` cards); its panel shows
    a short project-overview action, never a fake document list. No screen exists *only* under the sidebar — the TUI
    has none and deep links must work.
+   The expanded panel body always follows the rail's active screen (`activeRoute`); a persisted `sidebar.panel` is
+   the boot default only.
 3. **Stable order.** Tab order = open order. Closing a tab does not reorder the rest; the rail order (§2) is fixed and
    independent of it.
 4. **Preview tab.** A single click on a pipeline or run row opens/replaces one *preview* tab (italic title; `*` prefix

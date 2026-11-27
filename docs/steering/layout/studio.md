@@ -65,6 +65,10 @@ Pipelines tab active, sidebar expanded, first pipeline loaded.
 - Width animates (`transition-[width] duration-200`); state lives in the shared `settings.ui.sidebar`
   (`{ collapsed, panel }`) documented in §10.9, mirrored to `localStorage['mt-ui-settings']` and `mt.json`.
   Below 768 px the sidebar is an overlay drawer, collapsed by default.
+- Panel body = active route: the body always matches the screen the rail marks active (`activeRoute`; a `doc` tab
+  keeps its owning screen, §10.9 rule 2).
+- `sidebar.panel` is the boot default only: it is re-asserted after settings hydration (`uiStore.hydrate()`), so a
+  stale persisted `mt.json` / `localStorage` value cannot override the active route (T438).
 - a11y: toggle is a `<button aria-expanded aria-controls>`, rail is `role="tablist"` (`aria-orientation="vertical"`),
   icon buttons carry `aria-label` = screen name.
 

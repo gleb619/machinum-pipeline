@@ -582,6 +582,33 @@ describe('App shell', () => {
     wrapper.unmount()
   })
 
+  it('re-asserts the route panel after settings hydration on cold load', async () => {
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = vi.fn((input: string | URL | Request): Promise<Response> => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url === '/api/ui/settings') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ ui: { sidebar: { collapsed: false, panel: 'runs' } } }),
+        } as Response)
+      }
+      return Promise.reject(new Error(`unexpected fetch: ${url}`))
+    }) as unknown as typeof fetch
+
+    try {
+      // Cold load: the built-in panel is already `pipelines`, while the server persists `runs`.
+      window.history.replaceState(null, '', '/#/pipelines')
+      const wrapper = mount(App)
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="sidebar-pipelines"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="sidebar-runs"]').exists()).toBe(false)
+      wrapper.unmount()
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
   it('canonicalises an in-page hash change without opening a duplicate tab', async () => {
     const wrapper = mount(App)
     await flushPromises()

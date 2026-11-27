@@ -315,14 +315,13 @@ const activePipeline = computed<string | null>(() => {
  * from a run back to `#/pipelines` used to leave the Runs panel in place, and clicking the
  * already-active rail item could not repair it because that click only toggles the drawer.
  */
-watch(
-  activeRoute,
-  (route) => {
-    if (!route || ui.sidebar.panel === route) return
-    uiStore.set({ sidebar: { panel: route } })
-  },
-  { immediate: true },
-)
+function syncSidebarPanel(): void {
+  const route = activeRoute.value
+  if (!route || ui.sidebar.panel === route) return
+  uiStore.set({ sidebar: { panel: route } })
+}
+
+watch(activeRoute, syncSidebarPanel, { immediate: true })
 
 /** Projects next to the serve root; the selector is hidden unless there are two. */
 const projects = ref<ProjectOption[]>([])
@@ -1061,7 +1060,10 @@ let unsubscribeLive: (() => void) | undefined
 onMounted(() => {
   boot()
   window.addEventListener('hashchange', onHashChange)
-  void uiStore.hydrate()
+  // Cold load race: the built-in/default panel may already equal the route, so the immediate
+  // watch above never marks the store `touched` and hydration could apply a stale server panel.
+  // Re-assert the route once hydration settles.
+  void uiStore.hydrate().then(syncSidebarPanel)
   void loadDocuments()
   void loadRouterCost()
   void loadProjects()
