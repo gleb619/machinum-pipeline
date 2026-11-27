@@ -14,6 +14,7 @@ import {
 import type { Exchange, ToolContext } from '@mt/core'
 import { appendMdOutput } from '../core/md-outputs.js'
 import type { StatsArtifact } from './chapter-stats.js'
+import { resolveTranslateBudget } from './translation-stage/config.js'
 import { createSeriesSplitTool } from './text-splitter.js'
 
 /**
@@ -297,9 +298,11 @@ export interface ChapterPartSplitterOptions {
   /**
    * Hard ceiling of one part in chars (`TranslateBudget.partChars`, §4 of
    * docs/plans/translation-slots-chunks.md). Parts are paragraph-aligned; a single paragraph
-   * larger than the ceiling is hard-split at line boundaries.
+   * larger than the ceiling is hard-split at line boundaries. Absent: resolved per invoke from
+   * `translate.budget.*` (settings > env > default), so a pipeline wires no number and the
+   * operator's budget drives the sizing.
    */
-  partChars: number
+  partChars?: number
 }
 
 /** Splits `markdown` into paragraph-aligned parts of at most `partChars` chars. */
@@ -385,10 +388,11 @@ export function createChapterPartSplitter(options: ChapterPartSplitterOptions) {
       category(['splitter']),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string[]>> {
-      const partChars = Math.floor(options.partChars)
+      const resolved = options.partChars ?? resolveTranslateBudget(ctx).partChars
+      const partChars = Math.floor(resolved)
       if (!Number.isInteger(partChars) || partChars < 1) {
         throw new Error(
-          `chapter-part-splitter: partChars must be a positive integer, got ${JSON.stringify(options.partChars)}`,
+          `chapter-part-splitter: partChars must be a positive integer, got ${JSON.stringify(resolved)}`,
         )
       }
       const texts = splitChapterToParts(env.item, partChars)

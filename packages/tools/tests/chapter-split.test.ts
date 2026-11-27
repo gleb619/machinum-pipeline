@@ -6,7 +6,7 @@ import {
   splitChapterToParts,
 } from '../src/normalization/chapter-split.js'
 import type { ChapterPart } from '../src/normalization/chapter-split.js'
-import { ctx } from './chapter-stage-helpers.js'
+import { ctx, ctxWith } from './chapter-stage-helpers.js'
 
 const CHAPTER = (paragraphs: string[]) => `# Chapter 1: Start\n\n${paragraphs.join('\n\n')}\n`
 
@@ -83,6 +83,26 @@ describe('createChapterPartSplitter', () => {
     const out = await invoke(CHAPTER(['tiny']), 10000, { chapterNum: 1 })
     expect(out.item).toHaveLength(1)
     expect(out.meta.partCount).toBe(1)
+  })
+
+  it('resolves partChars from translate.budget.* settings when the option is absent', async () => {
+    const budgetCtx = ctxWith({
+      settings: {
+        'translate.budget.maxChars': 30,
+        'translate.budget.thinkReserve': 1,
+        'translate.budget.slotsReserve': 1,
+        'translate.budget.outputReserve': 1,
+      },
+    })
+    const md = CHAPTER(['alpha text', 'beta text', 'gamma text'])
+    const out = await createChapterPartSplitter({}).invoke(
+      { id: 'ex-test', variables: [], item: md, meta: { chapterNum: 2 } },
+      budgetCtx,
+    )
+    const parts = getVariable<ChapterPart[]>(out, VAR_CHAPTER_PARTS) ?? []
+    // chunkChars = 30 - 1 - 1 - 1 = 27: the three paragraphs (10+2+9+2+10 = 33) cannot share one part
+    expect(parts.length).toBeGreaterThan(1)
+    expect(out.meta.partCount).toBe(parts.length)
   })
 
   it('throws on an invalid partChars', async () => {
