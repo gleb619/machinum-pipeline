@@ -205,3 +205,8 @@ export {
 export * from '../modification/book-outputs.js'
 export * from '../modification/preprocess.js'
 export * from '../modification/batch-title-translator.js'
+export {
+  createPasteChapterTitle,
+  type CreatePasteChapterTitleOptions,
+  type PasteChapterTitleInput,
+} from '../modification/paste-chapter-title.js'

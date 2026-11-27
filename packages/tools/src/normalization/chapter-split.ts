@@ -275,3 +275,144 @@ export function splitProduced(map: ChapterMap | undefined): boolean {
   if (!map) return false
   return Object.values(map).some((entry) => entry.of > 1)
 }
+
+// ---------------------------------------------------------------------------
+// Chapter part splitter (chunks:// flow): split one chapter into budget-sized parts
+// ---------------------------------------------------------------------------
+
+/** Variable carrying the part envelopes of one chapter to the body stage. */
+export const VAR_CHAPTER_PARTS = 'chapterParts'
+
+/** One part of a chapter: original `# ` heading only on `partIndex` 0. */
+export interface ChapterPart {
+  chapterNum: number
+  /** 0-based part index. */
+  partIndex: number
+  /** Total number of parts of this chapter (1 = the chapter passed through whole). */
+  partCount: number
+  text: string
+}
+
+export interface ChapterPartSplitterOptions {
+  /**
+   * Hard ceiling of one part in chars (`TranslateBudget.partChars`, §4 of
+   * docs/plans/translation-slots-chunks.md). Parts are paragraph-aligned; a single paragraph
+   * larger than the ceiling is hard-split at line boundaries.
+   */
+  partChars: number
+}
+
+/** Splits `markdown` into paragraph-aligned parts of at most `partChars` chars. */
+export function splitChapterToParts(markdown: string, partChars: number): string[] {
+  if (!Number.isInteger(partChars) || partChars < 1) {
+    throw new Error(`chapter-part-splitter: partChars must be a positive integer, got ${partChars}`)
+  }
+  const lines = markdown.split('\n')
+  const headingIndex = lines.findIndex((line) => /^#[ \t]+/.test(line))
+  const heading = headingIndex >= 0 ? (lines[headingIndex] ?? '') : undefined
+  const bodyLines = headingIndex >= 0 ? lines.filter((_, i) => i !== headingIndex) : lines
+  const paragraphs = bodyLines
+    .join('\n')
+    .split(/\n{2,}/)
+    .map((paragraph) => paragraph.trim())
+    .filter((paragraph) => paragraph !== '')
+
+  const parts: string[] = []
+  let current: string[] = []
+  const currentChars = () => current.reduce((sum, p) => sum + p.length, 0)
+
+  const flush = () => {
+    if (current.length === 0) return
+    parts.push(current.join('\n\n'))
+    current = []
+  }
+  /** A paragraph alone over the ceiling is hard-split at line boundaries. */
+  const pushOversized = (paragraph: string) => {
+    const chunk: string[] = []
+    let size = 0
+    for (const line of paragraph.split('\n')) {
+      if (size > 0 && size + 1 + line.length > partChars) {
+        current.push(chunk.join('\n'))
+        flush()
+        chunk.length = 0
+        size = 0
+      }
+      chunk.push(line)
+      size += line.length + 1
+    }
+    if (chunk.length > 0) current.push(chunk.join('\n'))
+  }
+
+  for (const paragraph of paragraphs) {
+    const separator = current.length > 0 ? 2 : 0
+    if (current.length > 0 && currentChars() + separator + paragraph.length > partChars) {
+      flush()
+    }
+    if (paragraph.length > partChars) {
+      pushOversized(paragraph)
+    } else {
+      current.push(paragraph)
+    }
+  }
+  flush()
+  if (parts.length === 0) parts.push('')
+
+  // The original `# ` heading rides on part 0 only.
+  return parts.map((part, index) => {
+    if (index !== 0 || heading === undefined) return part
+    return `${heading}\n\n${part}`.trimEnd()
+  })
+}
+
+/**
+ * Chunk-flow stage: splits a chapter into parts at paragraph boundaries so every part fits the
+ * resolved translate budget. Emits the parts as `items` and records {@link VAR_CHAPTER_PARTS}
+ * (`{ chapterNum, partIndex, partCount, text }[]`); envelope meta gets `chapterNum`,
+ * `partIndex` 0 and `partCount`.
+ */
+export function createChapterPartSplitter(options: ChapterPartSplitterOptions) {
+  return defineTool<string, string[]>({
+    name: 'chapter-part-splitter',
+    version: '1.0.0',
+    description:
+      'Splits one chapter into paragraph-aligned parts that fit the translate chunk budget; heading kept on part 0 only.',
+    annotations: [
+      tool('TL283', {
+        name: 'chapter-part-splitter',
+        description: 'Splits a chapter into budget-sized parts for the chunks:// body flow.',
+        refs: ['UC056'],
+      }),
+      category(['splitter']),
+    ],
+    async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string[]>> {
+      const partChars = Math.floor(options.partChars)
+      if (!Number.isInteger(partChars) || partChars < 1) {
+        throw new Error(
+          `chapter-part-splitter: partChars must be a positive integer, got ${JSON.stringify(options.partChars)}`,
+        )
+      }
+      const texts = splitChapterToParts(env.item, partChars)
+      const chapterNum =
+        typeof env.meta.chapterNum === 'number'
+          ? env.meta.chapterNum
+          : Number(env.meta.chapterNum ?? 0)
+      const parts: ChapterPart[] = texts.map((text, partIndex) => ({
+        chapterNum,
+        partIndex,
+        partCount: texts.length,
+        text,
+      }))
+      ctx.run.logger.info(
+        `[split] chapter=${chapterNum} parts=${texts.length} partChars=${partChars}`,
+      )
+      return setVariable(
+        withItem(
+          { ...env, meta: { ...env.meta, chapterNum, partIndex: 0, partCount: texts.length } },
+          texts,
+        ),
+        VAR_CHAPTER_PARTS,
+        parts,
+      )
+    },
+  })
+}
