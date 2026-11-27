@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.49.0 | 2026-11-27 -->
+<!-- skill-version: 1.50.0 | 2026-11-27 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters}.md -->
 
 # mt (machinum-pipeline) for coding agents
@@ -46,7 +46,12 @@ new family. `GET /api/runs` exposes it, and `runIds` from a `defineProcess` star
 `filters{}` (project `filter://` names, see Pipeline DSL),
 `settings.llm.{tool,model,use}`, `settings.constants.<NAME>` (tunable overrides, below),
 `settings.translate.body.{blockLines,concurrency,maxTokens,terms}` (chapter body translation; env
-`MT_TRANSLATE_BLOCK_LINES` / `_CONCURRENCY` / `_MAX_TOKENS` / `_TERMS` overrides), `secrets.envFile`,
+`MT_TRANSLATE_BLOCK_LINES` / `_CONCURRENCY` / `_MAX_TOKENS` / `_TERMS` overrides),
+`settings.translate.budget.{maxChars,thinkReserve,slotsReserve,outputReserve}` (per-model chunk
+budget in RU chars for the chunks:// body flow and the context slots; env
+`MT_TRANSLATE_BUDGET_{MAX_CHARS,THINK_RESERVE,SLOTS_RESERVE,OUTPUT_RESERVE}` overrides; defaults
+12000 / model-derived / 25% of maxChars / maxChars/2 — `chunkChars = maxChars − reserves` sizes the
+chapter parts, `min(slotsReserve, chunkChars/4)` caps the context-slot blocks), `secrets.envFile`,
 `imports[]`, `defaults.{retry,onError,concurrency}`,
 `meta.slot` (default slot name) and `slots{}` (slot-template bindings: `from`, `pipelines[]`,
 `exclude[]`, `enabled`; declaration order outermost first),

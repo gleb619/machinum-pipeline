@@ -17,7 +17,7 @@ describe('splitChapterToParts', () => {
   })
 
   it('is lossless: the parts rejoin into the source byte-identically', () => {
-    const md = `# Chapter 1: Start\n\nalpha text\n\n\n\nbeta text\nsingle newline\ngamma text\n`
+    const md = '# Chapter 1: Start\n\nalpha text\n\n\n\nbeta text\nsingle newline\ngamma text\n'
     for (const ceiling of [10, 25, 10000]) {
       expect(splitChapterToParts(md, ceiling).join('')).toBe(md)
     }

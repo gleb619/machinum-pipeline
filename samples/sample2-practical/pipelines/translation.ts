@@ -74,7 +74,9 @@ const ruTitleFromChapterDoc = defineTool<unknown, unknown>({
     const doc = readChapterDoc(await readFile(path, 'utf-8'))
     const metaTitle = doc.meta?.title
     const titleRu =
-      typeof metaTitle === 'string' && metaTitle.trim() !== '' ? metaTitle.trim() : doc.chapter.title
+      typeof metaTitle === 'string' && metaTitle.trim() !== ''
+        ? metaTitle.trim()
+        : doc.chapter.title
     if (titleRu === '') return env
     ctx.run.logger.info(`[translate] chapter=${chapterNum} title from ru doc`)
     return { ...env, meta: { ...env.meta, titleRu } }

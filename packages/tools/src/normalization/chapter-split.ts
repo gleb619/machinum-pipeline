@@ -14,8 +14,8 @@ import {
 import type { Exchange, ToolContext } from '@mt/core'
 import { appendMdOutput } from '../core/md-outputs.js'
 import type { StatsArtifact } from './chapter-stats.js'
-import { resolveTranslateBudget } from './translation-stage/config.js'
 import { createSeriesSplitTool } from './text-splitter.js'
+import { resolveTranslateBudget } from './translation-stage/config.js'
 
 /**
  * Split oversized chapters and give every part a stable book-wide sequential id.

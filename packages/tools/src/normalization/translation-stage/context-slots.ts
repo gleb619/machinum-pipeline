@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import type { ToolContext } from '@mt/core'
-import { GLOSSARY_INDEX_FILE, readGlossaryIndex, renderPriorTerms } from '../glossary-index.js'
 import { parseGlossary } from '../glossary-extractor.js'
+import { GLOSSARY_INDEX_FILE, readGlossaryIndex, renderPriorTerms } from '../glossary-index.js'
 import { countTextTokens } from '../token-counter.js'
 import { loadChapterSummary } from './slots.js'
 import { loadChapterEntities, loadChapterVocabulary, readGlossaryOrEmptyText } from './slots.js'

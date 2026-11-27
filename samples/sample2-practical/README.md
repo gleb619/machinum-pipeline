@@ -30,8 +30,8 @@ per stage.
 | Phase | Entry point | Stages (named exports) |
 |---|---|---|
 | Normalization | `pipelines/normalization.ts` | `extractEn` → `stats` → `split` |
-| Preparation | `pipelines/preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossaryIndex` → `quality` → `preprocess` |
-| Translation | `pipelines/translation.ts` | `translateTitles` → `translateChapters` → `assemble` |
+| Preparation | `pipelines/preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossaryIndex` → `quality` → `preprocess` → `planChunks` |
+| Translation | `pipelines/translation.ts` | `planChunks` → `translateChunks` → `translateTitles` → `assemble` |
 | Filtering (example) | `pipelines/filtering.ts` | `cleanup` → `seriesSplit` |
 
 | Stage export | Job |
@@ -48,13 +48,23 @@ per stage.
 | `preparation.ts#glossaryIndex` | project the glossary onto the chapters where it occurs |
 | `preparation.ts#quality` | offline quality gate → `chapters/schema/quality.json` |
 | `preparation.ts#preprocess` | conditional typo/proofread/gender pass → `chapters/clean/` (the whole stage is a `filter://gate/preprocess` no-op on a `translate` verdict) |
-| `translation.ts#translateTitles` | batch titles of five chapters → `chapters/titles.json` |
-| `translation.ts#translateChapters` | glossary-tagged body, one LLM call per line/block, summary injection, parity lint → `chapters/ru/chapter<N>.md` |
+| `preparation.ts#planChunks` | split every chapter into budget-sized parts (`translate.budget.*`) → the process-local `chunks://body` buffer |
+| `translation.ts#translateChunks` | read `chunks://body`, tag terms, load the context slots per chapter, one LLM call per line/block, parity lint, assemble parts → `chapters/ru/chapter<N>.md` |
+| `translation.ts#translateTitles` | one xml request per five titles → pasted into the ru chapter docs (heading; frontmatter `title:` when a block exists) — no `titles.json` |
 | `translation.ts#assemble` | numeric chapter sort → `bookCompiler` → `chapters/book/book.md` + `book.json` |
 
 Order matters: `normalization` writes the size and split artefacts; `preparation` builds the
 prompt context and the translate/preprocess verdict; `translation` consumes both and assembles
 the RU output. Run the phases in that order.
+
+The body flow is chunk-based: `planChunks` splits each chapter into lossless, budget-sized parts
+(`translate.budget.maxChars` − reserves in mt.json; `MT_TRANSLATE_BUDGET_*` env overrides) and
+publishes them to the process-local `chunks://body` buffer; `translateChunks` translates the
+parts and reassembles each chapter byte-faithfully. The buffer does not survive the process, so
+the translation phase re-runs `planChunks` in-process before `translateChunks` — `runner:chapters`
+runs the exported `chunks` process for exactly that reason. Titles are translated after the
+bodies (the paste needs the ru files) and land in the ru chapter docs themselves; the
+`titles.json` of older runs is ignored and can be deleted.
 
 `stats`, `split` and the preparation stages use bare `batch://` subflows: the package size
 comes from `MT_BATCH_SIZE`, declared once on each default process (`100` here), so the stages
@@ -112,8 +122,8 @@ it wraps:
 are holes: `loadRunnable()` fills each one with a matching pipe's real source/target and splices
 the template's commit-message tool in before the target. The target then writes in place and, on
 close, commits only that pipe's output root with `mt(<pipelineId>): …`. Pipes that end in a
-subflow whose child owns the target (`summary`, `ner`, `glossary`, `glossaryIndex`, all of
-`translation`) have no root `.to()`, so they stay plain.
+subflow whose child owns the target (`summary`, `ner`, `glossary`, `glossaryIndex`,
+`translateTitles`, `assemble`) have no root `.to()`, so they stay plain.
 
 `enabled` is `false` in the shipped file: the sample's outputs are gitignored here, and turning
 it on would make every sample run journal (or commit, for `chapters/filtered/`) into the
@@ -190,11 +200,10 @@ copied to `~/.mt/`. A `samples/sample2-practical/.mt/vault.json` would override 
 ```text
 chapters/
 ├── en/chapter<N>.md            # extracted source
-├── ru/chapter<N>.md            # translated chapters
+├── ru/chapter<N>.md            # translated chapters (RU title pasted into the heading)
 ├── schema/chapter<N>.summary.md
 ├── filtered/cleanup/           # chapters kept by the filter:// cleanup demo
 ├── filtered/series-split/      # only oversized chapters, broken into parts
-├── titles.json                 # { "<n>": { en, ru } }
 ├── glossary.json               # edit by hand, re-runs keep your edits
 └── book/{book.md,book.json}    # assembled book + TOC/warnings
 ```

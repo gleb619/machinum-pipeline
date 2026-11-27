@@ -128,6 +128,36 @@ Building blocks of the `sample2-practical` / `pipe08` translate stage (EN->RU, l
   unknown value throws) selects a subset; a missing slot file renders `''` with one `[WARN]`, while
   `MT_TRANSLATE_SLOTS_STRICT=1` turns that warn into a throw. `createChapterBodyTranslator({ slots })` defaults to
   all four.
+- Context-slot descriptors + translate budget (docs/plans/translation-slots-chunks.md):
+  `translation-stage/context-slots.ts` describes every slot as a `TranslateContextSlotSpec`
+  `{ name, loader, priority, maxTokens }` (`DEFAULT_CONTEXT_SLOTS` covers the five `TranslateSlot` names in
+  `TRANSLATE_SLOTS` order). `resolveContextSlots({ specs, selected, chaptersDir, chapter, ctx, budgetTokens })`
+  renders the selected slots, caps every block at its own `maxTokens` (`capTextTokens`), skips absent artefacts
+  silently and shrinks the rest into `budgetTokens` (`shrinkContextSlots`: ascending `priority` first, a block at
+  its cap is dropped). The `glossary` loader renders `term = ru` accounting lines (not the raw artefact JSON — the
+  prompt builder injects the parsed glossary itself). `createChapterBodyTranslator({ contextSlots })` overrides the
+  descriptors; the resolved blocks are LRU-cached per chapter (parts of one chapter share one load) and logged once
+  per chapter: `[translate] chapter=N slots=summary,glossary`.
+  The budget comes from `resolveTranslateBudget(ctx, options)` (`translation-stage/config.ts`, exported with the
+  `TranslateBudget` type): per field **tool option > mt.json `settings.translate.budget.*` > env
+  `MT_TRANSLATE_BUDGET_*` > default**; an invalid settings value throws naming `settings.translate.budget.<key>`.
+  Keys (chars, the pipeline-facing unit; RU ≈ 3.5 chars/token via `TRANSLATE_CHARS_PER_TOKEN`): `maxChars` (model
+  context in RU chars, default 12000), `thinkReserve` (default `estimateReasoningReserve(model)` in chars),
+  `slotsReserve` (default 25% of `maxChars`), `outputReserve` (default `maxChars / 2`). Derived:
+  `chunkChars = maxChars − thinkReserve − slotsReserve − outputReserve − overheadChars`, `slotsCeiling =
+  min(slotsReserve, chunkChars / 4)` (slots never starve the body; `resolveSlotsTokenBudget` converts it to
+  tokens), `partChars = chunkChars`.
+- Chunk flow tools: `createChapterPartSplitter({ partChars? })` (`normalization/chapter-split.ts`) splits one
+  chapter into paragraph-aligned **lossless** parts (`parts.join('') === source`, so the translated parts
+  reassemble with the exact line structure the parity gate compares); `partChars` absent = resolved per invoke
+  from `resolveTranslateBudget`. Emits the parts as `items`, meta `chapterNum/partIndex/partCount`, variable
+  `chapterParts`, log `[split] chapter=N parts=K partChars=C`. `createPasteChapterTitle({ chaptersDir })`
+  (`modification/paste-chapter-title.ts`) pastes `{ chapterNum, titleRu }` into `chapters/ru/chapter<N>.md`:
+  the frontmatter `title:` line (only when a frontmatter block exists) and the first H1 heading are rewritten
+  surgically, every other byte kept; no-op when the ru file does not exist yet. `createTranslateOutputs` groups
+  pairs by `chapterNums[i]` in arrival (partIndex) order and joins them with `''` per chapter; its `titles: false`
+  option skips the `titles.json` merge for the chunks:// flow. The body translator accepts per-part envelopes
+  (items = tagged part strings, title from `meta.titleRu`, falling back to the part-0 heading).
 - Block translation (roadmap step 9): `createChapterBodyTranslator({ blockLines, maxTokens })` sends `blockLines`
   consecutive body lines per `xml` request (reply `<result><id>N</id><translated>…</translated></result>`);
   default `blockLines: 1` keeps the historical per-line path. A block is tried twice; lines still missing or

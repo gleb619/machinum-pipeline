@@ -33,14 +33,14 @@ Adding a new sample: see [adding-a-sample.md](adding-a-sample.md).
 | Phase | Entry point | Stages | Artefacts |
 |---|---|---|---|
 | Normalization | `pipelines/normalization.ts` | `extract-en` → `stats` → `split` | `chapters/en/`, `schema/stats.json`, `schema/chapter-map.json` (+ `chapters/split/`) |
-| Preparation | `pipelines/preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossary-index` → `quality` → `preprocess` | summaries, entities, vocabulary, glossary, index, quality verdict, conditional `chapters/clean/` |
-| Translation | `pipelines/translation.ts` | `translate-titles` → `translate-chapters` → `assemble` | `chapters/titles.json`, `chapters/ru/`, `chapters/book/` |
+| Preparation | `pipelines/preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossary-index` → `quality` → `preprocess` → `plan-chunks` | summaries, entities, vocabulary, glossary, index, quality verdict, conditional `chapters/clean/`, `chunks://body` part plan |
+| Translation | `pipelines/translation.ts` | `plan-chunks` → `translate-chunks` → `translate-titles` → `assemble` | `chapters/ru/`, `chapters/book/` |
 
 Each phase file exports every stage as a named pipeline (`--pipeline <export>`), so one stage can
 still be run alone for iteration (`pnpm run runner:summary`, `pnpm run runner:chapters`, …).
 Every stage writes one artefact under `chapters/`; later phases read the earlier artefacts, so the
 phase order is part of the contract (`split` reads `schema/stats.json`; `quality` reads the
-glossary; `preprocess` reads `schema/quality.json`; `translate-chapters` reads the prepared
+glossary; `preprocess` reads `schema/quality.json`; `translate-chunks` reads the prepared
 context).
 
 | Stage export | Artefact | Backend |
@@ -55,18 +55,27 @@ context).
 | `preparation.ts#glossaryIndex` | `chapters/glossary-index.json` | CPU |
 | `preparation.ts#quality` | `chapters/schema/quality.json` (verdict `translate` or `preprocess`) | CPU |
 | `preparation.ts#preprocess` | `chapters/clean/chapter<N>.md` + `chapters/schema/preprocess-report.json` | LLM (only on the `preprocess` branch; a `translate` verdict makes it a no-op) |
-| `translation.ts#translateTitles` | `chapters/titles.json` | LLM |
-| `translation.ts#translateChapters` | `chapters/ru/chapter<N>.md` | LLM (block mode) |
+| `preparation.ts#planChunks` | budget-sized chapter parts in the process-local `chunks://body` buffer | CPU |
+| `translation.ts#translateChunks` | `chapters/ru/chapter<N>.md` (parts assembled per chapter) | LLM (block mode) |
+| `translation.ts#translateTitles` | RU titles pasted into the ru chapter docs (heading; frontmatter `title:` when a block exists) | LLM |
 | `translation.ts#assemble` | `chapters/book/book.md` + `book.json` | CPU |
 
-`translateTitles` is the source of truth for RU titles: `translateChapters` reuses
-`chapters/titles.json` when it exists and translates only the titles the file does not contain.
+The body flow is chunk-based (docs/plans/translation-slots-chunks.md): `planChunks` splits every
+chapter into lossless, budget-sized parts (`translate.budget.*` in mt.json, `MT_TRANSLATE_BUDGET_*`
+env overrides) and publishes them to `chunks://body`; `translateChunks` translates the parts with
+the chapter's context slots and reassembles each chapter byte-faithfully. The buffer is
+process-local, so the translation phase re-runs `planChunks` in-process first — `runner:chapters`
+runs the exported `chunks` process (plan + translate) for exactly that reason.
+
+Titles are translated after the bodies (the paste needs the ru files) and live in the ru chapter
+docs themselves; no `titles.json` is written or read anymore. **Migration:** a `titles.json` from
+an older run is simply ignored — delete it (or leave it; nothing reads it).
 
 The preparation process builds the `@mt/tools` preprocess stage at start-up, but the stage reads
 the quality verdict lazily at run time: `quality` runs earlier in the same process, so the branch
 decision is current and the no-op path stays free of LLM calls and output files.
 
-`glossary` runs before the quality gate and before `translate-chapters`: the `@mt/tools` quality
+`glossary` runs before the quality gate and before `translate-chunks`: the `@mt/tools` quality
 stage reads `chapters/names.json`, the NER entities and the glossary as a proper-noun allowlist,
 and the translator pins every `ru` it finds. The extractor alone is not enough — it proposes
 non-names (`March`, `Lock`) and leaves `ru` empty, so the model invents a render per paragraph.
