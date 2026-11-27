@@ -53,7 +53,7 @@ describe('SettingsView', () => {
       Array.from(select(wrapper, 'settings-autosave').options).map((option) => option.value),
     ).toEqual([...AUTOSAVE_MODES])
     const panelOptions = Array.from(select(wrapper, 'settings-sidebar-panel').options)
-    expect(panelOptions).toHaveLength(15)
+    expect(panelOptions).toHaveLength(16)
     expect(panelOptions[0]?.textContent?.trim()).toBe('(none)')
     expect(panelOptions.map((option) => option.value)).toEqual(
       expect.arrayContaining(['settings', 'annotations']),
