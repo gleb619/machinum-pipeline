@@ -52,10 +52,12 @@ describe('pipeline phases', () => {
       'practical-glossary-index',
       'practical-quality',
       'practical-preprocess',
+      'practical-plan-chunks',
     ])
     expect(pipelineIds(translation)).toEqual([
+      'practical-plan-chunks',
+      'practical-translate-chunks',
       'practical-translate-titles',
-      'practical-translate-chapters',
       'practical-assemble',
     ])
   })

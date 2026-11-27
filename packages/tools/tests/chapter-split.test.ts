@@ -86,18 +86,19 @@ describe('createChapterPartSplitter', () => {
     expect(out.meta.chapterNum).toBe(7)
     expect(out.meta.partIndex).toBe(0)
     expect(out.meta.partCount).toBe(parts.length)
-    expect(out.item).toHaveLength(parts.length)
+    expect(out.items).toHaveLength(parts.length)
+    expect(out.item).toBe((out.items as string[])[0])
     parts.forEach((part, index) => {
       expect(part.chapterNum).toBe(7)
       expect(part.partIndex).toBe(index)
       expect(part.partCount).toBe(parts.length)
-      expect(part.text).toBe((out.item as string[])[index])
+      expect(part.text).toBe((out.items as string[])[index])
     })
   })
 
   it('single-part chapter: one item, partCount 1', async () => {
     const out = await invoke(CHAPTER(['tiny']), 10000, { chapterNum: 1 })
-    expect(out.item).toHaveLength(1)
+    expect(out.items).toHaveLength(1)
     expect(out.meta.partCount).toBe(1)
   })
 

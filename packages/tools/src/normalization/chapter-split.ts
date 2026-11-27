@@ -377,8 +377,8 @@ export function splitChapterToParts(markdown: string, partChars: number): string
  * (`{ chapterNum, partIndex, partCount, text }[]`); envelope meta gets `chapterNum`,
  * `partIndex` 0 and `partCount`.
  */
-export function createChapterPartSplitter(options: ChapterPartSplitterOptions) {
-  return defineTool<string, string[]>({
+export function createChapterPartSplitter(options: ChapterPartSplitterOptions = {}) {
+  return defineTool<string, string>({
     name: 'chapter-part-splitter',
     version: '1.0.0',
     description:
@@ -391,7 +391,7 @@ export function createChapterPartSplitter(options: ChapterPartSplitterOptions) {
       }),
       category(['splitter']),
     ],
-    async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string[]>> {
+    async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
       const resolved = options.partChars ?? resolveTranslateBudget(ctx).partChars
       const partChars = Math.floor(resolved)
       if (!Number.isInteger(partChars) || partChars < 1) {
@@ -415,7 +415,7 @@ export function createChapterPartSplitter(options: ChapterPartSplitterOptions) {
       )
       return setVariable(
         {
-          ...withItem(env, texts),
+          ...withItem(env, texts[0] ?? ''),
           items: texts,
           meta: { ...env.meta, chapterNum, partIndex: 0, partCount: texts.length },
         },

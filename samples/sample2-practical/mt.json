@@ -51,6 +51,9 @@
     "gates.preprocess.forceValue": "preprocess",
     "translate.body.blockLines": 6,
     "translate.body.concurrency": 3,
+    "translate.budget.maxChars": 24000,
+    "translate.budget.slotsReserve": 3000,
+    "translate.budget.outputReserve": 6000,
     "ui": {
       "mode": "split",
       "split": 60,

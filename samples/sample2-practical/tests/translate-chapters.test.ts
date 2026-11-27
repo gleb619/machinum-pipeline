@@ -12,7 +12,6 @@ const TITLES = join(CHAPTERS, 'titles.json')
 const PROMPT_LOG = join(SAMPLE_DIR, '.mt-translate-prompts.jsonl')
 
 let hasFailure = false
-let chaptersRun = ''
 
 async function cleanup(): Promise<void> {
   await clean(RU_DIR, SCHEMA_DIR, GLOSSARY, TITLES, EN_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
@@ -24,11 +23,11 @@ beforeAll(async () => {
   run('normalization.ts', { pipeline: 'extractEn', env: scoped })
   run('preparation.ts', { pipeline: 'summary', env: scoped })
   run('preparation.ts', { pipeline: 'glossary', env: scoped })
-  run('translation.ts', { pipeline: 'translateTitles', env: scoped })
-  chaptersRun = run('translation.ts', {
-    pipeline: 'translateChapters',
+  run('translation.ts', {
+    pipeline: 'chunks',
     env: { ...scoped, MT_TRANSLATE_PROMPT_LOG: PROMPT_LOG },
   })
+  run('translation.ts', { pipeline: 'translateTitles', env: scoped })
 }, 180_000)
 
 afterEach(({ task }) => {
@@ -57,20 +56,15 @@ describe('translate-chapters', () => {
     }
   })
 
-  it('writes translated titles for the same chapters', async () => {
-    const titles = JSON.parse(await readFile(TITLES, 'utf-8')) as Record<
-      string,
-      { en: string; ru: string }
-    >
-    expect(Object.keys(titles).sort()).toEqual(['1', '2'])
-    expect(titles['1']?.ru).toBe('слово 1: слово слово')
-    expect((await readFile(join(RU_DIR, 'chapter1.md'), 'utf-8')).split('\n')[0]).toBe(
-      '# слово 1: слово слово',
-    )
+  it('pastes the translated titles into the ru chapter docs (no titles.json)', async () => {
+    const chapter1 = await readFile(join(RU_DIR, 'chapter1.md'), 'utf-8')
+    expect(chapter1.split('\n')[0]).toBe('# слово 1: слово слово')
+    // surgical paste: no frontmatter block is added to a frontmatter-less chapter
+    expect(chapter1.startsWith('---')).toBe(false)
+    await expect(readFile(TITLES, 'utf-8')).rejects.toThrow()
   })
 
-  it('reuses the titles written by translateTitles', async () => {
-    expect(chaptersRun).toContain('[titles] reused 2/2 from titles.json')
+  it('translates no titles in the body stage', async () => {
     const prompts = (await readFile(PROMPT_LOG, 'utf-8'))
       .trim()
       .split('\n')
@@ -91,6 +85,15 @@ describe('translate-chapters', () => {
     expect(nadia.system).toContain('Chapter summary (context only')
   })
 
+  it('logs the resolved context slots per chapter', async () => {
+    const runsDir = join(SAMPLE_DIR, '.mt', 'runs')
+    const files = (await readdir(runsDir, { recursive: true })).filter((file) =>
+      file.endsWith('.log'),
+    )
+    const logs = await Promise.all(files.map((file) => readFile(join(runsDir, file), 'utf-8')))
+    expect(logs.join('\n')).toMatch(/\[translate\] chapter=1 slots=.*summary/)
+  })
+
   it('passes the standalone parity linter', () => {
     const result = lintParity(EN_DIR, RU_DIR)
     expect(result.stdout).toContain('OK: 2 chapter(s)')
@@ -98,9 +101,9 @@ describe('translate-chapters', () => {
   })
 
   it('supports a retry after a bad mock reply', async () => {
-    await clean(RU_DIR, TITLES, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
+    await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
     run('translation.ts', {
-      pipeline: 'translateChapters',
+      pipeline: 'chunks',
       env: {
         MT_ONLY_CHAPTERS: '1',
         MT_MOCK_FLAKY: '1',
@@ -113,10 +116,10 @@ describe('translate-chapters', () => {
   }, 60_000)
 
   it('translates the whole book in block mode within the request budget', async () => {
-    await clean(RU_DIR, TITLES, PROMPT_LOG, EN_DIR, join(SAMPLE_DIR, '.mt'))
+    await clean(RU_DIR, PROMPT_LOG, EN_DIR, join(SAMPLE_DIR, '.mt'))
     run('normalization.ts', { pipeline: 'extractEn', timeout: 120_000 })
     run('translation.ts', {
-      pipeline: 'translateChapters',
+      pipeline: 'chunks',
       env: {
         MT_TRANSLATE_BLOCK_LINES: '40',
         MT_TRANSLATE_SLOTS: 'glossary',
@@ -136,9 +139,9 @@ describe('translate-chapters', () => {
   })
 
   it('uses the mt.json body settings when the env is unset', async () => {
-    await clean(RU_DIR, TITLES, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
+    await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
     run('translation.ts', {
-      pipeline: 'translateChapters',
+      pipeline: 'chunks',
       env: { MT_ONLY_CHAPTERS: '1' },
     })
     const runsDir = join(SAMPLE_DIR, '.mt', 'runs')
@@ -150,9 +153,9 @@ describe('translate-chapters', () => {
   }, 60_000)
 
   it('warns once when the block size exceeds the measured safe size', async () => {
-    await clean(RU_DIR, TITLES, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
+    await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
     run('translation.ts', {
-      pipeline: 'translateChapters',
+      pipeline: 'chunks',
       env: { MT_ONLY_CHAPTERS: '1', MT_TRANSLATE_BLOCK_LINES: '9' },
     })
     const runsDir = join(SAMPLE_DIR, '.mt', 'runs')

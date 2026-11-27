@@ -6,6 +6,7 @@ import {
   VOCAB_MIN_WORD_LEN,
   VOCAB_TOP_K,
   collectProperNouns,
+  createChapterPartSplitter,
   createCollectChapterQuality,
   createEmitCleanChapter,
   createGlossaryExtractor,
@@ -21,6 +22,7 @@ import {
   writeVocabulary,
 } from '@mt/tools'
 import {
+  bookChapterSource,
   chaptersDirOf,
   properNounSources,
   qualityChapterSource,
@@ -153,9 +155,20 @@ export const preprocess = annotate(
   useCase('UC058', { name: 'Auto-fix chapter text issues' }),
 )
 
-/** summary → NER → vocabulary → glossary → glossary-index → quality → preprocess. */
+/**
+ * Chunk plan (chunks:// flow): split every chapter into budget-sized parts
+ * (`translate.budget.*` in mt.json, env `MT_TRANSLATE_BUDGET_*` overrides) and publish them
+ * to the process-local `chunks://body` buffer. The buffer does not survive the process, so
+ * the translation phase re-runs this pipe in-process before `translateChunks`.
+ */
+export const planChunks = definePipeline({ id: 'practical-plan-chunks' })
+  .from(bookChapterSource())
+  .use(createChapterPartSplitter())
+  .to('chunks://body')
+
+/** summary → NER → vocabulary → glossary → glossary-index → quality → preprocess → planChunks. */
 export default defineProcess(
-  [summary, ner, vocabulary, glossary, glossaryIndex, quality, preprocess],
+  [summary, ner, vocabulary, glossary, glossaryIndex, quality, preprocess, planChunks],
   {
     id: 'practical-preparation',
   },

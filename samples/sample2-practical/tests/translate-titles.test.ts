@@ -3,30 +3,43 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { CHAPTERS, SAMPLE_DIR, clean, run } from './helpers.js'
 
+const EN_DIR = join(CHAPTERS, 'en')
+const RU_DIR = join(CHAPTERS, 'ru')
 const TITLES = join(CHAPTERS, 'titles.json')
 let hasFailure = false
 
 beforeAll(async () => {
-  await clean(TITLES, join(SAMPLE_DIR, '.mt'))
-  run('translation.ts', { pipeline: 'translateTitles', env: { MT_ONLY_CHAPTERS: '1,2' } })
-}, 60_000)
+  await clean(EN_DIR, RU_DIR, TITLES, join(SAMPLE_DIR, '.mt'))
+  const scoped = { MT_ONLY_CHAPTERS: '1,2' }
+  run('normalization.ts', { pipeline: 'extractEn', env: scoped })
+  run('translation.ts', { pipeline: 'chunks', env: scoped })
+  run('translation.ts', { pipeline: 'translateTitles', env: scoped })
+}, 120_000)
 
 afterEach(({ task }) => {
   if (task.result?.state === 'fail') hasFailure = true
 })
 
 afterAll(async () => {
-  if (!hasFailure) await clean(TITLES)
+  if (!hasFailure) await clean(EN_DIR, RU_DIR, TITLES)
 })
 
 describe('translate-titles', () => {
-  it('writes EN/RU pairs for the selected chapters', async () => {
-    const titles = JSON.parse(await readFile(TITLES, 'utf-8')) as Record<
-      string,
-      { en: string; ru: string }
-    >
-    expect(Object.keys(titles).sort()).toEqual(['1', '2'])
-    expect(titles['1']).toEqual({ en: 'Chapter 1: The Donation', ru: 'слово 1: слово слово' })
-    expect(titles['2']).toEqual({ en: 'Chapter 2: Hiss', ru: 'слово 2: слово' })
+  it('pastes the translated RU titles into the ru chapter docs', async () => {
+    const chapter1 = await readFile(join(RU_DIR, 'chapter1.md'), 'utf-8')
+    const chapter2 = await readFile(join(RU_DIR, 'chapter2.md'), 'utf-8')
+    expect(chapter1).toMatch(/^# слово 1: слово слово$/m)
+    expect(chapter2).toMatch(/^# слово 2: слово$/m)
+    expect(chapter1).not.toContain('# Chapter 1: The Donation')
+  })
+
+  it('writes no titles.json', async () => {
+    await expect(readFile(TITLES, 'utf-8')).rejects.toThrow()
+  })
+
+  it('keeps the pasted title when the titles pipe reruns (idempotent)', async () => {
+    run('translation.ts', { pipeline: 'translateTitles', env: { MT_ONLY_CHAPTERS: '1,2' } })
+    const chapter1 = await readFile(join(RU_DIR, 'chapter1.md'), 'utf-8')
+    expect(chapter1.split('\n')[0]).toBe('# слово 1: слово слово')
   })
 })

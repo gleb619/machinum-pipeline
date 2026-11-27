@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import type { ToolContext } from '@mt/core'
 import { GLOSSARY_INDEX_FILE, readGlossaryIndex, renderPriorTerms } from '../glossary-index.js'
+import { parseGlossary } from '../glossary-extractor.js'
 import { countTextTokens } from '../token-counter.js'
 import { loadChapterSummary } from './slots.js'
 import { loadChapterEntities, loadChapterVocabulary, readGlossaryOrEmptyText } from './slots.js'
@@ -31,8 +32,9 @@ export interface TranslateContextSlotSpec {
 
 /**
  * The five default slots, in {@link TRANSLATE_SLOTS} order. `glossary` is special: the prompt
- * builder injects the parsed glossary object itself, so its loader returns the raw artefact
- * text which is used for budget accounting and the resolved-slot log line only.
+ * builder injects the parsed glossary itself (only the terms a unit uses), so its loader
+ * renders the `term = ru` accounting lines of the whole glossary — a realistic upper bound of
+ * what the prompt can inject, unlike the raw artefact JSON which would blow the slot budget.
  */
 export const DEFAULT_CONTEXT_SLOTS: readonly TranslateContextSlotSpec[] = [
   {
@@ -43,7 +45,7 @@ export const DEFAULT_CONTEXT_SLOTS: readonly TranslateContextSlotSpec[] = [
   },
   {
     name: 'glossary',
-    loader: ({ chaptersDir }) => readGlossaryOrEmptyText(chaptersDir),
+    loader: ({ chaptersDir }) => loadGlossaryAccounting(chaptersDir),
     priority: 2,
     maxTokens: 1024,
   },
@@ -73,6 +75,26 @@ export const DEFAULT_CONTEXT_SLOTS: readonly TranslateContextSlotSpec[] = [
 async function loadPriorTerms(chaptersDir: string, chapter: number): Promise<string> {
   const index = readGlossaryIndex(join(chaptersDir, GLOSSARY_INDEX_FILE))
   return index === undefined ? '' : renderPriorTerms(index, chapter)
+}
+
+const GLOSSARY_BLOCK_HEADER = 'Glossary (translate these terms exactly as given, never alter them):'
+
+/**
+ * Accounting rendering of the glossary slot: one `term = ru` line per pinned term, a bare
+ * `term` line per untranslated one (mirrors the block the prompt builder injects). `''` when
+ * `glossary.json` is absent; an unparsable file degrades to `''` here — the body translator's
+ * own {@link loadGlossaryOrEmpty} still fails loudly on it.
+ */
+async function loadGlossaryAccounting(chaptersDir: string): Promise<string> {
+  const raw = await readGlossaryOrEmptyText(chaptersDir)
+  if (raw.trim() === '') return ''
+  const glossary = parseGlossary(raw)
+  if (glossary === undefined) return ''
+  const lines = [GLOSSARY_BLOCK_HEADER]
+  for (const term of glossary.terms) {
+    lines.push(term.ru !== null && term.ru.trim() !== '' ? `${term.term} = ${term.ru}` : term.term)
+  }
+  return lines.join('\n')
 }
 
 /** One rendered slot block, ready for prompt composition or budget accounting. */
@@ -128,8 +150,9 @@ export function shrinkContextSlots(
 }
 
 /**
- * Renders the selected slots of one chapter and shrinks them into the token budget.
- * Absent artefacts (`''` from the loader) are skipped silently.
+ * Renders the selected slots of one chapter, caps every block at its own `maxTokens` and
+ * shrinks the result into the token budget. Absent artefacts (`''` from the loader) are
+ * skipped silently.
  */
 export async function resolveContextSlots(args: {
   specs: readonly TranslateContextSlotSpec[]
@@ -142,7 +165,7 @@ export async function resolveContextSlots(args: {
   const rendered: ResolvedContextSlot[] = []
   for (const spec of args.specs) {
     if (!args.selected.has(spec.name)) continue
-    const text = (await spec.loader(args)).trim()
+    const text = capTextTokens((await spec.loader(args)).trim(), spec.maxTokens)
     if (text === '') continue
     rendered.push({ name: spec.name, text, priority: spec.priority, maxTokens: spec.maxTokens })
   }

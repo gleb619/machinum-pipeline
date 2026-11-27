@@ -20,7 +20,7 @@
     "runner:summary": "NODE_OPTIONS='--import tsx' mt run ./pipelines/preparation.ts --pipeline summary",
     "runner:ner": "NODE_OPTIONS='--import tsx' mt run ./pipelines/preparation.ts --pipeline ner",
     "runner:vocabulary": "NODE_OPTIONS='--import tsx' mt run ./pipelines/preparation.ts --pipeline vocabulary",
-    "runner:chapters": "NODE_OPTIONS='--import tsx' mt run ./pipelines/translation.ts --pipeline translateChapters",
+    "runner:chapters": "NODE_OPTIONS='--import tsx' mt run ./pipelines/translation.ts --pipeline chunks",
     "runner:assemble": "NODE_OPTIONS='--import tsx' mt run ./pipelines/translation.ts --pipeline assemble",
     "runner": "pnpm run runner:normalization && pnpm run runner:preparation && pnpm run runner:translation",
     "check-llm": "tsx check-llm.ts",
