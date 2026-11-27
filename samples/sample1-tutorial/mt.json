@@ -1,5 +1,7 @@
 {
-  "imports": ["./mt.local.json"],
+  "imports": [
+    "./mt.local.json"
+  ],
   "pipelines": [
     "pipelines/pipe01-beginning.ts",
     "pipelines/pipe02-waypoints.ts",
@@ -36,11 +38,11 @@
     "llm.model": "",
     "demo.vaultRef": "vault://demo-embed",
     "ui": {
-      "mode": "editor",
+      "mode": "split",
       "split": 60,
       "sidebar": {
         "collapsed": false,
-        "panel": "tools"
+        "panel": "runs"
       },
       "editor": {
         "autosave": "manual"

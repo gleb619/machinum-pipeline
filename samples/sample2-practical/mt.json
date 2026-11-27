@@ -1,12 +1,16 @@
 {
-  "imports": ["./mt.local.json"],
+  "imports": [
+    "./mt.local.json"
+  ],
   "meta": {
     "slot": "main"
   },
   "slots": {
     "git": {
       "from": "./slots/git.ts",
-      "pipelines": ["*"],
+      "pipelines": [
+        "*"
+      ],
       "exclude": [],
       "enabled": false
     }
