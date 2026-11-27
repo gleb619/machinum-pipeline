@@ -25,6 +25,13 @@ export {
 export const DEFAULT_BATCH_SIZE = 5
 
 // ---------------------------------------------------------------------------
+// Filtering
+// ---------------------------------------------------------------------------
+
+/** Default `filter://min-length` threshold when neither env nor settings override it. */
+export const DEFAULT_MIN_CHAPTER_CHARS = 200
+
+// ---------------------------------------------------------------------------
 // Series splitting
 // ---------------------------------------------------------------------------
 

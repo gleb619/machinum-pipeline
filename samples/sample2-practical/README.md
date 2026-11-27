@@ -71,7 +71,7 @@ in `mt.json` are `@en-chapters` and `@ru-chapters`.
 `pipelines/filtering.ts` is the keep/drop side of the engine on the same book: deterministic,
 offline, no LLM calls.
 
-- `cleanup` — `filter://non-empty` → `filter://min-length/200` → `.filter(cb)` → md. Empty,
+- `cleanup` — `filter://non-empty` → `filter://min-length/<N>` → `.filter(cb)` → md. Empty,
   whitespace-only and stub chapters are dropped as values (counted and logged, never an error),
   so a dirty book degrades instead of failing the run.
 - `seriesSplit` — the same cleanup, then `filter://series-filter` (the readable alias of
@@ -79,6 +79,11 @@ offline, no LLM calls.
   above the threshold reach the splitter; normal chapters never pay for a split attempt. It reads
   `chapters/schema/stats.json`, so run `pnpm run runner:stats` first (the `split` stage does the
   same).
+
+The min-length threshold `N` resolves highest priority first: env `MT_MIN_CHAPTER_CHARS` →
+mt.json setting `filter.minChapterChars` → the core default `DEFAULT_MIN_CHAPTER_CHARS` (200).
+A non-numeric or non-positive value from env or settings fails the pipeline at load, like an
+invalid `MT_BATCH_SIZE`.
 
 The builtins come from `@mt/filters`, imported at the top of the module: importing the package
 registers every `filter://` name process-wide. The `mt` CLI and umbrella register them too; the

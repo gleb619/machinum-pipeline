@@ -11,6 +11,7 @@ import {
   writeStats,
 } from '@mt/tools'
 import '@mt/waypoint'
+import { minChapterChars } from '../lib/config.js'
 
 /**
  * Phase 1b — filtering: chapter cleanup before any translator or splitter sees the text.
@@ -22,8 +23,12 @@ import '@mt/waypoint'
  *   books/book2 → non-empty → min-length → series-filter → split → md/
  */
 
-/** Chapters shorter than this are not worth translating. */
-const MIN_CHAPTER_CHARS = 200
+/**
+ * Chapters shorter than this are not worth translating. Resolved at module load
+ * (fail fast on a bad value): env `MT_MIN_CHAPTER_CHARS` → mt.json
+ * `filter.minChapterChars` → core `DEFAULT_MIN_CHAPTER_CHARS`.
+ */
+const MIN_CHAPTER_CHARS = minChapterChars()
 
 /**
  * Drop blank chapters, then trivial ones, then anything without a positive chapter number.
