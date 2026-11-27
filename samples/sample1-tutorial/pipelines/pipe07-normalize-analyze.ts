@@ -27,7 +27,7 @@ import {
   unwrapMarkdownText,
 } from '@mt/tools'
 import '@mt/waypoint'
-import { ROOT, pickFor } from '../lib/llm.js'
+import { pickFor } from '../lib/llm.js'
 
 /**
  * PIPE 07 — normalize raw chapters, then analyze the clean corpus.
@@ -51,7 +51,13 @@ import { ROOT, pickFor } from '../lib/llm.js'
  * `waypointLogPipeline` re-runs the exact same normalize chain, but both endpoints are
  * `defineWaypoint` wrappers with lifecycle hooks that write `chapters/waypoint-log.jsonl`.
  */
-const CHAPTERS = join(ROOT, 'chapters')
+/**
+ * The run's project root, not this file's directory: `mt run` takes the project root from its cwd
+ * and resolves every relative URI of this pipe (`jsonl://./jsonl/input.jsonl`, `@en`,
+ * `@chapters`) against it, so the two plain paths below have to use the same base or a run from
+ * another root would mix its own outputs with the sample's.
+ */
+const CHAPTERS = join(process.cwd(), 'chapters')
 const GLOSSARY_PATH = join(CHAPTERS, 'glossary.json')
 
 const llm = pickFor('normalize')

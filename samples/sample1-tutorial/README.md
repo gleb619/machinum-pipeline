@@ -98,7 +98,14 @@ pnpm run cleanup
 pnpm run test
 ```
 
-Vitest runs with `fileParallelism: false` because the pipes share the sample directory. Every pipe
+Vitest runs with `fileParallelism: false` because most pipes share the sample directory. Every pipe
 has at least one integration test; the HTTP test spawns the run and posts `books/book1` chapters,
 the stop/resume test sends SIGINT and resumes, and the translation tests assert the prompt log
 (`MT_TRANSLATE_PROMPT_LOG`) so glossary and summary injection are checked, not only the output.
+
+A test file that would otherwise fight over the same fixtures runs in a private project root
+(`privateProject()` in `tests/helpers.ts`): the throwaway directory carries its own `mt.json` URI
+aliases, so `mt run` puts `jsonl/`, `chapters/` and the `.mt/` tree there instead of into the
+shared sample folders it would otherwise delete mid-suite. pipe02 (HTTP → JSONL → chapters) and
+pipe07 (normalize → analyze) both end in `chapters/en`, so pipe07 moved out and the two no longer
+depend on each other's run order.

@@ -1,15 +1,16 @@
-import { readFile, readdir } from 'node:fs/promises'
+import { readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { stripTerms } from '@mt/tools'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { CHAPTERS, SAMPLE_DIR, clean, run, writeJsonl } from './helpers.js'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { clean, privateProject, run, writeJsonl } from './helpers.js'
 
-const EN_DIR = join(CHAPTERS, 'en')
-const TAGGED_DIR = join(CHAPTERS, 'en-tagged')
-const SCHEMA_DIR = join(CHAPTERS, 'schema')
-const GLOSSARY = join(CHAPTERS, 'glossary.json')
-const WAYPOINT_LOG = join(CHAPTERS, 'waypoint-log.jsonl')
-const INPUT = join(SAMPLE_DIR, 'jsonl', 'input.jsonl')
+/**
+ * The normalize fixture (`jsonl/input.jsonl` → `chapters/en`) is the tree the pipe02 flow writes
+ * into as well, so the whole suite runs in a throwaway project root: `jsonl/`, `chapters/` and the
+ * `.mt/` checkpoint tree stay private, no `beforeAll` deletes another file's fixtures, and the two
+ * files no longer depend on each other's run order.
+ */
+const URIS = { en: 'md://./chapters/en', chapters: 'md://./chapters' }
 
 const RAW = [
   {
@@ -24,37 +25,33 @@ const RAW = [
   },
 ]
 
-let hasFailure = false
+let root = ''
+let EN_DIR = ''
+let TAGGED_DIR = ''
+let SCHEMA_DIR = ''
+let GLOSSARY = ''
+let WAYPOINT_LOG = ''
+let INPUT = ''
 
 async function mdFiles(dir: string): Promise<string[]> {
   return (await readdir(dir)).filter((file) => file.endsWith('.md')).sort()
 }
 
-async function cleanup(): Promise<void> {
-  await clean(
-    EN_DIR,
-    TAGGED_DIR,
-    SCHEMA_DIR,
-    GLOSSARY,
-    WAYPOINT_LOG,
-    join(CHAPTERS, 'glossary.graph.json'),
-    INPUT,
-    join(SAMPLE_DIR, '.mt'),
-  )
-}
-
 beforeAll(async () => {
-  await cleanup()
+  root = await privateProject('pipe07', URIS)
+  const chapters = join(root, 'chapters')
+  EN_DIR = join(chapters, 'en')
+  TAGGED_DIR = join(chapters, 'en-tagged')
+  SCHEMA_DIR = join(chapters, 'schema')
+  GLOSSARY = join(chapters, 'glossary.json')
+  WAYPOINT_LOG = join(chapters, 'waypoint-log.jsonl')
+  INPUT = join(root, 'jsonl', 'input.jsonl')
   await writeJsonl(INPUT, RAW)
-  run('pipe07-normalize-analyze.ts')
+  run('pipe07-normalize-analyze.ts', { cwd: root })
 }, 60_000)
 
-afterEach(({ task }) => {
-  if (task.result?.state === 'fail') hasFailure = true
-})
-
 afterAll(async () => {
-  if (!hasFailure) await cleanup()
+  if (root !== '') await rm(root, { recursive: true, force: true })
 })
 
 describe('pipe07 normalize', () => {
@@ -111,13 +108,13 @@ describe('pipe07 analyze', () => {
 
 describe('pipe07 defineWaypoint audit log', () => {
   it('logs source/target lifecycle events and skips an empty chapter', async () => {
-    await clean(EN_DIR, WAYPOINT_LOG, INPUT, join(SAMPLE_DIR, '.mt'))
+    await clean(EN_DIR, WAYPOINT_LOG)
     await writeJsonl(INPUT, [
       { key: 'fixture/chapter-1', value: 'Chapter 1: First Light\n“Hello,” she said… it’s fine .' },
       { key: 'fixture/chapter-2', value: 'Chapter 2: Second Wind\nOne – two—three.' },
       { key: 'fixture/chapter-3', value: '' },
     ])
-    run('pipe07-normalize-analyze.ts', { pipeline: 'waypointLogPipeline' })
+    run('pipe07-normalize-analyze.ts', { pipeline: 'waypointLogPipeline', cwd: root })
 
     expect((await readdir(EN_DIR)).filter((file) => file.endsWith('.md')).sort()).toEqual([
       'chapter1.md',

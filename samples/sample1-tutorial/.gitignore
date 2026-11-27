@@ -28,5 +28,8 @@ out/
 .mt/
 .mt-translate-prompts.jsonl
 mt.local.json
+
+# Private project roots of the test files (a run whose process was killed leaves one behind).
+tmp-pipe*/
 .demo/*
 !.demo/.gitkeep

@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 
 export const SAMPLE_DIR = resolve(import.meta.dirname, '..')
@@ -17,19 +17,44 @@ export interface RunOptions {
   pipeline?: string
   env?: Record<string, string>
   timeout?: number
+  /** Project root of the run (default: the sample itself). */
+  cwd?: string
 }
 
 /** Run one pipeline file (optionally a named export) and return its stdout. */
 export function run(file: string, options: RunOptions = {}): string {
-  const args = ['run', `./pipelines/${file}`]
+  // With a private project root `./pipelines/…` would resolve inside it, so name the module
+  // absolutely; only the project root (and therefore every relative URI) moves.
+  const target = options.cwd ? join(SAMPLE_DIR, 'pipelines', file) : `./pipelines/${file}`
+  const args = ['run', target]
   if (options.pipeline) args.push('--pipeline', options.pipeline)
   return execFileSync(MT_BIN, args, {
-    cwd: SAMPLE_DIR,
+    cwd: options.cwd ?? SAMPLE_DIR,
     encoding: 'utf-8',
     stdio: 'pipe',
     env: { ...BASE_ENV, ...options.env },
     timeout: options.timeout ?? 30_000,
   })
+}
+
+/**
+ * A throwaway project root for one test file.
+ *
+ * `mt run` takes the project root from its cwd, so a run inside this directory keeps relative
+ * URIs (`jsonl://./jsonl/…`, `@en` → `chapters/en`) and the `.mt/` checkpoint tree out of the
+ * sample folders other test files create, assert on and delete — which is what lets two such
+ * files run concurrently. It sits under the sample so `--import tsx` and the `@mt/*` imports
+ * still resolve through its parent; only the run cwd is private.
+ */
+export async function privateProject(name: string, uris: Record<string, string>): Promise<string> {
+  const root = await mkdtemp(join(SAMPLE_DIR, `tmp-${name}-`))
+  await writeFile(
+    join(root, 'mt.json'),
+    `${JSON.stringify({ project: { name }, uris, settings: { 'llm.tool': 'mock' } }, null, 2)}\n`,
+    'utf-8',
+  )
+  await mkdir(join(root, 'chapters'), { recursive: true })
+  return root
 }
 
 export function runScript(script: string, args: string[] = []): string {
