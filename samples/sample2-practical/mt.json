@@ -1,12 +1,16 @@
 {
-  "imports": ["./mt.local.json"],
+  "imports": [
+    "./mt.local.json"
+  ],
   "meta": {
     "slot": "main"
   },
   "slots": {
     "git": {
       "from": "./slots/git.ts",
-      "pipelines": ["*"],
+      "pipelines": [
+        "*"
+      ],
       "exclude": [],
       "enabled": false
     }
@@ -52,7 +56,10 @@
       "split": 60,
       "sidebar": {
         "collapsed": false,
-        "panel": "pipelines"
+        "panel": "pipelines",
+        "explorer": {
+          "expanded": []
+        }
       },
       "editor": {
         "autosave": "manual",
