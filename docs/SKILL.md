@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.48.0 | 2026-11-27 -->
+<!-- skill-version: 1.49.0 | 2026-11-27 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters}.md -->
 
 # mt (machinum-pipeline) for coding agents
@@ -212,7 +212,7 @@ export default definePipeline({ id: 'translate', retry: { max: 3, backoffMs: 100
 | `mem://<name>` (alias `ephemeral://<name>`) | process-local in-memory buffer, source + target; both schemes share one key space |
 | `git://./out?via=jsonl&branch=<b>&commit=on-close` | git worktree wrapper — wraps any inner scheme (`via` names it, required); `branch` names the worktree branch, `commit=on-close` auto-commits + merges on close |
 | `git://?inner=<endpoint>&commit=on-close` | in-place git wrapper (slot templates) — runs the inner endpoint in the **working tree**, no branch switch; on close commits only its resolved output root as a pathspec. Message: last `meta.commitMessage` > `?message=` > generated. `?onNoGit=journal\|fail` (default journal appends `.mt/history.jsonl`). `git://?slot=<name>` alone is a definition-time hole |
-| `schema-doc://`, `range://`, `void://` | schema docs, range source, discard target |
+| `schema-doc://./dir` / `schema-doc://./f.schema.md` | schema-doc target writes one `<dir>/chapter<num>.schema.md` per envelope; source reads a directory of `chapter<num>.schema.md` files (one envelope per file, sorted by chapter) or a single `.schema.md` file (one envelope). `range://`, `void://` = range source, discard target |
 | `console://?format=auto&prefix=…&envelope=true&stream=stderr` | terminal target sink; `format` = `auto`/`json`/`pretty`, optional prefix/envelope/stream; target-only |
 | `events://<channel>` | source: live subscription to the process-wide event bus — a custom channel (published with `emitEvent()`) or a lifecycle type (`events://started`); `?only=a,b` filters lifecycle types, `?limit=N` / `?timeout=<ms>` end the stream. target: run-scoped lifecycle log |
 | `emit://<channel>` | target: publishes one custom event per envelope on the process-wide bus (`?payload=item\|items\|envelope\|meta`, default `item`); an `events://<channel>` source in the same process receives it. Target-only |

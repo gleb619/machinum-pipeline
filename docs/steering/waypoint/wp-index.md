@@ -22,7 +22,7 @@ T218 (highest existing id is `UC081`) — so those cells are marked *planned*.
 | WP002 | WT002 | `md://` | `md.ts` | ✓ | ✓ | resumable | storage | UC082 (planned) | sample1-tutorial, sample2-practical |
 | WP003 | WT003 | `hs://` / `http://` / `https://` | `http-server.ts` / `http-target.ts` | ✓ | ✓ (`http`, `https`) | long-lived (source) | transport | UC023 / UC082 (planned) | sample1-tutorial (`pipe02`) |
 | WP004 | WT004 | `chapter://` | `chapter-output.ts` | — | ✓ | resumable | storage | UC059 | — (sample1 registers this target under its own `@ru` alias) |
-| WP005 | WT005 | `schema-doc://` | `schema-doc.ts` | ✓ | ✓ | resumable | storage | UC082 (planned) | — (schema docs use `md://` write intents) |
+| WP005 | WT005 | `schema-doc://` | `schema-doc.ts` | ✓ | ✓ | resumable | storage | UC082 (planned) | — (schema docs use `md://` write intents; source reads a dir of `chapter<N>.schema.md` or one file) |
 | WP006 | WT006 | `git://` (`?via=<inner>` worktree, `?inner=` in-place) | `git-worktree.ts` / `git-inplace.ts` | ✓ | ✓ | resumable | workspace | UC024 / UC025 | sample1-tutorial (`pipe11`, `pipe13-slots`), sample2-practical (`slots.git`) |
 | WP008 | WT007 | `range://` | `range.ts` | ✓ | — | resumable | generator | UC082 (planned) | sample1-tutorial (`pipe06`) |
 | WP009 | WT008 | `void://` | `void.ts` | — | ✓ | — | sink | UC082 (planned) | sample1-tutorial (`pipe01`/`pipe03`/`pipe04`), sample2-practical |

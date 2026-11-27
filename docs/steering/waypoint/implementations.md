@@ -171,6 +171,10 @@ Runner's `commit=on-close` auto-commit: see [git.md](git.md).
 
 - Parses/serialises custom schema-doc format (YAML + CSV sections)
 - `parseSchemaDoc()` / `extractTextContent()` helpers
+- Target writes one `<dir>/chapter<N>.schema.md` per envelope; source reads either a single
+  `.schema.md` file (one envelope) or a directory (one envelope per `chapter<N>.schema.md`,
+  sorted by chapter number), so a target run round-trips through the source. The resumable
+  cursor skips whole files in the directory form.
 
 ### `chapter-input.ts`
 

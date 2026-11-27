@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { SourceContext, TargetContext } from '@mt/core'
 import type { Exchange, ExchangeInput, Source, Target } from '@mt/core'
@@ -137,30 +137,50 @@ export function createSchemaDocTarget(uri: ParsedUri): Target<string> {
 }
 
 /**
- * Schema Document Source — reads a single schema-doc file and yields
- * its parsed content.
+ * Schema Document Source — reads either a single schema-doc file (one envelope)
+ * or a directory of per-chapter files (one envelope per `chapter<N>.schema.md`,
+ * sorted by chapter number) written by the schema-doc target.
  */
 export function createSchemaDocSource(uri: ParsedUri): Source<SchemaDocEnvelope> {
-  const readEnvelope = async function* (
+  const readEnvelopes = async function* (
     ctx: SourceContext,
   ): AsyncIterable<ExchangeInput<SchemaDocEnvelope>> {
-    const filePath = resolveUriInContext(uri, 'schema-doc', ctx)
-    const text = await readFile(filePath, 'utf-8')
+    const basePath = resolveUriInContext(uri, 'schema-doc', ctx)
+    const info = await stat(basePath).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+      throw error
+    })
+    if (info?.isDirectory()) {
+      const files = (await readdir(basePath))
+        .map((name) => {
+          const match = /^chapter(\d+)\.schema\.md$/.exec(name)
+          return match ? { name, num: Number.parseInt(match[1] as string, 10) } : undefined
+        })
+        .filter((f): f is { name: string; num: number } => f !== undefined)
+        .sort((a, b) => a.num - b.num)
+      for (const file of files) {
+        const filePath = join(basePath, file.name)
+        const doc = parseSchemaDoc(await readFile(filePath, 'utf-8'))
+        yield { id: `schema-doc:${filePath}`, item: doc, meta: {} }
+      }
+      return
+    }
+    const text = await readFile(basePath, 'utf-8')
     const doc = parseSchemaDoc(text)
-    yield { id: `schema-doc:${filePath}`, item: doc, meta: {} }
+    yield { id: `schema-doc:${basePath}`, item: doc, meta: {} }
   }
 
   return {
     uri: uri.raw,
     lifestyle: 'resumable',
     async *start(ctx: SourceContext): AsyncIterable<ExchangeInput<SchemaDocEnvelope>> {
-      yield* readEnvelope(ctx)
+      yield* readEnvelopes(ctx)
     },
     async *resume(
       ctx: SourceContext,
       cursor: unknown,
     ): AsyncIterable<ExchangeInput<SchemaDocEnvelope>> {
-      yield* resumeFrom(() => readEnvelope(ctx), cursor)
+      yield* resumeFrom(() => readEnvelopes(ctx), cursor)
     },
   }
 }
