@@ -184,6 +184,23 @@ describe('runner error policy', () => {
     expect(entry?.error?.message).toContain('passthrough exploded on 2')
   })
 
+  it('persists the run family when supplied and omits the key otherwise', async () => {
+    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 1 }, meta: {} })
+    await new Runner(policyPipeline('family', 'fail-run', 1), globalContext, {
+      runId: 'family-run',
+      family: 'cbf43926',
+    }).start()
+    expect(lastState().runId).toBe('family-run')
+    expect(lastState().family).toBe('cbf43926')
+
+    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 1 }, meta: {} })
+    await new Runner(policyPipeline('family', 'fail-run', 1), globalContext, {
+      runId: 'no-family-run',
+    }).start()
+    expect(lastState().runId).toBe('no-family-run')
+    expect(lastState()).not.toHaveProperty('family')
+  })
+
   it('re-runs a failed run on resume instead of tripping the state machine', async () => {
     sourceItems.push({ id: 'ex-test', variables: [], item: { value: 1, boom: true }, meta: {} })
 

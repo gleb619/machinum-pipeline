@@ -65,6 +65,18 @@ mt run ./pipelines/fix-typos.ts
 → On success: running → done, Targets close (e.g. git commit)
 ```
 
+### Run identity
+
+A run id is also a directory name, so it stays short and path-safe:
+`<crc32>-<YYYYMMDD>-<color>-<4alnum>` (e.g. `dac5ffcf-20261127-blue-khec`).
+
+- `<crc32>` is the **family**: CRC-32 of the pipeline source text. Reruns and replays of an
+  unchanged file share it, which is how the UI groups one pipeline's history; editing the file
+  starts a new family.
+- `family` is persisted in `state.json` (optional, absent for library/UUID runs) and survives
+  `mt resume`. `createRunId()`/`familyFromSource()` live in `packages/core/src/run-id.ts`.
+- Explicit `--run-id` callers and worker dispatch keep their own ids (no family).
+
 ```text
 mt resume <runId>
 → Loads state.json (checkpoint tree + source cursors) and context.json

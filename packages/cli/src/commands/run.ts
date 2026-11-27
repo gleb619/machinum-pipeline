@@ -1,8 +1,11 @@
+import { readFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import {
   Runner,
   annotate,
+  createRunId,
   defineProcess,
+  familyFromSource,
   importPipelineModule,
   isPipeline,
   isProcess,
@@ -216,6 +219,14 @@ export async function runCommand(args: string[]): Promise<void> {
   // Lifecycle hook: scripts.start before the main run. A start-hook failure fails the run.
   await runLifecycleScript(globalContext, 'start', { logger, logFormat: parsed.format })
 
+  // Run identity: unless the caller pinned an id (worker child), derive a human-friendly
+  // id + family from the pipeline source so every rerun of one file is grouped together.
+  const sourceText =
+    parsed.runId === undefined ? await readPipelineSource(projectRoot, pipelineFile) : undefined
+  const family = sourceText === undefined ? undefined : familyFromSource(sourceText)
+  const generatedRunId = sourceText === undefined ? undefined : createRunId(sourceText)
+  const nextRunId = sourceText === undefined ? undefined : () => createRunId(sourceText)
+
   const failure = isProcess(runnable)
     ? await runProcess(
         runnable,
@@ -225,6 +236,8 @@ export async function runCommand(args: string[]): Promise<void> {
         projectRoot,
         logger,
         parsed.format,
+        family,
+        nextRunId,
       )
     : await runPipeline(
         runnable,
@@ -234,8 +247,9 @@ export async function runCommand(args: string[]): Promise<void> {
         projectRoot,
         logger,
         parsed.format,
-        parsed.runId,
+        parsed.runId ?? generatedRunId,
         reporter,
+        family,
       )
 
   // scripts.end runs on success AND failure; an end-hook error must not mask the outcome.
@@ -269,6 +283,7 @@ async function runPipeline(
   logFormat: LogFormat | undefined,
   runId?: string,
   reporter?: RunReporter,
+  family?: string,
 ): Promise<unknown> {
   logger.info(`Starting pipeline: ${pipeline.id}`)
   logger.info(`Pipeline file: ${pipelineFile}`)
@@ -279,6 +294,7 @@ async function runPipeline(
     pipelineName,
     ...(logFormat === undefined ? {} : { logFormat }),
     ...(runId === undefined ? {} : { runId }),
+    ...(family === undefined ? {} : { family }),
   })
 
   process.on('SIGINT', async () => {
@@ -325,6 +341,8 @@ async function runProcess(
   projectRoot: string,
   logger: DuplexLogger,
   logFormat: LogFormat | undefined,
+  family?: string,
+  runIdFor?: () => string,
 ): Promise<unknown> {
   logger.info(
     `Starting process: ${proc.id} (${proc.pipelines.length} pipelines, mode: ${proc.mode})`,
@@ -351,6 +369,8 @@ async function runProcess(
       pipelineFile: relative(projectRoot, resolve(projectRoot, pipelineFile)),
       pipelineName,
       ...(logFormat === undefined ? {} : { logFormat }),
+      ...(family === undefined ? {} : { family }),
+      ...(runIdFor === undefined ? {} : { runIdFor: () => runIdFor() }),
       onRunner: (runner, pipeline) => {
         running.push({ runner, pipeline })
         // start() mints the run id synchronously, before onRunner is called.
@@ -386,6 +406,21 @@ async function runSwallowingHookErrors(
   } catch (hookError) {
     const hookMessage = hookError instanceof Error ? hookError.message : String(hookError)
     options.logger.warn(`${name} hook failed: ${hookMessage}`)
+  }
+}
+
+/**
+ * Read the pipeline module source for identity derivation. Best-effort: a read failure keeps
+ * the previous UUID behaviour instead of blocking the run (the loader will report the real error).
+ */
+async function readPipelineSource(
+  projectRoot: string,
+  pipelineFile: string,
+): Promise<string | undefined> {
+  try {
+    return await readFile(resolve(projectRoot, pipelineFile), 'utf-8')
+  } catch {
+    return undefined
   }
 }
 

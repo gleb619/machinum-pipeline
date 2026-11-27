@@ -209,6 +209,7 @@ export abstract class RunnerState {
 
     const stateData: RunStateData = {
       runId: this.runId,
+      ...(this.options.family === undefined ? {} : { family: this.options.family }),
       pipelineId: this.pipeline.id,
       pipelineFile: this.options.pipelineFile,
       pipelineName: this.options.pipelineName,

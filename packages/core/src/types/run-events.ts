@@ -67,6 +67,11 @@ export interface RunEvents {
  */
 export interface RunStateData {
   runId: string
+  /**
+   * Run family: CRC-32 of the pipeline source text. Every run started from the same
+   * pipeline file shares it, so the UI can group reruns/replays. Optional for older runs.
+   */
+  family?: string
   pipelineId: string
   /** Pipeline source file relative to the project root, recorded so `mt resume <runId>` can find it. */
   pipelineFile?: string
@@ -195,6 +200,8 @@ export interface RunnerOptions {
   pipelineName?: string
   /** Explicit run id (worker children replay the id minted by the main backend). */
   runId?: string
+  /** Run family id (CRC-32 of the pipeline source); persisted to state.json when set. */
+  family?: string
   /** Initial run event listeners, seeded before `start()` (same as `subscribeEvents`). */
   events?: RunEventListener[]
   /** Console and per-step log format; `json` emits one JSON object per line. */

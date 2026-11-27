@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.47.0 | 2026-11-26 -->
+<!-- skill-version: 1.48.0 | 2026-11-27 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters}.md -->
 
 # mt (machinum-pipeline) for coding agents
@@ -33,6 +33,11 @@ pipelines/*.ts       pipeline modules (default export = the pipeline)
   workers/<workerId>.json       main-side mt worker registration (T205)
   worker/<mainId>/              worker-side project mirror (T205)
 ```text
+
+Run ids are `<crc32>-<YYYYMMDD>-<color>-<4alnum>` (e.g. `dac5ffcf-20261127-blue-khec`). The first
+segment is the *family*: CRC-32 of the pipeline source text, shared by every rerun/replay of an
+unchanged file (persisted as `family` in `state.json`, kept by `mt resume`); editing the file starts a
+new family. `GET /api/runs` exposes it, and `runIds` from a `defineProcess` start share one family.
 
 `mt init` scaffolds `mt.json`, `.mt/`, `.gitignore` entries, `.mt/master.key` and the
 `slots/{metrics,git}.ts` template files (written once, never overwritten).

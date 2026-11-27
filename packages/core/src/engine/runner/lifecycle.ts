@@ -119,6 +119,10 @@ export class Runner extends RunnerTools {
       )
     }
     this.runId = runId
+    // Resume must not erase the persisted family when the caller did not pass one.
+    if (this.options.family === undefined && typeof stateData.family === 'string') {
+      this.options.family = stateData.family
+    }
     this.runLock = acquireRunLock({
       runId: this.runId,
       pipelineId: this.pipeline.id,

@@ -24,4 +24,10 @@ export interface Process {
 export interface ProcessRunOptions extends RunnerOptions {
   /** Called once per pipeline after its Runner has minted a run id, before the run is awaited. */
   onRunner?: (runner: Runner, pipeline: Pipeline) => void
+  /**
+   * Mint a per-child run id instead of letting every Runner fall back to the same explicit
+   * `runId`/UUID. The CLI and webui pass this so each pipeline of a process gets its own
+   * human-friendly id while sharing one `family`.
+   */
+  runIdFor?: (pipeline: Pipeline) => string
 }

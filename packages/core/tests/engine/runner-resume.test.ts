@@ -200,6 +200,28 @@ describe('runner source cursor', () => {
     expect(lastState().checkpoint.cursor).toBe(5)
   })
 
+  it('keeps the persisted run family across resume', async () => {
+    failOn = 3
+
+    await expect(
+      new Runner(cursorPipeline('cursor-family', 'cursor-source'), globalContext, {
+        family: 'cbf43926',
+      }).start(),
+    ).rejects.toThrow('gate exploded on 3')
+    expect(lastState().family).toBe('cbf43926')
+
+    failOn = 0
+    sourceCalls.length = 0
+    written.length = 0
+
+    // The resume Runner has no family option: it must inherit the persisted one.
+    await new Runner(cursorPipeline('cursor-family', 'cursor-source'), globalContext).resume(
+      'run-under-test',
+    )
+
+    expect(lastState().family).toBe('cbf43926')
+  })
+
   it('falls back to start() and replays in full when the source has no resume', async () => {
     failOn = 3
 

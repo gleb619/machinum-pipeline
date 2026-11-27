@@ -159,8 +159,14 @@ export class ProcessBuilder implements Process {
     }
     const ctx = globalContext ?? (await loadGlobalContext(process.cwd()))
 
+    const { runIdFor, ...runnerOptions } = options ?? {}
+
     const runOne = async (pipeline: Pipeline): Promise<void> => {
-      const runner = new Runner(pipeline, ctx, options)
+      const runId = runIdFor?.(pipeline)
+      // Without a per-child id the caller's options object is handed over unchanged, so a
+      // `defineProcess().run({...})` caller keeps object identity (and its own defaults).
+      const childOptions = runId === undefined ? options : { ...runnerOptions, runId }
+      const runner = new Runner(pipeline, ctx, childOptions)
       const started = runner.start()
       options?.onRunner?.(runner, pipeline)
       await started

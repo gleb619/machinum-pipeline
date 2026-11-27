@@ -246,6 +246,13 @@ describe('run command', () => {
       expect(output).toContain('Process complete: declared-process')
       expect(output).toContain('one -> ')
       expect(output).toContain('two -> ')
+
+      // Every child gets its own source-derived id; all share one family prefix.
+      const ids = [...output.matchAll(/([0-9a-f]{8}-\d{8}-[a-z]+-[a-z0-9]{4})/g)].map(
+        (match) => match[1],
+      )
+      expect(new Set(ids).size).toBe(2)
+      expect(new Set(ids.map((id) => id?.slice(0, 8))).size).toBe(1)
     })
 
     it('builds an implicit process from every exported pipeline when there is no default', async () => {
