@@ -19,7 +19,7 @@ import { viewIconPaths } from './view-icons'
 const props = defineProps<{
   /** Rail only (48 px) vs rail + panel (288 px). */
   collapsed: boolean
-  /** Screen whose documents the panel lists. */
+  /** Boot default panel; only used while no route screen is active (e.g. a tool or stale doc tab). */
   panel: ViewName | null
   /** Screen of the active workspace tab when that tab is a plain view, else `null`. */
   activeView: ViewName | null
@@ -72,6 +72,13 @@ function runDotClass(state: string): string {
 const railActive = computed<ViewName | null>(
   () => props.activeRoute ?? props.activeView ?? (props.activeDoc ? 'pipelines' : null),
 )
+
+/**
+ * The panel body always follows the rail's active screen (T467). The persisted `panel` is a boot
+ * default only: it fills the body while the route has no screen (tool tabs, stale doc ids).
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const panelBody = computed<ViewName | null>(() => railActive.value ?? props.panel)
 
 const emit = defineEmits<{
   'open-screen': [name: ViewName]
@@ -126,7 +133,7 @@ function isRegistry(value: ViewName): value is RegistryName {
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const registryPanel = computed(() => {
-  const name = props.panel
+  const name = panelBody.value
   if (!name || !isRegistry(name)) return null
   return { name, stub: REGISTRY_STUBS[name] }
 })
@@ -348,7 +355,7 @@ const filteredLabTools = computed(() => {
 })
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const panelTitle = computed(() => (props.panel ? VIEW_TITLES[props.panel] : 'Documents'))
+const panelTitle = computed(() => (panelBody.value ? VIEW_TITLES[panelBody.value] : 'Documents'))
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const asideClass = computed(() => {
@@ -366,9 +373,8 @@ function toggle(): void {
 /**
  * §10.2: the active icon toggles the panel, another icon expands to its own panel.
  *
- * T438: the panel selection is emitted on *every* click, including the active screen. Clicking
- * the active icon only collapses the drawer, so without this re-assertion reopening it kept
- * whichever panel was persisted last (e.g. Runs) instead of the screen the rail marks selected.
+ * The selection is still emitted so the shell can persist it as the boot default; the visible body
+ * follows the route (`panelBody`), not the persisted value.
  */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onRailClick(name: ViewName): void {
@@ -604,7 +610,7 @@ onBeforeUnmount(() => {
       data-testid="sidebar-panel"
       class="w-60 shrink-0 border-r border-gray-300 bg-gray-50"
       :class="
-        panel === 'pipelines' || panel === 'runs' || panel === 'explorer'
+        panelBody === 'pipelines' || panelBody === 'runs' || panel === 'explorer' || panel === 'scripts'
           ? 'flex flex-col overflow-hidden'
           : 'overflow-y-auto'
       "
@@ -614,7 +620,7 @@ onBeforeUnmount(() => {
       </div>
 
       <section
-        v-if="panel === 'pipelines'"
+        v-if="panelBody === 'pipelines'"
         data-testid="sidebar-pipelines"
         class="flex min-h-0 flex-1 flex-col"
       >
@@ -697,7 +703,7 @@ onBeforeUnmount(() => {
       </section>
 
       <section
-        v-else-if="panel === 'info'"
+        v-else-if="panelBody === 'info'"
         data-testid="sidebar-info-panel"
         class="space-y-2 px-3 py-2"
       >
@@ -713,7 +719,7 @@ onBeforeUnmount(() => {
       </section>
 
       <section
-        v-else-if="panel === 'runs'"
+        v-else-if="panelBody === 'runs'"
         data-testid="sidebar-runs"
         class="flex min-h-0 flex-1 flex-col"
       >
@@ -840,7 +846,7 @@ onBeforeUnmount(() => {
       </section>
 
       <section
-        v-else-if="panel === 'lab'"
+        v-else-if="panelBody === 'lab'"
         data-testid="sidebar-lab-panel"
         class="space-y-2 px-3 py-2"
       >

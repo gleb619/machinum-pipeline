@@ -398,7 +398,7 @@ describe('App chrome', () => {
     wrapper.unmount()
   })
 
-  it('switches the sidebar panel to Runs when a run tab becomes active', async () => {
+  it('shows the Runs body on a run tab without overwriting the boot default', async () => {
     window.localStorage.setItem(
       'mt-ui-settings',
       JSON.stringify({
@@ -415,8 +415,9 @@ describe('App chrome', () => {
 
     expect(wrapper.find('[data-testid="sidebar-runs-filter"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="sidebar-pipelines-list"]').exists()).toBe(false)
+    // T467: `sidebar.panel` is the boot default only, so route navigation does not rewrite it.
     const stored = JSON.parse(window.localStorage.getItem('mt-ui-settings') ?? '{}')
-    expect(stored.sidebar.panel).toBe('runs')
+    expect(stored.sidebar.panel).toBe('pipelines')
     wrapper.unmount()
   })
 

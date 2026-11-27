@@ -36,7 +36,9 @@ function mountSidebar(
     props: {
       collapsed: overrides.collapsed ?? false,
       panel: overrides.panel ?? 'runs',
-      activeView: overrides.activeView ?? 'runs',
+      // T467: the body follows the route, so mirror the panel unless a test pins the screen.
+      activeView:
+        overrides.activeView === undefined ? (overrides.panel ?? 'runs') : overrides.activeView,
       activeRoute: overrides.activeRoute,
       pipelines: overrides.pipelines ?? PIPELINES,
       runs: overrides.runs ?? RUNS,

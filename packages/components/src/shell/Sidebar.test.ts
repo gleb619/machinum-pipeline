@@ -33,7 +33,11 @@ function mountSidebar(
     props: {
       collapsed: overrides.collapsed ?? false,
       panel: overrides.panel ?? 'pipelines',
-      activeView: overrides.activeView ?? 'pipelines',
+      // T467: the body follows the route, so mirror the panel unless a test pins the screen.
+      activeView:
+        overrides.activeView === undefined
+          ? (overrides.panel ?? 'pipelines')
+          : overrides.activeView,
       activeRoute: overrides.activeRoute,
       pipelines: overrides.pipelines ?? PIPELINES,
       runs: overrides.runs ?? RUNS,
@@ -225,8 +229,20 @@ describe('Sidebar', () => {
     expect(wrapper.emitted('open-screen')).toEqual([['runs']])
   })
 
-  it('collapses on an active click and re-asserts that screen panel when reopened', async () => {
-    // T438: the panel was last on Runs; the rail still marks Pipelines as the active screen.
+  it('renders the body from the rail screen, not the persisted panel', () => {
+    const wrapper = mountSidebar({ panel: 'runs', activeView: 'pipelines' })
+    expect(wrapper.find('[data-testid="sidebar-pipelines"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="sidebar-runs"]').exists()).toBe(false)
+  })
+
+  it('falls back to the persisted panel when the route has no screen', () => {
+    const wrapper = mountSidebar({ panel: 'runs', activeView: null, activeRoute: null })
+    expect(wrapper.find('[data-testid="sidebar-runs"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="sidebar-pipelines"]').exists()).toBe(false)
+  })
+
+  it('collapses on an active click and reopens on the route screen', async () => {
+    // The persisted panel was Runs; the rail marks Pipelines as the active screen.
     const wrapper = mountSidebar({ panel: 'runs', activeView: 'pipelines' })
     const rail = wrapper.get('button[aria-label="Pipelines"]')
 

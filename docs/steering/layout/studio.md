@@ -72,8 +72,8 @@ Pipelines tab active, sidebar expanded, first pipeline loaded.
   Below 768 px the sidebar is an overlay drawer, collapsed by default.
 - Panel body = active route: the body always matches the screen the rail marks active (`activeRoute`; a `doc` tab
   keeps its owning screen, §10.9 rule 2).
-- `sidebar.panel` is the boot default only: it is re-asserted after settings hydration (`uiStore.hydrate()`), so a
-  stale persisted `mt.json` / `localStorage` value cannot override the active route (T438).
+- `sidebar.panel` is the boot default only: it fills the body while the route has no screen (tool tabs, stale doc
+  ids). Persisting it from a rail click never changes the body of the current route (T467).
 - a11y: toggle is a `<button aria-expanded aria-controls>`, rail is `role="tablist"` (`aria-orientation="vertical"`),
   icon buttons carry `aria-label` = screen name.
 

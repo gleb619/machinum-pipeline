@@ -2,7 +2,7 @@
   "version": 1,
   "files": {
     "packages/components/src/App.vue": {
-      "calls": 3,
+      "calls": 2,
       "imports": 1
     },
     "packages/components/src/components/NotificationHost.vue": {

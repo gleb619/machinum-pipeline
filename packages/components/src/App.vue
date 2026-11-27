@@ -367,20 +367,6 @@ const activePipeline = computed<string | null>(() => {
   return id?.startsWith('pipeline:') ? id.slice('pipeline:'.length) : null
 })
 
-/**
- * Keep the sidebar panel in sync with the route: the panel body must always match the screen the
- * rail marks selected (T438). This applies to every rail screen, not just `runs` — navigating
- * from a run back to `#/pipelines` used to leave the Runs panel in place, and clicking the
- * already-active rail item could not repair it because that click only toggles the drawer.
- */
-function syncSidebarPanel(): void {
-  const route = activeRoute.value
-  if (!route || ui.sidebar.panel === route) return
-  uiStore.set({ sidebar: { panel: route } })
-}
-
-watch(activeRoute, syncSidebarPanel, { immediate: true })
-
 /** Projects next to the serve root; the selector is hidden unless there are two. */
 const projects = ref<ProjectOption[]>([])
 const currentProject = computed<string | null>(
@@ -1203,7 +1189,10 @@ function onTabClose(id: string): void {
   closeTabs([id])
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
+/**
+ * Persist the rail's screen as the boot default only: the visible panel body follows the active
+ * route (`Sidebar.vue` → `railActive`), so this never changes what the current route shows (T467).
+ */
 function onSelectPanel(name: ViewName): void {
   uiStore.set({ sidebar: { panel: name } })
 }
@@ -1361,10 +1350,7 @@ let unsubscribeLive: (() => void) | undefined
 onMounted(() => {
   boot()
   window.addEventListener('hashchange', onHashChange)
-  // Cold load race: the built-in/default panel may already equal the route, so the immediate
-  // watch above never marks the store `touched` and hydration could apply a stale server panel.
-  // Re-assert the route once hydration settles.
-  void uiStore.hydrate().then(syncSidebarPanel)
+  void uiStore.hydrate()
   void loadDocuments()
   void loadRouterCost()
   void loadProjects()
