@@ -1,17 +1,36 @@
+import { readFile } from 'node:fs/promises'
+import { join, relative, sep } from 'node:path'
 import type { BookReadResult, ChapterReadResult, DiscoveredPipeline } from '@mt/core'
-import { discoverPipelines, readBookContent, readChapterContent } from '@mt/core'
+import { Store, discoverPipelines, readBookContent, readChapterContent } from '@mt/core'
+import { listRuns } from './runs.js'
 import type { ResourceItem, ResourceReadResult } from './types.js'
-import { readRequiredString, resolveProjectRoot } from './util.js'
+import {
+  assertSafeRunId,
+  readRequiredString,
+  resolveInsideRoot,
+  resolveProjectRoot,
+} from './util.js'
 
 export async function handleResourcesList(
   projectRoot: string,
 ): Promise<{ resources: ResourceItem[] }> {
-  const pipelines = await discoverPipelines(projectRoot)
+  const root = resolveProjectRoot(projectRoot)
+  const pipelines = await discoverPipelines(root)
   const resources: ResourceItem[] = pipelines.map((pipeline: DiscoveredPipeline) => ({
-    uri: `mt://pipeline/${pipeline.path}`,
+    uri: `mt://pipeline/${encodeURI(toUriPath(relative(root, pipeline.path)))}`,
     name: pipeline.declared,
-    description: '',
+    description: 'Pipeline source module',
+    mimeType: 'text/plain',
   }))
+
+  for (const run of await listRuns({}, root)) {
+    resources.push({
+      uri: `mt://run/${encodeURIComponent(run.runId)}`,
+      name: `run ${run.runId}`,
+      description: `Pipeline run (${run.status})`,
+      mimeType: 'application/json',
+    })
+  }
 
   return { resources }
 }
@@ -23,16 +42,21 @@ export async function handleResourcesRead(
   const uri = params.uri
 
   if (uri.startsWith('mt://pipeline/')) {
-    const pipelinePath = uri.slice('mt://pipeline/'.length)
-    return {
-      contents: [
-        {
-          uri,
-          mimeType: 'application/json',
-          text: JSON.stringify({ path: pipelinePath }),
-        },
-      ],
+    const { path } = parseContentUri(uri, 'mt://pipeline/')
+    const filePath = resolveInsideRoot(resolveProjectRoot(projectRoot), path)
+    const text = await readFile(filePath, 'utf-8')
+    return { contents: [{ uri, mimeType: 'text/plain', text }] }
+  }
+
+  if (uri.startsWith('mt://run/')) {
+    const runId = decodeURIComponent(uri.slice('mt://run/'.length))
+    assertSafeRunId(runId)
+    const runStore = new Store(join(resolveProjectRoot(projectRoot), '.mt', 'runs', runId))
+    if (!(await runStore.exists('state.json'))) {
+      throw new Error(`Run not found: ${runId}`)
     }
+    const text = await runStore.read('state.json')
+    return { contents: [{ uri, mimeType: 'application/json', text }] }
   }
 
   // Book/chapter resources go through the same core resolver as `book.read` /
@@ -65,6 +89,11 @@ export async function handleResourcesRead(
       },
     ],
   }
+}
+
+/** A project-relative path with forward slashes, suitable for a URI tail. */
+function toUriPath(path: string): string {
+  return sep === '/' ? path : path.split(sep).join('/')
 }
 
 /** Split `mt://<kind>/<path>[?key=value…]` into the project-relative path and its query. */

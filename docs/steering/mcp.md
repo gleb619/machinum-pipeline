@@ -25,8 +25,8 @@ Implemented in `src/handlers.ts`:
 | `initialize` | MCP handshake; returns server capabilities |
 | `tools/list` | Lists all available tools |
 | `tools/call` | Invokes a named tool with arguments |
-| `resources/list` | Lists readable resources (pipelines, runs) |
-| `resources/read` | Reads a specific resource by URI |
+| `resources/list` | Lists readable resources: `mt://pipeline/<path>` per declared pipeline and `mt://run/<runId>` per run under `.mt/runs` |
+| `resources/read` | Reads a resource by URI: pipeline source (`text/plain`) or run `state.json` (`application/json`) |
 
 ### Tool Surface (via `tools/call`)
 
@@ -100,6 +100,21 @@ Tool semantics:
   mt tools only (`noTools: 'builtin'`), `assist` mode also gives Pi its built-in `bash`/`read`
   tools, which touch the host filesystem.
 
+### Resources (via `resources/read`)
+
+| URI shape | Returns | MIME |
+|---|---|---|
+| `mt://pipeline/<root-relative path>` | The pipeline module's source text | `text/plain` |
+| `mt://run/<runId>` | The run's `.mt/runs/<runId>/state.json` verbatim | `application/json` |
+| `mt://book/<path>` | Book frontmatter + chapter index (see above) | `application/json` |
+| `mt://chapter/<path>?num=<n>[&lang=<code>]` | One chapter (see above) | `application/json` |
+
+`resources/list` emits pipeline URIs with a **root-relative** tail (never an absolute path) and one
+`mt://run/<runId>` per run directory that holds a readable `state.json`. Reads resolve the URI tail
+inside the project root: an absolute path or a `..` segment is rejected before any file is opened,
+and a run id must be a single directory name. Any failure — missing file, unknown run, denied
+path — is a JSON-RPC error, because a resource read has no `isError` channel.
+
 The project root of the server is `MT_PROJECT_ROOT`, falling back to the current working
 directory.
 
@@ -150,6 +165,7 @@ packages/mcp/tests/
 ├── tools.invoke.test.ts   # Behaviour: tools.invoke
 ├── tools.invoke-unavailable.test.ts
 ├── book-read.test.ts      # Behaviour: book.read / chapter.read + book/chapter resources
+├── resources.test.ts      # Behaviour: resources/list + pipeline/run resources/read
 ├── agent.test.ts          # Behaviour: agent_init / agent_prompt
 └── background-run-drain.test.ts
 ```
