@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { defineTool, setVariables, withItem } from '@mt/core'
+import type { ToolContext } from '@mt/core'
 import { readCtx } from '../../core/llm-config.js'
 import { resolveProcessLlm } from '../../core/llm-install.js'
 import type { LineParityInput } from '../../verification/line-parity-linter.js'
@@ -24,15 +25,14 @@ import { stripTerms } from '../term-tagger.js'
 import type { TranslateWorkMode } from '../translation-prompt.js'
 import { ask, askRawContent } from './ask.js'
 import { pinnedTerms, translateTaggedChapter } from './chapter.js'
-import { resolveTranslateBodyConfig, translateBlockLinesWarning } from './config.js'
 import {
-  TRANSLATE_SLOTS,
-  loadChapterEntities,
-  loadChapterSummary,
-  loadChapterVocabulary,
-  loadGlossaryOrEmpty,
-  translateSlots,
-} from './slots.js'
+  resolveSlotsTokenBudget,
+  resolveTranslateBodyConfig,
+  translateBlockLinesWarning,
+} from './config.js'
+import { DEFAULT_CONTEXT_SLOTS, resolveContextSlots } from './context-slots.js'
+import type { ResolvedContextSlot, TranslateContextSlotSpec } from './context-slots.js'
+import { TRANSLATE_SLOTS, loadGlossaryOrEmpty, translateSlots } from './slots.js'
 import type { TranslateSlot } from './slots.js'
 import { titleOf } from './title.js'
 
@@ -56,6 +56,12 @@ export interface ChapterBodyTranslatorOptions {
    * ({@link TRANSLATE_SLOTS}). Disabled slots are neither read nor rendered.
    */
   slots?: TranslateSlot[]
+  /**
+   * Slot descriptors (name, loader, priority, token cap) used to render and budget the context
+   * blocks. Default: {@link DEFAULT_CONTEXT_SLOTS}. Absent artefacts are skipped silently;
+   * `MT_TRANSLATE_SLOTS_STRICT=1` still throws. Names stay restricted to {@link TranslateSlot}.
+   */
+  contextSlots?: TranslateContextSlotSpec[]
   /**
    * Consecutive body lines per LLM request (`xml` mode). Resolved by
    * {@link resolveTranslateBodyConfig}: option > env `MT_TRANSLATE_BLOCK_LINES` >
@@ -107,6 +113,9 @@ export interface ChapterBodyTranslatorOptions {
  */
 export function createChapterBodyTranslator(options: ChapterBodyTranslatorOptions) {
   const memo = new Map<string, string>() // survives engine retries of this step
+  /** Per-chapter resolved slot blocks; insertion-order LRU so parts of one chapter share one load. */
+  const slotCache = new Map<number, ResolvedContextSlot[]>()
+  const SLOT_CACHE_MAX = 8
   let warnedBlockLines = false
   let warnedScoredPerLine = false
   let loggedConfig = false
@@ -119,6 +128,44 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
       derivedGlossaryIndex = readGlossaryIndex(join(options.chaptersDir, GLOSSARY_INDEX_FILE))
     }
     return derivedGlossaryIndex === undefined ? '' : renderPriorTerms(derivedGlossaryIndex, chapter)
+  }
+
+  const slotCacheGet = (chapter: number): ResolvedContextSlot[] | undefined => {
+    const hit = slotCache.get(chapter)
+    if (hit === undefined) return undefined
+    slotCache.delete(chapter)
+    slotCache.set(chapter, hit)
+    return hit
+  }
+
+  const slotCacheSet = (chapter: number, blocks: ResolvedContextSlot[]): void => {
+    slotCache.set(chapter, blocks)
+    while (slotCache.size > SLOT_CACHE_MAX) {
+      const oldest = slotCache.keys().next().value
+      if (oldest === undefined) break
+      slotCache.delete(oldest)
+    }
+  }
+
+  /** Slot descriptors for this invoke: `priorTerms` follows the `priorTerms` option. */
+  const specsFor = (
+    priorTerms: ((chapter: number) => string) | undefined,
+  ): readonly TranslateContextSlotSpec[] => {
+    const base = options.contextSlots ?? DEFAULT_CONTEXT_SLOTS
+    if (typeof options.priorTerms === 'function') {
+      const render = options.priorTerms
+      return base.map((spec) =>
+        spec.name === 'priorTerms'
+          ? {
+              ...spec,
+              loader: ({ chapter }: { chaptersDir: string; chapter: number; ctx: ToolContext }) =>
+                Promise.resolve(render(chapter)),
+            }
+          : spec,
+      )
+    }
+    if (options.priorTerms === true && priorTerms !== undefined) return base
+    return base.filter((spec) => spec.name !== 'priorTerms')
   }
 
   return defineTool<{ text: string }, LineParityInput>({
@@ -138,9 +185,6 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
       const outs = env.items ?? (Array.isArray(env.item) ? env.item : [env.item])
       const titles = outs.map((t) => titleOf(t.text))
       const slots = new Set(options.slots ?? translateSlots())
-      const glossary = slots.has('glossary')
-        ? await loadGlossaryOrEmpty(options.chaptersDir)
-        : { terms: [] }
       const { env: runEnv } = readCtx(ctx)
       const cfg = resolveTranslateBodyConfig(ctx, options)
       const blockLines = Math.max(1, Math.floor(cfg.blockLines))
@@ -148,6 +192,40 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
       const terms = cfg.terms ?? !(blockLines > 1)
       const scoredOn = options.scored ?? scoredEnabled(runEnv)
       const budget = resolveScoredBudget(runEnv)
+      const priorTerms: ((chapter: number) => string) | undefined =
+        typeof options.priorTerms === 'function'
+          ? options.priorTerms
+          : options.priorTerms === true && priorTermsEnabled(runEnv)
+            ? priorTermsFromIndex
+            : undefined
+      const specs = specsFor(priorTerms)
+      const slotsBudget = resolveSlotsTokenBudget(ctx)
+      /** Renders (LRU-cached) the resolved slot blocks of one chapter and logs them once. */
+      const slotsFor = async (n: number): Promise<ResolvedContextSlot[]> => {
+        const hit = slotCacheGet(n)
+        if (hit !== undefined) return hit
+        const resolved = await resolveContextSlots({
+          specs,
+          selected: slots,
+          chaptersDir: options.chaptersDir,
+          chapter: n,
+          ctx,
+          budgetTokens: slotsBudget,
+        })
+        slotCacheSet(n, resolved)
+        if (options.log !== false) {
+          ctx.run.logger.info(
+            `[translate] chapter=${n} slots=${resolved.map((block) => block.name).join(',') || 'none'}`,
+          )
+        }
+        return resolved
+      }
+      const blockOf = (resolved: ResolvedContextSlot[], name: TranslateSlot): string =>
+        resolved.find((block) => block.name === name)?.text ?? ''
+      const glossaryOf = async (resolved: ResolvedContextSlot[]) =>
+        resolved.some((block) => block.name === 'glossary')
+          ? loadGlossaryOrEmpty(options.chaptersDir)
+          : { terms: [] }
       let scoredStage: ReturnType<typeof createScoredLlmStage> | undefined
       if (scoredOn) {
         if (blockLines <= 1) {
@@ -182,32 +260,46 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
           ctx.run.logger.warn(`[translate] ${warning}`)
         }
       }
-      const priorTerms: ((chapter: number) => string) | undefined =
-        typeof options.priorTerms === 'function'
-          ? options.priorTerms
-          : options.priorTerms === true && priorTermsEnabled(runEnv)
-            ? priorTermsFromIndex
-            : undefined
-      const pinned = pinnedTerms(glossary).length
       const pairs: LineParityInput[] = []
       const nums: number[] = []
-      for (const [i, tagged] of chapters.entries()) {
-        const n = chapterNumberOf(tagged, i + 1)
+      // Legacy mode: `meta.chapters` carries whole tagged chapters and `items` the title packets.
+      // Per-part mode (chunks:// flow): each item is one tagged part; meta carries
+      // chapterNum/partIndex/partCount and the RU title (heading only on part 0).
+      const jobs = (
+        chapters.length > 0
+          ? chapters.map((tagged, i) => ({
+              tagged,
+              n: chapterNumberOf(tagged, i + 1),
+              titleRu: titles[i] ?? '',
+            }))
+          : outs.map((out, i) => {
+              const text = typeof out === 'string' ? out : (out?.text ?? '')
+              return {
+                tagged: text,
+                n:
+                  typeof env.meta.chapterNum === 'number'
+                    ? env.meta.chapterNum
+                    : chapterNumberOf(text, i + 1),
+                titleRu:
+                  typeof env.meta.titleRu === 'string' ? env.meta.titleRu : (titles[i] ?? ''),
+              }
+            })
+      ) as Array<{ tagged: string; n: number; titleRu: string }>
+      for (const job of jobs) {
+        const n = job.n
+        const resolved = await slotsFor(n)
+        const glossary = await glossaryOf(resolved)
         if (options.log !== false) {
-          ctx.run.logger.info(`[translate] chapter=${n} terms=${pinned}`)
+          ctx.run.logger.info(`[translate] chapter=${n} terms=${pinnedTerms(glossary).length}`)
         }
-        const ru = await translateTaggedChapter(tagged, {
+        const ru = await translateTaggedChapter(job.tagged, {
           glossary,
-          summary: slots.has('summary') ? await loadChapterSummary(options.chaptersDir, n) : '',
-          entities: slots.has('ner')
-            ? await loadChapterEntities(options.chaptersDir, n, ctx)
-            : undefined,
-          vocabulary: slots.has('vocab')
-            ? await loadChapterVocabulary(options.chaptersDir, n, ctx)
-            : undefined,
-          priorTerms: slots.has('priorTerms') ? (priorTerms?.(n) ?? '') : undefined,
+          summary: blockOf(resolved, 'summary'),
+          entities: blockOf(resolved, 'ner'),
+          vocabulary: blockOf(resolved, 'vocab'),
+          priorTerms: blockOf(resolved, 'priorTerms'),
           chapter: n,
-          titleRu: titles[i] ?? '',
+          titleRu: job.titleRu,
           concurrency,
           terms,
           memo,
@@ -237,7 +329,7 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
             )
           },
         })
-        pairs.push({ en: stripTerms(tagged), ru })
+        pairs.push({ en: stripTerms(job.tagged), ru })
         nums.push(n)
       }
       return setVariables(
