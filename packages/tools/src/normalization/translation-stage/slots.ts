@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { ToolContext } from '@mt/core'
 import { parseGlossary } from '../glossary-extractor.js'
 import type { Glossary } from '../term-tagger.js'
+import { countTextTokens } from '../token-counter.js'
 
 /**
  * `chaptersDir/glossary.json`, or an empty glossary only when the file does not exist. A file
@@ -105,10 +106,17 @@ export interface SlotVocabTerm {
   chapters?: number[]
 }
 
+/** Options of the slot artefact loaders: `silent` suppresses the absent-arteffact warn. */
+export interface SlotLoadOptions {
+  /** Absent artefact = `''` without a warn (context-slot resolution skips silently). */
+  silent?: boolean
+}
+
 /** Renders entities in artefact order (rank), dropping whole lines past `cap` characters. */
 export function renderEntityBlock(
   entities: readonly SlotEntity[],
   cap: number = ENTITY_BLOCK_CAP,
+  capTokens?: number,
 ): string {
   const lines = [ENTITY_BLOCK_HEADER]
   let size = ENTITY_BLOCK_HEADER.length
@@ -117,6 +125,8 @@ export function renderEntityBlock(
     const meta = aliases.length > 0 ? `${entity.kind}; aliases: ${aliases.join(', ')}` : entity.kind
     const line = `- ${entity.name} (${meta})`
     if (size + 1 + line.length > cap) break
+    const next = [...lines, line].join('\n')
+    if (capTokens !== undefined && countTextTokens(next) > capTokens) break
     lines.push(line)
     size += 1 + line.length
   }
@@ -131,6 +141,7 @@ export function renderVocabBlock(
   terms: readonly SlotVocabTerm[],
   chapter: number,
   cap: number = VOCAB_BLOCK_CAP,
+  capTokens?: number,
 ): string {
   const bookTop = new Set(
     terms
@@ -146,10 +157,25 @@ export function renderVocabBlock(
     if (!(term.chapters?.includes(chapter) || bookTop.has(term.term))) continue
     const line = `${term.term} (${term.kind}, ×${term.count})`
     if (size + 1 + line.length > cap) break
+    const next = [...lines, line].join('\n')
+    if (capTokens !== undefined && countTextTokens(next) > capTokens) break
     lines.push(line)
     size += 1 + line.length
   }
   return lines.join('\n')
+}
+
+/**
+ * Raw text of `chaptersDir/glossary.json` for budget accounting of the `glossary` context slot;
+ * `''` when the file is absent (the parsed {@link Glossary} object is injected by the prompt
+ * builder itself, so only the accounting text lives here).
+ */
+export async function readGlossaryOrEmptyText(chaptersDir: string): Promise<string> {
+  try {
+    return await readFile(join(chaptersDir, 'glossary.json'), 'utf-8')
+  } catch {
+    return ''
+  }
 }
 
 /** Reads a slot artefact: absent = `''` + one warn (strict: throw); unreadable/unparsable: throw. */
@@ -159,6 +185,7 @@ async function readSlotFile(
   chapter: number,
   ctx: ToolContext,
   env: Record<string, string | undefined>,
+  options: SlotLoadOptions = {},
 ): Promise<string | undefined> {
   try {
     return await readFile(path, 'utf-8')
@@ -171,7 +198,7 @@ async function readSlotFile(
     }
     const message = `[translate] chapter ${chapter}: missing ${slot} slot file ${path}, injecting an empty block`
     if (translateSlotsStrict(env)) throw new Error(message)
-    ctx.run.logger.warn(message)
+    if (!options.silent) ctx.run.logger.warn(message)
     return undefined
   }
 }
@@ -212,9 +239,10 @@ export async function loadChapterEntities(
   n: number,
   ctx: ToolContext,
   env: Record<string, string | undefined> = process.env,
+  options: SlotLoadOptions = {},
 ): Promise<string> {
   const path = join(chaptersDir, 'schema', `chapter${n}.entities.json`)
-  const text = await readSlotFile(path, 'ner', n, ctx, env)
+  const text = await readSlotFile(path, 'ner', n, ctx, env, options)
   if (text === undefined) return ''
   const raw = asRecord(parseSlotJson(text, path, 'ner'))?.entities
   if (!Array.isArray(raw)) {
@@ -243,9 +271,10 @@ export async function loadChapterVocabulary(
   n: number,
   ctx: ToolContext,
   env: Record<string, string | undefined> = process.env,
+  options: SlotLoadOptions = {},
 ): Promise<string> {
   const path = join(chaptersDir, 'schema', 'vocabulary.json')
-  const text = await readSlotFile(path, 'vocab', n, ctx, env)
+  const text = await readSlotFile(path, 'vocab', n, ctx, env, options)
   if (text === undefined) return ''
   const raw = asRecord(parseSlotJson(text, path, 'vocab'))?.terms
   if (!Array.isArray(raw)) {
