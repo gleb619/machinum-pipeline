@@ -15,7 +15,7 @@ Plan only. Implementation touches a write path (restore) and new endpoints → A
 ## Time
 
 Planned: 4h
-Estimated: -
+Estimated: 4h
 
 ## Spec
 
