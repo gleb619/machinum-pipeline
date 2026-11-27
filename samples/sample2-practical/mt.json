@@ -52,16 +52,26 @@
     "translate.body.blockLines": 6,
     "translate.body.concurrency": 3,
     "ui": {
-      "mode": "editor",
+      "mode": "split",
       "split": 60,
       "sidebar": {
         "collapsed": false,
         "panel": "pipelines"
       },
       "editor": {
-        "autosave": "manual"
+        "autosave": "manual",
+        "showHints": true
       },
-      "policies": {}
+      "policies": {},
+      "views": {
+        "run-step-details": "diff"
+      },
+      "drawerSizes": {},
+      "memory": {
+        "keepAliveTabs": 5,
+        "maxOpenTabs": 20,
+        "pauseBackground": true
+      }
     }
   }
 }

@@ -42,7 +42,7 @@
       "split": 60,
       "sidebar": {
         "collapsed": false,
-        "panel": "runs"
+        "panel": "pipelines"
       },
       "editor": {
         "autosave": "manual"

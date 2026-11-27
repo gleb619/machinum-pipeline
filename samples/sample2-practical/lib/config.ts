@@ -18,9 +18,10 @@ import {
 /**
  * Sample-only path, branch and quality policy.
  *
- * Paths come from the project's mt.json `uris` table, anchored at the project root (the CLI
- * treats `process.cwd()` as the project root). Fixtures repoint those aliases in their own
- * mt.json instead of overriding env vars.
+ * Paths come from the project's mt.json `uris` table, anchored at the project root:
+ * `MT_PROJECT_ROOT` when the host (studio/webui) sets it, else `process.cwd()` (CLI semantics).
+ * Fixtures repoint those aliases in their own mt.json from a temp cwd instead of overriding env
+ * vars.
  */
 
 /** The real book of this sample (mt.json maps the `book2` alias). */
@@ -30,9 +31,9 @@ export type Branch = 'translate' | 'preprocess'
 
 export const FORCE_BRANCH_ENV = 'MT_FORCE_BRANCH'
 
-/** Project root — the CLI treats `process.cwd()` as the project root. */
+/** Project root — `MT_PROJECT_ROOT` when the host sets it, else `process.cwd()` (CLI semantics). */
 export function projectRoot(): string {
-  return process.cwd()
+  return process.env.MT_PROJECT_ROOT ?? process.cwd()
 }
 
 /** mt.json `uris`/`settings` (imports merged); re-read per call, no module cache. */

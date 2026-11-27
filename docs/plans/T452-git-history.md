@@ -16,7 +16,7 @@ Plan only. Implementation is gated by the API-change rule (new endpoints) and ne
 ## Time
 
 Planned: 3h
-Estimated: -
+Estimated: 3h
 
 ## Spec
 
