@@ -56,7 +56,12 @@ Pipelines tab active, sidebar expanded, first pipeline loaded.
 ### 10.2 Sidebar
 
 - Two states: **rail** (48 px, icons only, vertical line) and **expanded** (240 px, rail + panel with labels).
-- Rail icons, fixed order top to bottom: Pipelines, Runs, Router, Workers; Settings pinned at the bottom.
+- Rail icons, fixed order top to bottom: Explorer, Pipelines, Runs, Router, Workers; Settings pinned at the bottom.
+- The Explorer panel (`sidebar-explorer`, T419) is a lazy project file tree over `/api/fs/tree`: chevron
+  expansion, name filter, keyboard nav (arrows + Enter), a `visible/total files` footer, and expanded paths
+  persisted in `settings.ui.sidebar.explorer.expanded`. Opening a row emits a document tab: declared
+  pipelines open `pipeline:<declared>`, `.mt/runs/<id>/logs/*` opens `run:<id>`, everything else opens the
+  read-only `file:<path>` viewer tab (Monaco read-only, hash `#/file/<path>`).
 - Rail click = `openTab({ id: 'view:<screen>' })` (§10.9): first click opens the tab, every later click only focuses
   it. The rail is navigation chrome, never a tab itself — every screen must also be reachable without the sidebar
   (TUI has none, deep links exist).

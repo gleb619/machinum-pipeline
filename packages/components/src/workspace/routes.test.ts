@@ -37,6 +37,8 @@ describe('hash routes', () => {
     ['#/p/books', 'pipeline:books', 'books.ts'],
     ['#/runs/8f3a', 'run:8f3a', 'run 8f3a'],
     ['#/tool-runs/tool-1234', 'tool:tool-1234', 'tool 1234'],
+    ['#/file/chapters/intro.md', 'file:chapters/intro.md', 'intro.md'],
+    ['#/file/.mt/runs/8f3a/logs/step.log', 'file:.mt/runs/8f3a/logs/step.log', 'step.log'],
   ])('round-trips %s', (hash, id, title) => {
     const tab = parseHash(hash)
     expect(tab).not.toBeNull()
@@ -108,6 +110,20 @@ describe('scripts route', () => {
 })
 
 describe('resolveRoute precedence: URL > restore > default', () => {
+  it('keeps file tabs even when every known collection is empty', () => {
+    const result = resolved({
+      hash: '',
+      restored: {
+        tabs: ['view:pipelines', 'file:chapters/intro.md'],
+        activeId: 'file:chapters/intro.md',
+      },
+      known: { pipelines: [], runs: [] },
+    })
+
+    expect(ids(result.state)).toEqual(['view:pipelines', 'file:chapters/intro.md'])
+    expect(result.state.activeId).toBe('file:chapters/intro.md')
+  })
+
   it('acceptance #8: restore drops a stale pipeline id and keeps the other tabs intact', () => {
     const result = resolved({
       hash: '',

@@ -14,6 +14,7 @@ import { serveRootOf } from '../../../utils/sync-root.js'
 
 const MODES = ['editor', 'split', 'flow'] as const
 const VIEWS = [
+  'explorer',
   'pipelines',
   'runs',
   'router',
@@ -44,7 +45,11 @@ type DrawerSize = (typeof DRAWER_SIZES)[number]
 interface UiPatch {
   mode?: Mode
   split?: number
-  sidebar?: { collapsed?: boolean; panel?: View | null }
+  sidebar?: {
+    collapsed?: boolean
+    panel?: View | null
+    explorer?: { expanded: string[] }
+  }
   editor?: Record<string, unknown>
   views?: Record<string, ViewMode>
   drawerSizes?: Record<string, DrawerSize>
@@ -55,6 +60,10 @@ interface UiPatch {
   }
   policies?: Record<string, unknown>
 }
+
+/** Explorer persistence cap: expanded dirs beyond this are dropped, not rejected. */
+const MAX_EXPLORER_EXPANDED = 200
+const MAX_EXPLORER_PATH_LENGTH = 512
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -118,6 +127,20 @@ function parsePatch(value: unknown): { patch: UiPatch } | { error: string } {
         return { error: 'ui.sidebar.panel must be a known view or null' }
       }
       sidebar.panel = value.sidebar.panel as View | null
+    }
+    if (value.sidebar.explorer !== undefined) {
+      const explorer = value.sidebar.explorer
+      if (!isPlainObject(explorer) || !Array.isArray(explorer.expanded)) {
+        return { error: 'ui.sidebar.explorer.expanded must be an array of strings' }
+      }
+      const expanded: string[] = []
+      for (const entry of explorer.expanded) {
+        if (typeof entry !== 'string') {
+          return { error: 'ui.sidebar.explorer.expanded must be an array of strings' }
+        }
+        if (entry.length > 0 && entry.length <= MAX_EXPLORER_PATH_LENGTH) expanded.push(entry)
+      }
+      sidebar.explorer = { expanded: expanded.slice(0, MAX_EXPLORER_EXPANDED) }
     }
     patch.sidebar = sidebar
   }

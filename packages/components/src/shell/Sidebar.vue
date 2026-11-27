@@ -7,6 +7,7 @@ import type { ScriptRunRef } from '../lib/scripts-api'
 import ScriptsView from '../views/ScriptsView.vue'
 import { REGISTRY_STUBS, type RegistryName } from '../views/registry-content'
 import { type TabRef, VIEW_TITLES, type ViewName, pipelineTab, runTab } from '../workspace/routes'
+import SidebarExplorer from './SidebarExplorer.vue'
 import { viewIconPaths } from './view-icons'
 
 /**
@@ -35,6 +36,10 @@ const props = defineProps<{
   activeRun?: string | null
   /** Recent `package.json` script runs shown in the Scripts panel (the shell owns the truth). */
   scriptRuns?: ScriptRunRef[]
+  /** Explorer tree state (`ui.sidebar.explorer.expanded`), owned by the shell. */
+  explorerExpanded?: string[]
+  /** Path of the active `file:` tab, highlighted in the Explorer panel. */
+  activeFile?: string | null
 }>()
 
 /**
@@ -72,6 +77,7 @@ const emit = defineEmits<{
   'open-screen': [name: ViewName]
   'open-doc': [ref: TabRef]
   'select-panel': [name: ViewName]
+  'update:explorerExpanded': [paths: string[]]
   toggle: [collapsed: boolean]
   /** Scripts panel asked for a run; the shell starts it (panels never call the run API). */
   'run-script': [payload: { name: string }]
@@ -81,6 +87,7 @@ const emit = defineEmits<{
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const RAIL_SCREENS: ViewName[] = [
+  'explorer',
   'info',
   'pipelines',
   'runs',
@@ -100,6 +107,7 @@ const RAIL_SCREENS: ViewName[] = [
 /** Stable hooks for tests; only the info screen and the registry stubs carry ids. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const RAIL_TEST_IDS: Readonly<Partial<Record<ViewName, string>>> = {
+  explorer: 'sidebar-explorer',
   info: 'sidebar-info',
   scripts: 'sidebar-scripts',
   lab: 'sidebar-lab',
@@ -596,7 +604,9 @@ onBeforeUnmount(() => {
       data-testid="sidebar-panel"
       class="w-60 shrink-0 border-r border-gray-300 bg-gray-50"
       :class="
-        panel === 'pipelines' || panel === 'runs' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'
+        panel === 'pipelines' || panel === 'runs' || panel === 'explorer'
+          ? 'flex flex-col overflow-hidden'
+          : 'overflow-y-auto'
       "
     >
       <div class="shrink-0 px-3 py-2 text-xs font-medium uppercase tracking-wide text-gray-500">
@@ -670,6 +680,20 @@ onBeforeUnmount(() => {
         >
           {{ pipelineCountLabel }}
         </div>
+      </section>
+
+      <section
+        v-else-if="panel === 'explorer'"
+        data-testid="sidebar-explorer-panel"
+        class="flex min-h-0 flex-1 flex-col"
+      >
+        <SidebarExplorer
+          :expanded="explorerExpanded ?? []"
+          :pipelines="pipelines"
+          :active-file="activeFile"
+          @open-doc="(doc) => emit('open-doc', doc)"
+          @update:expanded="(paths) => emit('update:explorerExpanded', paths)"
+        />
       </section>
 
       <section

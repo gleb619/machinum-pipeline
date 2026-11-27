@@ -64,6 +64,7 @@ describe('Sidebar', () => {
       .findAll('[role="tablist"] [role="tab"]')
       .map((tab) => tab.attributes('aria-label'))
     expect(labels).toEqual([
+      'Explorer',
       'Info',
       'Pipelines',
       'Runs',
@@ -164,10 +165,13 @@ describe('Sidebar', () => {
     expect(collapsed.get('aside').classes()).toContain('w-12')
   })
 
-  it('places Info first in the rail and exposes a stable test id', () => {
+  it('places Explorer first in the rail and exposes stable test ids', () => {
     const wrapper = mountSidebar()
     const tabs = wrapper.findAll('[role="tablist"] [role="tab"]')
-    expect(tabs[0]?.attributes('aria-label')).toBe('Info')
+    expect(tabs[0]?.attributes('aria-label')).toBe('Explorer')
+    expect(wrapper.get('[data-testid="sidebar-explorer"]').attributes('aria-label')).toBe(
+      'Explorer',
+    )
     expect(wrapper.get('[data-testid="sidebar-info"]').attributes('aria-label')).toBe('Info')
   })
 

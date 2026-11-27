@@ -7,6 +7,7 @@ import type { ViewName } from '../workspace/routes'
 import { ICONS, type IconName } from './icons'
 
 export const VIEW_ICONS: Readonly<Record<ViewName, IconName>> = {
+  explorer: 'document',
   info: 'info',
   pipelines: 'list',
   runs: 'run',
@@ -29,6 +30,10 @@ export const VIEW_ICONS: Readonly<Record<ViewName, IconName>> = {
 
 /** Local view icons that are not part of the shared shell set yet. */
 export const LOCAL_VIEW_ICONS: Readonly<Partial<Record<ViewName, readonly string[]>>> = {
+  explorer: [
+    'M1.5 4.5a1 1 0 0 1 1-1h3l1.5 1.5h6a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1h-10.5a1 1 0 0 1-1-1z',
+    'M1.5 6.5h13',
+  ],
   scripts: ['M2.5 4.5h11v7h-11z', 'M5 7 6.5 8.5 5 10', 'M8 10h3'],
   lab: [
     'M6.5 2.5h3',

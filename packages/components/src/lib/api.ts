@@ -96,6 +96,50 @@ export async function listRuns(): Promise<RunInfo[] | null> {
   }
 }
 
+/** One entry of `GET /api/fs/tree` (T419 explorer). */
+export interface FsTreeEntry {
+  name: string
+  /** Project-root-relative POSIX path. */
+  path: string
+  type: 'file' | 'dir'
+}
+
+export interface FsTreeResult {
+  path: string
+  entries: FsTreeEntry[]
+  truncated: boolean
+}
+
+export interface FsFileResult {
+  path: string
+  text: string
+  truncated: boolean
+}
+
+async function fsError(res: Response): Promise<Error> {
+  try {
+    const body = (await res.json()) as { error?: unknown }
+    if (typeof body.error === 'string' && body.error.length > 0) return new Error(body.error)
+  } catch {
+    // Non-JSON body: keep the status fallback.
+  }
+  return new Error(`HTTP ${res.status}`)
+}
+
+/** Depth-1 directory listing for the sidebar explorer; `''` lists the project root. */
+export async function fsTree(path: string): Promise<FsTreeResult> {
+  const res = await fetch(`/api/fs/tree?path=${encodeURIComponent(path)}`)
+  if (!res.ok) throw await fsError(res)
+  return (await res.json()) as FsTreeResult
+}
+
+/** Read-only file body for the `file:<path>` viewer tab. */
+export async function fsFile(path: string): Promise<FsFileResult> {
+  const res = await fetch(`/api/fs/file?path=${encodeURIComponent(path)}`)
+  if (!res.ok) throw await fsError(res)
+  return (await res.json()) as FsFileResult
+}
+
 /** Atomically write one whitelisted pipeline source file. */
 export async function savePipelineSource(declared: string, text: string): Promise<PipelineSource> {
   const res = await fetch(`/api/pipelines/source?declared=${encodeURIComponent(declared)}`, {

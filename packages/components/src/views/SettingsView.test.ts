@@ -7,7 +7,7 @@ function settings(overrides: Partial<UiSettings> = {}): UiSettings {
   return {
     mode: 'editor',
     split: 60,
-    sidebar: { collapsed: false, panel: 'pipelines' },
+    sidebar: { collapsed: false, panel: 'pipelines', explorer: { expanded: [] } },
     editor: { autosave: 'manual' },
     policies: {},
     ...overrides,
@@ -31,7 +31,7 @@ describe('SettingsView', () => {
     const wrapper = mountSettings({
       mode: 'split',
       split: 42,
-      sidebar: { collapsed: true, panel: 'tools' },
+      sidebar: { collapsed: true, panel: 'tools', explorer: { expanded: [] } },
       editor: { autosave: 'on-blur' },
     })
 
@@ -243,7 +243,7 @@ describe('SettingsView', () => {
       settings: settings({
         mode: 'flow',
         split: 30,
-        sidebar: { collapsed: false, panel: null },
+        sidebar: { collapsed: false, panel: null, explorer: { expanded: [] } },
         editor: { autosave: 'delay-5s' },
       }),
     })

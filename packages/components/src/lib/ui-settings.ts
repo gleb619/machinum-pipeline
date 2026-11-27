@@ -59,9 +59,15 @@ export const AUTOSAVE_LABELS: Readonly<Record<AutosaveMode, string>> = {
   'on-success-run': 'On Success Run',
 }
 
+/** Explorer tree persistence (`settings.ui.sidebar.explorer`): expanded directory paths. */
+export interface UiExplorerState {
+  expanded: string[]
+}
+
 export interface UiSidebar {
   collapsed: boolean
   panel: ViewName | null
+  explorer: UiExplorerState
 }
 
 /** Editor preferences; unknown keys round-trip so newer shells do not lose them. */
@@ -138,7 +144,11 @@ export const MEMORY_DEFAULTS: Readonly<UiMemorySettings> = Object.freeze({
 export const UI_DEFAULTS: Readonly<NormalizedUiSettings> = Object.freeze({
   mode: 'editor',
   split: DEFAULT_SPLIT,
-  sidebar: Object.freeze({ collapsed: false, panel: 'pipelines' as const }),
+  sidebar: Object.freeze({
+    collapsed: false,
+    panel: 'pipelines' as const,
+    explorer: { expanded: [] as string[] },
+  }),
   editor: Object.freeze({ autosave: 'manual' as AutosaveMode }),
   views: Object.freeze({}),
   drawerSizes: Object.freeze({}),
@@ -200,7 +210,7 @@ function cloneUi(source: UiSettings): NormalizedUiSettings {
   return {
     mode: source.mode,
     split: source.split,
-    sidebar: { ...source.sidebar },
+    sidebar: { ...source.sidebar, explorer: { expanded: [...source.sidebar.explorer.expanded] } },
     editor: { ...source.editor },
     views: { ...(source.views ?? {}) },
     drawerSizes: { ...(source.drawerSizes ?? {}) },
@@ -253,6 +263,19 @@ function applyMemory(value: unknown, fallback: UiMemorySettings): UiMemorySettin
   }
 }
 
+/** Explorer persistence cap, mirrored by `server/routes/api/ui/settings.ts`. */
+const MAX_EXPLORER_EXPANDED = 200
+
+function applyExplorer(value: unknown, fallback: UiExplorerState): UiExplorerState {
+  if (!isPlainObject(value) || !Array.isArray(value.expanded)) {
+    return { expanded: [...fallback.expanded] }
+  }
+  const expanded = value.expanded.filter(
+    (entry): entry is string => typeof entry === 'string' && entry.length > 0,
+  )
+  return { expanded: expanded.slice(0, MAX_EXPLORER_EXPANDED) }
+}
+
 function applyEditor(value: unknown, fallback: UiEditorSettings): UiEditorSettings {
   const candidate = isPlainObject(value) ? value : {}
   return {
@@ -277,6 +300,7 @@ function applyUi(value: unknown, fallback: NormalizedUiSettings): NormalizedUiSe
         : isViewName(sidebarValue?.panel)
           ? sidebarValue.panel
           : fallback.sidebar.panel,
+    explorer: applyExplorer(sidebarValue?.explorer, fallback.sidebar.explorer),
   }
 
   return {
@@ -438,6 +462,7 @@ export function createUiSettingsStore(options: UiSettingsStoreOptions = {}): UiS
     settings.split = next.split
     settings.sidebar.collapsed = next.sidebar.collapsed
     settings.sidebar.panel = next.sidebar.panel
+    settings.sidebar.explorer.expanded = next.sidebar.explorer.expanded
     for (const key of Object.keys(settings.editor)) delete settings.editor[key]
     Object.assign(settings.editor, next.editor)
     for (const key of Object.keys(settings.views)) delete settings.views[key]
@@ -455,7 +480,10 @@ export function createUiSettingsStore(options: UiSettingsStoreOptions = {}): UiS
     return {
       mode: settings.mode,
       split: settings.split,
-      sidebar: { ...settings.sidebar },
+      sidebar: {
+        ...settings.sidebar,
+        explorer: { expanded: [...settings.sidebar.explorer.expanded] },
+      },
       editor: { ...settings.editor },
       views: { ...settings.views },
       drawerSizes: { ...settings.drawerSizes },

@@ -30,6 +30,7 @@ export interface PersistedWorkspace {
 
 /** Singleton view tabs (layout.md §2). Rail order is this order; tab order is open order. */
 export const VIEW_TITLES = {
+  explorer: 'Explorer',
   info: 'Info',
   pipelines: 'Pipelines',
   runs: 'Runs',
@@ -90,6 +91,17 @@ export function shortRunId(runId: string): string {
   return runId.slice(0, 4)
 }
 
+/** Basename of an explorer file path, as the `file:` tab title. */
+export function fileTitle(path: string): string {
+  const normalized = path.replace(/\\/g, '/').replace(/\/+$/, '')
+  return normalized.slice(normalized.lastIndexOf('/') + 1) || path
+}
+
+/** Read-only explorer document (`file:<path>`); the path is relative to the project root. */
+export function fileTab(path: string): TabRef {
+  return { id: `file:${path}`, kind: 'doc', title: fileTitle(path) }
+}
+
 export function pipelineTab(declared: string): TabRef {
   return { id: `pipeline:${declared}`, kind: 'doc', title: pipelineTitle(declared) }
 }
@@ -134,6 +146,10 @@ export function tabFromId(id: string): TabRef | null {
     const scriptRunId = id.slice('script:'.length)
     return scriptRunId.length > 0 ? scriptTab(scriptRunId) : null
   }
+  if (id.startsWith('file:')) {
+    const path = id.slice('file:'.length)
+    return path.length > 0 ? fileTab(path) : null
+  }
   return null
 }
 
@@ -158,6 +174,15 @@ export function tabToHash(tab: TabRef): string {
   }
   if (tab.id.startsWith('tool:')) {
     return `#/tool-runs/${tab.id.slice('tool:'.length)}`
+  }
+  if (tab.id.startsWith('file:')) {
+    // Explorer paths are project-relative; same per-segment encoding as pipeline ids.
+    const encoded = tab.id
+      .slice('file:'.length)
+      .split('/')
+      .map((segment) => encodeURIComponent(segment))
+      .join('/')
+    return `#/file/${encoded}`
   }
   return DEFAULT_HASH
 }
@@ -207,6 +232,15 @@ export function parseHash(hash: string): TabRef | null {
   if (head === 'tool-runs' && segments.length === 2) {
     const tail = segments[1]
     return tail !== undefined && tail.length > 0 ? toolTab(tail) : null
+  }
+  if (head === 'file') {
+    const path: string[] = []
+    for (const segment of segments.slice(1)) {
+      const value = safeDecode(segment)
+      if (value === null || value.length === 0) return null
+      path.push(value)
+    }
+    return path.length > 0 ? fileTab(path.join('/')) : null
   }
   return null
 }

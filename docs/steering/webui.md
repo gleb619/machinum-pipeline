@@ -20,6 +20,9 @@ packages/webui/server/routes/api/
 │           └── abort.ts              # POST /api/agent/sessions/:id/abort
 ├── info.ts                           # GET /api/info — `mt info` document (secrets masked)
 ├── install.ts                        # POST /api/install — run mt.json scripts.install
+├── fs/
+│   ├── tree.ts                       # GET /api/fs/tree?path= — depth-1 dir listing (T419 explorer)
+│   └── file.ts                       # GET /api/fs/file?path= — read-only file body, capped
 ├── tools/
 │   └── run.ts                        # POST /api/tools/run — invoke one tool standalone (mt tool path)
 ├── projects.ts                       # GET /api/projects — sibling projects for the selector
@@ -55,6 +58,11 @@ packages/webui/server/routes/api/
     ├── manifest.ts                   # GET /api/sync/manifest?projectId&scope&runId
     └── files.ts                      # GET/PUT /api/sync/files (length-prefixed frames)
 ```
+
+## File explorer API (T419)
+
+See [webui/fs-explorer.md](webui/fs-explorer.md): `GET /api/fs/tree` + `GET /api/fs/file` behind the sidebar
+Explorer panel, path safety, secret deny-list, caps and `ui.sidebar.explorer` persistence.
 
 ## Agent API (T394)
 

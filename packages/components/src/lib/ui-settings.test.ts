@@ -66,7 +66,7 @@ describe('normalizeUiSettings', () => {
     ).toEqual({
       mode: 'flow',
       split: 75,
-      sidebar: { collapsed: true, panel: 'runs' },
+      sidebar: { collapsed: true, panel: 'runs', explorer: { expanded: [] } },
       editor: { autosave: 'manual', wordWrap: true },
       views: {},
       drawerSizes: {},
@@ -111,7 +111,7 @@ describe('normalizeUiSettings', () => {
     ).toEqual({
       mode: 'split',
       split: 35,
-      sidebar: { collapsed: true, panel: 'runs' },
+      sidebar: { collapsed: true, panel: 'runs', explorer: { expanded: [] } },
       editor: { autosave: 'manual' },
       views: {},
       drawerSizes: {},
@@ -184,7 +184,7 @@ describe('loadUiSettings', () => {
     expect(loaded.settings).toEqual({
       mode: 'split',
       split: 35,
-      sidebar: { collapsed: true, panel: 'runs' },
+      sidebar: { collapsed: true, panel: 'runs', explorer: { expanded: [] } },
       editor: { autosave: 'manual' },
       views: {},
       drawerSizes: {},
@@ -264,7 +264,7 @@ describe('createUiSettingsStore', () => {
     expect(store.settings).toEqual({
       mode: 'split',
       split: 30,
-      sidebar: { collapsed: true, panel: 'runs' },
+      sidebar: { collapsed: true, panel: 'runs', explorer: { expanded: [] } },
       editor: { autosave: 'manual' },
       views: {},
       drawerSizes: {},
@@ -325,7 +325,7 @@ describe('createUiSettingsStore', () => {
     expect(JSON.parse(storage.getItem(UI_SETTINGS_STORAGE_KEY) ?? '{}')).toEqual({
       mode: 'split',
       split: 35,
-      sidebar: { collapsed: false, panel: 'pipelines' },
+      sidebar: { collapsed: false, panel: 'pipelines', explorer: { expanded: [] } },
       editor: { autosave: 'manual' },
       views: {},
       drawerSizes: {},
@@ -346,7 +346,7 @@ describe('createUiSettingsStore', () => {
       ui: {
         mode: 'split',
         split: 35,
-        sidebar: { collapsed: false, panel: 'pipelines' },
+        sidebar: { collapsed: false, panel: 'pipelines', explorer: { expanded: [] } },
         editor: { autosave: 'manual' },
         views: {},
         drawerSizes: {},
@@ -392,7 +392,7 @@ describe('createUiSettingsStore', () => {
       ui: {
         mode: 'flow',
         split: 60,
-        sidebar: { collapsed: false, panel: 'pipelines' },
+        sidebar: { collapsed: false, panel: 'pipelines', explorer: { expanded: [] } },
         editor: { autosave: 'manual' },
         views: {},
         drawerSizes: {},
@@ -415,7 +415,11 @@ describe('createUiSettingsStore', () => {
     store.set({ sidebar: { panel: 'runs' } })
     await store.flush()
 
-    expect(store.settings.sidebar).toEqual({ collapsed: true, panel: 'runs' })
+    expect(store.settings.sidebar).toEqual({
+      collapsed: true,
+      panel: 'runs',
+      explorer: { expanded: [] },
+    })
     expect(fetchImpl).toHaveBeenCalledTimes(1)
     store.dispose()
   })
@@ -508,5 +512,40 @@ describe('createUiSettingsStore', () => {
     store.dispose()
     await vi.advanceTimersByTimeAsync(1000)
     expect(fetchImpl).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('explorer state (ui.sidebar.explorer)', () => {
+  it('defaults to no expanded paths and keeps a valid list', () => {
+    expect(normalizeUiSettings(undefined).sidebar.explorer).toEqual({ expanded: [] })
+    expect(
+      normalizeUiSettings({ sidebar: { explorer: { expanded: ['chapters', 'pipelines'] } } })
+        .sidebar.explorer,
+    ).toEqual({ expanded: ['chapters', 'pipelines'] })
+  })
+
+  it('drops malformed explorer payloads back to the fallback', () => {
+    expect(
+      normalizeUiSettings({ sidebar: { explorer: { expanded: 'chapters' } } }).sidebar.explorer,
+    ).toEqual({ expanded: [] })
+    expect(
+      normalizeUiSettings({ sidebar: { explorer: { expanded: ['ok', 7, ''] } } }).sidebar.explorer,
+    ).toEqual({ expanded: ['ok'] })
+  })
+
+  it('persists explorer patches through the store snapshot', async () => {
+    vi.useFakeTimers()
+    const storage = memoryStorage()
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) })
+    const store = createUiSettingsStore({ storage, fetchImpl, debounceMs: 10 })
+
+    store.set({ sidebar: { explorer: { expanded: ['chapters'] } } })
+    expect(store.settings.sidebar.explorer.expanded).toEqual(['chapters'])
+    await vi.advanceTimersByTimeAsync(10)
+
+    const [, init] = fetchImpl.mock.calls[0] as [string, { body: string }]
+    const body = JSON.parse(init.body) as { ui: { sidebar: { explorer: { expanded: string[] } } } }
+    expect(body.ui.sidebar.explorer).toEqual({ expanded: ['chapters'] })
+    store.dispose()
   })
 })

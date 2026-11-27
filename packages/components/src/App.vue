@@ -64,6 +64,7 @@ import WorkspaceHeader from './shell/WorkspaceHeader.vue'
 import type { CommandId } from './shell/keymap'
 import type { TabMenuAction, ToolbarTarget } from './shell/types'
 import AnnotationRegistryView from './views/AnnotationRegistryView.vue'
+import FileView from './views/FileView.vue'
 import LabView from './views/LabView.vue'
 import PipelinesView from './views/PipelinesView.vue'
 import RegistryStubView from './views/RegistryStubView.vue'
@@ -154,7 +155,9 @@ const VIEW_COMPONENTS: Record<string, Component> = {
 }
 
 /** Rail screens that have no view yet (run detail is T309). */
-const VIEW_PLACEHOLDERS: Record<string, string> = {}
+const VIEW_PLACEHOLDERS: Record<string, string> = {
+  'view:explorer': 'Pick a file in the Explorer sidebar.',
+}
 
 const state = shallowRef<WorkspaceState>(defaultWorkspaceState())
 
@@ -257,6 +260,7 @@ const activeComponent = computed<Component>(() => {
   if (tab.id.startsWith('run:')) return RunDetailView
   if (tab.id.startsWith('tool:')) return ToolRunView
   if (tab.id.startsWith('script:')) return ScriptsRunView
+  if (tab.id.startsWith('file:')) return FileView
   return PlaceholderPane
 })
 
@@ -279,6 +283,7 @@ const activeProps = computed<Record<string, unknown>>(() => {
       request: entry?.request,
     }
   }
+  if (tab.id.startsWith('file:')) return { path: tab.id.slice('file:'.length) }
   if (tab.kind === 'view') {
     const name = viewNameFromId(tab.id)
     if (name === 'annotations') return {}
@@ -304,12 +309,19 @@ const activeRunId = computed<string | null>(() => {
   return id?.startsWith('run:') ? id.slice('run:'.length) : null
 })
 
+/** Active explorer file path, for the Explorer sidebar's selected row. */
+const activeFilePath = computed<string | null>(() => {
+  const id = activeTab.value?.id
+  return id?.startsWith('file:') ? id.slice('file:'.length) : null
+})
+
 /** Rail marker: a doc tab keeps its owning screen lit (`pipelines` / `runs`). */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const activeRoute = computed<ViewName | null>(() => {
   const tab = activeTab.value
   if (!tab || tab.kind !== 'doc') return activeView.value
   if (activePipeline.value) return 'pipelines'
+  if (tab.id.startsWith('file:')) return 'explorer'
   return tab.id.startsWith('run:') ? 'runs' : null
 })
 
@@ -1200,6 +1212,10 @@ function onToggleSidebar(collapsed: boolean): void {
   uiStore.set({ sidebar: { collapsed } })
 }
 
+/** Explorer expansion is durable shell state (`ui.sidebar.explorer.expanded`, T419). */
+function onExplorerExpanded(paths: string[]): void {
+  uiStore.set({ sidebar: { explorer: { expanded: paths } } })
+}
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onResized(payload: SplitpanesResizedPayload): void {
   // A single pane at 100 % in editor/flow mode is not a user-chosen split.
@@ -1428,9 +1444,12 @@ onBeforeUnmount(() => {
         :active-doc="activePipeline"
         :active-run="activeRunId"
         :script-runs="recentScripts"
+        :explorer-expanded="ui.sidebar.explorer.expanded"
+        :active-file="activeFilePath"
         @open-screen="onOpenScreen"
         @open-doc="(doc) => workspace.openTab(doc)"
         @select-panel="onSelectPanel"
+        @update:explorer-expanded="onExplorerExpanded"
         @toggle="onToggleSidebar"
         @run-script="onRunScript"
         @open-script-run="onOpenScriptRun"
