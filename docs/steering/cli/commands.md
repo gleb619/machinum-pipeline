@@ -153,7 +153,9 @@ pipeline's `id` differs from the recorded run.
 
 1. `resolveRemoteConfig(root, overrides)` reads `mt.json -> remote` (`url`, `tokenRef`, `projectId`,
    `sync.include/exclude/maxFileBytes/mode`) and resolves the token through the core vault
-   (`env:NAME`, `vlt:`, `keepass:`, `embed:`; never prints it). `remote.sync.mode: "git"` is rejected.
+   (`env:NAME`, `vlt:`, `keepass:`, `embed:`; never prints it). A bare `tokenRef` names an env var,
+   while the `MT_SERVE_TOKEN` fallback is the token itself unless it is an `env:`/vault ref.
+   `remote.sync.mode: "git"` is rejected.
 2. `assertRemoteCompatible()` calls `GET /api/health` and refuses an `mt` major.minor mismatch
    (`--allow-version-mismatch` overrides) or a different `syncVersion`.
 3. Push: `collectSyncScope` → `buildManifest` → `diffManifests` against the remote manifest; uploads

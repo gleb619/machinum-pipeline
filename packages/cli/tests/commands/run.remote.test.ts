@@ -108,8 +108,12 @@ let remoteRoot: string
 let server: BackendHandle
 let originalCwd: string
 const previousArtifactInterval = process.env.MT_REMOTE_ARTIFACT_INTERVAL_MS
+const previousServeToken = process.env.MT_SERVE_TOKEN
 
 beforeAll(async () => {
+  // The host's MT_SERVE_TOKEN would make startBackend require a bearer token, which the
+  // direct /api/runs/<id>/pause fetches below do not send.
+  Reflect.deleteProperty(process.env, 'MT_SERVE_TOKEN')
   originalCwd = process.cwd()
   local = await mkdtemp(join(tmpdir(), 'mt-cli-remote-local-'))
   remoteRoot = await mkdtemp(join(tmpdir(), 'mt-cli-remote-server-'))
@@ -132,6 +136,8 @@ beforeEach(() => {
 
 afterAll(async () => {
   process.chdir(originalCwd)
+  if (previousServeToken === undefined) Reflect.deleteProperty(process.env, 'MT_SERVE_TOKEN')
+  else process.env.MT_SERVE_TOKEN = previousServeToken
   if (previousArtifactInterval === undefined) {
     Reflect.deleteProperty(process.env, 'MT_REMOTE_ARTIFACT_INTERVAL_MS')
   } else {

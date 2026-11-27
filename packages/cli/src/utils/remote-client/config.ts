@@ -35,12 +35,11 @@ export async function resolveRemoteConfig(
 }
 
 /**
- * Resolve `--token-ref`: bare names are environment variables, `env:` is explicit,
- * and `vlt:` / `keepass:` / `embed:` go through the core vault. Plaintext is not accepted.
+ * A `--token-ref` / `remote.tokenRef` bare value names an env var (plaintext never allowed there);
+ * a bare `MT_SERVE_TOKEN` value IS the token, as the server's `resolveServeToken()` reads it.
+ * `env:` and `vlt:` / `keepass:` / `embed:` refs resolve identically for both sources.
  */
-export async function resolveRemoteToken(ref: string | undefined): Promise<string | undefined> {
-  const value = ref?.trim() || process.env.MT_SERVE_TOKEN?.trim()
-  if (!value) return undefined
+async function resolveToken(value: string, bareValueIsEnvName: boolean): Promise<string> {
   if (value.startsWith('env:')) {
     const name = value.slice('env:'.length)
     const secret = process.env[name]?.trim()
@@ -52,9 +51,17 @@ export async function resolveRemoteToken(ref: string | undefined): Promise<strin
     resolved = await resolveKeepassValue(resolved, process.env)
     return resolveEmbedValue(resolved, process.env)
   }
+  if (!bareValueIsEnvName) return value
   const secret = process.env[value]?.trim()
   if (!secret) {
     throw new Error(`Remote token environment variable "${value}" is not set or empty`)
   }
   return secret
+}
+
+export async function resolveRemoteToken(ref: string | undefined): Promise<string | undefined> {
+  const explicit = ref?.trim()
+  if (explicit) return resolveToken(explicit, true)
+  const fromEnv = process.env.MT_SERVE_TOKEN?.trim()
+  return fromEnv ? resolveToken(fromEnv, false) : undefined
 }
