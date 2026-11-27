@@ -12,6 +12,12 @@ const RECORDS = [
 ]
 
 let hasFailure = false
+let viewFiles: string[] = []
+let countsOne = ''
+let countsTwo = ''
+let reorderedOne = ''
+let commasOne = ''
+let eventsStdout = ''
 
 const viewFile = (chapter: number, view: string) => join(OUTPUT_DIR, `chapter${chapter}-${view}.md`)
 const readView = (chapter: number, view: string) => readFile(viewFile(chapter, view), 'utf-8')
@@ -19,7 +25,23 @@ const readView = (chapter: number, view: string) => readFile(viewFile(chapter, v
 beforeAll(async () => {
   await clean(OUTPUT_DIR, INPUT, join(SAMPLE_DIR, '.mt'))
   await writeJsonl(INPUT, RECORDS)
-})
+  // One shared pipeline run for every assertion below; re-running per `it` made the
+  // file flake with ETIMEDOUT when the machine was under parallel test/build load.
+  run('pipe04-forks.ts', { timeout: 60_000 })
+  viewFiles = (await readdir(OUTPUT_DIR)).sort()
+  const views = await Promise.all([
+    readView(1, 'counts'),
+    readView(2, 'counts'),
+    readView(1, 'reordered'),
+    readView(1, 'commas'),
+  ])
+  countsOne = views[0] ?? ''
+  countsTwo = views[1] ?? ''
+  reorderedOne = views[2] ?? ''
+  commasOne = views[3] ?? ''
+  // The event-bus lesson is a separate named export, so it needs its own process.
+  eventsStdout = run('pipe04-forks.ts', { pipeline: 'eventsSuite', timeout: 60_000 })
+}, 120_000)
 
 afterEach(({ task }) => {
   if (task.result?.state === 'fail') hasFailure = true
@@ -30,9 +52,8 @@ afterAll(async () => {
 })
 
 describe('pipe04 parallel forks', () => {
-  it('routes every branch view to its own file named from meta.chapter', async () => {
-    run('pipe04-forks.ts')
-    expect((await readdir(OUTPUT_DIR)).sort()).toEqual([
+  it('routes every branch view to its own file named from meta.chapter', () => {
+    expect(viewFiles).toEqual([
       'chapter1-commas.md',
       'chapter1-counts.md',
       'chapter1-reordered.md',
@@ -42,33 +63,24 @@ describe('pipe04 parallel forks', () => {
     ])
   })
 
-  it('writes counts, reordered lines and comma-replaced dots', async () => {
-    run('pipe04-forks.ts')
-    const countsOne = await readView(1, 'counts')
+  it('writes counts, reordered lines and comma-replaced dots', () => {
     expect(countsOne).toContain('# Chapter One')
     expect(countsOne).toContain('2 paragraphs · 3 lines · 13 words')
-    expect(await readView(2, 'counts')).toContain('2 paragraphs · 2 lines · 9 words')
+    expect(countsTwo).toContain('2 paragraphs · 2 lines · 9 words')
   })
 
-  it('reads frontmatter number/series and keeps the custom reviewer key', async () => {
-    run('pipe04-forks.ts')
-    expect(await readView(1, 'counts')).toContain(
-      'number: 1 · series: demo-serial · reviewer: alice',
-    )
-    expect(await readView(2, 'counts')).toContain('number: 2 · series: demo-serial · reviewer: bob')
+  it('reads frontmatter number/series and keeps the custom reviewer key', () => {
+    expect(countsOne).toContain('number: 1 · series: demo-serial · reviewer: alice')
+    expect(countsTwo).toContain('number: 2 · series: demo-serial · reviewer: bob')
   })
 
-  it('reorders each paragraph alphabetically and records lineOrder metadata', async () => {
-    run('pipe04-forks.ts')
-    const reorderedOne = await readView(1, 'reordered')
+  it('reorders each paragraph alphabetically and records lineOrder metadata', () => {
     expect(reorderedOne).toContain('lineOrder: alphabetical')
     expect(reorderedOne).toContain('- Second line follows here.\n- The first line has words.')
     expect(reorderedOne).toContain('- A short paragraph ends.')
   })
 
-  it('replaces every dot in the chapter body with a comma and records dotsReplaced', async () => {
-    run('pipe04-forks.ts')
-    const commasOne = await readView(1, 'commas')
+  it('replaces every dot in the chapter body with a comma and records dotsReplaced', () => {
     expect(commasOne).toContain('dotsReplaced: 3')
     expect(commasOne).toContain('The first line has words,\nSecond line follows here,')
     expect(commasOne).toContain('A short paragraph ends,')
@@ -77,8 +89,7 @@ describe('pipe04 parallel forks', () => {
   })
 
   it('publishes chapters on the bus and logs them from a subscriber', () => {
-    const stdout = run('pipe04-forks.ts', { pipeline: 'eventsSuite' })
-    const ready = logs(stdout).filter((entry) => entry.title !== undefined)
+    const ready = logs(eventsStdout).filter((entry) => entry.title !== undefined)
     expect(ready).toHaveLength(RECORDS.length)
     expect(ready[0]?.chapter).toBe(1)
     expect(ready[0]?.title).toBe('Chapter One')
