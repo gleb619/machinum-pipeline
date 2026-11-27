@@ -49,6 +49,7 @@ pnpm install | build | lint | format | typecheck   # lint = Biome + docs md/merm
 pnpm lint:md                                       # markdownlint docs gate + mermaid render check
 pnpm lint:size                                     # file-size gate (scripts/lint-file-size.ts): md warn >150/error >300, ts warn >300/error >600
 pnpm lint:size:ts                                  # ts size gate only (packages/, scripts/, samples/; excludes generated/dist/*.d.ts)
+pnpm lint:vue-watch                                # no-watch gate (scripts/lint-no-vue-watch.ts): Vue watch calls vs scripts/vue-watch-baseline.json (growth fails, shrink warns)
 pnpm test                                          # workspace + sample IT
 pnpm test --filter=@mt/tools                       # one package
 pnpm --filter=@mt/tools exec vitest run src/chapter-validator.ts   # one file

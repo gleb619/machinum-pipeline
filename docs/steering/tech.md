@@ -81,6 +81,7 @@ Enforced by architecture tests: `packages/{cli,webui,router,mcp}/tests/layers.ar
 pnpm install            # Install all deps
 pnpm build              # Build all packages (Turborepo)
 pnpm lint               # Biome + docs md/mermaid gate (`pnpm lint:md`) + file-size gates (`pnpm lint:size`)
+                        #   + no-watch gate (`pnpm lint:vue-watch`)
 pnpm lint:md            # Markdown gate: docs correctness rules (.markdownlint-cli2.jsonc),
                         # sample runner reports (.markdownlint-cli2.reports.jsonc, MD013 on),
                         # mermaid render check (scripts/lint-mermaid.ts, renders every ```mermaid block)
@@ -93,6 +94,11 @@ pnpm lint:size          # file-size gate (scripts/lint-file-size.ts), both kinds
                         #     samples/**/runs|out
                         # oversized file = original path becomes a barrel + same-named dir of focused modules
 pnpm lint:size:ts       # ts size gate only (`--kind ts`)
+pnpm lint:vue-watch     # no-watch gate (scripts/lint-no-vue-watch.ts): Vue `watch`/`watchEffect`
+                        #   calls in packages/components/src vs scripts/vue-watch-baseline.json;
+                        #   growth/new files fail, shrink warns. Escape hatch: `// vue-watch-allow: <reason>`
+                        #   on the same or previous line (reason >= 8 non-space chars); `--update-baseline`
+                        #   lowers counts, raising needs `--force`
 pnpm format             # Biome auto-fix
 pnpm typecheck          # tsc across workspace + `pnpm typecheck:samples`
 pnpm typecheck:samples  # tsc for every `samples/*` module (pipelines, lib, scripts, tests) via
