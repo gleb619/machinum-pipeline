@@ -1,6 +1,7 @@
 import { chapterSelection } from '@mt/core'
 import type { ToolContext } from '@mt/core'
-import { readCtx } from '../../core/llm-config.js'
+import { estimateReasoningReserve } from '../../core/chunk-processor.js'
+import { readCtx, resolveLlmConfigFromCtx } from '../../core/llm-config.js'
 
 /** Parsed `MT_ONLY_CHAPTERS` ("1,3"); `undefined` = all chapters. */
 export function onlyChapters(
@@ -64,6 +65,151 @@ export interface TranslateBodyConfig {
 }
 
 const TRANSLATE_BODY_SETTINGS = 'translate.body'
+
+/** RU-text approximation of one LLM token, used to convert char budgets into token budgets. */
+export const TRANSLATE_CHARS_PER_TOKEN = 3.5
+
+const TRANSLATE_BUDGET_SETTINGS = 'translate.budget'
+
+/** Default `translate.budget.maxChars`: model context expressed in RU chars. */
+export const DEFAULT_TRANSLATE_BUDGET_MAX_CHARS = 12000
+
+/** Budget of one translate chunk, in chars (the pipeline-facing unit; see plan translation-slots-chunks §4). */
+export interface TranslateBudget {
+  /** Model context expressed in RU chars. */
+  maxChars: number
+  /** Thinking-token reserve, chars. */
+  thinkReserve: number
+  /** Ceiling for all context-slot blocks together, chars. */
+  slotsReserve: number
+  /** Reserved for the RU reply, chars. */
+  outputReserve: number
+  /** Fixed prompt overhead in chars (tool-provided; default 0). */
+  overheadChars: number
+  /** `maxChars − thinkReserve − slotsReserve − outputReserve − overheadChars` (splitter target). */
+  chunkChars: number
+  /** `min(slotsReserve, chunkChars / 4)` — slots never starve the body. */
+  slotsCeiling: number
+  /** `chunkChars` — paragraph-aligned hard ceiling of one translated part. */
+  partChars: number
+}
+
+/** Optional overrides of {@link resolveTranslateBudget}; each field wins over settings/env. */
+export interface TranslateBudgetOptions {
+  maxChars?: number
+  thinkReserve?: number
+  slotsReserve?: number
+  outputReserve?: number
+  /** Fixed prompt overhead in chars, subtracted from `chunkChars`. Default 0. */
+  overheadChars?: number
+}
+
+function budgetSetting(settings: Record<string, unknown>, name: string): number | undefined {
+  const key = `${TRANSLATE_BUDGET_SETTINGS}.${name}`
+  const raw = settings[key]
+  if (raw === undefined || raw === null || raw === '') return undefined
+  const n =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim() !== ''
+        ? Number(raw)
+        : Number.NaN
+  if (!Number.isInteger(n) || n < 1) {
+    throw new Error(
+      `Invalid settings.${key}: expected a positive integer, got ${JSON.stringify(raw)}`,
+    )
+  }
+  return n
+}
+
+/** Env layer: only an explicitly set, valid variable applies (silent fallback like the body envs). */
+function budgetEnv(env: Record<string, string | undefined>, name: string): number | undefined {
+  const raw = env[name]
+  if (raw === undefined || raw.trim() === '') return undefined
+  const n = Number(raw)
+  return Number.isInteger(n) && n >= 1 ? n : undefined
+}
+
+/**
+ * Resolves the per-model translate budget (plan translation-slots-chunks §4).
+ *
+ * Precedence per field, first defined wins: tool option > mt.json `settings.translate.budget.*`
+ * > env `MT_TRANSLATE_BUDGET_*` > default. Wait — settings beat env here (budget keys are
+ * per-model operator config; env is the quick override below them). An invalid settings value
+ * throws naming `settings.translate.budget.<key>`; an invalid env value falls back silently.
+ *
+ * Defaults: `maxChars` 12000; `thinkReserve` `estimateReasoningReserve(model)` in chars (0 when
+ * no model resolves); `slotsReserve` 25% of `maxChars`; `outputReserve` `maxChars / 2`.
+ */
+export function resolveTranslateBudget(
+  ctx: ToolContext | undefined,
+  options: TranslateBudgetOptions = {},
+): TranslateBudget {
+  const { settings, env } = readCtx(ctx)
+  const maxChars =
+    options.maxChars ??
+    budgetSetting(settings, 'maxChars') ??
+    budgetEnv(env, 'MT_TRANSLATE_BUDGET_MAX_CHARS') ??
+    DEFAULT_TRANSLATE_BUDGET_MAX_CHARS
+  const thinkReserve =
+    options.thinkReserve ??
+    budgetSetting(settings, 'thinkReserve') ??
+    budgetEnv(env, 'MT_TRANSLATE_BUDGET_THINK_RESERVE') ??
+    defaultThinkReserveChars(ctx)
+  const slotsReserve =
+    options.slotsReserve ??
+    budgetSetting(settings, 'slotsReserve') ??
+    budgetEnv(env, 'MT_TRANSLATE_BUDGET_SLOTS_RESERVE') ??
+    Math.floor(maxChars / 4)
+  const outputReserve =
+    options.outputReserve ??
+    budgetSetting(settings, 'outputReserve') ??
+    budgetEnv(env, 'MT_TRANSLATE_BUDGET_OUTPUT_RESERVE') ??
+    Math.floor(maxChars / 2)
+  const overheadChars = options.overheadChars ?? 0
+  const chunkChars = Math.max(
+    1,
+    maxChars - thinkReserve - slotsReserve - outputReserve - overheadChars,
+  )
+  const slotsCeiling = Math.min(slotsReserve, Math.floor(chunkChars / 4))
+  return {
+    maxChars,
+    thinkReserve,
+    slotsReserve,
+    outputReserve,
+    overheadChars,
+    chunkChars,
+    slotsCeiling,
+    partChars: chunkChars,
+  }
+}
+
+/** Reasoning reserve of the resolved model, converted to chars; 0 when nothing resolves. */
+function defaultThinkReserveChars(ctx: ToolContext | undefined): number {
+  if (ctx === undefined) return 0
+  try {
+    const model = resolveLlmConfigFromCtx(ctx, {
+      input: undefined,
+      tool: undefined,
+      meta: {},
+    }).model
+    return Math.ceil(estimateReasoningReserve(model) * TRANSLATE_CHARS_PER_TOKEN)
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * Token budget of all context-slot blocks together, from the resolved budget's
+ * {@link TranslateBudget.slotsCeiling} converted at {@link TRANSLATE_CHARS_PER_TOKEN}.
+ */
+export function resolveSlotsTokenBudget(
+  ctx: ToolContext | undefined,
+  options: TranslateBudgetOptions = {},
+): number {
+  const budget = resolveTranslateBudget(ctx, options)
+  return Math.max(1, Math.floor(budget.slotsCeiling / TRANSLATE_CHARS_PER_TOKEN))
+}
 
 function settingPositiveInt(settings: Record<string, unknown>, name: string): number | undefined {
   const key = `${TRANSLATE_BODY_SETTINGS}.${name}`
