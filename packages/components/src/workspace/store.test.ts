@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { type TabRef, type WorkspaceState, tabFromId } from './routes'
-import { type WorkspaceHistory, createMemoryHolder, evictableTabs, useWorkspace } from './store'
+import {
+  type WorkspaceHistory,
+  createMemoryHolder,
+  evictableTabs,
+  planTabTrim,
+  trimTabs,
+  useWorkspace,
+} from './store'
 
 function tab(id: string): TabRef {
   const ref = tabFromId(id)
@@ -282,5 +289,85 @@ describe('workspace store', () => {
     expect(state.activeId).toBe('view:pipelines')
     expect(push).toHaveBeenCalledTimes(1)
     expect(push).toHaveBeenCalledWith('#/pipelines')
+  })
+
+  it('planTabTrim closes the oldest tabs first and never the active one', () => {
+    const state: WorkspaceState = {
+      tabs: [
+        tab('view:pipelines'),
+        tab('pipeline:a'),
+        tab('pipeline:b'),
+        tab('pipeline:c'),
+        tab('pipeline:d'),
+      ],
+      activeId: 'pipeline:d',
+    }
+
+    expect(planTabTrim(state, 3)).toEqual(['view:pipelines', 'pipeline:a'])
+    expect(planTabTrim(state, 4)).toEqual(['view:pipelines'])
+    expect(planTabTrim(state, 5)).toEqual([])
+    expect(planTabTrim(state, 0)).toEqual([])
+    expect(planTabTrim(state, Number.POSITIVE_INFINITY)).toEqual([])
+    expect(planTabTrim({ tabs: [tab('pipeline:a')], activeId: 'pipeline:a' }, 0)).toEqual([])
+  })
+
+  it('planTabTrim respects the eviction guard and leaves excess tabs when all are protected', () => {
+    const state: WorkspaceState = {
+      tabs: [tab('pipeline:a'), tab('pipeline:b'), tab('pipeline:c')],
+      activeId: 'pipeline:c',
+    }
+
+    expect(planTabTrim(state, 1, (entry) => entry.id !== 'pipeline:a')).toEqual(['pipeline:b'])
+    expect(planTabTrim(state, 1, () => false)).toEqual([])
+
+    const protectedState = trimTabs(state, 1, () => false)
+    expect(protectedState).toBe(state)
+    expect(planTabTrim(state, 1, (entry) => entry.id !== 'pipeline:c')).toEqual([
+      'pipeline:a',
+      'pipeline:b',
+    ])
+  })
+
+  it('trimTabs applies the plan without disturbing the active id', () => {
+    const state: WorkspaceState = {
+      tabs: [tab('view:pipelines'), tab('pipeline:a'), tab('pipeline:b')],
+      activeId: 'pipeline:b',
+    }
+
+    const trimmed = trimTabs(state, 2)
+    expect(ids(trimmed)).toEqual(['pipeline:a', 'pipeline:b'])
+    expect(trimmed.activeId).toBe('pipeline:b')
+    expect(trimTabs(state, 3)).toBe(state)
+  })
+
+  it('useWorkspace enforces a live maxTabs on every commit', () => {
+    let max = 3
+    const workspace = useWorkspace({ maxTabs: () => max })
+
+    for (const id of ['pipeline:a', 'pipeline:b', 'pipeline:c', 'pipeline:d', 'pipeline:e']) {
+      workspace.openTab(tab(id))
+    }
+
+    expect(ids(workspace.getState())).toEqual(['pipeline:c', 'pipeline:d', 'pipeline:e'])
+    expect(workspace.getState().activeId).toBe('pipeline:e')
+
+    max = 2
+    workspace.openTab(tab('pipeline:f'))
+    expect(ids(workspace.getState())).toEqual(['pipeline:e', 'pipeline:f'])
+  })
+
+  it('useWorkspace trims a restored state to maxTabs and honours canEvict', () => {
+    const workspace = useWorkspace({
+      maxTabs: 2,
+      canEvict: (entry) => entry.id !== 'pipeline:a',
+    })
+
+    workspace.setState({
+      tabs: [tab('pipeline:a'), tab('pipeline:b'), tab('pipeline:c')],
+      activeId: 'pipeline:c',
+    })
+
+    expect(ids(workspace.getState())).toEqual(['pipeline:a', 'pipeline:c'])
+    expect(workspace.getState().activeId).toBe('pipeline:c')
   })
 })

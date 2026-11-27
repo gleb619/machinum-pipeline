@@ -5,8 +5,10 @@
  * selection in another panel.
  */
 export interface ToolbarTarget {
-  kind: 'pipeline' | 'run'
-  /** Pipeline `declared` name for `pipeline`, run id for `run`. */
+  kind: 'pipeline' | 'run' | 'tool'
+  /**
+   * Pipeline `declared` name for `pipeline`, run id for `run`, cached tool-run id for `tool`.
+   */
   ref: string
   /** Run state; decides Pause vs Resume (§5). */
   state?: string

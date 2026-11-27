@@ -4,9 +4,12 @@ import type { GraphErrorPolicy } from '../graph/api'
 import {
   AUTOSAVE_LABELS,
   AUTOSAVE_MODES,
+  MEMORY_DEFAULTS,
   type UiMode,
   type UiSettings,
   type UiSettingsPatch,
+  clampKeepAliveTabs,
+  clampMaxOpenTabs,
   isAutosaveMode,
 } from '../lib/ui-settings'
 import { VIEW_NAMES, VIEW_TITLES, type ViewName } from '../workspace/routes'
@@ -67,6 +70,8 @@ const autosave = computed(() => props.settings.editor.autosave)
 const sidebarPanel = computed(() => props.settings.sidebar.panel)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const sidebarCollapsed = computed(() => props.settings.sidebar.collapsed)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const memory = computed(() => props.settings.memory ?? MEMORY_DEFAULTS)
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const SELECT_CLASS =
@@ -154,6 +159,27 @@ function onPanelChange(event: Event): void {
 function onCollapsedChange(event: Event): void {
   if (!(event.target instanceof HTMLInputElement)) return
   emit('change', { sidebar: { collapsed: event.target.checked } })
+}
+
+/** Memory policy: every field is clamped here and again by the store/server normalizer. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onKeepAliveChange(event: Event): void {
+  const value = numberFrom(event)
+  if (value === null) return
+  emit('change', { memory: { keepAliveTabs: clampKeepAliveTabs(value) } })
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onMaxTabsChange(event: Event): void {
+  const value = numberFrom(event)
+  if (value === null) return
+  emit('change', { memory: { maxOpenTabs: clampMaxOpenTabs(value) } })
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onPauseBackgroundChange(event: Event): void {
+  if (!(event.target instanceof HTMLInputElement)) return
+  emit('change', { memory: { pauseBackground: event.target.checked } })
 }
 
 /**
@@ -340,6 +366,52 @@ function onPolicyConcurrencyChange(event: Event): void {
           </option>
         </select>
       </label>
+    </section>
+
+    <section class="rounded-lg border border-gray-300 bg-gray-100/70 p-3">
+      <h3 class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Memory</h3>
+      <div class="mt-2 space-y-2 text-xs">
+        <label class="flex items-center gap-2">
+          <span class="w-32 shrink-0 text-gray-500">Keep tabs alive</span>
+          <input
+            type="number"
+            data-testid="settings-memory-keep-alive"
+            :value="memory.keepAliveTabs"
+            min="1"
+            max="20"
+            step="1"
+            :class="NUMBER_CLASS"
+            @input="onKeepAliveChange"
+          />
+          <span class="text-gray-400">1-20 cached tabs per pane</span>
+        </label>
+
+        <label class="flex items-center gap-2">
+          <span class="w-32 shrink-0 text-gray-500">Max open tabs</span>
+          <input
+            type="number"
+            data-testid="settings-memory-max-tabs"
+            :value="memory.maxOpenTabs"
+            min="0"
+            max="100"
+            step="1"
+            :class="NUMBER_CLASS"
+            @input="onMaxTabsChange"
+          />
+          <span class="text-gray-400">0 = unlimited</span>
+        </label>
+
+        <label class="flex items-center gap-2">
+          <input
+            type="checkbox"
+            data-testid="settings-memory-pause"
+            :checked="memory.pauseBackground"
+            class="h-3.5 w-3.5 accent-blue-500"
+            @change="onPauseBackgroundChange"
+          />
+          <span class="text-gray-500">Pause hidden run tabs</span>
+        </label>
+      </div>
     </section>
 
     <section class="rounded-lg border border-gray-300 bg-gray-100/70 p-3">

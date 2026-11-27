@@ -78,6 +78,13 @@ The browser keeps `localStorage['mt-ui-settings']` as an immediate override. Pre
 local > server > built-in `UI_DEFAULTS`; the store writes local first and debounces the PUT by
 300 ms. Old keys `mt-sidebar`, `mt-split`, `mt-graph-visible` migrate once and are removed.
 
+Viewer/drawer/memory preferences ride the same document: `views: { [surface]: 'pretty'|'diff'|'raw' }`,
+`drawerSizes: { [kind]: 'sm'|'md'|'xl' }` and `memory: { keepAliveTabs (1-20), maxOpenTabs (0-100,
+0 = unlimited), pauseBackground }`. Record patches deep-merge; `components/ValueViewModes.vue`
+persists its mode through `useViewMode(surface)` and drawers through `useDrawerSize(kind)`, both of
+which take the store from `provideUiSettings` and fall back to `mt-view-mode:<surface>` /
+`mt-drawer-size:<kind>` when no provider is mounted. See `docs/plans/view-settings.md`.
+
 ## Project info (`/api/info`)
 
 `GET /api/info` is the browser-safe counterpart of `mt info`: project name/root/config path and

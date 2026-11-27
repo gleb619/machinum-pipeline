@@ -301,6 +301,21 @@ describe('Toolbar', () => {
     }
   })
 
+  it('turns Run into Rerun for a tool-run target', async () => {
+    const wrapper = mountToolbar({ kind: 'tool', ref: 'tool-1' })
+    const button = wrapper.get('button[data-testid="toolbar-run"]')
+
+    expect(button.attributes('disabled')).toBeUndefined()
+    expect(button.attributes('data-run-mode')).toBe('tool-rerun')
+    expect(button.text()).toBe('Rerun')
+    expect(button.attributes('data-tooltip')).toBe(`Rerun (${HOTKEYS.run})`)
+    expect(isDisabled(wrapper, 'toolbar-save')).toBe(true)
+    expect(isDisabled(wrapper, 'toolbar-pause')).toBe(true)
+
+    await button.trigger('click')
+    expect(wrapper.emitted('run')).toHaveLength(1)
+  })
+
   it('keeps Run disabled for live runs', () => {
     for (const state of ['running', 'paused', 'pending']) {
       const wrapper = mountToolbar({ kind: 'run', ref: 'run-1', state })

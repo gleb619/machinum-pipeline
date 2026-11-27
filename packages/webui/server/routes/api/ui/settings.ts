@@ -31,15 +31,28 @@ const VIEWS = [
 ] as const
 const MIN_SPLIT = 25
 const MAX_SPLIT = 75
+const VIEW_MODES = ['pretty', 'diff', 'raw'] as const
+const DRAWER_SIZES = ['sm', 'md', 'xl'] as const
+const KEEP_ALIVE_TABS = { min: 1, max: 20 } as const
+const MAX_OPEN_TABS = { min: 0, max: 100 } as const
 
 type Mode = (typeof MODES)[number]
 type View = (typeof VIEWS)[number]
+type ViewMode = (typeof VIEW_MODES)[number]
+type DrawerSize = (typeof DRAWER_SIZES)[number]
 
 interface UiPatch {
   mode?: Mode
   split?: number
   sidebar?: { collapsed?: boolean; panel?: View | null }
   editor?: Record<string, unknown>
+  views?: Record<string, ViewMode>
+  drawerSizes?: Record<string, DrawerSize>
+  memory?: {
+    keepAliveTabs?: number
+    maxOpenTabs?: number
+    pauseBackground?: boolean
+  }
   policies?: Record<string, unknown>
 }
 
@@ -55,8 +68,24 @@ function isView(value: unknown): value is View {
   return typeof value === 'string' && (VIEWS as readonly string[]).includes(value)
 }
 
+function isViewMode(value: unknown): value is ViewMode {
+  return typeof value === 'string' && (VIEW_MODES as readonly string[]).includes(value)
+}
+
+function isDrawerSize(value: unknown): value is DrawerSize {
+  return typeof value === 'string' && (DRAWER_SIZES as readonly string[]).includes(value)
+}
+
+function isRecordKey(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
 function clampSplit(size: number): number {
   return Math.min(MAX_SPLIT, Math.max(MIN_SPLIT, size))
+}
+
+function clampInt(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Math.trunc(value)))
 }
 
 function parsePatch(value: unknown): { patch: UiPatch } | { error: string } {
@@ -96,6 +125,64 @@ function parsePatch(value: unknown): { patch: UiPatch } | { error: string } {
   if (value.editor !== undefined) {
     if (!isPlainObject(value.editor)) return { error: 'ui.editor must be an object' }
     patch.editor = value.editor
+  }
+
+  if (value.views !== undefined) {
+    if (!isPlainObject(value.views)) return { error: 'ui.views must be an object' }
+    const views: Record<string, ViewMode> = {}
+    for (const [surface, mode] of Object.entries(value.views)) {
+      if (!isRecordKey(surface)) return { error: 'ui.views keys must be non-empty strings' }
+      if (!isViewMode(mode)) {
+        return { error: `ui.views.${surface} must be pretty, diff or raw` }
+      }
+      views[surface] = mode
+    }
+    patch.views = views
+  }
+
+  if (value.drawerSizes !== undefined) {
+    if (!isPlainObject(value.drawerSizes)) return { error: 'ui.drawerSizes must be an object' }
+    const drawerSizes: Record<string, DrawerSize> = {}
+    for (const [kind, size] of Object.entries(value.drawerSizes)) {
+      if (!isRecordKey(kind)) return { error: 'ui.drawerSizes keys must be non-empty strings' }
+      if (!isDrawerSize(size)) return { error: `ui.drawerSizes.${kind} must be sm, md or xl` }
+      drawerSizes[kind] = size
+    }
+    patch.drawerSizes = drawerSizes
+  }
+
+  if (value.memory !== undefined) {
+    if (!isPlainObject(value.memory)) return { error: 'ui.memory must be an object' }
+    const memory: NonNullable<UiPatch['memory']> = {}
+    if (value.memory.keepAliveTabs !== undefined) {
+      if (
+        typeof value.memory.keepAliveTabs !== 'number' ||
+        !Number.isFinite(value.memory.keepAliveTabs)
+      ) {
+        return { error: 'ui.memory.keepAliveTabs must be a finite number' }
+      }
+      memory.keepAliveTabs = clampInt(
+        value.memory.keepAliveTabs,
+        KEEP_ALIVE_TABS.min,
+        KEEP_ALIVE_TABS.max,
+      )
+    }
+    if (value.memory.maxOpenTabs !== undefined) {
+      if (
+        typeof value.memory.maxOpenTabs !== 'number' ||
+        !Number.isFinite(value.memory.maxOpenTabs)
+      ) {
+        return { error: 'ui.memory.maxOpenTabs must be a finite number' }
+      }
+      memory.maxOpenTabs = clampInt(value.memory.maxOpenTabs, MAX_OPEN_TABS.min, MAX_OPEN_TABS.max)
+    }
+    if (value.memory.pauseBackground !== undefined) {
+      if (typeof value.memory.pauseBackground !== 'boolean') {
+        return { error: 'ui.memory.pauseBackground must be a boolean' }
+      }
+      memory.pauseBackground = value.memory.pauseBackground
+    }
+    patch.memory = memory
   }
 
   if (value.policies !== undefined) {

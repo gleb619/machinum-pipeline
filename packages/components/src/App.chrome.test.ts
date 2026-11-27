@@ -4,11 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.vue'
 import { runTool, startRun } from './lib/api'
 import { fetchInspect, runInstall } from './lib/chrome-api'
+import { readToolRunRequest } from './lib/tool-run-cache'
 import { forceLiveTier, liveState, onLiveState } from './lib/transport/live-runs'
 import EditorPane from './panes/EditorPane.vue'
 import GraphPane from './panes/GraphPane.vue'
 import GraphRunDialog from './panes/GraphRunDialog.vue'
 import { idleLiveState } from './shell/transport-status'
+import ToolRunView from './views/ToolRunView.vue'
 
 vi.mock('./graph/api', () => ({
   fetchPipelineGraph: vi.fn().mockResolvedValue({
@@ -236,6 +238,27 @@ describe('App chrome', () => {
     )
     const stored = JSON.parse(window.localStorage.getItem('mt-ui-settings') ?? '{}')
     expect(stored.mode).toBe('flow')
+    wrapper.unmount()
+  })
+
+  it('persists the memory settings from the Settings screen', async () => {
+    window.history.replaceState(null, '', '/#/settings')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="settings-memory-keep-alive"]').setValue('8')
+    await flushPromises()
+    await wrapper.get('[data-testid="settings-memory-max-tabs"]').setValue('3')
+    await flushPromises()
+    await wrapper.get('[data-testid="settings-memory-pause"]').setValue(false)
+    await flushPromises()
+
+    const stored = JSON.parse(window.localStorage.getItem('mt-ui-settings') ?? '{}')
+    expect(stored.memory).toMatchObject({
+      keepAliveTabs: 8,
+      maxOpenTabs: 3,
+      pauseBackground: false,
+    })
     wrapper.unmount()
   })
 

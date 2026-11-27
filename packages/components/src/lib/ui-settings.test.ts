@@ -4,6 +4,8 @@ import {
   UI_DEFAULTS,
   UI_SETTINGS_ENDPOINT,
   UI_SETTINGS_STORAGE_KEY,
+  clampKeepAliveTabs,
+  clampMaxOpenTabs,
   clampSplit,
   createUiSettingsStore,
   loadUiSettings,
@@ -44,6 +46,13 @@ describe('normalizeUiSettings', () => {
     expect(UI_DEFAULTS.mode).toBe('editor')
     expect(UI_DEFAULTS.split).toBe(DEFAULT_SPLIT)
     expect(DEFAULT_SPLIT).toBe(60)
+    expect(UI_DEFAULTS.views).toEqual({})
+    expect(UI_DEFAULTS.drawerSizes).toEqual({})
+    expect(UI_DEFAULTS.memory).toEqual({
+      keepAliveTabs: 5,
+      maxOpenTabs: 20,
+      pauseBackground: true,
+    })
   })
 
   it('keeps a valid document and clamps the splitter', () => {
@@ -59,6 +68,9 @@ describe('normalizeUiSettings', () => {
       split: 75,
       sidebar: { collapsed: true, panel: 'runs' },
       editor: { autosave: 'manual', wordWrap: true },
+      views: {},
+      drawerSizes: {},
+      memory: { keepAliveTabs: 5, maxOpenTabs: 20, pauseBackground: true },
       policies: {},
     })
     expect(clampSplit(10)).toBe(25)
@@ -101,8 +113,47 @@ describe('normalizeUiSettings', () => {
       split: 35,
       sidebar: { collapsed: true, panel: 'runs' },
       editor: { autosave: 'manual' },
+      views: {},
+      drawerSizes: {},
+      memory: { keepAliveTabs: 5, maxOpenTabs: 20, pauseBackground: true },
       policies: {},
     })
+  })
+
+  it('normalizes viewer modes, drawer sizes and memory with clamps', () => {
+    const normalized = normalizeUiSettings({
+      views: { 'run-detail-debug': 'raw', tool: 'sideways', '': 'diff' },
+      drawerSizes: { history: 'xl', run: 'huge' },
+      memory: { keepAliveTabs: 0, maxOpenTabs: 500, pauseBackground: false },
+    })
+
+    expect(normalized.views).toEqual({ 'run-detail-debug': 'raw' })
+    expect(normalized.drawerSizes).toEqual({ history: 'xl' })
+    expect(normalized.memory).toEqual({
+      keepAliveTabs: 1,
+      maxOpenTabs: 100,
+      pauseBackground: false,
+    })
+    expect(clampKeepAliveTabs(Number.NaN)).toBe(5)
+    expect(clampMaxOpenTabs(Number.POSITIVE_INFINITY)).toBe(20)
+  })
+
+  it('deep-merges view/drawer records over the base document', () => {
+    const base = normalizeUiSettings({
+      views: { a: 'pretty', b: 'raw' },
+      drawerSizes: { history: 'sm' },
+    })
+    const merged = normalizeUiSettings({ views: { b: 'diff', c: 'pretty' } }, base)
+
+    expect(merged.views).toEqual({ a: 'pretty', b: 'diff', c: 'pretty' })
+    // Untouched records survive a patch that does not mention them.
+    expect(normalizeUiSettings({ memory: { keepAliveTabs: 3 } }, merged).drawerSizes).toEqual({
+      history: 'sm',
+    })
+  })
+
+  it('keeps zero maxOpenTabs meaning unlimited', () => {
+    expect(normalizeUiSettings({ memory: { maxOpenTabs: 0 } }).memory.maxOpenTabs).toBe(0)
   })
 
   it('keeps flow policy overrides verbatim and ignores non-objects', () => {
@@ -135,6 +186,9 @@ describe('loadUiSettings', () => {
       split: 35,
       sidebar: { collapsed: true, panel: 'runs' },
       editor: { autosave: 'manual' },
+      views: {},
+      drawerSizes: {},
+      memory: { keepAliveTabs: 5, maxOpenTabs: 20, pauseBackground: true },
       policies: {},
     })
     expect(storage.has('mt-sidebar')).toBe(false)
@@ -212,6 +266,9 @@ describe('createUiSettingsStore', () => {
       split: 30,
       sidebar: { collapsed: true, panel: 'runs' },
       editor: { autosave: 'manual' },
+      views: {},
+      drawerSizes: {},
+      memory: { keepAliveTabs: 5, maxOpenTabs: 20, pauseBackground: true },
       policies: {},
     })
     store.dispose()
@@ -270,6 +327,9 @@ describe('createUiSettingsStore', () => {
       split: 35,
       sidebar: { collapsed: false, panel: 'pipelines' },
       editor: { autosave: 'manual' },
+      views: {},
+      drawerSizes: {},
+      memory: { keepAliveTabs: 5, maxOpenTabs: 20, pauseBackground: true },
       policies: {},
     })
     expect(fetchImpl).not.toHaveBeenCalled()
@@ -288,6 +348,9 @@ describe('createUiSettingsStore', () => {
         split: 35,
         sidebar: { collapsed: false, panel: 'pipelines' },
         editor: { autosave: 'manual' },
+        views: {},
+        drawerSizes: {},
+        memory: { keepAliveTabs: 5, maxOpenTabs: 20, pauseBackground: true },
         policies: {},
       },
     })
@@ -331,6 +394,9 @@ describe('createUiSettingsStore', () => {
         split: 60,
         sidebar: { collapsed: false, panel: 'pipelines' },
         editor: { autosave: 'manual' },
+        views: {},
+        drawerSizes: {},
+        memory: { keepAliveTabs: 5, maxOpenTabs: 20, pauseBackground: true },
         policies: {},
       },
     })
@@ -369,6 +435,61 @@ describe('createUiSettingsStore', () => {
     expect(store.settings.policies).toEqual({
       global: { concurrency: 4 },
       nodes: { a: { concurrency: 1 } },
+    })
+    store.dispose()
+  })
+
+  it('deep-merges viewer, drawer and memory patches into one document', async () => {
+    const storage = memoryStorage()
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) })
+    const store = createUiSettingsStore({ storage, fetchImpl, debounceMs: 10_000 })
+
+    store.set({ views: { a: 'raw' } })
+    store.set({ views: { b: 'diff' } })
+    store.set({ drawerSizes: { history: 'xl' } })
+    store.set({ drawerSizes: { run: 'sm' } })
+    store.set({ memory: { keepAliveTabs: 2 } })
+    await store.flush()
+
+    expect(store.settings.views).toEqual({ a: 'raw', b: 'diff' })
+    expect(store.settings.drawerSizes).toEqual({ history: 'xl', run: 'sm' })
+    expect(store.settings.memory).toEqual({
+      keepAliveTabs: 2,
+      maxOpenTabs: 20,
+      pauseBackground: true,
+    })
+    expect(JSON.parse(storage.getItem(UI_SETTINGS_STORAGE_KEY) ?? '{}')).toMatchObject({
+      views: { a: 'raw', b: 'diff' },
+      drawerSizes: { history: 'xl', run: 'sm' },
+      memory: { keepAliveTabs: 2 },
+    })
+    store.dispose()
+  })
+
+  it('hydrates fresh surfaces from the server without losing local ones', async () => {
+    const storage = memoryStorage()
+    const fetchImpl = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ui: {
+          views: { server: 'pretty' },
+          drawerSizes: { server: 'xl' },
+          memory: { maxOpenTabs: 7 },
+        },
+      }),
+    })
+    const store = createUiSettingsStore({ storage, fetchImpl })
+
+    store.set({ views: { local: 'raw' } })
+    await store.hydrate()
+
+    // The touched record keeps its local entry and absorbs the server-only entries.
+    expect(store.settings.views).toEqual({ server: 'pretty', local: 'raw' })
+    expect(store.settings.drawerSizes).toEqual({ server: 'xl' })
+    expect(store.settings.memory).toEqual({
+      keepAliveTabs: 5,
+      maxOpenTabs: 7,
+      pauseBackground: true,
     })
     store.dispose()
   })

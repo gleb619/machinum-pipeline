@@ -54,6 +54,17 @@ export interface WorkspaceOptions {
   holder?: WorkspaceHolder
   history?: WorkspaceHistory | null
   onChange?: (state: WorkspaceState) => void
+  /**
+   * §10.9 memory policy: maximum simultaneously open tabs. `0` (or a non-finite/negative value)
+   * means unlimited. Pass a getter so a live `settings.ui.memory.maxOpenTabs` change applies to
+   * the next workspace mutation without rebuilding the store.
+   */
+  maxTabs?: number | (() => number)
+  /**
+   * Trimming guard: return `false` to protect a tab from automatic eviction. The active tab is
+   * always protected regardless of this predicate.
+   */
+  canEvict?: (tab: TabRef) => boolean
 }
 
 export interface WorkspaceStore {
@@ -81,6 +92,44 @@ function normalizeTab(ref: TabRef): TabRef {
     : pinnedCopy(ref)
 }
 
+/**
+ * §10.9 memory policy: ids to close so `state` fits `max`, oldest tab first.
+ *
+ * The active tab is never evicted (it is the one the user is looking at), and `canEvict` protects
+ * dirty pipeline tabs. When every excess tab is protected the plan is shorter than the excess:
+ * exceeding the limit is preferable to silently discarding unsaved work.
+ */
+export function planTabTrim(
+  state: WorkspaceState,
+  max: number,
+  canEvict?: (tab: TabRef) => boolean,
+): string[] {
+  if (!Number.isFinite(max) || max <= 0) return []
+  let excess = state.tabs.length - max
+  if (excess <= 0) return []
+  const evicted: string[] = []
+  for (const tab of state.tabs) {
+    if (excess <= 0) break
+    if (tab.id === state.activeId) continue
+    if (canEvict && !canEvict(tab)) continue
+    evicted.push(tab.id)
+    excess -= 1
+  }
+  return evicted
+}
+
+/** Apply {@link planTabTrim}; returns the same object when nothing is evicted. */
+export function trimTabs(
+  state: WorkspaceState,
+  max: number,
+  canEvict?: (tab: TabRef) => boolean,
+): WorkspaceState {
+  const evicted = planTabTrim(state, max, canEvict)
+  if (evicted.length === 0) return state
+  const gone = new Set(evicted)
+  return { tabs: state.tabs.filter((tab) => !gone.has(tab.id)), activeId: state.activeId }
+}
+
 /** True when `ids` is a permutation of the tab ids in `tabs`. */
 function isPermutation(ids: string[], tabs: TabRef[]): boolean {
   if (ids.length !== tabs.length) return false
@@ -97,16 +146,29 @@ function isPermutation(ids: string[], tabs: TabRef[]): boolean {
 export function useWorkspace(options: WorkspaceOptions = {}): WorkspaceStore {
   const holder = options.holder ?? createMemoryHolder()
   const history = options.history ?? null
+  const canEvict = options.canEvict
+
+  function maxTabs(): number {
+    const value = options.maxTabs
+    const max = typeof value === 'function' ? value() : value
+    return typeof max === 'number' && Number.isFinite(max) ? max : 0
+  }
+
+  /** Keep the active tab and fold over-limit tabs into the same commit (one history step). */
+  function fit(state: WorkspaceState): WorkspaceState {
+    return trimTabs(state, maxTabs(), canEvict)
+  }
 
   function commit(next: WorkspaceState, mode: 'push' | 'replace'): WorkspaceState {
-    holder.set(next)
-    const active = next.tabs.find((tab) => tab.id === next.activeId) ?? next.tabs[0]
+    const fitted = fit(next)
+    holder.set(fitted)
+    const active = fitted.tabs.find((tab) => tab.id === fitted.activeId) ?? fitted.tabs[0]
     if (active) {
       if (mode === 'replace') replaceWorkspace(active, history)
       else pushWorkspace(active, history)
     }
-    options.onChange?.(next)
-    return next
+    options.onChange?.(fitted)
+    return fitted
   }
 
   return {
@@ -125,9 +187,10 @@ export function useWorkspace(options: WorkspaceOptions = {}): WorkspaceStore {
     getState: () => holder.get(),
 
     setState(state) {
-      holder.set(state)
-      options.onChange?.(state)
-      return state
+      const fitted = fit(state)
+      holder.set(fitted)
+      options.onChange?.(fitted)
+      return fitted
     },
 
     /**

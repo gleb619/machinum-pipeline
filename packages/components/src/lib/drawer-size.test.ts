@@ -1,7 +1,10 @@
+import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { defineComponent, h, nextTick } from 'vue'
 import {
   DRAWER_SIZE_ORDER,
   DRAWER_WIDTH_CLASS,
+  type DrawerSizeApi,
   drawerSizeLabel,
   isDrawerSize,
   nextDrawerSize,
@@ -9,6 +12,8 @@ import {
   useDrawerSize,
   writeDrawerSize,
 } from './drawer-size'
+import { createUiSettingsStore } from './ui-settings'
+import { provideUiSettings } from './ui-settings-context'
 
 beforeEach(() => {
   localStorage.clear()
@@ -75,5 +80,64 @@ describe('drawer-size', () => {
   it('honours an explicit fallback', () => {
     const drawer = useDrawerSize('custom', 'xl')
     expect(drawer.size.value).toBe('xl')
+  })
+
+  function mountWithStore(store: ReturnType<typeof createUiSettingsStore>, kind: string) {
+    const api: { drawer: DrawerSizeApi | null } = { drawer: null }
+    const Probe = defineComponent({
+      name: 'DrawerSizeProbe',
+      setup() {
+        api.drawer = useDrawerSize(kind)
+        return () =>
+          h('div', {
+            'data-size': api.drawer?.size.value,
+            class: api.drawer?.widthClass.value,
+          })
+      },
+    })
+    const Host = defineComponent({
+      setup(_, { slots }) {
+        provideUiSettings(store)
+        return () => slots.default?.()
+      },
+    })
+    return { api, wrapper: mount(Host, { slots: { default: () => h(Probe) } }) }
+  }
+
+  it('reads the legacy key when the store has no entry, then persists to the store', async () => {
+    writeDrawerSize('history', 'sm')
+    const store = createUiSettingsStore({ storage: null })
+    const { api, wrapper } = mountWithStore(store, 'history')
+
+    expect(wrapper.get('div').attributes('data-size')).toBe('sm')
+    api.drawer?.setSize('xl')
+    await nextTick()
+
+    expect(store.settings.drawerSizes).toEqual({ history: 'xl' })
+    expect(wrapper.get('div').attributes('data-size')).toBe('xl')
+    expect(wrapper.get('div').classes()).toContain('w-1/2')
+    // Store wins: the legacy key is not touched when a provider exists.
+    expect(readDrawerSize('history')).toBe('sm')
+    store.dispose()
+  })
+
+  it('keeps other drawers when one drawer changes size', () => {
+    const store = createUiSettingsStore({ storage: null })
+    store.set({ drawerSizes: { run: 'sm' } })
+    const { api } = mountWithStore(store, 'history')
+
+    api.drawer?.setSize('xl')
+    expect(store.settings.drawerSizes).toEqual({ run: 'sm', history: 'xl' })
+    store.dispose()
+  })
+
+  it('falls back when the store holds an unknown width', () => {
+    const store = createUiSettingsStore({ storage: null })
+    // Simulate a hand-edited mt.json value that bypassed normalization.
+    ;(store.settings.drawerSizes as Record<string, string>).history = 'huge'
+    const { wrapper } = mountWithStore(store, 'history')
+
+    expect(wrapper.get('div').attributes('data-size')).toBe('md')
+    store.dispose()
   })
 })

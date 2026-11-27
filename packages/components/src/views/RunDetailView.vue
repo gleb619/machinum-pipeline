@@ -11,7 +11,7 @@ import {
   watch,
 } from 'vue'
 import DrawerSizeToggle from '../components/DrawerSizeToggle.vue'
-import ExchangeContextView from '../components/ExchangeContextView.vue'
+import ValueViewModes from '../components/ValueViewModes.vue'
 import {
   type DebugExchange,
   type InspectDocument,
@@ -41,9 +41,8 @@ import {
   traceStepRows,
 } from '../lib/run-detail'
 import { type LiveRun, subscribeLiveRuns } from '../lib/transport/live-runs'
+import { useUiSettingsStore } from '../lib/ui-settings-context'
 import { pipelineTab, tabToHash } from '../workspace/routes'
-import JsonPrettyView from './JsonPrettyView.vue'
-import JsonTreeView from './JsonTreeView.vue'
 import RunFlowPane from './RunFlowPane.vue'
 import RunInspectDrawer from './RunInspectDrawer.vue'
 
@@ -79,6 +78,7 @@ const error = ref<string | null>(null)
 const copyMessage = ref('')
 const inspectOpen = ref(false)
 const checkpointOpen = ref(false)
+const logsOpen = ref(false)
 const infoOpen = ref(false)
 const refreshMenuOpen = ref(false)
 /** Step-details drawer width mode (`sm` / `md` / `xl`), persisted per drawer kind. */
@@ -91,8 +91,6 @@ const refreshMode = ref<RefreshMode>('manual')
 const refreshGroup = ref<HTMLElement | null>(null)
 const logFilter = ref('')
 const logsAll = ref(true)
-const debugView = ref<'pretty' | 'raw' | 'diff'>('pretty')
-const stepView = ref<'pretty' | 'raw' | 'tree'>('pretty')
 const stepOpen = ref(false)
 const selectedStepId = ref<string | null>(null)
 const mode = ref<RunMode>('info')
@@ -106,6 +104,15 @@ let refreshTimer: ReturnType<typeof setInterval> | undefined
 let unwatchLive: (() => void) | undefined
 /** Last `rev` this view reloaded for; snapshots with the same rev change nothing. */
 let liveRev: string | null = null
+
+/**
+ * Durable settings: `settings.ui.memory.pauseBackground` decides whether a kept-alive but hidden
+ * tab tears its timers/SSE down (default) or keeps refreshing in the background.
+ */
+const uiSettings = useUiSettingsStore()
+const pauseBackground = computed(() => uiSettings?.settings.memory.pauseBackground ?? true)
+/** True only when this instance actually paused, so activation never re-arms a live timer. */
+let backgroundPaused = false
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const checkpoint = computed(() => flattenCheckpoint(doc.value?.checkpoint))
@@ -160,13 +167,48 @@ const debugDuration = computed(() =>
   debug.value?.durationMs === undefined ? '—' : formatMillis(debug.value.durationMs),
 )
 
+/**
+ * Object shape newer backends write into `debug.step`; older snapshots store a plain string.
+ * Typed as unknown fields because the shared `DebugSnapshot` type still declares `step?: string`
+ * and must stay backwards compatible.
+ */
+interface DebugStepRef {
+  stepId?: unknown
+  name?: unknown
+  index?: unknown
+  type?: unknown
+}
+
+function nonEmptyString(value: unknown): string {
+  return typeof value === 'string' && value.length > 0 ? value : ''
+}
+
+/**
+ * Human label for `debug.step`: legacy snapshots store a string, newer ones an object
+ * `{ stepId, name, index, type }`. Rendering the object directly printed `[object Object]`.
+ *
+ * `name ?? stepId` is the label; the step index (`#n`) and type follow as a secondary suffix.
+ */
+function debugStepLabel(step: unknown): string {
+  if (typeof step === 'string') return step
+  if (step === null || typeof step !== 'object') return ''
+  const ref = step as DebugStepRef
+  const label = nonEmptyString(ref.name) || nonEmptyString(ref.stepId)
+  const suffix: string[] = []
+  if (typeof ref.index === 'number' && Number.isFinite(ref.index)) suffix.push(`#${ref.index}`)
+  if (nonEmptyString(ref.type).length > 0) suffix.push(String(ref.type))
+  if (label.length === 0) return suffix.join(' · ')
+  return suffix.length > 0 ? `${label} (${suffix.join(' · ')})` : label
+}
+
 /** Full replay-snapshot context line; the block wraps instead of truncating. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const debugStepText = computed(() => {
   const snapshot = debug.value
   if (!snapshot) return ''
   const parts = [`${snapshot.pipelineId} · step ${snapshot.stepIndex}`]
-  if (snapshot.step) parts.push(snapshot.step)
+  const step = debugStepLabel(snapshot.step)
+  if (step.length > 0) parts.push(step)
   parts.push(debugDuration.value)
   return parts.join(' · ')
 })
@@ -266,6 +308,27 @@ const fileLogSlice = computed(() => {
   }
 })
 
+/** Collapsed-header summary: total log lines, file count and the active filter. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const logSummary = computed(() => {
+  const files = logFiles.value.length
+  // `mergedLogText` joins files with `---` dividers; they are not log lines.
+  const contentLines = mergedLogLines.value.filter((line) => line !== '---').length
+  // Bodies are not always inlined; fall back to the per-file line counts the API reports.
+  const metaLines = (doc.value?.logFiles ?? []).reduce((sum, file) => {
+    if (typeof file === 'string') return sum
+    return Number.isFinite(file.lines) ? sum + file.lines : sum
+  }, 0)
+  const filter = logFilter.value.trim()
+  const lines = contentLines > 0 || filter.length > 0 ? contentLines : metaLines
+  const parts = [
+    `${lines} ${lines === 1 ? 'line' : 'lines'}`,
+    `${files} ${files === 1 ? 'file' : 'files'}`,
+  ]
+  if (filter.length > 0) parts.push(`filter: ${filter}`)
+  return parts.join(' · ')
+})
+
 function measureLogWindows(): void {
   measureMergedLog()
   measureFileLog()
@@ -294,14 +357,6 @@ const stepSummary = computed(() => {
     failed: rows.filter((row) => row.state === 'failed').length,
   }
 })
-/**
- * Step panel value renderer: semantic `Pretty` (`<dl>`/`<ol>`), compact `Tree`, or `Raw` text.
- * Same three modes as the tool-run view, so run | replay | tool detailisation read alike.
- */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-const stepValueComponent = computed(() =>
-  stepView.value === 'tree' ? JsonTreeView : JsonPrettyView,
-)
 /** Run (or process export) the step belongs to — the panel's context line. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const stepRunName = computed(() => doc.value?.pipelineName ?? doc.value?.pipelineId ?? '—')
@@ -414,7 +469,6 @@ function selectStep(stepId: string): void {
 
 function openStep(stepId: string): void {
   selectedStepId.value = stepId
-  stepView.value = 'pretty'
   stepOpen.value = true
 }
 
@@ -448,15 +502,6 @@ function useLogFile(file: string): void {
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function logFileActive(file: string): boolean {
   return logFilter.value.trim() === file
-}
-
-function rawJson(value: unknown): string {
-  if (value === undefined) return 'undefined'
-  try {
-    return JSON.stringify(value) ?? String(value)
-  } catch {
-    return String(value)
-  }
 }
 
 /** Drop the polling interval; called whenever the selection or run changes. */
@@ -621,8 +666,7 @@ watch(
     stopRefresh()
     logFilter.value = ''
     logsAll.value = true
-    debugView.value = 'pretty'
-    stepView.value = 'pretty'
+    logsOpen.value = false
     stepOpen.value = false
     selectedStepId.value = null
     focusStepId.value = null
@@ -683,13 +727,20 @@ onActivated(() => {
     activatedOnce = true
     return
   }
-  startBackground()
+  if (backgroundPaused) {
+    backgroundPaused = false
+    startBackground()
+  }
   measureLogWindows()
 })
 
 onDeactivated(() => {
   activatedOnce = true
-  stopBackground()
+  // With `memory.pauseBackground = false` the hidden tab keeps its tick/poll/SSE running.
+  if (pauseBackground.value) {
+    backgroundPaused = true
+    stopBackground()
+  }
 })
 
 onUpdated(() => {
@@ -1092,6 +1143,46 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
+        <section
+          v-if="debug"
+          data-testid="run-detail-debug"
+          class="mt-3 rounded-md border border-amber-300 bg-amber-50/70 p-2 text-[11px]"
+        >
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 class="font-semibold uppercase tracking-wide text-amber-700">Replay snapshot</h2>
+            <span data-testid="run-detail-debug-at" class="font-mono text-[10px] text-gray-500">{{
+              debug.at
+            }}</span>
+          </div>
+          <p
+            data-testid="run-detail-debug-step"
+            class="mt-0.5 whitespace-pre-wrap break-words font-mono text-gray-700"
+            :title="debugStepText"
+          >
+            {{ debugStepText }}
+          </p>
+          <div
+            data-testid="run-detail-debug-fields"
+            data-view-mode="diff"
+            class="mt-2 min-w-0 rounded border border-amber-200 bg-white/70 p-1.5"
+          >
+            <ValueViewModes
+              v-if="sides.before && sides.after"
+              surface="run-detail-debug"
+              :modes="['diff']"
+              :value="sides.after"
+              :compare-with="sides.before"
+              mode-prefix="run-detail-debug-view"
+              test-id="run-detail-debug-diff"
+            />
+            <p v-else data-testid="run-detail-debug-diff-empty" class="text-gray-500">
+              Diff needs both sides — this replay snapshot only captured the exchange after the
+              step.
+            </p>
+          </div>
+
+        </section>
+
         <section data-testid="run-detail-timings" class="mt-3">
           <h2 class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Steps</h2>
           <ul v-if="stepGrid.length > 0" class="mt-1 space-y-0.5 font-mono text-[11px]">
@@ -1123,8 +1214,38 @@ onBeforeUnmount(() => {
 
         <section data-testid="run-detail-logs" class="mt-3">
           <div class="flex items-center justify-between gap-2">
-            <h2 class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Log</h2>
-            <div class="flex min-w-0 items-center gap-1">
+            <button
+              type="button"
+              data-testid="run-detail-logs-toggle"
+              class="flex items-center gap-1"
+              :aria-expanded="logsOpen"
+              title="Toggle run logs"
+              @click="logsOpen = !logsOpen"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="h-3 w-3 shrink-0 text-gray-400 transition-transform"
+                :class="logsOpen ? 'rotate-90' : ''"
+              >
+                <path d="m6 4 4 4-4 4" />
+              </svg>
+              <h2 class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Log</h2>
+            </button>
+            <span
+              data-testid="run-detail-logs-summary"
+              class="min-w-0 truncate font-mono text-[10px] text-gray-500"
+              :title="logSummary"
+              >{{ logSummary }}</span
+            >
+          </div>
+          <div v-if="logsOpen" data-testid="run-detail-logs-body">
+            <div class="mt-1 flex min-w-0 items-center justify-end gap-1">
               <button
                 type="button"
                 data-testid="run-detail-logs-all"
@@ -1149,63 +1270,63 @@ onBeforeUnmount(() => {
                 class="w-32 rounded border border-gray-300 bg-white px-1.5 py-0.5 font-mono text-[10px] text-gray-700 placeholder:text-gray-400 focus:border-gray-400 focus:outline-none"
               />
             </div>
-          </div>
-          <div
-            v-if="logsAll && mergedLog.length > 0"
-            ref="mergedLogElement"
-            data-testid="run-detail-logs-merged"
-            class="mt-1 max-h-56 overflow-auto font-mono text-[11px] text-gray-700"
-            @scroll="measureMergedLog"
-          >
-            <div aria-hidden="true" :style="{ height: `${mergedLogSlice.window.topPad}px` }" />
-            <pre class="w-max min-w-full whitespace-pre leading-4">{{ mergedLogSlice.text }}</pre>
-            <div aria-hidden="true" :style="{ height: `${mergedLogSlice.window.bottomPad}px` }" />
-          </div>
-          <p
-            v-else-if="logsAll && mergedLogEmpty"
-            data-testid="run-detail-log-empty"
-            class="mt-1 text-gray-500"
-          >
-            No matching lines.
-          </p>
-          <p v-else-if="logsAll" class="mt-1 text-gray-500">No log lines.</p>
-          <template v-else>
-          <div v-if="logFiles.length > 0" class="mt-1 flex flex-wrap gap-1">
-            <button
-              v-for="file in logFiles"
-              :key="file"
-              type="button"
-              :data-testid="`run-detail-log-file-${file.replace(/[^a-zA-Z0-9_-]+/g, '-')}`"
-              class="rounded border px-1 py-0.5 font-mono text-[10px]"
-              :class="
-                logFileActive(file)
-                  ? 'border-blue-300 bg-blue-50 text-blue-700'
-                  : 'border-gray-300 bg-white text-gray-600 hover:border-gray-400'
-              "
-              :title="`Filter by ${file}`"
-              @click="useLogFile(file)"
+            <div
+              v-if="logsAll && mergedLog.length > 0"
+              ref="mergedLogElement"
+              data-testid="run-detail-logs-merged"
+              class="mt-1 max-h-56 overflow-auto font-mono text-[11px] text-gray-700"
+              @scroll="measureMergedLog"
             >
-              {{ file }}
-            </button>
+              <div aria-hidden="true" :style="{ height: `${mergedLogSlice.window.topPad}px` }" />
+              <pre class="w-max min-w-full whitespace-pre leading-4">{{ mergedLogSlice.text }}</pre>
+              <div aria-hidden="true" :style="{ height: `${mergedLogSlice.window.bottomPad}px` }" />
+            </div>
+            <p
+              v-else-if="logsAll && mergedLogEmpty"
+              data-testid="run-detail-log-empty"
+              class="mt-1 text-gray-500"
+            >
+              No matching lines.
+            </p>
+            <p v-else-if="logsAll" class="mt-1 text-gray-500">No log lines.</p>
+            <template v-else>
+              <div v-if="logFiles.length > 0" class="mt-1 flex flex-wrap gap-1">
+                <button
+                  v-for="file in logFiles"
+                  :key="file"
+                  type="button"
+                  :data-testid="`run-detail-log-file-${file.replace(/[^a-zA-Z0-9_-]+/g, '-')}`"
+                  class="rounded border px-1 py-0.5 font-mono text-[10px]"
+                  :class="
+                    logFileActive(file)
+                      ? 'border-blue-300 bg-blue-50 text-blue-700'
+                      : 'border-gray-300 bg-white text-gray-600 hover:border-gray-400'
+                  "
+                  :title="`Filter by ${file}`"
+                  @click="useLogFile(file)"
+                >
+                  {{ file }}
+                </button>
+              </div>
+              <div
+                v-if="filteredLog.length > 0"
+                ref="fileLogElement"
+                data-testid="run-detail-log-lines"
+                class="mt-1 max-h-56 overflow-auto font-mono text-[11px] text-gray-700"
+                @scroll="measureFileLog"
+              >
+                <div aria-hidden="true" :style="{ height: `${fileLogSlice.window.topPad}px` }" />
+                <pre class="w-max min-w-full whitespace-pre leading-4">{{ fileLogSlice.text }}</pre>
+                <div aria-hidden="true" :style="{ height: `${fileLogSlice.window.bottomPad}px` }" />
+              </div>
+              <p v-else-if="logEmpty" data-testid="run-detail-log-empty" class="mt-1 text-gray-500">
+                No matching lines.
+              </p>
+              <p v-else class="mt-1 text-gray-500">
+                {{ logFiles.length > 0 ? 'No aggregated log lines.' : 'No log lines.' }}
+              </p>
+            </template>
           </div>
-          <div
-            v-if="filteredLog.length > 0"
-            ref="fileLogElement"
-            data-testid="run-detail-log-lines"
-            class="mt-1 max-h-56 overflow-auto font-mono text-[11px] text-gray-700"
-            @scroll="measureFileLog"
-          >
-            <div aria-hidden="true" :style="{ height: `${fileLogSlice.window.topPad}px` }" />
-            <pre class="w-max min-w-full whitespace-pre leading-4">{{ fileLogSlice.text }}</pre>
-            <div aria-hidden="true" :style="{ height: `${fileLogSlice.window.bottomPad}px` }" />
-          </div>
-          <p v-else-if="logEmpty" data-testid="run-detail-log-empty" class="mt-1 text-gray-500">
-            No matching lines.
-          </p>
-          <p v-else class="mt-1 text-gray-500">
-            {{ logFiles.length > 0 ? 'No aggregated log lines.' : 'No log lines.' }}
-          </p>
-          </template>
         </section>
 
         <section data-testid="run-detail-dead-letters" class="mt-3">
@@ -1221,112 +1342,6 @@ onBeforeUnmount(() => {
           <p v-else class="mt-1 text-gray-500">None.</p>
         </section>
 
-        <section
-          v-if="debug"
-          data-testid="run-detail-debug"
-          class="mt-3 rounded-md border border-amber-300 bg-amber-50/70 p-2 text-[11px]"
-        >
-          <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 class="font-semibold uppercase tracking-wide text-amber-700">Replay snapshot</h2>
-            <span data-testid="run-detail-debug-at" class="font-mono text-[10px] text-gray-500">{{
-              debug.at
-            }}</span>
-          </div>
-          <p
-            data-testid="run-detail-debug-step"
-            class="mt-0.5 whitespace-pre-wrap break-words font-mono text-gray-700"
-            :title="debugStepText"
-          >
-            {{ debugStepText }}
-          </p>
-          <div class="mt-1 flex items-center justify-end gap-1 text-[10px]">
-            <button
-              type="button"
-              data-testid="run-detail-debug-view-pretty"
-              class="rounded border px-1 py-0.5"
-              :class="
-                debugView === 'pretty'
-                  ? 'border-amber-400 bg-white text-amber-800'
-                  : 'border-amber-200 text-gray-500'
-              "
-              @click="debugView = 'pretty'"
-            >
-              Pretty
-            </button>
-            <button
-              type="button"
-              data-testid="run-detail-debug-view-diff"
-              class="rounded border px-1 py-0.5"
-              :class="
-                debugView === 'diff'
-                  ? 'border-amber-400 bg-white text-amber-800'
-                  : 'border-amber-200 text-gray-500'
-              "
-              @click="debugView = 'diff'"
-            >
-              Diff
-            </button>
-            <button
-              type="button"
-              data-testid="run-detail-debug-view-raw"
-              class="rounded border px-1 py-0.5"
-              :class="
-                debugView === 'raw'
-                  ? 'border-amber-400 bg-white text-amber-800'
-                  : 'border-amber-200 text-gray-500'
-              "
-              @click="debugView = 'raw'"
-            >
-              Raw
-            </button>
-          </div>
-          <div
-            v-if="debugView !== 'diff'"
-            data-testid="run-detail-debug-fields"
-            :data-view-mode="debugView"
-            class="mt-2 grid grid-cols-1 items-start gap-2 md:grid-cols-2"
-          >
-            <div data-testid="run-detail-debug-before" class="flex min-w-0 flex-col gap-2">
-              <h3 class="font-semibold uppercase tracking-wide text-gray-500">Before (input)</h3>
-              <ExchangeContextView
-                v-if="sides.before"
-                :exchange="sides.before"
-                side="before"
-                :mode="debugView"
-                test-id="run-detail-debug-before"
-              />
-              <p v-else data-testid="run-detail-debug-before-empty" class="mt-1 text-gray-500">
-                Not captured — replay snapshots only record the exchange after the step.
-              </p>
-            </div>
-            <div data-testid="run-detail-debug-after" class="flex min-w-0 flex-col gap-2">
-              <h3 class="font-semibold uppercase tracking-wide text-gray-500">After (output)</h3>
-              <ExchangeContextView
-                v-if="sides.after"
-                :exchange="sides.after"
-                side="after"
-                :mode="debugView"
-                test-id="run-detail-debug-after"
-              />
-              <p v-else class="mt-1 text-gray-500">Not captured.</p>
-            </div>
-          </div>
-          <div v-else data-testid="run-detail-debug-fields" data-view-mode="diff" class="mt-2">
-            <template v-if="sides.before && sides.after">
-              <ExchangeContextView
-                :exchange="sides.after"
-                :compare-with="sides.before"
-                side="after"
-                mode="diff"
-                test-id="run-detail-debug-diff"
-              />
-            </template>
-            <p v-else data-testid="run-detail-debug-diff-empty" class="text-gray-500">
-              Diff needs both sides — this replay snapshot only captured the exchange after the
-              step.
-            </p>
-          </div>
-        </section>
 
       </div>
 
@@ -1431,143 +1446,19 @@ onBeforeUnmount(() => {
               {{ stepTrace.error }}
             </p>
 
-            <div class="mt-2 flex items-center justify-end gap-1 text-[10px]">
-              <button
-                type="button"
-                data-testid="run-step-view-pretty"
-                class="rounded border px-1 py-0.5"
-                :class="
-                  stepView === 'pretty'
-                    ? 'border-gray-400 bg-white text-gray-800'
-                    : 'border-gray-200 text-gray-500'
-                "
-                @click="stepView = 'pretty'"
-              >
-                Pretty
-              </button>
-              <button
-                type="button"
-                data-testid="run-step-view-tree"
-                class="rounded border px-1 py-0.5"
-                :class="
-                  stepView === 'tree'
-                    ? 'border-gray-400 bg-white text-gray-800'
-                    : 'border-gray-200 text-gray-500'
-                "
-                @click="stepView = 'tree'"
-              >
-                Tree
-              </button>
-              <button
-                type="button"
-                data-testid="run-step-view-raw"
-                class="rounded border px-1 py-0.5"
-                :class="
-                  stepView === 'raw'
-                    ? 'border-gray-400 bg-white text-gray-800'
-                    : 'border-gray-200 text-gray-500'
-                "
-                @click="stepView = 'raw'"
-              >
-                Raw
-              </button>
-            </div>
-
-            <div class="mt-2 grid grid-cols-1 gap-2">
-              <div data-testid="run-step-before" class="min-w-0">
-                <h3 class="font-semibold uppercase tracking-wide text-gray-500">
-                  Before (input)
-                </h3>
-                <template v-if="stepSides.before">
-                <h4 class="mt-1 text-[10px] uppercase text-gray-400">Item</h4>
-                <div
-                  data-testid="run-step-before-item"
-                  class="mt-0.5 max-h-56 overflow-auto rounded border border-gray-200 bg-white p-1.5"
-                >
-                  <pre v-if="stepView === 'raw'" class="font-mono">{{ rawJson(stepSides.before.item) }}</pre>
-                  <component
-                    :is="stepValueComponent"
-                    v-else
-                    :value="stepSides.before.item"
-                  />
-                </div>
-                <h4 class="mt-1 text-[10px] uppercase text-gray-400">Meta</h4>
-                <div
-                  data-testid="run-step-before-meta"
-                  class="mt-0.5 max-h-32 overflow-auto rounded border border-gray-200 bg-white p-1.5"
-                >
-                  <pre v-if="stepView === 'raw'" class="font-mono">{{ rawJson(stepSides.before.meta) }}</pre>
-                  <component
-                    :is="stepValueComponent"
-                    v-else
-                    :value="stepSides.before.meta"
-                  />
-                </div>
-                <h4 class="mt-1 text-[10px] uppercase text-gray-400">Variables</h4>
-                <div
-                  data-testid="run-step-before-variables"
-                  class="mt-0.5 max-h-32 overflow-auto rounded border border-gray-200 bg-white p-1.5"
-                >
-                  <pre v-if="stepView === 'raw'" class="font-mono">{{ rawJson(stepSides.before.variables) }}</pre>
-                  <component
-                    :is="stepValueComponent"
-                    v-else
-                    :value="stepSides.before.variables"
-                  />
-                </div>
-                </template>
-                <p v-else data-testid="run-step-before-empty" class="mt-1 text-gray-500">
-                  Not captured.
-                </p>
-              </div>
-              <div data-testid="run-step-after" class="min-w-0">
-                <h3 class="font-semibold uppercase tracking-wide text-gray-500">
-                  After (output)
-                </h3>
-                <template v-if="stepSides.after">
-                <h4 class="mt-1 text-[10px] uppercase text-gray-400">Item</h4>
-                <div
-                  data-testid="run-step-after-item"
-                  class="mt-0.5 max-h-56 overflow-auto rounded border border-gray-200 bg-white p-1.5"
-                >
-                  <pre v-if="stepView === 'raw'" class="font-mono">{{ rawJson(stepSides.after.item) }}</pre>
-                  <component
-                    :is="stepValueComponent"
-                    v-else
-                    :value="stepSides.after.item"
-                  />
-                </div>
-                <h4 class="mt-1 text-[10px] uppercase text-gray-400">Meta</h4>
-                <div
-                  data-testid="run-step-after-meta"
-                  class="mt-0.5 max-h-32 overflow-auto rounded border border-gray-200 bg-white p-1.5"
-                >
-                  <pre v-if="stepView === 'raw'" class="font-mono">{{ rawJson(stepSides.after.meta) }}</pre>
-                  <component
-                    :is="stepValueComponent"
-                    v-else
-                    :value="stepSides.after.meta"
-                  />
-                </div>
-                <h4 class="mt-1 text-[10px] uppercase text-gray-400">Variables</h4>
-                <div
-                  data-testid="run-step-after-variables"
-                  class="mt-0.5 max-h-32 overflow-auto rounded border border-gray-200 bg-white p-1.5"
-                >
-                  <pre v-if="stepView === 'raw'" class="font-mono">{{ rawJson(stepSides.after.variables) }}</pre>
-                  <component
-                    :is="stepValueComponent"
-                    v-else
-                    :value="stepSides.after.variables"
-                  />
-                </div>
-                </template>
-                <p v-else data-testid="run-step-after-empty" class="mt-1 text-gray-500">
-                  Not captured.
-                </p>
-              </div>
-            </div>
-
+            <ValueViewModes
+              v-if="stepSides.before || stepSides.after"
+              class="mt-2"
+              surface="run-step-details"
+              :modes="['pretty', 'diff', 'raw']"
+              :value="stepSides.after ?? stepSides.before"
+              :compare-with="stepSides.before"
+              mode-prefix="run-step-view"
+              test-id="run-step-view"
+            />
+            <p v-else data-testid="run-step-sides-empty" class="mt-2 text-gray-500">
+              No exchange captured for this step.
+            </p>
           </template>
           <p v-else data-testid="run-step-empty" class="text-gray-500">
             No trace for this step (launch the run with tracing enabled).

@@ -95,6 +95,48 @@ describe('SettingsView', () => {
     expect(wrapper.emitted('change')).toEqual([[{ sidebar: { collapsed: true } }]])
   })
 
+  it('renders the memory policy with built-in defaults when the block is absent', () => {
+    const wrapper = mountSettings()
+    expect(input(wrapper, 'settings-memory-keep-alive').value).toBe('5')
+    expect(input(wrapper, 'settings-memory-max-tabs').value).toBe('20')
+    expect(input(wrapper, 'settings-memory-pause').checked).toBe(true)
+  })
+
+  it('renders an explicit memory policy', () => {
+    const wrapper = mountSettings({
+      memory: { keepAliveTabs: 12, maxOpenTabs: 40, pauseBackground: false },
+    })
+    expect(input(wrapper, 'settings-memory-keep-alive').value).toBe('12')
+    expect(input(wrapper, 'settings-memory-max-tabs').value).toBe('40')
+    expect(input(wrapper, 'settings-memory-pause').checked).toBe(false)
+  })
+
+  it('emits clamped memory patches', async () => {
+    const wrapper = mountSettings()
+
+    await wrapper.get('[data-testid="settings-memory-keep-alive"]').setValue('30')
+    await wrapper.get('[data-testid="settings-memory-max-tabs"]').setValue('250')
+    await wrapper.get('[data-testid="settings-memory-pause"]').setValue(false)
+
+    expect(wrapper.emitted('change')).toEqual([
+      [{ memory: { keepAliveTabs: 20 } }],
+      [{ memory: { maxOpenTabs: 100 } }],
+      [{ memory: { pauseBackground: false } }],
+    ])
+  })
+
+  it('clamps memory values up from below the minimum and treats 0 max tabs as unlimited', async () => {
+    const wrapper = mountSettings()
+
+    await wrapper.get('[data-testid="settings-memory-keep-alive"]').setValue('0')
+    await wrapper.get('[data-testid="settings-memory-max-tabs"]').setValue('0')
+
+    expect(wrapper.emitted('change')).toEqual([
+      [{ memory: { keepAliveTabs: 1 } }],
+      [{ memory: { maxOpenTabs: 0 } }],
+    ])
+  })
+
   it('renders the current global run policy', () => {
     const wrapper = mountSettings({
       policies: {

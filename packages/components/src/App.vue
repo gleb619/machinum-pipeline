@@ -17,6 +17,7 @@ import ToastRow from './components/ToastRow.vue'
 import {
   type PipelineInfo,
   type RunInfo,
+  type ToolRunRequest,
   type ToolRunResult,
   fetchRouterCost,
   listPipelines,
@@ -32,6 +33,7 @@ import { installDirtyGuard } from './lib/dirty-guard'
 import { type NotificationSeverity, useNotifications } from './lib/notifications'
 import { activeProjectId, navigateToProject } from './lib/project'
 import { type ProjectOption, fetchProjects } from './lib/projects-api'
+import { readCachedToolRun, readToolRunRequest, rememberToolRun } from './lib/tool-run-cache'
 import type { LiveState } from './lib/transport/live'
 import {
   type LiveRun,
@@ -44,6 +46,7 @@ import {
 } from './lib/transport/live-runs'
 import type { UiSettingsPatch } from './lib/ui-settings'
 import { type AutosaveMode, type UiMode, createUiSettingsStore } from './lib/ui-settings'
+import { provideUiSettings } from './lib/ui-settings-context'
 import EditorPane from './panes/EditorPane.vue'
 import GraphPane from './panes/GraphPane.vue'
 import GraphRunDialog from './panes/GraphRunDialog.vue'
@@ -98,14 +101,14 @@ import { type WorkspaceHistory, type WorkspaceHolder, useWorkspace } from './wor
  */
 
 /**
- * §10.9 rule 6: at most 5 cached document tabs; the oldest clean background one goes first.
+ * §10.9 rule 6 fallback: at most 5 cached document tabs when `settings.ui.memory.keepAliveTabs`
+ * is absent. The live cap lives in the durable UI settings (Settings → Memory, 1-20).
  *
  * Memory guard: every cached tab keeps a live component instance (and, for editor tabs, a Monaco
  * editor; for run tabs, a Vue Flow graph plus its timers). Two caches share this cap, so the
- * practical ceiling is 10 live screens instead of 20. Raising it multiplies RAM per open project.
+ * practical ceiling is twice the configured value. Raising it multiplies RAM per open project.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-const KEEP_ALIVE_MAX = 5
+const KEEP_ALIVE_FALLBACK = 5
 
 /**
  * Feature views land in parallel slices. `import.meta.glob` keeps this shell compiling while a
@@ -166,9 +169,17 @@ const browserHistory: WorkspaceHistory = {
   },
 }
 
+/** Live `settings.ui.memory` policy; read lazily so a Settings change applies immediately. */
+function isEvictableTab(tab: TabRef): boolean {
+  if (!tab.id.startsWith('pipeline:')) return true
+  return dirtyPipelines.value[tab.id.slice('pipeline:'.length)] !== true
+}
+
 const workspace = useWorkspace({
   holder,
   history: browserHistory,
+  maxTabs: () => ui.memory.maxOpenTabs,
+  canEvict: isEvictableTab,
   onChange: (next) => {
     saveWorkspace(next)
   },
@@ -202,6 +213,12 @@ const notifications = useNotifications()
  */
 const uiStore = createUiSettingsStore()
 const ui = uiStore.settings
+// Every descendant viewer/drawer reads the same durable document (views, drawer sizes, memory).
+provideUiSettings(uiStore)
+
+/** `KeepAlive` cap for both caches (editor + view), driven by Settings → Memory. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const keepAliveMax = computed(() => ui.memory?.keepAliveTabs ?? KEEP_ALIVE_FALLBACK)
 
 const pipelines = ref<PipelineInfo[]>([])
 const runs = ref<RunInfo[]>([])
@@ -219,6 +236,8 @@ const live = ref<LiveState | undefined>(undefined)
 interface ToolRunEntry {
   result: ToolRunResult
   input: unknown
+  /** Request that produced `result`; persisted so a reloaded tab can refresh itself. */
+  request: ToolRunRequest
 }
 const toolRuns = ref<Record<string, ToolRunEntry>>({})
 const lastToolRunId = ref<string | null>(null)
@@ -242,8 +261,16 @@ const activeProps = computed<Record<string, unknown>>(() => {
   if (tab.id.startsWith('pipeline:')) return { label: 'Editor pane loads in T267.' }
   if (tab.id.startsWith('run:')) return { runId: tab.id.slice('run:'.length) }
   if (tab.id.startsWith('tool:')) {
-    const entry = toolRuns.value[tab.id.slice('tool:'.length)]
-    return { result: entry?.result ?? null, input: entry?.input }
+    const toolRunId = tab.id.slice('tool:'.length)
+    const entry = toolRuns.value[toolRunId]
+    // `request` is undefined after a reload (result is gone too); ToolRunView then falls back to
+    // the persisted cache in `lib/tool-run-cache` using this id.
+    return {
+      result: entry?.result ?? null,
+      input: entry?.input,
+      toolRunId,
+      request: entry?.request,
+    }
   }
   if (tab.kind === 'view') {
     const name = viewNameFromId(tab.id)
@@ -394,6 +421,9 @@ const toolbarTarget = computed<ToolbarTarget | null>(() => {
     const runId = tab.id.slice('run:'.length)
     return { kind: 'run', ref: runId, state: runStates.value[runId] }
   }
+  if (tab.id.startsWith('tool:')) {
+    return { kind: 'tool', ref: tab.id.slice('tool:'.length) }
+  }
   return null
 })
 
@@ -506,6 +536,10 @@ async function onRun(): Promise<void> {
     await startPipeline(target.ref)
     return
   }
+  if (target.kind === 'tool') {
+    await onToolRerun(target.ref)
+    return
+  }
   if (target.state !== 'done' && target.state !== 'failed') return
   const run = runs.value.find((entry) => entry.id === target.ref)
   if (!run?.pipelineFile) {
@@ -528,6 +562,34 @@ async function onRun(): Promise<void> {
     run.pipelineFile,
     exportName && exportName !== 'default' ? { pipelineName: exportName } : {},
   )
+}
+
+/**
+ * Toolbar Run on a `tool:<id>` tab: replay the invocation with its persisted request. The cache is
+ * the only source because the in-memory result is gone after a reload; without it we explain why
+ * instead of invoking the tool with a guessed envelope.
+ */
+async function onToolRerun(toolRunId: string): Promise<void> {
+  const request = readToolRunRequest(toolRunId) ?? readCachedToolRun(toolRunId)?.request
+  if (!request) {
+    const message = 'No saved request for this tool run, so it cannot be re-run.'
+    showToast(message, 'warning')
+    notifications.push({
+      severity: 'warning',
+      title: 'Tool run unavailable',
+      message,
+      source: 'tool',
+      transient: true,
+    })
+    return
+  }
+  const newId = await onGraphToolRun({
+    declared: request.declared,
+    ...(request.pipelineName ? { pipelineName: request.pipelineName } : {}),
+    toolName: request.toolName,
+    json: JSON.stringify(request.input ?? null),
+  })
+  if (newId) workspace.openTab(toolTab(newId))
 }
 
 /** Graph node menu: run one child pipeline of a process, optionally with tool args/JSON input. */
@@ -664,7 +726,7 @@ async function onGraphToolRun(payload: {
     notifyFailure('Tool run failed', new Error('Invalid JSON input'), 'tool')
     return null
   }
-  const request = {
+  const request: ToolRunRequest = {
     declared,
     toolName: payload.toolName,
     input,
@@ -673,7 +735,9 @@ async function onGraphToolRun(payload: {
   lastToolError.value = null
   try {
     const result = await runTool(request)
-    toolRuns.value = { ...toolRuns.value, [result.id]: { result, input } }
+    toolRuns.value = { ...toolRuns.value, [result.id]: { result, input, request } }
+    // Persist request + result by id and in the per-tool history (best-effort, never throws).
+    rememberToolRun(request, result)
     lastToolRunId.value = result.id
     lastToolResult.value = result
     showToast(`Tool ${result.toolName} ran in ${result.durationMs}ms`, 'success')
@@ -1325,7 +1389,7 @@ onBeforeUnmount(() => {
               :min-size="25"
             >
               <div data-testid="main-pane" class="h-full overflow-hidden">
-                <KeepAlive :max="KEEP_ALIVE_MAX">
+                <KeepAlive :max="keepAliveMax">
                   <EditorPane
                     v-if="activePipeline"
                     ref="editorRef"
@@ -1362,7 +1426,7 @@ onBeforeUnmount(() => {
                       Back to Runs
                     </button>
                   </div>
-                  <KeepAlive v-else :max="KEEP_ALIVE_MAX">
+                  <KeepAlive v-else :max="keepAliveMax">
                     <component
                       :is="activeComponent"
                       :key="activeTab?.id ?? 'view:pipelines'"

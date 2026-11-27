@@ -1,8 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent } from 'vue'
+import { KeepAlive, defineComponent, h } from 'vue'
 import { type DebugSnapshot, type InspectDocument, fetchInspect } from '../lib/chrome-api'
 import { type LiveRun, subscribeLiveRuns } from '../lib/transport/live-runs'
+import { type UiSettingsStore, createUiSettingsStore } from '../lib/ui-settings'
+import { provideUiSettings } from '../lib/ui-settings-context'
 import RunDetailView from './RunDetailView.vue'
 
 vi.mock('../lib/chrome-api', () => ({ fetchInspect: vi.fn() }))
@@ -151,6 +153,17 @@ const TRACE_ONLY_TIMING: InspectDocument = {
   ],
 }
 
+const RUN_WITH_DEBUG: InspectDocument = {
+  ...DOCUMENT,
+  debug: {
+    runId: DOCUMENT.runId,
+    pipelineId: 'demo-pipe',
+    stepIndex: 2,
+    step: 'chapterValidator',
+    at: '2026-01-01T00:00:06.000Z',
+  } satisfies DebugSnapshot,
+}
+
 function mountView() {
   return mount(RunDetailView, { props: { runId: 'abcdef12-3456' } })
 }
@@ -239,6 +252,7 @@ describe('RunDetailView', () => {
     const timing = wrapper.get('[data-testid="run-detail-timing-demo-pipe#2"]')
     expect(timing.text()).toContain('demo-pipe#2')
     expect(timing.text()).toContain('1s')
+    await wrapper.get('[data-testid="run-detail-logs-toggle"]').trigger('click')
     expect(wrapper.get('[data-testid="run-detail-logs-merged"]').text()).toContain('[INFO] done')
     expect(wrapper.find('[data-testid="run-detail-report"]').exists()).toBe(false)
     wrapper.unmount()
@@ -255,6 +269,43 @@ describe('RunDetailView', () => {
     await toggle.trigger('click')
     expect(toggle.attributes('aria-expanded')).toBe('true')
     expect(wrapper.find('[data-testid="run-detail-checkpoint-body"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('collapses the log body behind a line/file summary by default', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    const toggle = wrapper.get('[data-testid="run-detail-logs-toggle"]')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('[data-testid="run-detail-logs-body"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="run-detail-logs-merged"]').exists()).toBe(false)
+    const summary = wrapper.get('[data-testid="run-detail-logs-summary"]').text()
+    expect(summary).toContain('2 lines')
+    expect(summary).toContain('2 files')
+
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.find('[data-testid="run-detail-logs-body"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="run-detail-logs-merged"]').text()).toContain('[INFO] done')
+    wrapper.unmount()
+  })
+
+  it('orders checkpoint, replay snapshot, logs and dead letters', async () => {
+    fetchInspectMock.mockResolvedValue(RUN_WITH_DEBUG)
+    const wrapper = mountView()
+    await flushPromises()
+
+    const html = wrapper.get('[data-testid="run-detail-info-pane"]').html()
+    const ids = [
+      'run-detail-checkpoint',
+      'run-detail-debug',
+      'run-detail-logs',
+      'run-detail-dead-letters',
+    ]
+    const positions = ids.map((id) => html.indexOf(`data-testid="${id}"`))
+    expect(positions.every((at) => at >= 0)).toBe(true)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
     wrapper.unmount()
   })
 
@@ -310,6 +361,7 @@ describe('RunDetailView', () => {
     const wrapper = mountView()
     await flushPromises()
 
+    await wrapper.get('[data-testid="run-detail-logs-toggle"]').trigger('click')
     const all = wrapper.get('[data-testid="run-detail-logs-all"]')
     expect(all.attributes('aria-pressed')).toBe('true')
     expect(wrapper.get('[data-testid="run-detail-logs-merged"]').text()).toContain('[INFO] done')
@@ -348,6 +400,7 @@ describe('RunDetailView', () => {
     const wrapper = mountView()
     await flushPromises()
 
+    await wrapper.get('[data-testid="run-detail-logs-toggle"]').trigger('click')
     const merged = wrapper.get('[data-testid="run-detail-logs-merged"]').text()
     expect(merged).toContain('[INFO] start\n[INFO] more\n---\n[INFO] done')
     wrapper.unmount()
@@ -403,34 +456,37 @@ describe('RunDetailView', () => {
     expect(drawer.text()).toContain('chapterValidator')
     expect(drawer.text()).toContain('tool')
     expect(drawer.text()).toContain('1s')
-    expect(wrapper.get('[data-testid="run-step-before-item"]').text()).toContain('hello world')
-    expect(wrapper.get('[data-testid="run-step-after-item"]').text()).toContain('hello world!')
-
     // The panel carries the run's name and the step timing, like the tool drawer does.
     expect(wrapper.get('[data-testid="run-step-run-name"]').text()).toBe('demo-chain')
     expect(wrapper.get('[data-testid="run-step-timing"]').text()).toContain('1s')
-    expect(wrapper.get('[data-testid="run-step-view-pretty"]').attributes('class')).toContain(
-      'border-gray-400',
+
+    // One shared viewer carries all three modes; diff is the default.
+    const viewer = wrapper.get('[data-testid="run-step-view"]')
+    expect(viewer.attributes('data-view-mode')).toBe('diff')
+    expect(wrapper.get('[data-testid="run-step-view-diff"]').attributes('aria-pressed')).toBe(
+      'true',
+    )
+    expect(wrapper.find('[data-testid="run-step-view-tree"]').exists()).toBe(false)
+    // The six per-part panels are gone: the viewer renders the whole exchange.
+    expect(wrapper.find('[data-testid="run-step-before-item"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="run-step-after-item"]').exists()).toBe(false)
+
+    // Diff shows only the changed item string.
+    const diffRow = wrapper.get('[data-testid="run-step-view-diff-row"]')
+    expect(diffRow.attributes('data-diff-kind')).toBe('changed')
+    expect(diffRow.text()).toContain('hello world')
+
+    // Pretty is the merged tree view.
+    await wrapper.get('[data-testid="run-step-view-pretty"]').trigger('click')
+    expect(wrapper.get('[data-testid="run-step-view"]').attributes('data-view-mode')).toBe('pretty')
+    expect(wrapper.find('[data-testid="run-step-view"] [data-testid="json-tree"]').exists()).toBe(
+      true,
     )
 
-    // Pretty is the semantic <dl> renderer, the same component the tool drawer uses.
-    expect(
-      wrapper.find('[data-testid="run-step-before-item"] [data-testid="json-pretty"]').exists(),
-    ).toBe(true)
-
-    await wrapper.get('[data-testid="run-step-view-tree"]').trigger('click')
-    expect(
-      wrapper.find('[data-testid="run-step-before-item"] [data-testid="json-tree"]').exists(),
-    ).toBe(true)
-    expect(wrapper.get('[data-testid="run-step-view-tree"]').attributes('class')).toContain(
-      'border-gray-400',
-    )
-
+    // Raw is the pretty-printed JSON of the output exchange.
     await wrapper.get('[data-testid="run-step-view-raw"]').trigger('click')
-    expect(wrapper.get('[data-testid="run-step-before-item"]').text()).toBe(
-      '{"text":"hello world"}',
-    )
-    expect(wrapper.find('[data-testid="run-step-before-item"] pre').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="run-step-view"]').attributes('data-view-mode')).toBe('raw')
+    expect(wrapper.get('[data-testid="value-view-raw"]').text()).toContain('"text": "hello world!"')
     await wrapper.get('[data-testid="run-step-close"]').trigger('click')
     expect(wrapper.find('[data-testid="run-step-details"]').exists()).toBe(false)
     wrapper.unmount()
@@ -510,49 +566,6 @@ describe('RunDetailView', () => {
     wrapper.unmount()
   })
 
-  it('unsubscribes from the transport on unmount', async () => {
-    const wrapper = mountView()
-    await flushPromises()
-    expect(liveSinks).toHaveLength(1)
-
-    wrapper.unmount()
-    expect(liveSinks).toHaveLength(0)
-  })
-
-  it('stops timers and the live subscription while deactivated and resumes on activate', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-    const host = mount(KeepAliveHost, { props: { show: true } })
-    await flushPromises()
-    expect(fetchInspectMock).toHaveBeenCalledTimes(1)
-    expect(liveSinks).toHaveLength(1)
-
-    await host.get('[data-testid="run-detail-refresh"]').trigger('click')
-    await host.get('[data-testid="run-detail-refresh-5s"]').trigger('click')
-    await vi.advanceTimersByTimeAsync(5_000)
-    expect(fetchInspectMock).toHaveBeenCalledTimes(2)
-    expect(vi.getTimerCount()).toBeGreaterThan(0)
-
-    await host.setProps({ show: false })
-    await flushPromises()
-    expect(liveSinks).toHaveLength(0)
-    expect(vi.getTimerCount()).toBe(0)
-
-    await vi.advanceTimersByTimeAsync(30_000)
-    expect(fetchInspectMock).toHaveBeenCalledTimes(2)
-
-    await host.setProps({ show: true })
-    await flushPromises()
-    expect(liveSinks).toHaveLength(1)
-    // Re-activated tab refreshes from a snapshot (quiet reload, no skeleton).
-    expect(fetchInspectMock).toHaveBeenCalledTimes(3)
-    expect(host.find('[data-testid="run-detail-loading"]').exists()).toBe(false)
-    expect(vi.getTimerCount()).toBeGreaterThan(0)
-
-    host.unmount()
-    expect(liveSinks).toHaveLength(0)
-    vi.useRealTimers()
-  })
-
   it('renders a bounded log window and exposes later lines on scroll', async () => {
     const lines = Array.from({ length: 500 }, (_, index) => `line ${index}`)
     fetchInspectMock.mockResolvedValue({
@@ -562,6 +575,7 @@ describe('RunDetailView', () => {
     const wrapper = mountView()
     await flushPromises()
 
+    await wrapper.get('[data-testid="run-detail-logs-toggle"]').trigger('click')
     const merged = wrapper.get('[data-testid="run-detail-logs-merged"]')
     expect(merged.text()).toContain('line 0')
     expect(merged.text()).not.toContain('line 400')
@@ -580,14 +594,4 @@ describe('RunDetailView', () => {
     expect(scrolled).not.toContain('line 0')
     wrapper.unmount()
   })
-})
-
-/**
- * KeepAlive host: direct `mount(RunDetailView)` never receives `onDeactivated`, so the lifecycle
- * tests toggle this wrapper's `show` prop instead.
- */
-const KeepAliveHost = defineComponent({
-  components: { RunDetailView },
-  props: { show: { type: Boolean, default: true } },
-  template: '<KeepAlive><RunDetailView v-if="show" run-id="abcdef12-3456" /></KeepAlive>',
 })

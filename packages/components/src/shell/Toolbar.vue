@@ -66,10 +66,19 @@ function isFinished(state: string | undefined): boolean {
 const canRun = computed(() => {
   const target = props.target
   if (!target) return false
+  if (target.kind === 'tool') return true
   return target.kind === 'pipeline' || isFinished(target.state)
 })
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const runLabel = computed(() => (props.target?.kind === 'run' ? 'Run again' : BUTTONS.run))
+const runLabel = computed(() => {
+  if (props.target?.kind === 'tool') return 'Rerun'
+  return props.target?.kind === 'run' ? 'Run again' : BUTTONS.run
+})
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const runMode = computed(() => {
+  if (props.target?.kind === 'tool') return 'tool-rerun'
+  return props.target?.kind === 'run' ? 'rerun' : 'run'
+})
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const canPause = computed(() => props.target?.kind === 'run' && props.target.state === 'running')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -195,7 +204,7 @@ function hint(label: string, shortcut: string): string {
         type="button"
         data-testid="toolbar-run"
         :disabled="!canRun"
-        :data-run-mode="target?.kind === 'run' ? 'rerun' : 'run'"
+        :data-run-mode="runMode"
         :class="[BASE, GREEN]"
         :title="hint(runLabel, HOTKEYS.run)"
         :data-tooltip="hint(runLabel, HOTKEYS.run)"

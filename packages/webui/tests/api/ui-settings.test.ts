@@ -134,10 +134,76 @@ describe('PUT /api/ui/settings', () => {
       { ui: { sidebar: { collapsed: 'yes' } } },
       { ui: { sidebar: { panel: 'nowhere' } } },
       { ui: { editor: [] } },
+      { ui: { views: 'nope' } },
+      { ui: { views: { tool: 'huge' } } },
+      { ui: { views: { '': 'raw' } } },
+      { ui: { drawerSizes: [] } },
+      { ui: { drawerSizes: { run: 'lg' } } },
+      { ui: { drawerSizes: { '': 'sm' } } },
+      { ui: { memory: 'nope' } },
+      { ui: { memory: { keepAliveTabs: 'many' } } },
+      { ui: { memory: { maxOpenTabs: 'lots' } } },
+      { ui: { memory: { pauseBackground: 'yes' } } },
     ]) {
       const response = await put(handle, body)
       expect(response.status, JSON.stringify(body)).toBe(400)
     }
+  })
+
+  it('persists view modes, drawer sizes and memory under one document', async () => {
+    const { root, handle } = await startProject({ 'mt.json': JSON.stringify({}) })
+
+    const first = await put(handle, {
+      ui: {
+        views: { 'run-detail-debug': 'diff', tool: 'raw' },
+        drawerSizes: { history: 'xl' },
+        memory: { keepAliveTabs: 4, maxOpenTabs: 30, pauseBackground: false },
+      },
+    })
+    expect(first.status).toBe(200)
+    expect(await first.json()).toEqual({
+      ui: {
+        views: { 'run-detail-debug': 'diff', tool: 'raw' },
+        drawerSizes: { history: 'xl' },
+        memory: { keepAliveTabs: 4, maxOpenTabs: 30, pauseBackground: false },
+      },
+    })
+
+    // A later patch deep-merges: other surfaces/drawers/memory fields survive.
+    const second = await put(handle, {
+      ui: { views: { tool: 'pretty' }, drawerSizes: { run: 'sm' } },
+    })
+    expect(second.status).toBe(200)
+    const merged = {
+      views: { 'run-detail-debug': 'diff', tool: 'pretty' },
+      drawerSizes: { history: 'xl', run: 'sm' },
+      memory: { keepAliveTabs: 4, maxOpenTabs: 30, pauseBackground: false },
+    }
+    expect(await second.json()).toEqual({ ui: merged })
+    expect((await readConfig(root)).settings).toEqual({ ui: merged })
+
+    const get = await fetch(`${handle.url}/api/ui/settings`)
+    expect(await get.json()).toEqual({ ui: merged })
+  })
+
+  it('clamps memory limits', async () => {
+    const { root, handle } = await startProject({ 'mt.json': JSON.stringify({}) })
+
+    const response = await put(handle, {
+      ui: { memory: { keepAliveTabs: 0, maxOpenTabs: 500 } },
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      ui: { memory: { keepAliveTabs: 1, maxOpenTabs: 100 } },
+    })
+
+    const unlimited = await put(handle, { ui: { memory: { maxOpenTabs: 0 } } })
+    expect(await unlimited.json()).toEqual({
+      ui: { memory: { keepAliveTabs: 1, maxOpenTabs: 0 } },
+    })
+    expect((await readConfig(root)).settings).toEqual({
+      ui: { memory: { keepAliveTabs: 1, maxOpenTabs: 0 } },
+    })
   })
 
   it('surfaces a malformed existing mt.json as 500 instead of overwriting it', async () => {

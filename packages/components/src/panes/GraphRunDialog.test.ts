@@ -414,13 +414,12 @@ describe('GraphRunDialog', () => {
     expect(wrapper.html()).not.toMatch(/\\u[0-9a-fA-F]{4}/)
   })
 
-  it('forwards the embedded ToolRunView Again to the form without re-running', async () => {
+  it('hides the embedded ToolRunView Again in the drawer and keeps the dialog Again', async () => {
     const wrapper = mount(GraphRunDialog, {
       props: { node: { name: 'translate', args: ARGS }, open: true, result: RESULT },
     })
-    await wrapper
-      .get('[data-testid="tool-run-view"] [data-testid="tool-run-again"]')
-      .trigger('click')
+    expect(wrapper.find('[data-testid="tool-run-again"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="graph-run-dialog-again"]').trigger('click')
 
     expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('form')
     expect(wrapper.emitted('run')).toBeUndefined()

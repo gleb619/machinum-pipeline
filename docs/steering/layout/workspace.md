@@ -54,8 +54,9 @@ Rules:
    else the left; closing the last tab opens `view:pipelines` — the workspace is never empty. Closing a `run:` tab
    drops its SSE subscription; dirty `pipeline:` tabs confirm first.
 6. **Keep-alive.** Switching tabs preserves scroll, filters, editor buffer/cursor and subscriptions. Web:
-   `<KeepAlive>` over the tab views with a bounded LRU (max 5 `doc` tabs, oldest clean background tab evicted on the
-   6th open) as a memory guard. TUI: components stay mounted; view state lives in the store, not in the widget.
+   `<KeepAlive>` over the tab views with a bounded LRU controlled by `settings.ui.memory.keepAliveTabs` (default 5,
+   oldest clean background tab evicted on the next open). `memory.maxOpenTabs` (default 20, 0 = unlimited) closes
+   the oldest non-active, non-dirty tab first; `memory.pauseBackground` pauses hidden run tabs. TUI: components stay mounted; view state lives in the store, not in the widget.
 7. **Refresh budget.** Run state arrives over the shared live feed (`api/live/*`, T441): one transport per tab,
    `sse` then `poll`, and the §6 cadence (3 s active, 30 s idle) exists only as the `offline` fallback. A view
    refetches when a pushed snapshot's `rev` for its run changed, so an unchanged run costs nothing. Background tabs

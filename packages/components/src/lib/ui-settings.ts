@@ -14,6 +14,28 @@ import { VIEW_TITLES, type ViewName } from '../workspace/routes'
 export type UiMode = 'editor' | 'split' | 'flow'
 
 /**
+ * Rendering mode for a value viewer (exchanges, tool runs). `diff` is the default because the
+ * question behind these panels is almost always "what changed?"; `pretty` is the merged tree
+ * view; `raw` is pretty-printed JSON.
+ */
+export type ViewMode = 'pretty' | 'diff' | 'raw'
+
+export const VIEW_MODES: readonly ViewMode[] = ['pretty', 'diff', 'raw']
+
+export function isViewMode(value: unknown): value is ViewMode {
+  return typeof value === 'string' && (VIEW_MODES as readonly string[]).includes(value)
+}
+
+/** Drawer width mode (`sm` / `md` / `xl`), shared by every right-hand drawer. */
+export type DrawerSize = 'sm' | 'md' | 'xl'
+
+export const DRAWER_SIZES: readonly DrawerSize[] = ['sm', 'md', 'xl']
+
+export function isDrawerSizeValue(value: unknown): value is DrawerSize {
+  return typeof value === 'string' && (DRAWER_SIZES as readonly string[]).includes(value)
+}
+
+/**
  * When the editor writes a dirty buffer to disk (`settings.ui.editor.autosave`).
  *
  * `manual` is the default: only an explicit Save (button, footer or `Ctrl/Cmd+S`) writes.
@@ -48,13 +70,40 @@ export interface UiEditorSettings {
   [key: string]: unknown
 }
 
+/** Memory / tab-retention policy; all three fields are clamped by the normalizer. */
+export interface UiMemorySettings {
+  /** Number of tabs kept alive in the `KeepAlive` caches (1-20). */
+  keepAliveTabs: number
+  /** Maximum simultaneously open document/run tabs (0 = unlimited, max 100). */
+  maxOpenTabs: number
+  /** Pause timers, polling and SSE while a tab is hidden. */
+  pauseBackground: boolean
+}
+
+/**
+ * Durable shell document. `views` / `drawerSizes` / `memory` are optional in the *type* so older
+ * hand-built fixtures stay valid; {@link normalizeUiSettings} always materializes them, which is
+ * why the store exposes {@link NormalizedUiSettings}.
+ */
 export interface UiSettings {
   mode: UiMode
   split: number
   sidebar: UiSidebar
   editor: UiEditorSettings
+  /** Per-surface viewer mode, e.g. `{ 'run-detail-debug': 'diff' }`. */
+  views?: Record<string, ViewMode>
+  /** Per-drawer width, e.g. `{ history: 'xl' }`. */
+  drawerSizes?: Record<string, DrawerSize>
+  memory?: UiMemorySettings
   /** Flow policy overrides (T407): `{ global, nodes: { [nodeId]: ... } }`. */
   policies: Record<string, unknown>
+}
+
+/** A document after {@link normalizeUiSettings}: every optional block is present. */
+export interface NormalizedUiSettings extends UiSettings {
+  views: Record<string, ViewMode>
+  drawerSizes: Record<string, DrawerSize>
+  memory: UiMemorySettings
 }
 
 export interface UiSettingsPatch {
@@ -62,6 +111,11 @@ export interface UiSettingsPatch {
   split?: number
   sidebar?: Partial<UiSidebar>
   editor?: Record<string, unknown>
+  /** Deep-merged: one surface keeps every other surface's mode. */
+  views?: Record<string, ViewMode>
+  /** Deep-merged: one drawer keeps every other drawer's width. */
+  drawerSizes?: Record<string, DrawerSize>
+  memory?: Partial<UiMemorySettings>
   policies?: Record<string, unknown>
 }
 
@@ -70,11 +124,25 @@ export const DEFAULT_SPLIT = 60
 export const MIN_SPLIT = 25
 export const MAX_SPLIT = 75
 
-export const UI_DEFAULTS: Readonly<UiSettings> = Object.freeze({
+export const MEMORY_LIMITS = Object.freeze({
+  keepAliveTabs: Object.freeze({ min: 1, max: 20, fallback: 5 }),
+  maxOpenTabs: Object.freeze({ min: 0, max: 100, fallback: 20 }),
+})
+
+export const MEMORY_DEFAULTS: Readonly<UiMemorySettings> = Object.freeze({
+  keepAliveTabs: MEMORY_LIMITS.keepAliveTabs.fallback,
+  maxOpenTabs: MEMORY_LIMITS.maxOpenTabs.fallback,
+  pauseBackground: true,
+})
+
+export const UI_DEFAULTS: Readonly<NormalizedUiSettings> = Object.freeze({
   mode: 'editor',
   split: DEFAULT_SPLIT,
   sidebar: Object.freeze({ collapsed: false, panel: 'pipelines' as const }),
   editor: Object.freeze({ autosave: 'manual' as AutosaveMode }),
+  views: Object.freeze({}),
+  drawerSizes: Object.freeze({}),
+  memory: MEMORY_DEFAULTS,
   policies: Object.freeze({}),
 })
 
@@ -114,13 +182,74 @@ export function clampSplit(size: number): number {
   return Math.min(MAX_SPLIT, Math.max(MIN_SPLIT, size))
 }
 
-function cloneUi(source: UiSettings): UiSettings {
+/** `1..20`; non-finite input falls back to the default instead of throwing. */
+export function clampKeepAliveTabs(value: number): number {
+  const { min, max, fallback } = MEMORY_LIMITS.keepAliveTabs
+  if (!Number.isFinite(value)) return fallback
+  return Math.min(max, Math.max(min, Math.trunc(value)))
+}
+
+/** `0..100`; `0` means unlimited. Non-finite input falls back to the default. */
+export function clampMaxOpenTabs(value: number): number {
+  const { min, max, fallback } = MEMORY_LIMITS.maxOpenTabs
+  if (!Number.isFinite(value)) return fallback
+  return Math.min(max, Math.max(min, Math.trunc(value)))
+}
+
+function cloneUi(source: UiSettings): NormalizedUiSettings {
   return {
     mode: source.mode,
     split: source.split,
     sidebar: { ...source.sidebar },
     editor: { ...source.editor },
+    views: { ...(source.views ?? {}) },
+    drawerSizes: { ...(source.drawerSizes ?? {}) },
+    memory: { ...MEMORY_DEFAULTS, ...(source.memory ?? {}) },
     policies: { ...source.policies },
+  }
+}
+
+function isSurfaceKey(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+/** Merge a mode map over the fallback; unknown modes are dropped, known fallbacks survive. */
+function applyViews(value: unknown, fallback: Record<string, ViewMode>): Record<string, ViewMode> {
+  const out: Record<string, ViewMode> = { ...fallback }
+  if (!isPlainObject(value)) return out
+  for (const [surface, mode] of Object.entries(value)) {
+    if (isSurfaceKey(surface) && isViewMode(mode)) out[surface] = mode
+  }
+  return out
+}
+
+function applyDrawerSizes(
+  value: unknown,
+  fallback: Record<string, DrawerSize>,
+): Record<string, DrawerSize> {
+  const out: Record<string, DrawerSize> = { ...fallback }
+  if (!isPlainObject(value)) return out
+  for (const [kind, size] of Object.entries(value)) {
+    if (isSurfaceKey(kind) && isDrawerSizeValue(size)) out[kind] = size
+  }
+  return out
+}
+
+function applyMemory(value: unknown, fallback: UiMemorySettings): UiMemorySettings {
+  const candidate = isPlainObject(value) ? value : {}
+  return {
+    keepAliveTabs:
+      typeof candidate.keepAliveTabs === 'number'
+        ? clampKeepAliveTabs(candidate.keepAliveTabs)
+        : fallback.keepAliveTabs,
+    maxOpenTabs:
+      typeof candidate.maxOpenTabs === 'number'
+        ? clampMaxOpenTabs(candidate.maxOpenTabs)
+        : fallback.maxOpenTabs,
+    pauseBackground:
+      typeof candidate.pauseBackground === 'boolean'
+        ? candidate.pauseBackground
+        : fallback.pauseBackground,
   }
 }
 
@@ -133,7 +262,7 @@ function applyEditor(value: unknown, fallback: UiEditorSettings): UiEditorSettin
   }
 }
 
-function applyUi(value: unknown, fallback: UiSettings): UiSettings {
+function applyUi(value: unknown, fallback: NormalizedUiSettings): NormalizedUiSettings {
   if (!isPlainObject(value)) return cloneUi(fallback)
 
   const sidebarValue = isPlainObject(value.sidebar) ? value.sidebar : undefined
@@ -155,12 +284,18 @@ function applyUi(value: unknown, fallback: UiSettings): UiSettings {
     split: typeof value.split === 'number' ? clampSplit(value.split) : fallback.split,
     sidebar,
     editor: applyEditor(value.editor, fallback.editor),
+    views: applyViews(value.views, fallback.views),
+    drawerSizes: applyDrawerSizes(value.drawerSizes, fallback.drawerSizes),
+    memory: applyMemory(value.memory, fallback.memory),
     policies: isPlainObject(value.policies) ? value.policies : fallback.policies,
   }
 }
 
 /** Coerce any payload into the full schema; `base` supplies fields the payload omits. */
-export function normalizeUiSettings(value: unknown, base: unknown = UI_DEFAULTS): UiSettings {
+export function normalizeUiSettings(
+  value: unknown,
+  base: unknown = UI_DEFAULTS,
+): NormalizedUiSettings {
   const fallback = isPlainObject(base) ? applyUi(base, cloneUi(UI_DEFAULTS)) : cloneUi(UI_DEFAULTS)
   return applyUi(value, fallback)
 }
@@ -205,7 +340,7 @@ function legacyToUi(legacy: {
 }
 
 export interface LoadedUiSettings {
-  settings: UiSettings
+  settings: NormalizedUiSettings
   /** The parsed local payload, or `undefined` when this is a first boot. */
   local: unknown
 }
@@ -250,7 +385,7 @@ export function loadUiSettings(storage?: UiStorage | null): LoadedUiSettings {
 
 export interface UiSettingsStore {
   /** Reactive settings object; mutate only through {@link UiSettingsStore.set}. */
-  settings: UiSettings
+  settings: NormalizedUiSettings
   set(patch: UiSettingsPatch): void
   hydrate(): Promise<void>
   flush(): Promise<void>
@@ -263,7 +398,16 @@ export interface UiSettingsStoreOptions {
   debounceMs?: number
 }
 
-const TOP_LEVEL_KEYS = ['mode', 'split', 'sidebar', 'editor', 'policies'] as const
+const TOP_LEVEL_KEYS = [
+  'mode',
+  'split',
+  'sidebar',
+  'editor',
+  'views',
+  'drawerSizes',
+  'memory',
+  'policies',
+] as const
 
 /**
  * One store per shell. It owns the reactive object, the local cache and the debounced PUT, so a
@@ -281,7 +425,7 @@ export function createUiSettingsStore(options: UiSettingsStoreOptions = {}): UiS
   const debounceMs = options.debounceMs ?? 300
 
   const loaded = loadUiSettings(storage)
-  const settings = reactive<UiSettings>(loaded.settings)
+  const settings = reactive<NormalizedUiSettings>(loaded.settings)
   const touched = new Set<(typeof TOP_LEVEL_KEYS)[number]>()
   let local = loaded.local
   let hydrated = false
@@ -289,23 +433,33 @@ export function createUiSettingsStore(options: UiSettingsStoreOptions = {}): UiS
   let sending = false
   let timer: ReturnType<typeof setTimeout> | null = null
 
-  function apply(next: UiSettings): void {
+  function apply(next: NormalizedUiSettings): void {
     settings.mode = next.mode
     settings.split = next.split
     settings.sidebar.collapsed = next.sidebar.collapsed
     settings.sidebar.panel = next.sidebar.panel
     for (const key of Object.keys(settings.editor)) delete settings.editor[key]
     Object.assign(settings.editor, next.editor)
+    for (const key of Object.keys(settings.views)) delete settings.views[key]
+    Object.assign(settings.views, next.views)
+    for (const key of Object.keys(settings.drawerSizes)) delete settings.drawerSizes[key]
+    Object.assign(settings.drawerSizes, next.drawerSizes)
+    settings.memory.keepAliveTabs = next.memory.keepAliveTabs
+    settings.memory.maxOpenTabs = next.memory.maxOpenTabs
+    settings.memory.pauseBackground = next.memory.pauseBackground
     for (const key of Object.keys(settings.policies)) delete settings.policies[key]
     Object.assign(settings.policies, next.policies)
   }
 
-  function snapshot(): UiSettings {
+  function snapshot(): NormalizedUiSettings {
     return {
       mode: settings.mode,
       split: settings.split,
       sidebar: { ...settings.sidebar },
       editor: { ...settings.editor },
+      views: { ...settings.views },
+      drawerSizes: { ...settings.drawerSizes },
+      memory: { ...settings.memory },
       policies: { ...settings.policies },
     }
   }
@@ -364,6 +518,9 @@ export function createUiSettingsStore(options: UiSettingsStoreOptions = {}): UiS
     if (touched.has('split')) patch.split = current.split
     if (touched.has('sidebar')) patch.sidebar = { ...current.sidebar }
     if (touched.has('editor')) patch.editor = { ...current.editor }
+    if (touched.has('views')) patch.views = { ...current.views }
+    if (touched.has('drawerSizes')) patch.drawerSizes = { ...current.drawerSizes }
+    if (touched.has('memory')) patch.memory = { ...current.memory }
     if (touched.has('policies')) patch.policies = { ...current.policies }
     apply(normalizeUiSettings(patch, fromServer))
   }

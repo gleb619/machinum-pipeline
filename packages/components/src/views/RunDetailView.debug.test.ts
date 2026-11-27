@@ -163,7 +163,7 @@ function mountView() {
 }
 
 beforeEach(() => {
-  localStorage.removeItem('mt-drawer-size:run-detail')
+  localStorage.clear()
   fetchInspectMock.mockResolvedValue(DOCUMENT)
 })
 
@@ -172,26 +172,70 @@ afterEach(() => {
 })
 
 describe('RunDetailView debug view', () => {
-  it('renders the replay snapshot before and after with pretty/raw views', async () => {
+  it('renders the replay snapshot as a diff-only viewer with no mode selector', async () => {
     fetchInspectMock.mockResolvedValue({ ...DOCUMENT, debug: DEBUG })
     const wrapper = mountView()
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="run-detail-debug-step"]').text()).toContain('step 2')
-    expect(wrapper.get('[data-testid="run-detail-debug-step"]').text()).toContain(
-      'chapterValidator',
-    )
-    expect(wrapper.get('[data-testid="run-detail-debug-before-item"]').text()).toContain(
-      'hello world',
-    )
-    expect(wrapper.get('[data-testid="run-detail-debug-after-item"]').text()).toContain(
-      'hello world!',
-    )
+    const step = wrapper.get('[data-testid="run-detail-debug-step"]').text()
+    expect(step).toContain('step 2')
+    expect(step).toContain('chapterValidator')
 
-    await wrapper.get('[data-testid="run-detail-debug-view-raw"]').trigger('click')
-    expect(wrapper.get('[data-testid="run-detail-debug-before-item"]').text()).toBe(
-      '{"text":"hello world"}',
+    // Replay snapshots are diff only: a single mode hides the selector entirely.
+    for (const mode of ['pretty', 'diff', 'raw']) {
+      expect(wrapper.find(`[data-testid="run-detail-debug-view-${mode}"]`).exists()).toBe(false)
+    }
+
+    const fields = wrapper.get('[data-testid="run-detail-debug-fields"]')
+    expect(fields.attributes('data-view-mode')).toBe('diff')
+    const diff = wrapper.get('[data-testid="run-detail-debug-diff"]')
+    expect(diff.attributes('data-view-mode')).toBe('diff')
+
+    const changed = diff.get('[data-diff-kind="changed"]')
+    expect(changed.text()).toContain('text')
+    expect(changed.classes()).toContain('bg-amber-50')
+    // Unchanged parts and rows are omitted.
+    expect(wrapper.find('[data-testid="value-view-diff-part"][data-part="meta"]').exists()).toBe(
+      false,
     )
+    expect(diff.findAll('[data-diff-kind="same"]')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it('renders the object debug step shape without [object Object]', async () => {
+    fetchInspectMock.mockResolvedValue({
+      ...DOCUMENT,
+      debug: {
+        ...DEBUG,
+        step: { stepId: 'demo-pipe#2', name: 'chapterValidator', index: 2, type: 'tool' },
+      } as unknown as DebugSnapshot,
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    const step = wrapper.get('[data-testid="run-detail-debug-step"]').text()
+    expect(step).toContain('chapterValidator')
+    expect(step).toContain('#2')
+    expect(step).toContain('tool')
+    expect(step).not.toContain('[object Object]')
+    wrapper.unmount()
+  })
+
+  it('falls back to stepId when the object shape has no name', async () => {
+    fetchInspectMock.mockResolvedValue({
+      ...DOCUMENT,
+      debug: {
+        ...DEBUG,
+        step: { stepId: 'demo-pipe#2', index: 2 },
+      } as unknown as DebugSnapshot,
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    const step = wrapper.get('[data-testid="run-detail-debug-step"]').text()
+    expect(step).toContain('demo-pipe#2')
+    expect(step).toContain('#2')
+    expect(step).not.toContain('[object Object]')
     wrapper.unmount()
   })
 
@@ -200,7 +244,6 @@ describe('RunDetailView debug view', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    await wrapper.get('[data-testid="run-detail-debug-view-diff"]').trigger('click')
     const fields = wrapper.get('[data-testid="run-detail-debug-fields"]')
     expect(fields.attributes('data-view-mode')).toBe('diff')
     const diff = wrapper.get('[data-testid="run-detail-debug-diff"]')
@@ -211,11 +254,18 @@ describe('RunDetailView debug view', () => {
     expect(changed.classes()).toContain('bg-amber-50')
     expect(diff.get('[data-diff-kind="removed"]').classes()).toContain('bg-rose-50')
     expect(diff.get('[data-diff-kind="added"]').classes()).toContain('bg-emerald-50')
-    expect(wrapper.find('[data-testid="run-detail-debug-diff-variables"]').exists()).toBe(true)
+    expect(
+      wrapper.find('[data-testid="value-view-diff-part"][data-part="variables"]').exists(),
+    ).toBe(true)
+    // Unchanged parts and rows are omitted from diff output.
+    expect(wrapper.find('[data-testid="value-view-diff-part"][data-part="meta"]').exists()).toBe(
+      false,
+    )
+    expect(diff.findAll('[data-diff-kind="same"]')).toHaveLength(0)
     wrapper.unmount()
   })
 
-  it('keeps before/after wrappers, larger field heights and a wrapping step line', async () => {
+  it('keeps the wrapping step line and drops the before/after detail panels', async () => {
     fetchInspectMock.mockResolvedValue({ ...DOCUMENT, debug: DEBUG })
     const wrapper = mountView()
     await flushPromises()
@@ -227,17 +277,11 @@ describe('RunDetailView debug view', () => {
 
     expect(
       wrapper.get('[data-testid="run-detail-debug-fields"]').attributes('data-view-mode'),
-    ).toBe('pretty')
-    expect(wrapper.find('[data-testid="run-detail-debug-before"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="run-detail-debug-after"]').exists()).toBe(true)
-    for (const side of ['before', 'after']) {
-      expect(wrapper.get(`[data-testid="run-detail-debug-${side}-item"]`).classes()).toEqual(
-        expect.arrayContaining(['min-h-[6rem]', 'max-h-[45vh]']),
-      )
-      expect(wrapper.get(`[data-testid="run-detail-debug-${side}-variables"]`).classes()).toEqual(
-        expect.arrayContaining(['min-h-[8rem]', 'max-h-[40vh]']),
-      )
-    }
+    ).toBe('diff')
+    expect(wrapper.find('[data-testid="run-detail-debug-diff"]').exists()).toBe(true)
+    // The single diff viewer replaces the two before/after panels.
+    expect(wrapper.find('[data-testid="run-detail-debug-before"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="run-detail-debug-after"]').exists()).toBe(false)
     wrapper.unmount()
   })
   it('widens the step drawer through the three size modes and keeps close working', async () => {

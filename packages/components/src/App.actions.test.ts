@@ -270,4 +270,59 @@ describe('App shell actions', () => {
     expect(tabTitles(wrapper).filter((title) => title === 'demo.ts')).toHaveLength(1)
     wrapper.unmount()
   })
+
+  it('re-runs a tool from the toolbar using its cached request', async () => {
+    const request = {
+      declared: 'samples/demo.ts',
+      toolName: 'upper',
+      pipelineName: 'stats',
+      input: { item: 'x' },
+    }
+    const result = {
+      id: 'tool-old',
+      toolName: 'upper',
+      pipelineId: 'stats',
+      durationMs: 1,
+      inputBytes: 1,
+      outputBytes: 1,
+      logCount: 0,
+      logs: [],
+      output: { item: 'X', meta: {}, variables: [] },
+    }
+    window.localStorage.setItem(
+      'mt-tool-run:tool-old',
+      JSON.stringify({ id: 'tool-old', request, result, at: 1 }),
+    )
+    window.history.replaceState(null, '', '/#/tool-runs/tool-old')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    const button = wrapper.get('button[data-testid="toolbar-run"]')
+    expect(button.text()).toBe('Rerun')
+    expect(button.attributes('data-run-mode')).toBe('tool-rerun')
+
+    await button.trigger('click')
+    await flushPromises()
+
+    expect(vi.mocked(runTool)).toHaveBeenCalledWith(request)
+    expect(tabTitles(wrapper)).toContain('tool 1')
+    expect(wrapper.find('[data-testid="tool-run-view"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('explains a missing cached tool request instead of re-running it', async () => {
+    window.history.replaceState(null, '', '/#/tool-runs/tool-missing')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.get('button[data-testid="toolbar-run"]').trigger('click')
+    await flushPromises()
+
+    expect(vi.mocked(runTool)).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="toast-row"]').text()).toContain(
+      'No saved request for this tool run',
+    )
+    expect(wrapper.get('[data-testid="toast"]').attributes('data-severity')).toBe('warning')
+    wrapper.unmount()
+  })
 })

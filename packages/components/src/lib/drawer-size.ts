@@ -1,18 +1,21 @@
 /**
  * Drawer width modes (`sm` / `md` / `xl`) shared by every right-hand drawer.
  *
- * The chosen size is a per-drawer UI preference: it is persisted in
- * `localStorage['mt-drawer-size:<kind>']` so reopening the same drawer keeps the last width.
- * Storage access is guarded because the components bundle also renders in non-browser hosts
- * (SSR / VS Code webview bootstrap) and private-mode browsers can throw on `localStorage`.
+ * The chosen size is a per-drawer UI preference. It is persisted in
+ * `settings.ui.drawerSizes[<kind>]` through the provided settings store; without a provider the
+ * composable falls back to the legacy `localStorage['mt-drawer-size:<kind>']` key. Storage access
+ * is guarded because the components bundle also renders in non-browser hosts (SSR / VS Code
+ * webview bootstrap) and private-mode browsers can throw on `localStorage`.
  *
  * `xl` is genuinely half the viewport on wide screens (`w-1/2`); the min/max bounds only kick in
  * on narrow viewports so the drawer never covers the whole app.
  */
 
 import { type ComputedRef, type Ref, computed, ref } from 'vue'
+import { type DrawerSize, isDrawerSizeValue } from './ui-settings'
+import { useUiSettingsStore } from './ui-settings-context'
 
-export type DrawerSize = 'sm' | 'md' | 'xl'
+export type { DrawerSize } from './ui-settings'
 
 /** Cycle order used by the header toggle. */
 export const DRAWER_SIZE_ORDER: readonly DrawerSize[] = ['sm', 'md', 'xl']
@@ -36,9 +39,8 @@ export const DRAWER_SIZE_LABELS: Readonly<Record<DrawerSize, string>> = Object.f
 
 const STORAGE_PREFIX = 'mt-drawer-size:'
 
-export function isDrawerSize(value: unknown): value is DrawerSize {
-  return value === 'sm' || value === 'md' || value === 'xl'
-}
+/** Re-exported from the settings schema so there is one source of truth for the union. */
+export const isDrawerSize = isDrawerSizeValue
 
 /** `sm → md → xl → sm`: the next mode in {@link DRAWER_SIZE_ORDER}. */
 export function nextDrawerSize(size: DrawerSize): DrawerSize {
@@ -93,12 +95,26 @@ export interface DrawerSizeApi {
  * Returns plain refs/computed values, so templates auto-unwrap them.
  */
 export function useDrawerSize(kind: string, fallback: DrawerSize = 'md'): DrawerSizeApi {
-  const size = ref<DrawerSize>(readDrawerSize(kind, fallback))
+  const store = useUiSettingsStore()
+  const local = ref<DrawerSize>(readDrawerSize(kind, fallback))
+
+  const size = computed<DrawerSize>(() => {
+    if (store) {
+      const candidate = store.settings.drawerSizes[kind]
+      return isDrawerSize(candidate) ? candidate : readDrawerSize(kind, fallback)
+    }
+    return local.value
+  })
   const widthClass = computed(() => DRAWER_WIDTH_CLASS[size.value])
   const label = computed(() => drawerSizeLabel(size.value))
 
   function setSize(next: DrawerSize): void {
-    size.value = next
+    if (store) {
+      // Deep-merged: one drawer never drops another drawer's width.
+      store.set({ drawerSizes: { [kind]: next } })
+      return
+    }
+    local.value = next
     writeDrawerSize(kind, next)
   }
 
