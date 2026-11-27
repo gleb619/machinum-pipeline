@@ -258,7 +258,12 @@ describe('lost worker pauses its runs (T205)', () => {
     root = await mkdtemp(join(tmpdir(), 'mt-worker-lost-'))
     await writeProject(root)
     registry.resetWorkerRegistry()
-    process.env.MT_WORKER_TTL_MS = '40'
+    // TTL must comfortably exceed one HTTP round trip: the start route sweeps workers
+    // internally with this TTL, and a fake worker never heartbeats. Under load the
+    // request itself took >40ms once and the route's own sweep marked the worker
+    // `lost` mid-request (409 'Worker is not online'). The lost transition below is
+    // forced by an explicit low-ttl sweep instead of wall-clock waiting.
+    process.env.MT_WORKER_TTL_MS = '60000'
     handle = await startBackend({
       port: 0,
       host: '127.0.0.1',
@@ -278,8 +283,10 @@ describe('lost worker pauses its runs (T205)', () => {
   it('marks the run paused, not failed, after the heartbeat TTL', async () => {
     const worker = await registry.registerWorker(root, { name: 'vanishing' })
     const runId = await startWorkerRun(handle, worker.id, 'pipelines/echo.ts')
-    await new Promise((resolve) => setTimeout(resolve, 60))
-    const swept = await registry.sweepWorkers(root, 40)
+    // Let the registration age past the explicit 1ms TTL below; 20ms is far under the
+    // 60s env TTL, so no incidental sweep can expire the worker first.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const swept = await registry.sweepWorkers(root, 1)
     expect(swept.find((entry) => entry.id === worker.id)?.status).toBe('lost')
     expect(await runState(handle, runId)).toBe('paused')
     expect(await readFile(join(root, '.mt', 'runs', runId, 'events.jsonl'), 'utf8')).toContain(
