@@ -3,7 +3,11 @@ import { DEFAULT_BATCH_SIZE } from '../constants.js'
 import type { ErrorPolicy } from '../contexts.js'
 import { resolveRetryPolicy } from '../engine/retry.js'
 import type { PartialRetryPolicy } from '../engine/retry.js'
+import { resolveFilter } from '../filters.js'
 import type {
+  Filter,
+  FilterParams,
+  FilterRef,
   Pipeline,
   PipelineStep,
   Settings,
@@ -329,15 +333,70 @@ function explainStep(
       }
     }
     case 'filter': {
-      const ref = step.config.ref as { kind?: unknown; filter?: unknown } | undefined
-      const runtime = ref?.kind === 'filter' ? ref.filter : step.config.predicate
-      return {
-        ...base,
-        ...runtimeMetadata(runtime),
+      const config = step.config as {
+        uri?: string
+        ref?: FilterRef
+        predicate?: unknown
       }
+      const ref = config.ref
+      const resolved =
+        ref?.kind === 'filter'
+          ? { filter: ref.filter, params: ref.params }
+          : ref?.kind === 'pending'
+            ? tryResolvePendingFilter(ref.uri)
+            : undefined
+      if (resolved) {
+        return {
+          ...base,
+          ...runtimeMetadata(resolved.filter),
+          description: filterStepDescription(resolved.filter, resolved.params),
+        }
+      }
+      if (ref?.kind === 'pending') {
+        return {
+          ...base,
+          description: `keep exchanges matching filter \`${ref.uri}\`; the filter URI resolves at step initialization (a project declaration may register it)`,
+        }
+      }
+      if (typeof config.predicate === 'function') {
+        return {
+          ...base,
+          description: `keep exchanges where inline predicate ${callbackName(config.predicate)} returns true (drops otherwise)`,
+        }
+      }
+      return base
     }
     default:
       return base
+  }
+}
+
+/**
+ * Registry filter description in the tool style (`run <name> — <first line>`): keep/drop
+ * semantics, the filter's own first-line description when present, and the coerced params.
+ */
+function filterStepDescription(filter: Filter, params: FilterParams): string {
+  const description = firstLine(filter.description)
+  const paramEntries = Object.entries(params)
+  const paramText = paramEntries.length > 0 ? `; params ${JSON.stringify(params)}` : ''
+  return `keep exchanges matching filter '${filter.name}'${
+    description ? ` — ${description}` : ''
+  }${paramText}`
+}
+
+/**
+ * A `pending` ref may be a project `mt.json` declaration loaded later; if the registry
+ * already knows the name (e.g. registered after the pipeline module ran), explain it like
+ * a resolved filter. Resolution failures are silent here — the URI is retried at step init.
+ */
+function tryResolvePendingFilter(
+  uri: string,
+): { filter: Filter; params: FilterParams } | undefined {
+  try {
+    const resolved = resolveFilter(uri)
+    return { filter: resolved.filter, params: resolved.params }
+  } catch {
+    return undefined
   }
 }
 
