@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import DrawerSizeToggle from '../components/DrawerSizeToggle.vue'
 import type { InspectDocument } from '../lib/chrome-api'
+import { useDrawerSize } from '../lib/drawer-size'
 import { type PipelineExplanation, fetchExplanation } from '../lib/explain-api'
 import { inspectToRunExplain } from '../lib/run-detail'
 import MarkdownLog from '../panes/MarkdownLog.vue'
@@ -21,6 +23,9 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ close: [] }>()
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const { size, widthClass, setSize } = useDrawerSize('run-inspect')
 
 const explanation = ref<PipelineExplanation | null>(null)
 const explanationError = ref<string | null>(null)
@@ -150,7 +155,8 @@ onBeforeUnmount(() => {
     <div class="absolute inset-0 bg-gray-900/20" aria-hidden="true" @click="close" />
 
     <aside
-      class="relative flex h-full w-[480px] max-w-[94vw] flex-col border-l border-gray-300 bg-gray-50 shadow-xl"
+      class="relative flex h-full flex-col border-l border-gray-300 bg-gray-50 shadow-xl"
+      :class="widthClass"
     >
       <header class="flex h-10 shrink-0 items-center justify-between border-b border-gray-300 px-3">
         <div class="flex min-w-0 items-center gap-2">
@@ -164,6 +170,7 @@ onBeforeUnmount(() => {
           </code>
         </div>
         <div class="flex shrink-0 items-center gap-1">
+          <DrawerSizeToggle :size="size" @update:size="setSize" />
           <span v-if="copyMessage" class="text-[11px] text-gray-500">{{ copyMessage }}</span>
           <button
             type="button"

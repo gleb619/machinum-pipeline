@@ -46,6 +46,12 @@ export interface ExplainedRunnable {
   pipelines: ExplainedPipeline[]
 }
 
+/** Target echoed by a partial explanation (`?step=`); absent on the full model. */
+export interface ExplainTargetMarker {
+  pipelineId: string
+  stepIndex: number
+}
+
 /** Subset of `mt explain --json` the drawer renders. */
 export interface PipelineExplanation {
   schemaVersion: 1
@@ -57,6 +63,8 @@ export interface PipelineExplanation {
   defaultsNote: string
   warnings: string[]
   runtime?: { note?: string }
+  /** Present when the request asked for a partial explanation (`step`). */
+  target?: ExplainTargetMarker
 }
 
 export interface ExplainResponse {
@@ -64,9 +72,30 @@ export interface ExplainResponse {
   explanation: PipelineExplanation
 }
 
-/** `GET /api/pipelines/explain?declared=` — never imports the pipeline on the client. */
-export async function fetchExplanation(declared: string): Promise<ExplainResponse> {
-  const res = await fetch(`/api/pipelines/explain?declared=${encodeURIComponent(declared)}`)
+/** Partial-explanation request: keep steps `1..stepIndex`, optionally of one process child. */
+export interface ExplainTargetRequest {
+  /** Pipeline id sent as `?pipeline=`; inferred server-side when omitted. */
+  pipelineName?: string
+  /** 1-based step index sent as `?step=`. */
+  stepIndex: number
+}
+
+/**
+ * `GET /api/pipelines/explain?declared=` — never imports the pipeline on the client.
+ *
+ * Passing `target` builds the additive `&pipeline=` / `&step=` params for "explain up to here";
+ * omitting it keeps the original full-model request unchanged.
+ */
+export async function fetchExplanation(
+  declared: string,
+  target?: ExplainTargetRequest,
+): Promise<ExplainResponse> {
+  const params = new URLSearchParams({ declared })
+  if (target) {
+    if (target.pipelineName !== undefined) params.set('pipeline', target.pipelineName)
+    params.set('step', String(target.stepIndex))
+  }
+  const res = await fetch(`/api/pipelines/explain?${params.toString()}`)
   if (!res.ok) throw new Error(await errorMessage(res))
   return (await res.json()) as ExplainResponse
 }

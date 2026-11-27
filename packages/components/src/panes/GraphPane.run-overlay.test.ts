@@ -179,6 +179,7 @@ describe('GraphPane run overlay (engine ids → graph ids)', () => {
     expect(wrapper.find('[data-testid="graph-details"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="graph-action-run"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="graph-action-replay"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="graph-action-explain"]').exists()).toBe(false)
     expect(wrapper.emitted('select-node')).toEqual([
       [{ nodeId: 'practical-extract-en#2', name: 'tool', kind: 'tool' }],
     ])

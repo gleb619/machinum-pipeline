@@ -122,6 +122,13 @@ Keys: `Ctrl+Enter` run, `Ctrl+S` save, `Ctrl+B` sidebar, `Ctrl+J` focus graph, `
 - Run / Replay at the cursor live in the same header actions (`Ctrl/Cmd+Enter` runs, `Ctrl/Cmd+Shift+Enter`
   replays to the step). The line→step mapping is a pure helper (`panes/editor-run-actions.ts`) fed by
   `PipelineGraphNode.loc`; the VS Code extension reuses the same helper and handle commands.
+- CodeLens rows: `▶ Run pipe`, `▶ Run step`, `⟲ Replay to here`, `? Explain to here`. A `definePipeline(` or
+  `defineProcess(` line runs the whole runnable. `data-testid="editor-hints-toggle"` in the footer hides every row
+  (`settings.ui.editor.showHints`, default on); the caret shortcuts keep working.
+- `▶ Run step` on a tool opens the input sheet in its `form` phase before `POST /api/tools/run`; replay and the
+  structural Run step open the run drawer with a skeleton while `POST /api/runs/start` is in flight.
+- Target explain: the editor lens and the graph `Explain` action open the Explain drawer scoped to the clicked
+  step (`GET /api/pipelines/explain?declared=…&pipeline=…&step=N`, see [webui](../webui.md)).
 - The pane is only mounted on a `pipeline:` tab. Every other tab keeps the main pane full width in
   all three layout modes, so a `run:` / `router:` / `workers:` / `info` screen never shows the flow
   pane or a stale editor.

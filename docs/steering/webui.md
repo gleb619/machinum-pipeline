@@ -119,6 +119,9 @@ Two read-only routes feed the UI pipeline viewer. Both take one query parameter,
   descriptions/cardinality/retry/onError/warnings). Same declared-path whitelist and error table;
   the module is imported with an mtime cache-bust so an edited file explains its new steps. No
   Runner and no run directory.
+  Additive `&step=<n>` (optional `&pipeline=<id>`) trims the model to one pipeline and steps
+  `1..step` in the webui layer and adds `target: { pipelineId, stepIndex }` (clamped); without
+  `step` the full model is unchanged. See `docs/plans/partial-explain.md`.
 - `GET /api/editor/typings` -> `{ schemaVersion, version, etag, files, compilerOptions, packages }`.
   The real `dist/**/*.d.ts` of `@mt/{core,common,tools,waypoint,filters}` plus each `package.json`,
   cached in process on package/dist mtimes and served with a strong `ETag` (bodyless `304`). The

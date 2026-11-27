@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   EDITOR_LENS_LABELS,
+  EDITOR_LENS_TITLES,
   type EditorGraphNode,
   applyLensEdit,
   buildEditorLenses,
   cursorStepAt,
+  findRunnableDefinitions,
   replayAction,
   runAction,
   stepAtLine,
@@ -150,10 +152,12 @@ describe('buildEditorLenses', () => {
     expect(lenses[0]?.actions.map((action) => action.label)).toEqual([
       EDITOR_LENS_LABELS.runPipe,
       EDITOR_LENS_LABELS.replay,
+      EDITOR_LENS_LABELS.explain,
     ])
     expect(lenses[4]?.actions.map((action) => action.label)).toEqual([
       EDITOR_LENS_LABELS.run,
       EDITOR_LENS_LABELS.replay,
+      EDITOR_LENS_LABELS.explain,
     ])
   })
 
@@ -203,6 +207,89 @@ describe('buildEditorLenses', () => {
       'run-pipe',
       'run-step',
       'replay',
+      'explain',
+    ])
+  })
+
+  it('places Explain to here directly after Replay to here', () => {
+    const lenses = buildEditorLenses(lensNodes)
+    expect(lenses[1]?.actions.map((action) => action.kind)).toEqual([
+      'run-step',
+      'replay',
+      'explain',
+    ])
+    const explain = lenses[1]?.actions.find((action) => action.kind === 'explain')
+    expect(explain).toMatchObject({
+      label: EDITOR_LENS_LABELS.explain,
+      title: EDITOR_LENS_TITLES.explain,
+      step: { stepIndex: 2, kind: 'tool', toolName: 'wordCounter' },
+    })
+  })
+
+  it('adds whole-runnable lenses on the definePipeline and defineProcess call lines', () => {
+    const source = [
+      "import { definePipeline, defineProcess } from '@mt/core'",
+      'const chain = definePipeline()',
+      "  .from('file://in')",
+      'export default defineProcess([chain])',
+    ].join('\n')
+    const lenses = buildEditorLenses([], source)
+
+    expect(lenses.map((lens) => lens.line)).toEqual([2, 4])
+    expect(lenses[0]?.actions).toEqual([
+      {
+        kind: 'run-pipe',
+        label: EDITOR_LENS_LABELS.runPipe,
+        title: EDITOR_LENS_TITLES.runPipe,
+        runnableKind: 'pipeline',
+      },
+    ])
+    expect(lenses[1]?.actions).toEqual([
+      {
+        kind: 'run-pipe',
+        label: EDITOR_LENS_LABELS.runProcess,
+        title: EDITOR_LENS_TITLES.runProcess,
+        runnableKind: 'process',
+      },
+    ])
+  })
+
+  it('does not duplicate a run lens when a graph node shares the definition line', () => {
+    const lenses = buildEditorLenses(
+      [{ id: 'pipelines/a.ts#1', kind: 'source', name: 'file://', loc: { line: 1 } }],
+      "definePipeline().from('file://in')",
+    )
+
+    expect(lenses).toHaveLength(1)
+    expect(lenses[0]?.actions.filter((action) => action.kind === 'run-pipe')).toHaveLength(1)
+    expect(lenses[0]?.actions.map((action) => action.kind)).toEqual([
+      'run-pipe',
+      'replay',
+      'explain',
+    ])
+  })
+
+  it('keeps definition lenses in sync with the current source text', () => {
+    expect(buildEditorLenses([], 'const x = 1')).toEqual([])
+    expect(buildEditorLenses([], 'definePipeline()')).toHaveLength(1)
+    // Changed text that no longer declares a runnable drops the stale definition row.
+    expect(buildEditorLenses([], '// definePipeline()')).toEqual([])
+  })
+})
+
+describe('findRunnableDefinitions', () => {
+  it('finds both call kinds with 1-based lines and skips comment lines', () => {
+    const source = [
+      '// definePipeline()',
+      ' * defineProcess()',
+      '/* definePipeline() */',
+      'definePipeline<Input, Output>({ id: "a" })',
+      'defineProcess([pipeline]) // definePipeline()',
+    ].join('\n')
+
+    expect(findRunnableDefinitions(source)).toEqual([
+      { kind: 'pipeline', line: 4 },
+      { kind: 'process', line: 5 },
     ])
   })
 })

@@ -48,6 +48,40 @@ describe('fetchExplanation', () => {
     expect(response.explanation.runnable.id).toBe('demo')
   })
 
+  it('adds pipeline and step params for a targeted explanation', async () => {
+    const targeted: PipelineExplanation = {
+      ...explanation,
+      target: { pipelineId: 'demo', stepIndex: 2 },
+    }
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ declared: 'pipelines/demo.ts', explanation: targeted }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const response = await fetchExplanation('pipelines/demo.ts', {
+      pipelineName: 'demo',
+      stepIndex: 2,
+    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/pipelines/explain?declared=${encodeURIComponent('pipelines/demo.ts')}&pipeline=demo&step=2`,
+    )
+    expect(response.explanation.target).toEqual({ pipelineId: 'demo', stepIndex: 2 })
+  })
+
+  it('omits the pipeline param when only a step is given', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ declared: 'pipelines/demo.ts', explanation }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await fetchExplanation('pipelines/demo.ts', { stepIndex: 3 })
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/pipelines/explain?declared=${encodeURIComponent('pipelines/demo.ts')}&step=3`,
+    )
+  })
+
   it('surfaces the server error body', async () => {
     vi.stubGlobal(
       'fetch',

@@ -1,0 +1,273 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { Pane } from 'splitpanes'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from './App.vue'
+import { listPipelines, runTool, startRun } from './lib/api'
+import { BUTTONS } from './lib/contract'
+import EditorPane from './panes/EditorPane.vue'
+import GraphPane from './panes/GraphPane.vue'
+import { idleLiveState } from './shell/transport-status'
+
+vi.mock('./graph/api', () => ({
+  fetchPipelineGraph: vi.fn().mockResolvedValue({
+    declared: 'samples/demo.ts',
+    pipelines: [
+      {
+        name: 'demo',
+        nodes: [{ id: 'source', kind: 'source', name: 'source', step: '', loc: { line: 1 } }],
+        edges: [],
+      },
+    ],
+  }),
+}))
+
+vi.mock('./lib/api', () => ({
+  RUN_LOG_LEVELS: ['debug', 'info', 'warn', 'error', 'silent'],
+  readRunLogLevel: vi.fn().mockReturnValue(null),
+  writeRunLogLevel: vi.fn(),
+  listPipelines: vi
+    .fn()
+    .mockResolvedValue([{ path: 'samples/demo.ts', declared: 'samples/demo.ts' }]),
+  listRuns: vi.fn().mockResolvedValue([{ id: 'abcdef12-3456', state: 'running' }]),
+  listWorkers: vi.fn().mockResolvedValue([]),
+  startRun: vi.fn().mockResolvedValue({ runId: 'run-1' }),
+  savePipelineSource: vi.fn().mockResolvedValue({
+    declared: 'samples/demo.ts',
+    path: '/p/samples/demo.ts',
+    text: '',
+  }),
+  pauseRun: vi.fn().mockResolvedValue(undefined),
+  resumeRun: vi.fn().mockResolvedValue(undefined),
+  runTool: vi.fn().mockResolvedValue({
+    id: 'tool-1',
+    toolName: 'word-counter',
+    pipelineId: 'demo',
+    durationMs: 3,
+    inputBytes: 10,
+    outputBytes: 20,
+    logCount: 0,
+    logs: [],
+    output: { item: null, meta: {}, variables: [] },
+  }),
+  fetchRouterCost: vi.fn().mockResolvedValue(null),
+  fetchRouterPanel: vi.fn().mockResolvedValue({
+    dashboard: {
+      today: { calls: 0, totalCost: 0 },
+      month: { calls: 0, totalCost: 0 },
+      budgetRemaining: 0,
+      budgetLimit: 0,
+      clientBudgetLimit: null,
+    },
+    pool: {
+      mockMode: false,
+      totalKeys: 0,
+      activeKeys: 0,
+      rateLimitedKeys: 0,
+      blockedKeys: 0,
+      upstreams: [],
+    },
+    logs: [],
+  }),
+}))
+// The shell owns the app-wide transport; these tests never open a socket.
+vi.mock('./lib/transport/live-runs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./lib/transport/live-runs')>()),
+  subscribeLiveRuns: vi.fn(() => () => {}),
+  onLiveState: vi.fn(() => () => {}),
+  liveTier: vi.fn(() => 'sse'),
+  liveState: vi.fn(() => idleLiveState()),
+  forceLiveTier: vi.fn(),
+  retryLiveTransport: vi.fn(),
+}))
+
+// jsdom has no ResizeObserver; Vue Flow creates one as soon as a graph pane mounts.
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  } as unknown as typeof ResizeObserver
+}
+
+function tabTitles(wrapper: ReturnType<typeof mount>): string[] {
+  return wrapper
+    .findAll('[aria-label="Workspace tabs"] [role="tab"]')
+    .map((tab) => tab.text().replace('×', '').replace(/\s+/g, ' ').trim())
+}
+
+function activeTitle(wrapper: ReturnType<typeof mount>): string {
+  const active = wrapper.find('[aria-label="Workspace tabs"] [role="tab"][aria-selected="true"]')
+  return active.text().replace('×', '').replace(/\s+/g, ' ').trim()
+}
+
+beforeEach(() => {
+  window.localStorage.clear()
+  window.history.replaceState(null, '', '/')
+})
+
+afterEach(() => {
+  vi.clearAllMocks()
+})
+
+describe('App shell actions', () => {
+  it('re-asserts the route panel after settings hydration on cold load', async () => {
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = vi.fn((input: string | URL | Request): Promise<Response> => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url === '/api/ui/settings') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ ui: { sidebar: { collapsed: false, panel: 'runs' } } }),
+        } as Response)
+      }
+      return Promise.reject(new Error(`unexpected fetch: ${url}`))
+    }) as unknown as typeof fetch
+
+    try {
+      // Cold load: the built-in panel is already `pipelines`, while the server persists `runs`.
+      window.history.replaceState(null, '', '/#/pipelines')
+      const wrapper = mount(App)
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="sidebar-pipelines"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="sidebar-runs"]').exists()).toBe(false)
+      wrapper.unmount()
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
+  it('opens the run drawer skeleton before the replay start request resolves', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    let resolveStart: (value: { runId: string }) => void = () => {}
+    vi.mocked(startRun).mockReturnValueOnce(
+      new Promise<{ runId: string }>((resolve) => {
+        resolveStart = resolve
+      }),
+    )
+    const wrapper = mount(App)
+    await flushPromises()
+
+    wrapper.findComponent(EditorPane).vm.$emit('replay-step', {
+      declared: 'samples/demo.ts',
+      stepIndex: 2,
+    })
+    await flushPromises()
+
+    expect(vi.mocked(startRun)).toHaveBeenCalledWith('samples/demo.ts', {
+      stopAfter: { stepIndex: 2 },
+    })
+    // The skeleton is already on screen while `startRun` is still in flight.
+    expect(wrapper.find('[data-testid="run-drawer-loading"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="run-drawer-pending"]').text()).toContain('Starting run')
+    expect(wrapper.get('[aria-label="Run"]').attributes('data-phase')).toBe('pending')
+
+    resolveStart({ runId: 'run-1' })
+    await flushPromises()
+
+    expect(wrapper.get('[aria-label="Run run-1"]').attributes('data-phase')).not.toBe('pending')
+    expect(wrapper.find('[data-testid="run-drawer-pending"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('opens the tool run sheet in form phase before invoking the tool', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    wrapper.findComponent(EditorPane).vm.$emit('run-step', {
+      declared: 'samples/demo.ts',
+      stepIndex: 1,
+      toolName: 'word-counter',
+      args: [{ name: 'lang', target: 'meta', default: 'en' }],
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('form')
+    expect(vi.mocked(runTool)).not.toHaveBeenCalled()
+
+    await wrapper.get('[data-testid="graph-run-arg-lang"]').setValue('de')
+    await wrapper.get('[data-testid="graph-run-dialog-submit"]').trigger('click')
+    await flushPromises()
+
+    expect(vi.mocked(runTool)).toHaveBeenCalledWith({
+      declared: 'samples/demo.ts',
+      toolName: 'word-counter',
+      input: { item: null, meta: { lang: 'de' }, variables: [] },
+    })
+    expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('result')
+    wrapper.unmount()
+  })
+
+  it('persists the editor hints toggle and forwards it to the header and pane', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    expect(wrapper.findComponent(EditorPane).props('showHints')).toBe(true)
+
+    await wrapper.get('[data-testid="editor-hints-toggle"]').trigger('click')
+    await flushPromises()
+
+    const saved = JSON.parse(window.localStorage.getItem('mt-ui-settings') ?? '{}') as {
+      editor?: { showHints?: boolean }
+    }
+    expect(saved.editor?.showHints).toBe(false)
+    expect(wrapper.findComponent(EditorPane).props('showHints')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('explains only up to the step clicked in the editor, then resets to the full model', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    wrapper.findComponent(EditorPane).vm.$emit('explain-target', {
+      declared: 'samples/demo.ts',
+      stepIndex: 2,
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="explain-panel"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="explain-scope"]').text()).toContain('up to step 2')
+
+    // The header Explain button is the full-model toggle: it must drop the scoped target.
+    await wrapper.get('[data-testid="explain-button"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="explain-button"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="explain-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="explain-scope"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('explains up to a graph step from the flow action', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.get('button[data-testid="mode-flow"]').trigger('click')
+    await flushPromises()
+
+    wrapper.findComponent(GraphPane).vm.$emit('explain-target', { stepIndex: 3 })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="explain-panel"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="explain-scope"]').text()).toContain('up to step 3')
+    wrapper.unmount()
+  })
+
+  it('canonicalises an in-page hash change without opening a duplicate tab', async () => {
+    const wrapper = mount(App)
+    await flushPromises()
+
+    window.history.replaceState(null, '', '/#/p/samples%2Fdemo.ts')
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    await flushPromises()
+
+    expect(window.location.hash).toBe('#/p/samples/demo.ts')
+    expect(tabTitles(wrapper).filter((title) => title === 'demo.ts')).toHaveLength(1)
+    wrapper.unmount()
+  })
+})

@@ -158,15 +158,30 @@ export function replayAction(context: EditorRunContext): EditorStepPayload {
   return payloadFor(context)
 }
 
-/** CodeLens actions placed at the end of a step's call line (layout.md section 10.4). */
-export type EditorLensKind = 'run-pipe' | 'run-step' | 'replay'
+/**
+ * What a whole-runnable lens starts: a `definePipeline()` pipeline or a `defineProcess()`
+ * process. Both run through the same `run-pipeline` payload (the declared runnable).
+ */
+export type EditorRunnableKind = 'pipeline' | 'process'
 
-/** One clickable lens; `step` is absent only for a whole-pipeline run. */
+/** One `definePipeline(` / `defineProcess(` call site found in the source text. */
+export interface EditorDefinition {
+  readonly kind: EditorRunnableKind
+  /** 1-based source line of the definition call. */
+  readonly line: number
+}
+
+/** CodeLens actions placed at the end of a step's call line (layout.md section 10.4). */
+export type EditorLensKind = 'run-pipe' | 'run-step' | 'replay' | 'explain'
+
+/** One clickable lens; `step` is absent only for a whole-runnable run. */
 export interface EditorLensAction {
   readonly kind: EditorLensKind
   readonly label: string
   readonly title: string
   readonly step?: EditorCursorStep
+  /** Set on a definition-line lens so the caller can tell a process from a pipeline. */
+  readonly runnableKind?: EditorRunnableKind
 }
 
 /** Lens set for one source line; Monaco renders them on one row after the code. */
@@ -178,17 +193,44 @@ export interface EditorLens {
 /** VS-Code-like labels; kept here so the pane, the tests and the extension share them. */
 export const EDITOR_LENS_LABELS = {
   runPipe: '\u25b6 Run pipe',
+  runProcess: '\u25b6 Run process',
   run: '\u25b6 Run',
   runStep: '\u25b6 Run step',
   replay: '\u27f2 Replay to here',
+  explain: '? Explain to here',
 } as const
 
 export const EDITOR_LENS_TITLES = {
   runPipe: 'Run the whole pipeline',
+  runProcess: 'Run the whole process',
   run: 'Run the whole pipeline',
   runStep: 'Run this step (tool steps run standalone with their declared defaults)',
   replay: 'Run until this step, then pause and show the exchange',
+  explain: 'Explain the pipeline only up to this step',
 } as const
+
+/**
+ * Runnable definition call sites, scanned from the source text.
+ *
+ * Graph nodes carry no location for the `definePipeline()` / `defineProcess()` calls themselves,
+ * so the editor finds them client-side. Line comments and doc-comment continuation lines are
+ * skipped; a definition mentioned inside a string still matches (the scan errs towards showing a
+ * run lens over hiding a real one).
+ */
+const PIPELINE_DEFINITION = /\bdefinePipeline\s*(?:<[^\n(]*>)?\s*\(/
+const PROCESS_DEFINITION = /\bdefineProcess\s*(?:<[^\n(]*>)?\s*\(/
+
+export function findRunnableDefinitions(sourceText: string): EditorDefinition[] {
+  const definitions: EditorDefinition[] = []
+  for (const [index, raw] of sourceText.split('\n').entries()) {
+    const trimmed = raw.trimStart()
+    if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) continue
+    const code = raw.split('//')[0] ?? ''
+    if (PROCESS_DEFINITION.test(code)) definitions.push({ kind: 'process', line: index + 1 })
+    else if (PIPELINE_DEFINITION.test(code)) definitions.push({ kind: 'pipeline', line: index + 1 })
+  }
+  return definitions
+}
 
 /**
  * One lens row per step call line.
@@ -199,7 +241,10 @@ export const EDITOR_LENS_TITLES = {
  * "Run step". Nodes that share a line (a chain on one line, nested pipeline start) collapse into
  * one lens row.
  */
-export function buildEditorLenses(nodes: readonly EditorGraphNode[]): EditorLens[] {
+export function buildEditorLenses(
+  nodes: readonly EditorGraphNode[],
+  sourceText?: string,
+): EditorLens[] {
   const byLine = new Map<number, EditorLensAction[]>()
 
   for (const node of nodes) {
@@ -240,7 +285,27 @@ export function buildEditorLenses(nodes: readonly EditorGraphNode[]): EditorLens
       title: EDITOR_LENS_TITLES.replay,
       step,
     })
+    pushOnce(actions, {
+      kind: 'explain',
+      label: EDITOR_LENS_LABELS.explain,
+      title: EDITOR_LENS_TITLES.explain,
+      step,
+    })
     byLine.set(line, actions)
+  }
+
+  // Whole-runnable lenses sit on the `definePipeline(` / `defineProcess(` line. A graph node on
+  // that same line already offers "Run", so `pushOnce` collapses the duplicate.
+  for (const definition of findRunnableDefinitions(sourceText ?? '')) {
+    const actions = byLine.get(definition.line) ?? []
+    const process = definition.kind === 'process'
+    pushOnce(actions, {
+      kind: 'run-pipe',
+      label: process ? EDITOR_LENS_LABELS.runProcess : EDITOR_LENS_LABELS.runPipe,
+      title: process ? EDITOR_LENS_TITLES.runProcess : EDITOR_LENS_TITLES.runPipe,
+      runnableKind: definition.kind,
+    })
+    byLine.set(definition.line, actions)
   }
 
   return [...byLine.entries()]
@@ -248,8 +313,13 @@ export function buildEditorLenses(nodes: readonly EditorGraphNode[]): EditorLens
     .map(([line, actions]) => ({ line, actions: sortLensActions(actions) }))
 }
 
-/** VS-Code-like order: run the pipeline, run this step, then replay. */
-const LENS_ORDER: Record<EditorLensKind, number> = { 'run-pipe': 0, 'run-step': 1, replay: 2 }
+/** VS-Code-like order: run the pipeline, run this step, replay, then explain to here. */
+const LENS_ORDER: Record<EditorLensKind, number> = {
+  'run-pipe': 0,
+  'run-step': 1,
+  replay: 2,
+  explain: 3,
+}
 
 function sortLensActions(actions: readonly EditorLensAction[]): EditorLensAction[] {
   return [...actions].sort((left, right) => LENS_ORDER[left.kind] - LENS_ORDER[right.kind])

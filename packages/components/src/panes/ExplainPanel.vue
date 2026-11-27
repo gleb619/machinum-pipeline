@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import DrawerSizeToggle from '../components/DrawerSizeToggle.vue'
+import { useDrawerSize } from '../lib/drawer-size'
 import {
+  type ExplainTargetRequest,
   type ExplainedPipeline,
   type ExplainedStep,
   type PipelineExplanation,
@@ -18,16 +21,34 @@ const props = defineProps<{
   declared: string
   /** Drawer visibility; use `v-model:open`. */
   open: boolean
+  /**
+   * Optional partial explanation: keep steps `1..stepIndex` of one pipeline. `null`/omitted keeps
+   * the full-pipeline model. The server may clamp `stepIndex`; the rendered note prefers
+   * `explanation.target.stepIndex`.
+   */
+  target?: ExplainTargetRequest | null
 }>()
 
 const emit = defineEmits<{
   'update:open': [open: boolean]
 }>()
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const { size, widthClass, setSize } = useDrawerSize('explain')
+
 const explanation = ref<PipelineExplanation | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
 let loadSeq = 0
+
+/**
+ * 1-based step the drawer is scoped to. Prefer the server echo (it clamps out-of-range requests),
+ * then the requested target; `null` means the full-pipeline model.
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const scopedStep = computed(
+  () => explanation.value?.target?.stepIndex ?? props.target?.stepIndex ?? null,
+)
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const summary = computed(() => {
@@ -128,7 +149,10 @@ async function load(): Promise<void> {
   loading.value = true
   error.value = null
   try {
-    const response = await fetchExplanation(props.declared)
+    // Keep the full-model request byte-identical: only pass a second argument when scoped.
+    const response = props.target
+      ? await fetchExplanation(props.declared, props.target)
+      : await fetchExplanation(props.declared)
     if (seq !== loadSeq) return
     explanation.value = response.explanation
   } catch (err) {
@@ -153,7 +177,7 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 watch(
-  () => [props.open, props.declared] as const,
+  () => [props.open, props.declared, props.target?.pipelineName, props.target?.stepIndex] as const,
   ([open]) => {
     if (open) void load()
   },
@@ -176,27 +200,38 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     <div class="absolute inset-0 bg-gray-900/20" aria-hidden="true" @click="close" />
 
     <aside
-      class="relative flex h-full w-[420px] max-w-[92vw] flex-col border-l border-gray-300 bg-gray-50 shadow-xl"
+      class="relative flex h-full flex-col border-l border-gray-300 bg-gray-50 shadow-xl"
+      :class="widthClass"
+      :data-drawer-size="size"
     >
       <header
         class="flex h-10 shrink-0 items-center justify-between border-b border-gray-300 px-3"
       >
         <div class="flex min-w-0 items-center gap-2">
           <span class="text-xs font-semibold uppercase tracking-wide text-gray-600">Explain</span>
+          <span
+            v-if="scopedStep !== null"
+            data-testid="explain-scope"
+            class="shrink-0 rounded bg-violet-100 px-1 font-mono text-[10px] uppercase text-violet-700"
+            >up to step {{ scopedStep }}</span
+          >
           <code v-if="summary" class="truncate font-mono text-[11px] text-gray-500">
             {{ summary.file }}
           </code>
         </div>
-        <button
-          type="button"
-          data-testid="explain-close"
-          aria-label="Close explain panel"
-          title="Close (Esc)"
-          class="flex h-7 w-7 items-center justify-center rounded text-gray-500 hover:bg-gray-200 hover:text-gray-900"
-          @click="close"
-        >
-          <span aria-hidden="true">&times;</span>
-        </button>
+        <div class="flex shrink-0 items-center gap-1">
+          <DrawerSizeToggle :size="size" @update:size="setSize" />
+          <button
+            type="button"
+            data-testid="explain-close"
+            aria-label="Close explain panel"
+            title="Close (Esc)"
+            class="flex h-7 w-7 items-center justify-center rounded text-gray-500 hover:bg-gray-200 hover:text-gray-900"
+            @click="close"
+          >
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
       </header>
 
       <div v-if="loading" class="space-y-3 p-3" data-testid="explain-loading" aria-busy="true">
@@ -246,6 +281,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <p class="mt-1 text-[11px] text-gray-500">
             {{ summary.pipelineLabel }} · {{ summary.stepCount }} steps
             <template v-if="summary.mode"> · {{ summary.mode }} mode</template>
+            <template v-if="scopedStep !== null"> · up to step {{ scopedStep }}</template>
             · read-only model
           </p>
         </section>

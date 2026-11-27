@@ -195,6 +195,24 @@ describe('Sidebar runs panel', () => {
     expect(inactive.classes()).not.toContain('font-medium')
   })
 
+  it('windows a long run list and exposes the last sorted row at the end', async () => {
+    const many: RunInfo[] = Array.from({ length: 400 }, (_, index) => ({
+      id: `run-${String(index).padStart(4, '0')}`,
+      state: 'done',
+    }))
+    const wrapper = mountSidebar({ panel: 'runs', runs: many })
+    const rows = () => wrapper.findAll('[data-testid="sidebar-runs-list"] button')
+    expect(rows().length).toBeLessThan(many.length)
+
+    const list = wrapper.get('[data-testid="sidebar-runs-list"]')
+    ;(list.element as HTMLElement).scrollTop = (many.length - 1) * 24
+    await list.trigger('scroll')
+
+    // Newest sorts descending, so run-0000 is the final row.
+    expect(rows().length).toBeLessThan(many.length)
+    expect(rows().at(-1)?.text()).toContain('run-0000')
+  })
+
   it('keeps the run state visible as a dot without growing the row', () => {
     const wrapper = mountSidebar({ panel: 'runs', runs: MANY_RUNS })
     const row = wrapper.get('[data-testid="sidebar-run-abcdef12-3456"]')

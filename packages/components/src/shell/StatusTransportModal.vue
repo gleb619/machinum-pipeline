@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import DrawerSizeToggle from '../components/DrawerSizeToggle.vue'
 import { type InspectDocument, fetchInspect } from '../lib/chrome-api'
 import { TEXT, clock, stateColor, stateLabel } from '../lib/contract'
+import { useDrawerSize } from '../lib/drawer-size'
 import { copyText } from '../lib/notifications'
 import type { LiveState } from '../lib/transport/live'
 import {
@@ -59,6 +61,9 @@ const STATUS_TEXT = {
 } as const
 
 const panel = ref<HTMLElement | null>(null)
+/** Modal width modes (`sm`/`md`/`xl`), persisted per surface like every other drawer. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const { size, widthClass, setSize } = useDrawerSize('status-transport')
 const inspect = ref<InspectDocument | null>(null)
 const inspectLoading = ref(false)
 const inspectError = ref<string | null>(null)
@@ -311,7 +316,8 @@ onBeforeUnmount(() => {
         aria-modal="true"
         aria-labelledby="status-sse-modal-title"
         data-testid="status-sse-modal"
-        class="relative z-10 flex max-h-[min(24rem,80vh)] w-full max-w-[30rem] flex-col overflow-hidden rounded-lg border border-gray-300 bg-white text-[11px] text-gray-700 shadow-2xl outline-none"
+        class="relative z-10 flex max-h-[min(24rem,80vh)] flex-col overflow-hidden rounded-lg border border-gray-300 bg-white text-[11px] text-gray-700 shadow-2xl outline-none"
+        :class="widthClass"
       >
         <header
           class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-gray-200 px-3"
@@ -323,16 +329,19 @@ onBeforeUnmount(() => {
             <span :class="tierClass" aria-hidden="true">{{ tierGlyph }}</span>
             {{ STATUS_TEXT.title }}
           </h2>
-          <button
-            type="button"
-            data-testid="status-sse-modal-close"
-            class="flex h-6 w-6 items-center justify-center rounded text-gray-500 hover:bg-gray-100 hover:text-gray-900"
-            :aria-label="STATUS_TEXT.close"
-            :title="`${STATUS_TEXT.close} (Esc)`"
-            @click="close"
-          >
-            <span aria-hidden="true">&times;</span>
-          </button>
+          <div class="flex shrink-0 items-center gap-1">
+            <DrawerSizeToggle :size="size" @update:size="setSize" />
+            <button
+              type="button"
+              data-testid="status-sse-modal-close"
+              class="flex h-6 w-6 items-center justify-center rounded text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+              :aria-label="STATUS_TEXT.close"
+              :title="`${STATUS_TEXT.close} (Esc)`"
+              @click="close"
+            >
+              <span aria-hidden="true">&times;</span>
+            </button>
+          </div>
         </header>
 
         <div class="min-h-0 flex-1 overflow-auto overscroll-contain px-3 py-2">

@@ -315,6 +315,19 @@ describe('GraphPane node details and actions', () => {
       [{ pipelineName: 'practical-stats', stopAfter: { stepIndex: 2 } }],
     ])
   })
+  it('emits explain-target with the selected 1-based step index', async () => {
+    const wrapper = await openDetails()
+    await wrapper.get('[data-testid="graph-action-explain"]').trigger('click')
+    expect(wrapper.emitted('explain-target')).toEqual([
+      [{ stepIndex: 2, pipelineName: 'practical-stats' }],
+    ])
+  })
+  it('hides the explain action while nothing is selected', async () => {
+    fetchMock.mockResolvedValue(NORMALIZATION)
+    const wrapper = mount(GraphPane, { props: { declared: 'pipelines/normalization.ts' } })
+    await settle()
+    expect(wrapper.find('[data-testid="graph-action-explain"]').exists()).toBe(false)
+  })
   it('keeps tool-run payloads empty but replays a lane node in its own pipeline', async () => {
     fetchMock.mockResolvedValue(NORMALIZATION)
     const wrapper = mount(GraphPane, { props: { declared: 'pipelines/normalization.ts' } })
@@ -341,11 +354,22 @@ describe('GraphPane node details and actions', () => {
       .get('[data-testid="node-practical-extract-en::practical-extract-en#1"]')
       .trigger('click')
     await wrapper.get('[data-testid="graph-action-replay"]').trigger('click')
-
     // Replay must pause after the clicked node inside its own pipeline — never run the
     // module's first export to completion.
     expect(wrapper.emitted('replay-pipeline')).toEqual([
       [{ pipelineName: 'practical-extract-en', stopAfter: { stepIndex: 1 } }],
+    ])
+  })
+  it('explains the owning pipeline and step from the aggregate All view', async () => {
+    fetchMock.mockResolvedValue(NORMALIZATION)
+    const wrapper = mount(GraphPane, { props: { declared: 'pipelines/normalization.ts' } })
+    await settle()
+    await wrapper
+      .get('[data-testid="node-practical-extract-en::practical-extract-en#1"]')
+      .trigger('click')
+    await wrapper.get('[data-testid="graph-action-explain"]').trigger('click')
+    expect(wrapper.emitted('explain-target')).toEqual([
+      [{ stepIndex: 1, pipelineName: 'practical-extract-en' }],
     ])
   })
   it('collapses the policy section until toggled and re-collapses on selection change', async () => {
@@ -496,6 +520,8 @@ describe('GraphPane fork branches', () => {
     await wrapper.get('[data-testid="node-pipe04-forks#2::review#1"]').trigger('click')
     expect(wrapper.get('[data-testid="graph-details-branch"]').text()).toContain('review')
     expect(wrapper.get('[data-testid="graph-action-run"]').attributes('title')).toBe('Run review')
+    // Branch indexes are local to the branch pipeline: the server cannot trim by them.
+    expect(wrapper.get('[data-testid="graph-action-explain"]').attributes('disabled')).toBeDefined()
   })
   it('summarises the parallel branches when the fork node is selected', async () => {
     fetchMock.mockResolvedValue({ declared: 'pipelines/pipe04-forks.ts', pipelines: [FORK] })

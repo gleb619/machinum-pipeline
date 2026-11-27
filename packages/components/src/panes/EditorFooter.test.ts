@@ -36,6 +36,7 @@ describe('EditorFooter', () => {
       'editor-find',
       'editor-problems',
       'editor-revert',
+      'editor-hints-toggle',
     ]) {
       expect(wrapper.find(`[data-testid="${id}"]`).exists()).toBe(true)
     }
@@ -82,7 +83,30 @@ describe('EditorFooter', () => {
       'editor-find',
       'editor-problems',
       'editor-revert',
+      'editor-hints-toggle',
     ])
+  })
+
+  it('toggles the run hints from the button right after Revert', async () => {
+    const wrapper = mount(EditorFooter)
+    const toggle = wrapper.get('[data-testid="editor-hints-toggle"]')
+    expect(
+      wrapper.get('[data-testid="editor-revert"]').element.compareDocumentPosition(toggle.element) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(toggle.attributes('aria-pressed')).toBe('true')
+    expect(toggle.attributes('title')).toBe('Hide run hints')
+    expect(toggle.attributes('aria-label')).toBe('Hide run hints')
+    expect(toggle.classes()).toContain('bg-gray-200')
+
+    await toggle.trigger('click')
+    expect(wrapper.emitted('toggle-hints')).toHaveLength(1)
+
+    const off = mount(EditorFooter, { props: { hints: false } })
+    const offToggle = off.get('[data-testid="editor-hints-toggle"]')
+    expect(offToggle.attributes('aria-pressed')).toBe('false')
+    expect(offToggle.attributes('title')).toBe('Show run hints')
+    expect(offToggle.classes()).not.toContain('bg-gray-200')
   })
 
   it('drops its own chrome and fills the row when embedded in the workspace header', () => {

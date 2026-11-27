@@ -188,6 +188,19 @@ describe('WorkspaceHeader editor footer', () => {
     expect(editor.revert).toHaveBeenCalledTimes(1)
   })
 
+  it('forwards the hints toggle and reflects the showHints prop', async () => {
+    const wrapper = mount(WorkspaceHeader, { props: { mode: 'editor', editor: stubEditor() } })
+    const toggle = wrapper.get('[data-testid="editor-hints-toggle"]')
+    expect(toggle.attributes('aria-pressed')).toBe('true')
+    await toggle.trigger('click')
+    expect(wrapper.emitted('toggle-hints')).toHaveLength(1)
+
+    const off = mount(WorkspaceHeader, {
+      props: { mode: 'editor', editor: stubEditor(), showHints: false },
+    })
+    expect(off.get('[data-testid="editor-hints-toggle"]').attributes('aria-pressed')).toBe('false')
+  })
+
   it('tracks the reactive footer snapshot of the editor pane', async () => {
     const editor = stubEditor()
     const wrapper = mount(WorkspaceHeader, { props: { mode: 'editor', editor } })

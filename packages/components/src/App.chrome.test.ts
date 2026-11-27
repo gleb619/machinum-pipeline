@@ -7,6 +7,7 @@ import { fetchInspect, runInstall } from './lib/chrome-api'
 import { forceLiveTier, liveState, onLiveState } from './lib/transport/live-runs'
 import EditorPane from './panes/EditorPane.vue'
 import GraphPane from './panes/GraphPane.vue'
+import GraphRunDialog from './panes/GraphRunDialog.vue'
 import { idleLiveState } from './shell/transport-status'
 
 vi.mock('./graph/api', () => ({
@@ -506,7 +507,8 @@ describe('App chrome', () => {
     wrapper.unmount()
   })
 
-  it('runs a tool step from the editor CodeLens and opens its tool-run tab', async () => {
+  it('opens the tool input dialog from the editor CodeLens before running it', async () => {
+    vi.mocked(runTool).mockClear()
     window.history.replaceState(null, '', '/#/p/samples/demo.ts')
     const wrapper = mount(App)
     await flushPromises()
@@ -524,12 +526,28 @@ describe('App chrome', () => {
     })
     await flushPromises()
 
+    // The drawer opens in the form phase: nothing is invoked before the user submits.
+    expect(vi.mocked(runTool)).not.toHaveBeenCalled()
+    const dialog = wrapper.findAllComponents(GraphRunDialog).at(-1)
+    expect(dialog).toBeDefined()
+    expect(wrapper.find('[data-testid="graph-run-dialog"]').exists()).toBe(true)
+
+    dialog?.vm.$emit('run', { args: { text: 'hi', tag: '' } })
+    await flushPromises()
+
     expect(vi.mocked(runTool)).toHaveBeenCalledWith({
       declared: 'samples/demo.ts',
       toolName: 'upper',
       pipelineName: 'stats',
       input: { item: 'hi', meta: {}, variables: [{ name: 'tag', value: '' }] },
     })
+    // The result stays in the drawer (which embeds the tool-run view).
+    expect(wrapper.find('[data-testid="graph-run-dialog-summary"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="tool-run-view"]').exists()).toBe(true)
+
+    dialog?.vm.$emit('details')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="graph-run-dialog"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="tool-run-view"]').exists()).toBe(true)
     wrapper.unmount()
   })

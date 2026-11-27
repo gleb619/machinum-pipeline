@@ -78,6 +78,7 @@ function open(props: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   fetchInspectMock.mockResolvedValue(doc())
+  localStorage.clear()
 })
 
 afterEach(() => {
@@ -112,12 +113,56 @@ describe('StatusTransportModal', () => {
     expect(root.classList.contains('z-50')).toBe(true)
 
     expect(panel.classList.contains('max-h-[min(24rem,80vh)]')).toBe(true)
-    expect(panel.classList.contains('w-full')).toBe(true)
+    expect(panel.classList.contains('w-[480px]')).toBe(true)
+    expect(panel.classList.contains('max-w-[94vw]')).toBe(true)
     expect(panel.classList.contains('overflow-hidden')).toBe(true)
 
     const scroller = panel.querySelector('.overscroll-contain')
     expect(scroller?.classList.contains('overflow-auto')).toBe(true)
     expect(scroller?.classList.contains('min-h-0')).toBe(true)
+  })
+
+  it('cycles the width through md → xl → sm and persists it', async () => {
+    open()
+    const panel = () => modal()
+    const toggle = () => panel()?.querySelector('[data-testid="drawer-size-toggle"]')
+
+    expect(panel()?.classList.contains('w-[480px]')).toBe(true)
+
+    toggle()?.dispatchEvent(new Event('click'))
+    await flushPromises()
+    expect(panel()?.classList.contains('w-1/2')).toBe(true)
+    expect(panel()?.classList.contains('min-w-[560px]')).toBe(true)
+    expect(localStorage.getItem('mt-drawer-size:status-transport')).toBe('xl')
+
+    toggle()?.dispatchEvent(new Event('click'))
+    await flushPromises()
+    expect(panel()?.classList.contains('w-[360px]')).toBe(true)
+    expect(panel()?.classList.contains('w-1/2')).toBe(false)
+    expect(localStorage.getItem('mt-drawer-size:status-transport')).toBe('sm')
+
+    toggle()?.dispatchEvent(new Event('click'))
+    await flushPromises()
+    expect(panel()?.classList.contains('w-[480px]')).toBe(true)
+  })
+
+  it('honours the persisted width on open', () => {
+    localStorage.setItem('mt-drawer-size:status-transport', 'xl')
+    open()
+    expect(modal()?.classList.contains('w-1/2')).toBe(true)
+  })
+
+  it('keeps Escape, backdrop and close working with the size toggle present', async () => {
+    const wrapper = open()
+    await flushPromises()
+    const panel = modal()
+    const focusables = Array.from(panel?.querySelectorAll<HTMLElement>('button') ?? [])
+    const toggle = panel?.querySelector('[data-testid="drawer-size-toggle"]')
+    expect(toggle).not.toBeNull()
+    expect(focusables).toContain(toggle)
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
   })
 
   it('reports the tier, the cursor, the retries and the last error', () => {

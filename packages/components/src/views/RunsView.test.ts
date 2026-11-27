@@ -250,6 +250,31 @@ describe('RunsView rows', () => {
   })
 })
 
+describe('RunsView row cap', () => {
+  it('caps the rendered rows and reveals the rest with Show more', async () => {
+    listRunsMock.mockResolvedValue(
+      Array.from({ length: 120 }, (_, index) => run(`r-${index}`, 'done')),
+    )
+    const wrapper = mount(RunsView)
+    await drain()
+
+    const rowCount = () => wrapper.findAll('[data-testid="runs-list"] li').length
+    expect(rowCount()).toBe(50)
+    const more = wrapper.get('[data-testid="runs-show-more"]')
+    expect(more.text()).toContain('Show 50 more')
+    expect(more.text()).toContain('70 hidden')
+
+    await more.trigger('click')
+    expect(rowCount()).toBe(100)
+    expect(wrapper.get('[data-testid="runs-show-more"]').text()).toContain('Show 20 more')
+
+    await wrapper.get('[data-testid="runs-show-more"]').trigger('click')
+    expect(rowCount()).toBe(120)
+    expect(wrapper.find('[data-testid="runs-show-more"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
 describe('RunsView live snapshots', () => {
   beforeEach(() => {
     vi.useFakeTimers()

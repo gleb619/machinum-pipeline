@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import DrawerSizeToggle from '../components/DrawerSizeToggle.vue'
 import { type InspectCheckpointNode, type InspectDocument, fetchInspect } from '../lib/chrome-api'
+import { useDrawerSize } from '../lib/drawer-size'
 
 /**
  * Inspect drawer for the active `run:` tab — the browser view of `mt inspect <runId>`.
@@ -19,6 +21,9 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:open': [open: boolean]
 }>()
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const { size, widthClass, setSize } = useDrawerSize('inspect')
 
 const document = ref<InspectDocument | null>(null)
 const loading = ref(false)
@@ -104,23 +109,27 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     <div class="absolute inset-0 bg-gray-900/20" aria-hidden="true" @click="close" />
 
     <aside
-      class="relative flex h-full w-[440px] max-w-[92vw] flex-col border-l border-gray-300 bg-gray-50 shadow-xl"
+      class="relative flex h-full flex-col border-l border-gray-300 bg-gray-50 shadow-xl"
+      :class="widthClass"
     >
       <header class="flex h-10 shrink-0 items-center justify-between border-b border-gray-300 px-3">
         <div class="flex min-w-0 items-center gap-2">
           <span class="text-xs font-semibold uppercase tracking-wide text-gray-600">Inspect</span>
           <code class="truncate font-mono text-[11px] text-gray-500">{{ heading }}</code>
         </div>
-        <button
-          type="button"
-          data-testid="inspect-close"
-          aria-label="Close inspect panel"
-          title="Close (Esc)"
-          class="flex h-7 w-7 items-center justify-center rounded text-gray-500 hover:bg-gray-200 hover:text-gray-900"
-          @click="close"
-        >
-          <span aria-hidden="true">&times;</span>
-        </button>
+        <div class="flex shrink-0 items-center gap-1">
+          <DrawerSizeToggle :size="size" @update:size="setSize" />
+          <button
+            type="button"
+            data-testid="inspect-close"
+            aria-label="Close inspect panel"
+            title="Close (Esc)"
+            class="flex h-7 w-7 items-center justify-center rounded text-gray-500 hover:bg-gray-200 hover:text-gray-900"
+            @click="close"
+          >
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
       </header>
 
       <div v-if="loading" class="space-y-3 p-3" data-testid="inspect-loading" aria-busy="true">

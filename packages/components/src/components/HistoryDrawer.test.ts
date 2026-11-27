@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import HistoryDrawer from './HistoryDrawer.vue'
 
 function mountDrawer() {
@@ -12,6 +12,10 @@ function track(wrapper: ReturnType<typeof mountDrawer>): ReturnType<typeof mount
   mounted.push(wrapper)
   return wrapper
 }
+
+beforeEach(() => {
+  localStorage.clear()
+})
 
 afterEach(() => {
   while (mounted.length > 0) mounted.pop()?.unmount()
@@ -92,5 +96,24 @@ describe('HistoryDrawer', () => {
     await wrapper.get('[data-testid="history-button"]').trigger('click')
     await wrapper.get('[data-testid="history-tab-snapshots"]').trigger('click')
     expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('cycles the drawer width sm → md → xl from the header toggle', async () => {
+    const wrapper = track(mountDrawer())
+    await wrapper.get('[data-testid="history-button"]').trigger('click')
+    const drawer = wrapper.get('[data-testid="history-drawer"]')
+    const toggle = wrapper.get('[data-testid="drawer-size-toggle"]')
+    expect(toggle.attributes('aria-label')).toBe('Drawer size: md')
+    expect(drawer.classes()).toContain('w-[480px]')
+
+    await toggle.trigger('click')
+    expect(drawer.classes()).toContain('w-1/2')
+    expect(drawer.classes()).toContain('min-w-[560px]')
+
+    await toggle.trigger('click')
+    expect(drawer.classes()).toContain('w-[360px]')
+
+    await toggle.trigger('click')
+    expect(drawer.classes()).toContain('w-[480px]')
   })
 })

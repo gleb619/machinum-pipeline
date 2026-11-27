@@ -12,7 +12,9 @@ import {
   listAgentSessions,
   promptAgentSession,
 } from '../lib/agent-api'
+import { useDrawerSize } from '../lib/drawer-size'
 import { ICONS } from '../shell/icons'
+import DrawerSizeToggle from './DrawerSizeToggle.vue'
 
 /**
  * Agent chat entry for the navbar (layout.md §10.3).
@@ -45,6 +47,8 @@ interface ChatMessage {
 }
 
 const open = ref(false)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const { size, widthClass, setSize } = useDrawerSize('agent-chat')
 const session = ref<AgentSessionView | null>(null)
 const messages = ref<ChatMessage[]>([])
 const input = ref('')
@@ -376,11 +380,13 @@ onBeforeUnmount(() => {
         role="dialog"
         aria-modal="true"
         aria-label="Agent chat"
-        class="fixed inset-y-0 right-0 z-40 flex w-[380px] max-w-[92vw] flex-col border-l border-gray-300 bg-gray-50 shadow-xl"
+        class="fixed inset-y-0 right-0 z-40 flex flex-col border-l border-gray-300 bg-gray-50 shadow-xl"
+        :class="widthClass"
       >
         <header class="flex h-10 shrink-0 items-center justify-between border-b border-gray-300 px-3">
           <span class="text-xs font-semibold uppercase tracking-wide text-gray-600">Agent</span>
           <div class="flex items-center gap-1">
+            <DrawerSizeToggle :size="size" @update:size="setSize" />
             <button
               type="button"
               data-testid="agent-chat-history"

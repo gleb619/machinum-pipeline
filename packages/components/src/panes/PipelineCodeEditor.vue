@@ -2,7 +2,7 @@
 import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
 import TsWorker from 'monaco-editor/language/typescript/ts.worker?worker'
-import { onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import type { EditorTypingsPayload } from '../lib/editor-typings-api'
 import {
   editorTypingUri,
@@ -133,6 +133,22 @@ let model: monaco.editor.ITextModel | undefined
 let markerSubscription: { dispose(): void } | undefined
 let frame: number | undefined
 let applyingExternal = false
+/**
+ * `KeepAlive` keeps this pane mounted after a tab switch, but the Monaco widget is the single
+ * biggest per-tab allocation (DOM subtree, view state, decoration cache, layout observers). The
+ * *model* must stay alive: every pane shares one `MT_EDITOR_MODEL_URI` text model, so disposing it
+ * here would blank the other kept-alive panes and lose the dirty buffer. We therefore dispose only
+ * the editor widget on deactivate and recreate it on activate from the surviving model + a saved
+ * view state (cursor, scroll, folding).
+ */
+let deactivated = false
+let savedViewState: monaco.editor.ICodeEditorViewState | null = null
+/**
+ * Dirty text snapshot taken on deactivate. A string per kept tab is orders of magnitude cheaper
+ * than an editor widget, and it keeps the buffer safe even if another pane disposes the shared
+ * model while this one is hidden (the model is shared via `MT_EDITOR_MODEL_URI`).
+ */
+let preservedText: string | null = null
 
 function editorModel(value: string): monaco.editor.ITextModel {
   const uri = monaco.Uri.parse(MT_EDITOR_MODEL_URI)
@@ -228,9 +244,14 @@ function releaseLenses(): void {
 }
 
 function createEditor(): void {
-  if (!host.value) return
+  if (deactivated || !host.value || editor) return
   registerEditorCodeLens()
-  model = editorModel(props.value)
+  // A dirty buffer must survive the deactivate/activate cycle: the shared model already holds
+  // the user's text, so never overwrite it with a (possibly stale) parent `value`.
+  const current = monaco.editor.getModel(monaco.Uri.parse(MT_EDITOR_MODEL_URI))
+  const dirtyText = current?.getValue() ?? preservedText
+  model = editorModel(props.dirty && dirtyText !== null ? dirtyText : props.value)
+  preservedText = null
   const instance = monaco.editor.create(host.value, {
     model,
     theme: props.theme,
@@ -246,6 +267,10 @@ function createEditor(): void {
     tabSize: 2,
   })
   editor = instance
+  if (savedViewState) {
+    instance.restoreViewState(savedViewState)
+    savedViewState = null
+  }
   liveLenses = props.lenses
   claimLenses()
 
@@ -288,12 +313,29 @@ function createEditor(): void {
 }
 
 function mountWhenStyled(attempt = 0): void {
-  if (!host.value) return
+  if (deactivated || !host.value) return
   if (!monacoCssReady() && attempt < MAX_STYLE_FRAMES) {
     frame = requestAnimationFrame(() => mountWhenStyled(attempt + 1))
     return
   }
   createEditor()
+}
+
+/** Drop the Monaco widget but keep the shared model, so text/undo/dirty state survive. */
+function disposeEditor(): void {
+  if (frame !== undefined) {
+    cancelAnimationFrame(frame)
+    frame = undefined
+  }
+  if (!editor) return
+  savedViewState = editor.saveViewState()
+  preservedText = editor.getValue()
+  markerSubscription?.dispose()
+  markerSubscription = undefined
+  releaseLenses()
+  editor.dispose()
+  editor = undefined
+  styled.value = false
 }
 
 onMounted(() => {
@@ -303,7 +345,16 @@ onMounted(() => {
 
 // Tab switch back to a kept-alive pane: that pane owns the shared model and its lens rows.
 onActivated(() => {
+  const wasDeactivated = deactivated
+  deactivated = false
+  if (wasDeactivated) mountWhenStyled()
   if (editor) claimLenses()
+})
+
+// Tab switched away: release the widget (largest win) but not the shared text model.
+onDeactivated(() => {
+  deactivated = true
+  disposeEditor()
 })
 
 watch(

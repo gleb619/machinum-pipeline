@@ -108,6 +108,8 @@ const emit = defineEmits<{
   /** Clipboard acknowledgement from the drawer's embedded `ToolRunView`. */
   toast: [message: string]
   'replay-pipeline': [payload: { pipelineName?: string; stopAfter?: { stepIndex: number } }]
+  /** Explain drawer scoped to the selected step (never calls the API itself). */
+  'explain-target': [payload: { stepIndex: number; pipelineName?: string }]
   'policy-change': [
     payload: {
       nodeId: string
@@ -860,16 +862,35 @@ function openToolRun(): void {
   if (id) emit('open-tool-run', id)
 }
 
+/**
+ * Top-level step the selected node stands for, or `null` when no top-level step scopes it.
+ *
+ * A branch node's trailing index is local to the branch pipeline (the server only trims
+ * top-level steps), so "explain to here" is unavailable there. The aggregate lane wraps a
+ * pipeline's own steps as `<pipeline>::<pipeline>#<n>`, which stays top-level; a genuine
+ * subflow nests a different pipeline id, so a child node explains up to its container step.
+ */
+const explainTarget = computed<{ stepIndex: number; pipelineName?: string } | null>(() => {
+  const node = selectedNode.value
+  if (!node || node.branch) return null
+  const [owner, laneOwner] = node.id.split('#')[0]?.split('::') ?? []
+  const topLevel = owner !== undefined && (laneOwner === undefined || laneOwner === owner)
+  if (!topLevel) return null
+  const stepIndex = nodeStepIndex(node.id)
+  if (stepIndex === undefined) return null
+  const pipelineName = actionPayload().pipelineName ?? owner
+  return pipelineName ? { stepIndex, pipelineName } : { stepIndex }
+})
+
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function replaySelected(): void {
   const node = selectedNode.value
   if (props.readOnly || !node) return
   const payload: { pipelineName?: string; stopAfter?: { stepIndex: number } } = actionPayload()
-  // A node in the aggregate graph still belongs to exactly one declared pipeline: replay must
-  // run (and pause inside) that pipeline, never the module's first export. The aggregate lane
-  // wraps a pipeline's own steps as `<pipeline>::<pipeline>#<n>`; a genuine subflow nests a
-  // different pipeline id and its trailing index belongs to the child level, so it cannot be
-  // used as a top-level stop index.
+  // Replay must run (and pause inside) the node's own pipeline, never the module's first export.
+  // The aggregate lane wraps a pipeline's own steps as `<pipeline>::<pipeline>#<n>`; a genuine
+  // subflow nests a different pipeline id and its trailing index belongs to the child level, so it
+  // cannot be used as a top-level stop index.
   const [owner, laneOwner] = node.id.split('#')[0]?.split('::') ?? []
   const topLevel = owner !== undefined && (laneOwner === undefined || laneOwner === owner)
   if (!payload.pipelineName && owner) payload.pipelineName = owner
@@ -878,6 +899,14 @@ function replaySelected(): void {
     if (stepIndex !== undefined) payload.stopAfter = { stepIndex }
   }
   emit('replay-pipeline', payload)
+}
+
+/** Explain drawer scoped up to the selected step; the parent owns the API call and the panel. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function explainSelected(): void {
+  const target = explainTarget.value
+  if (props.readOnly || !target) return
+  emit('explain-target', { ...target })
 }
 
 function onResize(): void {
@@ -1278,7 +1307,7 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
           Details
         </button>
 
-        <div v-if="!readOnly" class="mt-2 grid grid-cols-2 gap-1">
+        <div v-if="!readOnly" class="mt-2 grid grid-cols-3 gap-1">
           <button
             type="button"
             data-testid="graph-action-run"
@@ -1300,6 +1329,20 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
             @click="replaySelected"
           >
             Replay
+          </button>
+          <button
+            type="button"
+            data-testid="graph-action-explain"
+            class="rounded border border-violet-300 bg-violet-50 px-2 py-1 text-[11px] font-medium text-violet-700 hover:bg-violet-100 disabled:cursor-not-allowed disabled:border-gray-200 disabled:bg-gray-50 disabled:text-gray-400"
+            :disabled="!explainTarget"
+            :title="
+              explainTarget
+                ? 'Explain the pipeline up to this step'
+                : 'Explain is available for top-level steps only'
+            "
+            @click="explainSelected"
+          >
+            Explain
           </button>
         </div>
       </aside>

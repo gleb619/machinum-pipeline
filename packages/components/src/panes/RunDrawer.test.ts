@@ -235,12 +235,36 @@ describe('RunDrawer', () => {
 
     // The paused exchange is shown in place, not only summarised.
     const after = wrapper.get('[data-testid="run-drawer-step-after"]')
-    expect(after.find('[data-testid="json-pretty"]').exists()).toBe(true)
-    expect(after.text()).toContain('exchange-2')
+    // ExchangeContextView renders the tagged parts; the item carries the exchange id.
+    expect(after.find('[data-testid="run-drawer-step-after-item"]').exists()).toBe(true)
+    expect(after.text()).toContain('"text": "hi"')
     // The legacy snapshot only persisted the post-step exchange.
     expect(wrapper.get('[data-testid="run-drawer-step-before-empty"]').text()).toContain(
       'Not captured',
     )
+    wrapper.unmount()
+  })
+
+  it('shows the starting skeleton when opened eagerly before a run id exists', async () => {
+    const wrapper = mount(RunDrawer, { props: { runId: null, open: true, pending: true } })
+    await drain()
+
+    expect(wrapper.find('[data-testid="run-drawer-loading"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="run-drawer-pending"]').text()).toContain('Starting run')
+    expect(wrapper.get('[data-testid="run-drawer"]').attributes('aria-busy')).toBe('true')
+    expect(wrapper.get('[aria-label="Run"]').attributes('data-phase')).toBe('pending')
+    wrapper.unmount()
+  })
+
+  it('cycles the drawer width and persists the mode', async () => {
+    const wrapper = mountDrawer()
+    await drain()
+
+    const aside = wrapper.get('[aria-label="Run abcdef12"]')
+    expect(aside.classes()).toContain('w-[480px]')
+    await wrapper.get('[data-testid="drawer-size-toggle"]').trigger('click')
+    expect(aside.classes()).toContain('w-1/2')
+    expect(localStorage.getItem('mt-drawer-size:run')).toBe('xl')
     wrapper.unmount()
   })
 

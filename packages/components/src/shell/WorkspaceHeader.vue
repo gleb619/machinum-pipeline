@@ -17,10 +17,10 @@ import { ICONS } from './icons'
  * hidden) when there is no active pipeline. Arrange is only meaningful outside editor-only mode,
  * so it is hidden there and emits `auto-layout` to the active graph pane.
  *
- * The editor footer (save/format/find/problems/revert + dirty state) moved out of the editor pane
- * into this row: the header renders `EditorFooter` whenever a live pane handle is supplied, so the
- * editor keeps its full height. The footer is presentational and the header forwards every action
- * to the handle — the pane stays the single owner of the buffer.
+ * The editor footer (save/format/find/problems/revert + hints toggle + dirty state) moved out of
+ * the editor pane into this row: the header renders `EditorFooter` whenever a live pane handle is
+ * supplied, so the editor keeps its full height. The footer is presentational and the header
+ * forwards every action to the handle — the pane stays the single owner of the buffer.
  */
 const props = withDefaults(
   defineProps<{
@@ -28,8 +28,10 @@ const props = withDefaults(
     canExplain?: boolean
     /** Active pipeline editor pane; absent on non-pipeline tabs, in flow-only mode, and while loading. */
     editor?: EditorPaneHandle | null
+    /** Whether the editor's inline run hints (CodeLens rows) are visible. */
+    showHints?: boolean
   }>(),
-  { canExplain: true, editor: null },
+  { canExplain: true, editor: null, showHints: true },
 )
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -37,6 +39,7 @@ const emit = defineEmits<{
   'select-mode': [mode: UiMode]
   explain: []
   'auto-layout': []
+  'toggle-hints': []
 }>()
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -78,6 +81,7 @@ function isActive(mode: UiMode): boolean {
       :problems="props.editor.footer.problems"
       :error="props.editor.footer.error"
       :has-step="props.editor.footer.hasStep ?? false"
+      :hints="props.showHints"
       @save="onSave"
       @run="props.editor?.runAtCursor?.()"
       @replay="props.editor?.replayAtCursor?.()"
@@ -85,6 +89,7 @@ function isActive(mode: UiMode): boolean {
       @find="onAction('find')"
       @problems="onAction('problems')"
       @revert="onAction('revert')"
+      @toggle-hints="emit('toggle-hints')"
     />
     <span v-else class="flex-1" />
 

@@ -30,6 +30,11 @@ export interface EditorPaneProps {
    */
   pipelineName?: string
   /**
+   * Show the inline run hints (Monaco CodeLens rows) on step and definition lines. When `false`
+   * the pane publishes no lenses; the caret Run/Replay shortcuts keep working.
+   */
+  showHints?: boolean
+  /**
    * Graph nodes for the declared file. The pane fetches `GET /api/pipelines/graph` itself when
    * absent (cached per declared), so the VS Code webview can reuse the same cursor mapping.
    */

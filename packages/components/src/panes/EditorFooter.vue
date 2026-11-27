@@ -11,7 +11,8 @@ import { EDITOR_TEXT } from './editor-text'
  *
  * Run/Replay used to live here, disabled until the caret mapped to a graph step; the pane now
  * shows them as VS-Code-like CodeLens rows on each step line (`buildEditorLenses`), so the footer
- * keeps only the buffer actions. `hasStep` stays declared for the workspace-header contract.
+ * keeps only the buffer actions plus the hints toggle. `hasStep` stays declared for the
+ * workspace-header contract.
  */
 const props = withDefaults(
   defineProps<{
@@ -24,6 +25,8 @@ const props = withDefaults(
     error?: string
     /** Kept for the workspace-header contract; Run/Replay moved to the editor's CodeLens rows. */
     hasStep?: boolean
+    /** Whether the editor's inline run hints (CodeLens rows) are visible. */
+    hints?: boolean
     /**
      * Rendered inside the workspace header row: no own border/background, fills the free space and
      * may shrink instead of pushing the header controls out of view.
@@ -37,6 +40,7 @@ const props = withDefaults(
     problems: 0,
     error: '',
     hasStep: false,
+    hints: true,
     embedded: false,
   },
 )
@@ -54,6 +58,7 @@ const emit = defineEmits<{
   find: []
   problems: []
   revert: []
+  'toggle-hints': []
 }>()
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -64,6 +69,9 @@ const status = computed(() => {
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const statusClass = computed(() => (props.dirty ? 'text-amber-600' : 'text-gray-500'))
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const hintsTitle = computed(() => (props.hints ? 'Hide run hints' : 'Show run hints'))
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function command(action: 'format' | 'find' | 'problems'): void {
@@ -148,6 +156,18 @@ function command(action: 'format' | 'find' | 'problems'): void {
       @click="emit('revert')"
     >
       {{ EDITOR_TEXT.revert }}
+    </button>
+    <button
+      type="button"
+      data-testid="editor-hints-toggle"
+      class="rounded px-1.5 py-0.5 hover:bg-gray-200"
+      :class="hints ? 'bg-gray-200 text-gray-900' : 'text-gray-600'"
+      :aria-pressed="hints"
+      :title="hintsTitle"
+      :aria-label="hintsTitle"
+      @click="emit('toggle-hints')"
+    >
+      Hints
     </button>
 
     <span

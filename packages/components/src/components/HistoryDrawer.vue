@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useDrawerSize } from '../lib/drawer-size'
 import { ICONS } from '../shell/icons'
+import DrawerSizeToggle from './DrawerSizeToggle.vue'
 
 /**
  * Project-history entry for the navbar (layout.md §10.3).
@@ -16,6 +18,8 @@ import { ICONS } from '../shell/icons'
 type HistoryTab = 'git' | 'snapshots'
 
 const open = ref(false)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const { size, widthClass, setSize } = useDrawerSize('history')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const tab = ref<HistoryTab>('git')
 
@@ -95,20 +99,24 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
         role="dialog"
         aria-modal="false"
         aria-label="Project history"
-        class="fixed inset-y-0 right-0 z-40 flex w-[380px] max-w-[92vw] flex-col border-l border-gray-300 bg-gray-50 shadow-xl"
+        class="fixed inset-y-0 right-0 z-40 flex flex-col border-l border-gray-300 bg-gray-50 shadow-xl"
+        :class="widthClass"
       >
         <header class="flex h-10 shrink-0 items-center justify-between border-b border-gray-300 px-3">
           <span class="text-xs font-semibold uppercase tracking-wide text-gray-600">History</span>
-          <button
-            type="button"
-            data-testid="history-drawer-close"
-            aria-label="Close project history"
-            title="Close (Esc)"
-            class="flex h-7 w-7 items-center justify-center rounded text-gray-500 hover:bg-gray-200 hover:text-gray-900"
-            @click="close"
-          >
-            <span aria-hidden="true">&times;</span>
-          </button>
+          <div class="flex shrink-0 items-center gap-1">
+            <DrawerSizeToggle :size="size" @update:size="setSize" />
+            <button
+              type="button"
+              data-testid="history-drawer-close"
+              aria-label="Close project history"
+              title="Close (Esc)"
+              class="flex h-7 w-7 items-center justify-center rounded text-gray-500 hover:bg-gray-200 hover:text-gray-900"
+              @click="close"
+            >
+              <span aria-hidden="true">&times;</span>
+            </button>
+          </div>
         </header>
 
         <div

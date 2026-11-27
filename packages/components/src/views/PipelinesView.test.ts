@@ -119,6 +119,34 @@ describe('PipelinesView', () => {
   })
 })
 
+describe('PipelinesView row cap', () => {
+  it('caps the rendered rows and reveals the rest with Show more', async () => {
+    listPipelinesMock.mockResolvedValue(
+      Array.from({ length: 120 }, (_, index) => ({
+        declared: `pipe-${index}`,
+        path: `pipelines/pipe-${index}.ts`,
+      })),
+    )
+    const wrapper = mount(PipelinesView)
+    await flushPromises()
+
+    const rowCount = () => wrapper.findAll('[data-testid="pipelines-list"] li').length
+    expect(rowCount()).toBe(50)
+    const more = wrapper.get('[data-testid="pipelines-show-more"]')
+    expect(more.text()).toContain('Show 50 more')
+    expect(more.text()).toContain('70 hidden')
+
+    await more.trigger('click')
+    expect(rowCount()).toBe(100)
+    expect(wrapper.get('[data-testid="pipelines-show-more"]').text()).toContain('Show 20 more')
+
+    await wrapper.get('[data-testid="pipelines-show-more"]').trigger('click')
+    expect(rowCount()).toBe(120)
+    expect(wrapper.find('[data-testid="pipelines-show-more"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
 describe('PipelinesView test ids', () => {
   it('sanitizes slashes and dots in pipeline row ids', async () => {
     listPipelinesMock.mockResolvedValue([

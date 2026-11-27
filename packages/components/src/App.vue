@@ -46,6 +46,7 @@ import type { UiSettingsPatch } from './lib/ui-settings'
 import { type AutosaveMode, type UiMode, createUiSettingsStore } from './lib/ui-settings'
 import EditorPane from './panes/EditorPane.vue'
 import GraphPane from './panes/GraphPane.vue'
+import GraphRunDialog from './panes/GraphRunDialog.vue'
 import RunDrawer from './panes/RunDrawer.vue'
 import type { EditorStepArg, EditorStepPayload } from './panes/editor-run-actions'
 import type { EditorPaneHandle, GraphPaneHandle } from './panes/types'
@@ -96,9 +97,15 @@ import { type WorkspaceHistory, type WorkspaceHolder, useWorkspace } from './wor
  * them to the store, the hash route and the persisted chrome state.
  */
 
-/** §10.9 rule 6: at most 10 cached document tabs; the oldest clean background one goes first. */
+/**
+ * §10.9 rule 6: at most 5 cached document tabs; the oldest clean background one goes first.
+ *
+ * Memory guard: every cached tab keeps a live component instance (and, for editor tabs, a Monaco
+ * editor; for run tabs, a Vue Flow graph plus its timers). Two caches share this cap, so the
+ * practical ceiling is 10 live screens instead of 20. Raising it multiplies RAM per open project.
+ */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const KEEP_ALIVE_MAX = 10
+const KEEP_ALIVE_MAX = 5
 
 /**
  * Feature views land in parallel slices. `import.meta.glob` keeps this shell compiling while a
@@ -182,6 +189,11 @@ function showToast(message: string, severity: NotificationSeverity = 'info'): vo
   toastSeverity.value = severity
 }
 const explainOpen = ref(false)
+/**
+ * Scoped explanation request (partial explain): `null` means "the whole pipeline", which is what
+ * the header Explain button toggles. The editor/graph "Explain to here" hints set a step.
+ */
+const explainTarget = ref<{ pipelineName?: string; stepIndex: number } | null>(null)
 const notifications = useNotifications()
 
 /**
@@ -345,6 +357,11 @@ const dirtyIds = computed(() => {
 /** Run drawer: opens after a run starts, stays out of the way for plain tab browsing. */
 const runDrawerId = ref<string | null>(null)
 const runDrawerOpen = ref(false)
+/**
+ * The `POST /api/runs/start` round trip can take seconds (the server boots the pipeline). Opening
+ * the drawer immediately with a skeleton keeps the click responsive and shows the run is starting.
+ */
+const runDrawerPending = ref(false)
 
 const editorRef = ref<EditorPaneHandle | null>(null)
 const graphRef = ref<GraphPaneHandle | null>(null)
@@ -416,6 +433,19 @@ function onEditorToast(message: string): void {
   notifications.push({ severity, title: message, source: 'editor' })
 }
 
+/** Show the drawer skeleton before the start request resolves (replay / Run step). */
+function openRunDrawerPending(): void {
+  runDrawerPending.value = true
+  runDrawerId.value = null
+  runDrawerOpen.value = true
+}
+
+/** A closed drawer never stays pending: the next open decides its own phase. */
+function onRunDrawerOpenChange(open: boolean): void {
+  runDrawerOpen.value = open
+  if (!open) runDrawerPending.value = false
+}
+
 /**
  * One start path for the toolbar and the graph node menu. `pipelineName` selects a child of a
  * `defineProcess` runnable; omitted, the server runs the whole declared pipeline. `args`/`input`
@@ -445,12 +475,18 @@ async function startPipeline(
       message: runId,
       source: 'run',
     })
+    runDrawerPending.value = false
     runDrawerId.value = runId
     runDrawerOpen.value = true
     if (ui.editor.autosave === 'on-success-run') void editorRef.value?.save()
     void loadDocuments()
     return { runId }
   } catch (failure) {
+    // Only close a drawer this path opened optimistically; the toolbar path never opens one early.
+    if (runDrawerPending.value) {
+      runDrawerPending.value = false
+      runDrawerOpen.value = false
+    }
     notifyFailure('Run failed', failure, 'run', {
       label: 'Retry',
       run: () => void startPipeline(declared, options),
@@ -519,14 +555,17 @@ function onGraphRun(
  * Turn a tool step's declared arguments into the exchange envelope the standalone tool contract
  * expects (`{ item?, meta?, variables? }`), mirroring the graph drawer's args form.
  */
-function editorToolInput(args: readonly EditorStepArg[]): unknown {
+function editorToolInput(
+  args: readonly EditorStepArg[],
+  values: Record<string, string> = {},
+): unknown {
   const envelope: {
     item: unknown
     meta: Record<string, unknown>
     variables: Array<{ name: string; value: string }>
   } = { item: null, meta: {}, variables: [] }
   for (const arg of args) {
-    const value = arg.default ?? ''
+    const value = values[arg.name] ?? arg.default ?? ''
     if (arg.target === 'item') envelope.item = value
     else if (arg.target === 'meta') envelope.meta[arg.name] = value
     else envelope.variables.push({ name: arg.name, value })
@@ -543,26 +582,27 @@ function onEditorRunPipeline(payload: { declared: string; pipelineName?: string 
 }
 
 /**
- * Editor CodeLens "Run step"/caret Run. A tool step runs standalone through the same
- * `run-tool` entry point the graph node menu uses (declared defaults prefilled) and its result
- * opens in the tool-run view; structural steps start the owning pipeline.
+ * Editor CodeLens "Run step"/caret Run. A tool step opens the standalone run sheet **before** any
+ * request (the user edits the input, then submits); a structural step starts the owning pipeline.
  */
-async function onEditorRunStep(payload: EditorStepPayload): Promise<void> {
+function onEditorRunStep(payload: EditorStepPayload): void {
   if (payload.toolName) {
-    const toolRunId = await onGraphToolRun({
+    openRunDialog({
       declared: payload.declared,
       ...(payload.pipelineName ? { pipelineName: payload.pipelineName } : {}),
       toolName: payload.toolName,
-      json: JSON.stringify(editorToolInput(payload.args ?? [])),
+      args: payload.args ?? [],
     })
-    if (toolRunId) workspace.openTab(toolTab(toolRunId))
     return
   }
+  openRunDrawerPending()
   void startPipeline(payload.declared, { pipelineName: payload.pipelineName })
 }
 
 /** Editor CodeLens "Replay to here": start the owning pipeline and pause after that step. */
 function onEditorReplayStep(payload: EditorStepPayload): void {
+  // The start request can take seconds; show the drawer skeleton first instead of a dead click.
+  openRunDrawerPending()
   void startPipeline(payload.declared, {
     pipelineName: payload.pipelineName,
     stopAfter: { stepIndex: payload.stepIndex },
@@ -575,6 +615,7 @@ function onGraphReplay(
   payload: { pipelineName?: string; stopAfter?: { stepIndex: number } } = {},
 ): void {
   if (!activePipeline.value) return
+  openRunDrawerPending()
   void startPipeline(activePipeline.value, {
     pipelineName: payload.pipelineName,
     stopAfter: payload.stopAfter,
@@ -661,6 +702,80 @@ function onOpenToolRun(toolRunId: string): void {
   workspace.openTab(toolTab(toolRunId))
 }
 
+/**
+ * Shell-level run sheet for an editor tool step.
+ *
+ * The graph pane owns its own `GraphRunDialog` (it already knows the node); the editor only emits
+ * the step payload, so App keeps the dialog state and turns the submitted form into the same
+ * `run-tool` request the graph uses. The dialog opens in `form` phase and never invokes the tool
+ * before the user submits.
+ */
+interface RunDialogState {
+  declared: string
+  pipelineName?: string
+  toolName: string
+  args: readonly EditorStepArg[]
+}
+
+const runDialogOpen = ref(false)
+const runDialogState = ref<RunDialogState | null>(null)
+const runDialogResult = ref<ToolRunResult | null>(null)
+const runDialogError = ref<string | null>(null)
+const runDialogToolRunId = ref<string | null>(null)
+
+/** Editor step args carry no `description`; the dialog only needs the name/target/default. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const runDialogNode = computed(() => {
+  const state = runDialogState.value
+  if (!state) return null
+  return {
+    name: state.toolName,
+    args: state.args.map((arg) => ({
+      name: arg.name,
+      target: arg.target ?? 'variable',
+      description: '',
+      ...(arg.required === undefined ? {} : { required: arg.required }),
+      ...(arg.default === undefined ? {} : { default: arg.default }),
+    })),
+  }
+})
+
+function openRunDialog(state: RunDialogState): void {
+  runDialogState.value = state
+  runDialogResult.value = null
+  runDialogError.value = null
+  runDialogToolRunId.value = null
+  runDialogOpen.value = true
+}
+
+/** Dialog submit: parse the form, invoke once, and hand the outcome back to the same dialog. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+async function onRunDialogRun(payload: {
+  args?: Record<string, string>
+  json?: string
+}): Promise<void> {
+  const state = runDialogState.value
+  if (!state) return
+  const json = payload.json ?? JSON.stringify(editorToolInput(state.args, payload.args ?? {}))
+  const toolRunId = await onGraphToolRun({
+    declared: state.declared,
+    ...(state.pipelineName ? { pipelineName: state.pipelineName } : {}),
+    toolName: state.toolName,
+    json,
+  })
+  runDialogToolRunId.value = toolRunId
+  runDialogResult.value = toolRunId ? lastToolResult.value : null
+  runDialogError.value = toolRunId ? null : lastToolError.value
+}
+
+/** Result phase "Details": the full tool-run tab, then close the sheet. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onRunDialogDetails(): void {
+  const toolRunId = runDialogToolRunId.value
+  if (toolRunId) workspace.openTab(toolTab(toolRunId))
+  runDialogOpen.value = false
+}
+
 async function onPause(): Promise<void> {
   const target = toolbarTarget.value
   if (target?.kind !== 'run') return
@@ -712,15 +827,51 @@ function onSaveEditor(): void {
   void editorRef.value?.save()
 }
 
+/** Inline run hints (`▶ Run pipe` / `▶ Run step` / `⟲ Replay` / `? Explain`) in the editor. */
+const showHints = computed(() => ui.editor.showHints !== false)
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onToggleHints(): void {
+  uiStore.set({ editor: { showHints: !showHints.value } })
+}
+
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onExplain(): void {
   if (!activePipeline.value) return
+  explainTarget.value = null
   explainOpen.value = !explainOpen.value
+}
+
+/** Editor CodeLens "? Explain to here": explain the pipeline trimmed to the clicked step. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onEditorExplainTarget(payload: {
+  declared: string
+  stepIndex: number
+  pipelineName?: string
+}): void {
+  if (!activePipeline.value) return
+  explainTarget.value = {
+    stepIndex: payload.stepIndex,
+    ...(payload.pipelineName ? { pipelineName: payload.pipelineName } : {}),
+  }
+  explainOpen.value = true
+}
+
+/** Graph "Explain to here" button: same scoped request, without the `declared` echo. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onGraphExplainTarget(payload: { stepIndex: number; pipelineName?: string }): void {
+  if (!activePipeline.value) return
+  explainTarget.value = {
+    stepIndex: payload.stepIndex,
+    ...(payload.pipelineName ? { pipelineName: payload.pipelineName } : {}),
+  }
+  explainOpen.value = true
 }
 
 /** The drawer explains one pipeline; leaving its tab closes it rather than leaking a stale JSON. */
 watch(activePipeline, () => {
   explainOpen.value = false
+  explainTarget.value = null
 })
 
 /** Drawer "Details" → open the full run tab (markdown log view). */
@@ -1154,9 +1305,11 @@ onBeforeUnmount(() => {
           :mode="ui.mode"
           :can-explain="activePipeline !== null"
           :editor="editorRef"
+          :show-hints="showHints"
           @select-mode="onSelectMode"
           @explain="onExplain"
           @auto-layout="onAutoLayout"
+          @toggle-hints="onToggleHints"
         />
 
         <div class="min-h-0 flex-1">
@@ -1180,11 +1333,13 @@ onBeforeUnmount(() => {
                     :declared="activePipeline"
                     :active="true"
                     :autosave="ui.editor.autosave"
+                    :show-hints="showHints"
                     @dirty-change="(dirty) => onPipelineDirty(activePipeline, dirty)"
                     @toast="onEditorToast"
                     @run-pipeline="onEditorRunPipeline"
                     @run-step="onEditorRunStep"
                     @replay-step="onEditorReplayStep"
+                    @explain-target="onEditorExplainTarget"
                   />
                 </KeepAlive>
                 <div v-if="!activePipeline" class="h-full overflow-auto p-4">
@@ -1242,6 +1397,7 @@ onBeforeUnmount(() => {
                   @run-tool="onGraphToolRun"
                   @open-tool-run="onOpenToolRun"
                   @replay-pipeline="onGraphReplay"
+                  @explain-target="onGraphExplainTarget"
                   @policy-change="onPolicyChange"
                   @toast="onToast"
                 />
@@ -1266,12 +1422,28 @@ onBeforeUnmount(() => {
       :is="ExplainPanel"
       v-if="ExplainPanel && activePipeline"
       :declared="activePipeline"
+      :target="explainTarget"
       v-model:open="explainOpen"
+    />
+
+    <GraphRunDialog
+      v-if="runDialogOpen && runDialogNode"
+      :node="runDialogNode"
+      :container="activePipeline"
+      :result="runDialogResult"
+      :error="runDialogError"
+      :tool-run-id="runDialogToolRunId"
+      v-model:open="runDialogOpen"
+      @run="onRunDialogRun"
+      @details="onRunDialogDetails"
+      @toast="onToast"
     />
 
     <RunDrawer
       :run-id="runDrawerId"
-      v-model:open="runDrawerOpen"
+      :pending="runDrawerPending"
+      :open="runDrawerOpen"
+      @update:open="onRunDrawerOpenChange"
       @open-details="onRunDrawerDetails"
     />
 

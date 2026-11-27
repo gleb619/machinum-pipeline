@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { GraphToolArg } from '../graph/api'
 import type { ToolRunResult } from '../lib/api'
 import GraphRunDialog from './GraphRunDialog.vue'
@@ -43,6 +43,10 @@ interface DialogNode {
 function dialog(node: DialogNode = { name: 'translate', version: '2.1.0', args: [] }, open = true) {
   return mount(GraphRunDialog, { props: { node, pipelineName: 'books', open } })
 }
+
+beforeEach(() => {
+  localStorage.clear()
+})
 
 describe('GraphRunDialog', () => {
   it('renders the node name, version and a field per argument with defaults', () => {
@@ -277,6 +281,34 @@ describe('GraphRunDialog', () => {
     expect(wrapper.emitted('run')).toEqual([[{ json: second }]])
   })
 
+  it('cycles the drawer width from the header', async () => {
+    const wrapper = dialog({ name: 'translate', args: ARGS })
+    const drawer = wrapper.get('[data-testid="graph-run-dialog"]')
+    expect(drawer.classes()).toContain('w-[480px]')
+
+    await wrapper.get('[data-testid="drawer-size-toggle"]').trigger('click')
+    expect(drawer.classes()).toContain('w-1/2')
+    expect(localStorage.getItem('mt-drawer-size:graph-run')).toBe('xl')
+  })
+
+  it('opens in the form phase and resets the form when the node changes', async () => {
+    const wrapper = dialog({ name: 'translate', version: '2.1.0', args: ARGS }, false)
+    await wrapper.setProps({ open: true })
+
+    expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('form')
+    expect(
+      (wrapper.get('[data-testid="graph-run-arg-lang"]').element as HTMLInputElement).value,
+    ).toBe('en')
+
+    await wrapper.get('[data-testid="graph-run-arg-lang"]').setValue('de')
+    await wrapper.setProps({ node: { name: 'summarize', version: '1.0.0', args: ARGS } })
+
+    expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('form')
+    expect(
+      (wrapper.get('[data-testid="graph-run-arg-lang"]').element as HTMLInputElement).value,
+    ).toBe('en')
+  })
+
   it('renders as a right-side drawer with a brief node/version/pipeline/args block', () => {
     const wrapper = mount(GraphRunDialog, {
       props: {
@@ -288,8 +320,9 @@ describe('GraphRunDialog', () => {
     })
 
     const drawer = wrapper.get('[data-testid="graph-run-dialog"]')
+    // Default drawer mode `md`; the header toggle cycles sm → md → xl.
     expect(drawer.classes()).toEqual(
-      expect.arrayContaining(['h-full', 'w-[420px]', 'max-w-[92vw]']),
+      expect.arrayContaining(['h-full', 'w-[480px]', 'max-w-[94vw]']),
     )
     expect(
       wrapper.get('[data-testid="graph-run-dialog"]').element.parentElement?.className,

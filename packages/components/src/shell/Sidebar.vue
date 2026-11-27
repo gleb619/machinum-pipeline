@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, onUpdated, ref } from 'vue'
 import type { PipelineInfo, RunInfo } from '../lib/api'
 import { HOTKEYS } from '../lib/contract'
+import { windowedList } from '../lib/list-window'
 import { REGISTRY_STUBS, type RegistryName } from '../views/registry-content'
 import { type TabRef, VIEW_TITLES, type ViewName, pipelineTab, runTab } from '../workspace/routes'
 import { viewIconPaths } from './view-icons'
@@ -176,7 +177,6 @@ function runOrderKey(run: RunInfo): [string, string] {
   return [run.started ?? '', run.id]
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const sortedRuns = computed(() => {
   const rows = [...filteredRuns.value]
   if (runSort.value === 'state') {
@@ -190,6 +190,94 @@ const sortedRuns = computed(() => {
     return idA.localeCompare(idB) * direction
   })
 })
+
+/**
+ * Both document lists are fixed-row (24 px), so they are windowed instead of rendering hundreds
+ * of rows at once. jsdom and the first paint report no client height; the fallback keeps a
+ * bounded page visible until `onMounted`/`onUpdated` measure the real container.
+ */
+const DOC_ROW_HEIGHT = 24
+const LIST_OVERSCAN = 4
+const FALLBACK_VIEWPORT_ROWS = 20
+
+const pipelineListEl = ref<HTMLElement | null>(null)
+const pipelineScrollTop = ref(0)
+const pipelineViewport = ref(DOC_ROW_HEIGHT * FALLBACK_VIEWPORT_ROWS)
+const runListEl = ref<HTMLElement | null>(null)
+const runScrollTop = ref(0)
+const runViewport = ref(DOC_ROW_HEIGHT * FALLBACK_VIEWPORT_ROWS)
+
+function measuredViewport(el: HTMLElement | null): number {
+  const height = el?.clientHeight ?? 0
+  return height > 0 ? height : DOC_ROW_HEIGHT * FALLBACK_VIEWPORT_ROWS
+}
+
+function readScrollTop(event: Event): number {
+  const el = event.currentTarget
+  return el instanceof HTMLElement ? el.scrollTop : 0
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onPipelineScroll(event: Event): void {
+  pipelineScrollTop.value = readScrollTop(event)
+  pipelineViewport.value = measuredViewport(pipelineListEl.value)
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onRunScroll(event: Event): void {
+  runScrollTop.value = readScrollTop(event)
+  runViewport.value = measuredViewport(runListEl.value)
+}
+
+/** Measure after mount and after a panel switch; guarded so the refs do not loop renders. */
+function syncViewports(): void {
+  const pipelineHeight = measuredViewport(pipelineListEl.value)
+  if (pipelineViewport.value !== pipelineHeight) pipelineViewport.value = pipelineHeight
+  const runHeight = measuredViewport(runListEl.value)
+  if (runViewport.value !== runHeight) runViewport.value = runHeight
+}
+
+const pipelineWindow = computed(() =>
+  windowedList({
+    total: filteredPipelines.value.length,
+    scrollTop: pipelineScrollTop.value,
+    viewport: pipelineViewport.value,
+    rowHeight: DOC_ROW_HEIGHT,
+    overscan: LIST_OVERSCAN,
+  }),
+)
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const visiblePipelines = computed(() =>
+  filteredPipelines.value.slice(pipelineWindow.value.start, pipelineWindow.value.end),
+)
+
+const runWindow = computed(() =>
+  windowedList({
+    total: sortedRuns.value.length,
+    scrollTop: runScrollTop.value,
+    viewport: runViewport.value,
+    rowHeight: DOC_ROW_HEIGHT,
+    overscan: LIST_OVERSCAN,
+  }),
+)
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const visibleRuns = computed(() =>
+  sortedRuns.value.slice(runWindow.value.start, runWindow.value.end),
+)
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const pipelineListStyle = computed(() => ({
+  paddingTop: `${pipelineWindow.value.topPad}px`,
+  paddingBottom: `${pipelineWindow.value.bottomPad + 8}px`,
+}))
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const runListStyle = computed(() => ({
+  paddingTop: `${runWindow.value.topPad}px`,
+  paddingBottom: `${runWindow.value.bottomPad + 8}px`,
+}))
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const runCountLabel = computed(() => {
@@ -324,7 +412,10 @@ onMounted(() => {
     media = undefined
   }
   window.addEventListener('keydown', onKeydown)
+  syncViewports()
 })
+
+onUpdated(syncViewports)
 
 onBeforeUnmount(() => {
   media?.removeEventListener('change', updateNarrow)
@@ -497,8 +588,14 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <ul data-testid="sidebar-pipelines-list" class="min-h-0 flex-1 overflow-y-auto pb-2">
-          <li v-for="pipe in filteredPipelines" :key="pipe.declared">
+        <ul
+          ref="pipelineListEl"
+          data-testid="sidebar-pipelines-list"
+          class="min-h-0 flex-1 overflow-y-auto"
+          :style="pipelineListStyle"
+          @scroll="onPipelineScroll"
+        >
+          <li v-for="pipe in visiblePipelines" :key="pipe.declared">
             <button
               type="button"
               :class="[
@@ -600,8 +697,14 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <ul data-testid="sidebar-runs-list" class="min-h-0 flex-1 overflow-y-auto pb-2">
-          <li v-for="run in sortedRuns" :key="run.id">
+        <ul
+          ref="runListEl"
+          data-testid="sidebar-runs-list"
+          class="min-h-0 flex-1 overflow-y-auto"
+          :style="runListStyle"
+          @scroll="onRunScroll"
+        >
+          <li v-for="run in visibleRuns" :key="run.id">
             <button
               type="button"
               :class="[

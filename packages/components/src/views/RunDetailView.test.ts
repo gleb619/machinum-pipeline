@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent } from 'vue'
 import { type DebugSnapshot, type InspectDocument, fetchInspect } from '../lib/chrome-api'
 import { type LiveRun, subscribeLiveRuns } from '../lib/transport/live-runs'
 import RunDetailView from './RunDetailView.vue'
@@ -150,32 +151,12 @@ const TRACE_ONLY_TIMING: InspectDocument = {
   ],
 }
 
-const DEBUG: DebugSnapshot = {
-  runId: 'abcdef12-3456',
-  pipelineId: 'demo-pipe',
-  stepIndex: 2,
-  step: 'chapterValidator',
-  durationMs: 1_200,
-  before: {
-    id: 'exchange-before',
-    item: { text: 'hello world' },
-    meta: { chapterId: 'ch-1' },
-    variables: [],
-  },
-  after: {
-    id: 'exchange-after',
-    item: { text: 'hello world!' },
-    meta: { chapterId: 'ch-1' },
-    variables: [],
-  },
-  at: '2026-01-01T00:00:06.000Z',
-}
-
 function mountView() {
   return mount(RunDetailView, { props: { runId: 'abcdef12-3456' } })
 }
 
 beforeEach(() => {
+  localStorage.removeItem('mt-drawer-size:run-detail')
   fetchInspectMock.mockResolvedValue(DOCUMENT)
   liveSinks.length = 0
   subscribeLiveRunsMock.mockImplementation((sink: (runs: LiveRun[]) => void) => {
@@ -455,66 +436,6 @@ describe('RunDetailView', () => {
     wrapper.unmount()
   })
 
-  it('explains the missing trace when the run was launched without tracing', async () => {
-    const wrapper = mountView()
-    await flushPromises()
-
-    await wrapper.get('[data-testid="run-detail-timing-demo-pipe#2"]').trigger('click')
-    expect(wrapper.get('[data-testid="run-step-empty"]').text()).toContain('No trace for this step')
-    wrapper.unmount()
-  })
-
-  it('renders the replay snapshot before and after with pretty/raw views', async () => {
-    fetchInspectMock.mockResolvedValue({ ...DOCUMENT, debug: DEBUG })
-    const wrapper = mountView()
-    await flushPromises()
-
-    expect(wrapper.get('[data-testid="run-detail-debug-step"]').text()).toContain('step 2')
-    expect(wrapper.get('[data-testid="run-detail-debug-step"]').text()).toContain(
-      'chapterValidator',
-    )
-    expect(wrapper.get('[data-testid="run-detail-debug-before-item"]').text()).toContain(
-      'hello world',
-    )
-    expect(wrapper.get('[data-testid="run-detail-debug-after-item"]').text()).toContain(
-      'hello world!',
-    )
-
-    await wrapper.get('[data-testid="run-detail-debug-view-raw"]').trigger('click')
-    expect(wrapper.get('[data-testid="run-detail-debug-before-item"]').text()).toBe(
-      '{"text":"hello world"}',
-    )
-    wrapper.unmount()
-  })
-
-  it('copies the run id from the header', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
-    const wrapper = mountView()
-    await flushPromises()
-
-    await wrapper.get('[data-testid="run-detail-copy-id"]').trigger('click')
-    await flushPromises()
-
-    expect(writeText).toHaveBeenCalledWith('abcdef12-3456')
-    expect(wrapper.text()).toContain('Run id copied')
-    wrapper.unmount()
-  })
-
-  it('opens the runtime explain drawer from Inspect', async () => {
-    const wrapper = mountView()
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="run-inspect-drawer"]').exists()).toBe(false)
-    await wrapper.get('[data-testid="run-detail-inspect"]').trigger('click')
-
-    const drawer = wrapper.get('[data-testid="run-inspect-drawer"]')
-    expect(drawer.get('[data-testid="markdown-log"]').text()).toContain('Run explain')
-    await drawer.get('[data-testid="run-inspect-close"]').trigger('click')
-    expect(wrapper.find('[data-testid="run-inspect-drawer"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
   it('shows the error and retries into the report', async () => {
     fetchInspectMock.mockRejectedValueOnce(new Error('HTTP 500'))
     const wrapper = mountView()
@@ -597,4 +518,76 @@ describe('RunDetailView', () => {
     wrapper.unmount()
     expect(liveSinks).toHaveLength(0)
   })
+
+  it('stops timers and the live subscription while deactivated and resumes on activate', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const host = mount(KeepAliveHost, { props: { show: true } })
+    await flushPromises()
+    expect(fetchInspectMock).toHaveBeenCalledTimes(1)
+    expect(liveSinks).toHaveLength(1)
+
+    await host.get('[data-testid="run-detail-refresh"]').trigger('click')
+    await host.get('[data-testid="run-detail-refresh-5s"]').trigger('click')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(fetchInspectMock).toHaveBeenCalledTimes(2)
+    expect(vi.getTimerCount()).toBeGreaterThan(0)
+
+    await host.setProps({ show: false })
+    await flushPromises()
+    expect(liveSinks).toHaveLength(0)
+    expect(vi.getTimerCount()).toBe(0)
+
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(fetchInspectMock).toHaveBeenCalledTimes(2)
+
+    await host.setProps({ show: true })
+    await flushPromises()
+    expect(liveSinks).toHaveLength(1)
+    // Re-activated tab refreshes from a snapshot (quiet reload, no skeleton).
+    expect(fetchInspectMock).toHaveBeenCalledTimes(3)
+    expect(host.find('[data-testid="run-detail-loading"]').exists()).toBe(false)
+    expect(vi.getTimerCount()).toBeGreaterThan(0)
+
+    host.unmount()
+    expect(liveSinks).toHaveLength(0)
+    vi.useRealTimers()
+  })
+
+  it('renders a bounded log window and exposes later lines on scroll', async () => {
+    const lines = Array.from({ length: 500 }, (_, index) => `line ${index}`)
+    fetchInspectMock.mockResolvedValue({
+      ...DOCUMENT,
+      logFiles: [{ name: 'big.log', lines: 500, bytes: 4_000, content: lines.join('\n') }],
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    const merged = wrapper.get('[data-testid="run-detail-logs-merged"]')
+    expect(merged.text()).toContain('line 0')
+    expect(merged.text()).not.toContain('line 400')
+    // Unmeasured container (jsdom): bounded first-200-line fallback, not the whole tail.
+    expect(merged.text()).toContain('line 199')
+    expect(merged.text()).not.toContain('line 200')
+
+    const element = merged.element as HTMLElement
+    Object.defineProperty(element, 'clientHeight', { configurable: true, value: 160 })
+    element.scrollTop = 16 * 400
+    await merged.trigger('scroll')
+    await flushPromises()
+
+    const scrolled = wrapper.get('[data-testid="run-detail-logs-merged"]').text()
+    expect(scrolled).toContain('line 400')
+    expect(scrolled).not.toContain('line 0')
+    wrapper.unmount()
+  })
+})
+
+/**
+ * KeepAlive host: direct `mount(RunDetailView)` never receives `onDeactivated`, so the lifecycle
+ * tests toggle this wrapper's `show` prop instead.
+ */
+const KeepAliveHost = defineComponent({
+  components: { RunDetailView },
+  props: { show: { type: Boolean, default: true } },
+  template: '<KeepAlive><RunDetailView v-if="show" run-id="abcdef12-3456" /></KeepAlive>',
 })

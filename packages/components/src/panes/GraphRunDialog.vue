@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import DrawerSizeToggle from '../components/DrawerSizeToggle.vue'
 import type { GraphToolArg } from '../graph/api'
 import type { ToolRunResult } from '../lib/api'
+import { useDrawerSize } from '../lib/drawer-size'
 import ToolRunView from '../views/ToolRunView.vue'
 // biome-ignore lint/style/useImportType: used as a component in the template
 import JsonInputEditor from './JsonInputEditor.vue'
@@ -34,6 +36,9 @@ const emit = defineEmits<{
   details: []
   toast: [message: string]
 }>()
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const { size, widthClass, setSize } = useDrawerSize('graph-run')
 
 const args = computed(() => props.node?.args ?? [])
 const values = ref<Record<string, string>>({})
@@ -332,7 +337,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       aria-modal="true"
       :aria-label="title"
       :data-phase="phase"
-      class="relative z-10 flex h-full w-[420px] max-w-[92vw] flex-col border-l border-gray-300 bg-white text-[11px] text-gray-700 shadow-2xl"
+      class="relative z-10 flex h-full flex-col border-l border-gray-300 bg-white text-[11px] text-gray-700 shadow-2xl"
+      :class="widthClass"
     >
       <header class="flex items-start justify-between gap-2 border-b border-gray-200 px-3 py-2">
         <div class="min-w-0">
@@ -341,16 +347,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             {{ pipelineName }}
           </p>
         </div>
-        <button
-          type="button"
-          data-testid="graph-run-dialog-close"
-          class="shrink-0 rounded px-1 leading-none text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-          aria-label="Close run dialog"
-          title="Close (Esc)"
-          @click="close"
-        >
-          &times;
-        </button>
+        <div class="flex shrink-0 items-center gap-1">
+          <DrawerSizeToggle :size="size" @update:size="setSize" />
+          <button
+            type="button"
+            data-testid="graph-run-dialog-close"
+            class="rounded px-1 leading-none text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+            aria-label="Close run dialog"
+            title="Close (Esc)"
+            @click="close"
+          >
+            &times;
+          </button>
+        </div>
       </header>
 
       <dl

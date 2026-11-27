@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { type RunInfo, listRuns, pauseRun, resumeRun } from '../lib/api'
 import { BUTTONS, TEXT, stateColor, stateLabel } from '../lib/contract'
 import {
@@ -37,6 +37,22 @@ const emit = defineEmits<{
 const [noRunsLead = '', noRunsTail = ''] = TEXT.noRuns.split('Pipelines')
 
 const runs = ref<RunInfo[]>([])
+
+/**
+ * A project can accumulate thousands of runs; rendering every row eagerly is the second-largest
+ * DOM holder after kept-alive tabs. Cap the page and let the user reveal the rest.
+ */
+const PAGE_SIZE = 50
+const visibleLimit = ref(PAGE_SIZE)
+const visibleRuns = computed(() => runs.value.slice(0, visibleLimit.value))
+const hiddenRunCount = computed(() => Math.max(0, runs.value.length - visibleRuns.value.length))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const nextRunPageSize = computed(() => Math.min(hiddenRunCount.value, PAGE_SIZE))
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function showMoreRuns(): void {
+  visibleLimit.value += PAGE_SIZE
+}
 // §6 has no Runs loading string, so the body stays blank until the first fetch settles: showing the
 // empty state while in flight would flash "No runs yet" at every tab switch.
 const loaded = ref(false)
@@ -134,14 +150,15 @@ onBeforeUnmount(() => {
       >Pipelines</button>{{ noRunsTail }}
     </div>
 
-    <ul v-else class="space-y-1" data-testid="runs-list">
-      <li
-        v-for="run in runs"
-        :key="run.id"
-        :class="ROW_CLASS"
-        :data-testid="`run-row-${slug(run.id)}`"
-        @click="emit('open-run', run.id)"
-      >
+    <template v-else>
+      <ul class="space-y-1" data-testid="runs-list">
+        <li
+          v-for="run in visibleRuns"
+          :key="run.id"
+          :class="[ROW_CLASS, '[content-visibility:auto] [contain-intrinsic-size:auto_36px]']"
+          :data-testid="`run-row-${slug(run.id)}`"
+          @click="emit('open-run', run.id)"
+        >
         <div class="flex min-w-0 flex-1 flex-col justify-center">
           <div class="flex min-w-0 items-center gap-1.5">
             <code class="block min-w-0 truncate font-mono text-xs leading-[1.1] text-gray-800">{{
@@ -180,7 +197,18 @@ onBeforeUnmount(() => {
             {{ BUTTONS.resume }}
           </button>
         </div>
-      </li>
-    </ul>
+        </li>
+      </ul>
+      <div v-if="hiddenRunCount > 0" class="mt-1 flex justify-center">
+        <button
+          type="button"
+          data-testid="runs-show-more"
+          class="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"
+          @click="showMoreRuns"
+        >
+          Show {{ nextRunPageSize }} more ({{ hiddenRunCount }} hidden)
+        </button>
+      </div>
+    </template>
   </div>
 </template>

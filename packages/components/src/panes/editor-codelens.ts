@@ -2,7 +2,7 @@
  * Monaco CodeLens bridge for the pipeline editor (layout.md §10.4).
  *
  * The pane renders one VS-Code-like lens row per step call line ("▶ Run pipe", "▶ Run step",
- * "⟲ Replay to here"). Monaco asks a *language* provider for lenses, so the registration and the
+ * "⟲ Replay to here", "? Explain to here"). Monaco asks a *language* provider for lenses, so the
  * command handlers must be module singletons: several kept-alive panes share one editor model
  * URI, and a per-instance provider would duplicate every row.
  *
@@ -15,7 +15,12 @@ import type { EditorLens, EditorLensAction } from './editor-run-actions'
 import { MT_EDITOR_MODEL_URI } from './editor-typings'
 
 const COMMAND_PREFIX = 'mt.editor.lens'
-const LENS_KINDS: readonly EditorLensAction['kind'][] = ['run-pipe', 'run-step', 'replay']
+const LENS_KINDS: readonly EditorLensAction['kind'][] = [
+  'run-pipe',
+  'run-step',
+  'replay',
+  'explain',
+]
 
 const changeEmitter = new monaco.Emitter<monaco.languages.CodeLensProvider>()
 const commandDisposables: monaco.IDisposable[] = []
@@ -59,7 +64,7 @@ const provider: monaco.languages.CodeLensProvider = {
   },
 }
 
-/** Register the shared provider and the three lens commands; safe to call from every pane. */
+/** Register the shared provider and the lens commands; safe to call from every pane. */
 export function registerEditorCodeLens(): void {
   if (registration) return
   for (const kind of LENS_KINDS) {

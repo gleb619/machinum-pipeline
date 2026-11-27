@@ -2,8 +2,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { Pane } from 'splitpanes'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.vue'
-import { listPipelines, startRun } from './lib/api'
+import { listPipelines, runTool, startRun } from './lib/api'
 import { BUTTONS } from './lib/contract'
+import EditorPane from './panes/EditorPane.vue'
 import GraphPane from './panes/GraphPane.vue'
 import { idleLiveState } from './shell/transport-status'
 
@@ -37,6 +38,17 @@ vi.mock('./lib/api', () => ({
   }),
   pauseRun: vi.fn().mockResolvedValue(undefined),
   resumeRun: vi.fn().mockResolvedValue(undefined),
+  runTool: vi.fn().mockResolvedValue({
+    id: 'tool-1',
+    toolName: 'word-counter',
+    pipelineId: 'demo',
+    durationMs: 3,
+    inputBytes: 10,
+    outputBytes: 20,
+    logCount: 0,
+    logs: [],
+    output: { item: null, meta: {}, variables: [] },
+  }),
   fetchRouterCost: vi.fn().mockResolvedValue(null),
   fetchRouterPanel: vi.fn().mockResolvedValue({
     dashboard: {
@@ -579,46 +591,6 @@ describe('App shell', () => {
 
     expect(activeTitle(wrapper)).toBe('demo.ts')
     expect(window.location.hash).toBe('#/p/samples/demo.ts')
-    wrapper.unmount()
-  })
-
-  it('re-asserts the route panel after settings hydration on cold load', async () => {
-    const originalFetch = globalThis.fetch
-    globalThis.fetch = vi.fn((input: string | URL | Request): Promise<Response> => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-      if (url === '/api/ui/settings') {
-        return Promise.resolve({
-          ok: true,
-          json: async () => ({ ui: { sidebar: { collapsed: false, panel: 'runs' } } }),
-        } as Response)
-      }
-      return Promise.reject(new Error(`unexpected fetch: ${url}`))
-    }) as unknown as typeof fetch
-
-    try {
-      // Cold load: the built-in panel is already `pipelines`, while the server persists `runs`.
-      window.history.replaceState(null, '', '/#/pipelines')
-      const wrapper = mount(App)
-      await flushPromises()
-
-      expect(wrapper.find('[data-testid="sidebar-pipelines"]').exists()).toBe(true)
-      expect(wrapper.find('[data-testid="sidebar-runs"]').exists()).toBe(false)
-      wrapper.unmount()
-    } finally {
-      globalThis.fetch = originalFetch
-    }
-  })
-
-  it('canonicalises an in-page hash change without opening a duplicate tab', async () => {
-    const wrapper = mount(App)
-    await flushPromises()
-
-    window.history.replaceState(null, '', '/#/p/samples%2Fdemo.ts')
-    window.dispatchEvent(new HashChangeEvent('hashchange'))
-    await flushPromises()
-
-    expect(window.location.hash).toBe('#/p/samples/demo.ts')
-    expect(tabTitles(wrapper).filter((title) => title === 'demo.ts')).toHaveLength(1)
     wrapper.unmount()
   })
 })

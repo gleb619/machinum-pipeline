@@ -347,6 +347,23 @@ describe('Sidebar', () => {
     expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe('0 pipelines')
   })
 
+  it('windows a long pipeline list and exposes the last row at the end', async () => {
+    const many: PipelineInfo[] = Array.from({ length: 400 }, (_, index) => ({
+      path: `pipelines/p${index}.ts`,
+      declared: `pipelines/p${index}.ts`,
+    }))
+    const wrapper = mountSidebar({ panel: 'pipelines', pipelines: many })
+    const rows = () => wrapper.findAll('[data-testid="sidebar-pipelines-list"] li')
+    expect(rows().length).toBeLessThan(many.length)
+
+    const list = wrapper.get('[data-testid="sidebar-pipelines-list"]')
+    ;(list.element as HTMLElement).scrollTop = (many.length - 1) * 24
+    await list.trigger('scroll')
+
+    expect(rows().length).toBeLessThan(many.length)
+    expect(rows().at(-1)?.text()).toBe('pipelines/p399.ts')
+  })
+
   it('uses the singular noun for a single pipeline', () => {
     const wrapper = mountSidebar({
       panel: 'pipelines',

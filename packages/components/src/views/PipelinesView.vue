@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { type PipelineInfo, listPipelines, startRun } from '../lib/api'
 import { BUTTONS, TEXT } from '../lib/contract'
 
@@ -9,6 +9,21 @@ const emit = defineEmits<{
 }>()
 
 const pipelines = ref<PipelineInfo[]>([])
+
+/** Cap the eagerly rendered rows; the registry can list far more pipelines than fit on screen. */
+const PAGE_SIZE = 50
+const visibleLimit = ref(PAGE_SIZE)
+const visiblePipelines = computed(() => pipelines.value.slice(0, visibleLimit.value))
+const hiddenPipelineCount = computed(() =>
+  Math.max(0, pipelines.value.length - visiblePipelines.value.length),
+)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const nextPipelinePageSize = computed(() => Math.min(hiddenPipelineCount.value, PAGE_SIZE))
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function showMorePipelines(): void {
+  visibleLimit.value += PAGE_SIZE
+}
 const loading = ref(true)
 const error = ref<string | null>(null)
 
@@ -76,14 +91,15 @@ onMounted(fetchPipelines)
       {{ TEXT.noPipelines }}
     </div>
 
-    <ul v-else class="space-y-1" data-testid="pipelines-list">
-      <li
-        v-for="pipe in pipelines"
-        :key="pipe.declared"
-        :class="ROW_CLASS"
-        :data-testid="`pipeline-row-${slug(pipe.declared)}`"
-        @click="emit('open-pipeline', pipe.declared)"
-      >
+    <template v-else>
+      <ul class="space-y-1" data-testid="pipelines-list">
+        <li
+          v-for="pipe in visiblePipelines"
+          :key="pipe.declared"
+          :class="[ROW_CLASS, '[content-visibility:auto] [contain-intrinsic-size:auto_36px]']"
+          :data-testid="`pipeline-row-${slug(pipe.declared)}`"
+          @click="emit('open-pipeline', pipe.declared)"
+        >
         <div class="flex min-w-0 flex-1 flex-col justify-center">
           <code class="block truncate font-mono text-xs leading-[1.1] text-gray-800">{{ pipe.declared }}</code>
           <span class="block truncate text-[10px] leading-none text-gray-500">{{ pipe.path }}</span>
@@ -95,7 +111,18 @@ onMounted(fetchPipelines)
         >
           {{ BUTTONS.run }}
         </button>
-      </li>
-    </ul>
+        </li>
+      </ul>
+      <div v-if="hiddenPipelineCount > 0" class="mt-1 flex justify-center">
+        <button
+          type="button"
+          data-testid="pipelines-show-more"
+          class="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"
+          @click="showMorePipelines"
+        >
+          Show {{ nextPipelinePageSize }} more ({{ hiddenPipelineCount }} hidden)
+        </button>
+      </div>
+    </template>
   </div>
 </template>

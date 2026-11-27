@@ -92,15 +92,21 @@ const PipelineCodeEditor = defineAsyncComponent({
   timeout: 30_000,
 })
 
-const props = withDefaults(defineProps<EditorPaneProps>(), { active: true, autosave: 'manual' })
+const props = withDefaults(defineProps<EditorPaneProps>(), {
+  active: true,
+  autosave: 'manual',
+  showHints: true,
+})
 const emit = defineEmits<{
   change: [text: string]
   'dirty-change': [dirty: boolean]
   toast: [message: string]
-  /** CodeLens "Run pipe"/"Run": the whole declared pipeline (or the selected process child). */
+  /** CodeLens "Run pipe"/"Run process"/"Run": the whole declared runnable. */
   'run-pipeline': [payload: { declared: string; pipelineName?: string }]
   'run-step': [payload: EditorStepPayload]
   'replay-step': [payload: EditorStepPayload]
+  /** CodeLens "Explain to here": App opens the explain view limited to this step. */
+  'explain-target': [payload: { declared: string; stepIndex: number; pipelineName?: string }]
 }>()
 
 const SOURCE_DEBOUNCE_MS = 500
@@ -141,9 +147,14 @@ const graphNodes = computed<readonly EditorGraphNode[]>(
   () => props.graphNodes ?? fetchedGraphNodes.value,
 )
 
-/** VS-Code-like inline actions for every step call line (source/target included). */
+/**
+ * VS-Code-like inline actions for every step and `definePipeline(`/`defineProcess(` line. The
+ * hints toggle publishes none of them; caret Run/Replay keep working either way.
+ */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const lenses = computed<readonly EditorLens[]>(() => buildEditorLenses(graphNodes.value))
+const lenses = computed<readonly EditorLens[]>(() =>
+  props.showHints ? buildEditorLenses(graphNodes.value, text.value) : [],
+)
 
 /** Step under the caret; `null` while the caret is off a step or the graph is unknown. */
 const cursorStep = computed<EditorCursorStep | null>(() => {
@@ -383,9 +394,10 @@ function replayAtCursor(): void {
 }
 
 /**
- * CodeLens click: the editor never calls the run API. "Run pipe" starts the whole pipeline and
- * "Run step" reuses the cursor contract (`run-step`, tool name included); "Replay to here" adds
- * the step index so App can send `stopAfter`.
+ * CodeLens click: the editor never calls the run API. "Run pipe"/"Run process" starts the whole
+ * declared runnable, "Run step" reuses the cursor contract (`run-step`, tool name included),
+ * "Replay to here" adds the step index so App can send `stopAfter`, and "Explain to here" emits
+ * the target explain payload.
  */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onLensAction(action: EditorLensAction): void {
@@ -400,8 +412,19 @@ function onLensAction(action: EditorLensAction): void {
   }
   if (!step) return
   const context = { declared: props.declared, step, pipelineName: props.pipelineName }
-  if (action.kind === 'run-step') emit('run-step', runAction(context))
-  else emit('replay-step', replayAction(context))
+  if (action.kind === 'run-step') {
+    emit('run-step', runAction(context))
+    return
+  }
+  if (action.kind === 'explain') {
+    emit('explain-target', {
+      declared: props.declared,
+      stepIndex: step.stepIndex,
+      ...(props.pipelineName ? { pipelineName: props.pipelineName } : {}),
+    })
+    return
+  }
+  emit('replay-step', replayAction(context))
 }
 
 /**

@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import DrawerSizeToggle from '../components/DrawerSizeToggle.vue'
+import ExchangeContextView from '../components/ExchangeContextView.vue'
 import { RUN_LOG_LEVELS, type RunLogLevel, readRunLogLevel, writeRunLogLevel } from '../lib/api'
 import { type InspectCheckpointNode, type InspectDocument, fetchInspect } from '../lib/chrome-api'
 import { stateColor, stateLabel } from '../lib/contract'
+import { useDrawerSize } from '../lib/drawer-size'
 import { copyText } from '../lib/notifications'
 import {
   type FlattenedCheckpointStep,
@@ -11,20 +14,30 @@ import {
   fetchRunInfo,
 } from '../lib/run-detail'
 import { type LiveRun, liveTier, onLiveState, subscribeLiveRuns } from '../lib/transport/live-runs'
-import JsonPrettyView from '../views/JsonPrettyView.vue'
 
 /** Timer fallback cadence while the transport is `offline` and the run is pending or running. */
 const POLL_MS = 1_000
 
-const props = defineProps<{
-  runId: string | null
-  open: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    runId: string | null
+    open: boolean
+    /**
+     * An eager open: `startRun` has been dispatched but no run id exists yet. Renders the waiting
+     * skeleton instead of an empty body so the click feels immediate.
+     */
+    pending?: boolean
+  }>(),
+  { pending: false },
+)
 
 const emit = defineEmits<{
   'update:open': [open: boolean]
   'open-details': [runId: string]
 }>()
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const { size, widthClass, setSize } = useDrawerSize('run')
 
 const run = ref<RunDetailInfo | null>(null)
 const inspect = ref<InspectDocument | null>(null)
@@ -68,6 +81,9 @@ const logCount = computed<number | null>(
 /** Replay-to-step stop: the exchange entering and leaving the paused step. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const pausedSides = computed(() => (debug.value ? debugSides(debug.value) : {}))
+/** Nothing to render yet: an eager open or the first summary fetch still in flight. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const showSkeleton = computed(() => props.pending || (loading.value && run.value === null))
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const pausedStepName = computed(() => {
   // `step` is a name on legacy snapshots and a `{ stepId, name, index, type }` record on new ones.
@@ -279,34 +295,38 @@ onBeforeUnmount(() => {
     />
 
     <aside
-      class="fixed inset-y-0 right-0 z-40 flex w-[360px] max-w-[92vw] flex-col border-l border-gray-300 bg-gray-50 shadow-xl"
+      class="fixed inset-y-0 right-0 z-40 flex flex-col border-l border-gray-300 bg-gray-50 shadow-xl"
+      :class="widthClass"
       role="dialog"
       aria-modal="true"
       :aria-label="heading"
-      :data-phase="run?.state ?? (loading ? 'pending' : 'unknown')"
+      :data-phase="run?.state ?? (showSkeleton ? 'pending' : 'unknown')"
     >
       <header class="flex h-10 shrink-0 items-center justify-between border-b border-gray-300 px-3">
         <span class="min-w-0 truncate text-xs font-semibold uppercase tracking-wide text-gray-600">{{
           heading
         }}</span>
-        <button
-          type="button"
-          data-testid="run-drawer-close"
-          aria-label="Close run drawer"
-          title="Close (Esc)"
-          class="flex h-7 w-7 items-center justify-center rounded text-gray-500 hover:bg-gray-200 hover:text-gray-900"
-          @click="close"
-        >
-          <span aria-hidden="true">&times;</span>
-        </button>
+        <div class="flex shrink-0 items-center gap-1">
+          <DrawerSizeToggle :size="size" @update:size="setSize" />
+          <button
+            type="button"
+            data-testid="run-drawer-close"
+            aria-label="Close run drawer"
+            title="Close (Esc)"
+            class="flex h-7 w-7 items-center justify-center rounded text-gray-500 hover:bg-gray-200 hover:text-gray-900"
+            @click="close"
+          >
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
       </header>
 
       <div
         data-testid="run-drawer"
         class="min-h-0 flex-1 overflow-y-auto px-3 py-3"
-        :aria-busy="loading"
+        :aria-busy="showSkeleton"
       >
-        <div v-if="loading && !run" data-testid="run-drawer-loading">
+        <div v-if="showSkeleton" data-testid="run-drawer-loading">
           <p
             data-testid="run-drawer-pending"
             class="mb-2 flex items-center gap-2 text-[11px] text-gray-500"
@@ -315,7 +335,7 @@ onBeforeUnmount(() => {
               class="h-3 w-3 animate-spin rounded-full border-2 border-gray-300 border-t-gray-600"
               aria-hidden="true"
             />
-            Waiting for the run to start…
+            {{ pending ? 'Starting run…' : 'Waiting for the run to start…' }}
           </p>
           <div class="space-y-2">
             <div class="h-4 w-2/3 animate-pulse rounded bg-gray-200" />
@@ -380,12 +400,18 @@ onBeforeUnmount(() => {
               <h4 class="text-[10px] font-semibold uppercase tracking-wide text-amber-700">
                 Before (input)
               </h4>
-              <div
-                data-testid="run-drawer-step-before"
-                class="mt-1 max-h-44 overflow-auto rounded border border-amber-200 bg-white p-1.5"
-              >
-                <JsonPrettyView v-if="pausedSides.before" :value="pausedSides.before" />
-                <p v-else data-testid="run-drawer-step-before-empty" class="text-[11px] text-gray-500">
+              <div class="mt-1">
+                <ExchangeContextView
+                  v-if="pausedSides.before"
+                  :exchange="pausedSides.before"
+                  side="before"
+                  test-id="run-drawer-step-before"
+                />
+                <p
+                  v-else
+                  data-testid="run-drawer-step-before-empty"
+                  class="rounded border border-amber-200 bg-white p-1.5 text-[11px] text-gray-500"
+                >
                   Not captured by this snapshot.
                 </p>
               </div>
@@ -394,12 +420,18 @@ onBeforeUnmount(() => {
               <h4 class="text-[10px] font-semibold uppercase tracking-wide text-amber-700">
                 After (output)
               </h4>
-              <div
-                data-testid="run-drawer-step-after"
-                class="mt-1 max-h-44 overflow-auto rounded border border-amber-200 bg-white p-1.5"
-              >
-                <JsonPrettyView v-if="pausedSides.after" :value="pausedSides.after" />
-                <p v-else data-testid="run-drawer-step-after-empty" class="text-[11px] text-gray-500">
+              <div class="mt-1">
+                <ExchangeContextView
+                  v-if="pausedSides.after"
+                  :exchange="pausedSides.after"
+                  side="after"
+                  test-id="run-drawer-step-after"
+                />
+                <p
+                  v-else
+                  data-testid="run-drawer-step-after-empty"
+                  class="rounded border border-amber-200 bg-white p-1.5 text-[11px] text-gray-500"
+                >
                   Not captured by this snapshot.
                 </p>
               </div>

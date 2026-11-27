@@ -66,6 +66,7 @@ const EXPLANATION: PipelineExplanation = {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   fetchMock.mockResolvedValue({ declared: 'pipelines/normalization.ts', explanation: EXPLANATION })
 })
 
@@ -225,6 +226,93 @@ describe('ExplainPanel', () => {
     await flushPromises()
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[data-testid="explain-content"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('requests a partial explanation and shows the scoped note', async () => {
+    const scoped: PipelineExplanation = {
+      ...EXPLANATION,
+      target: { pipelineId: 'normalize', stepIndex: 1 },
+      runnable: {
+        ...EXPLANATION.runnable,
+        pipelineCount: 1,
+        pipelines: EXPLANATION.runnable.pipelines.slice(0, 1),
+      },
+    }
+    fetchMock.mockResolvedValue({ declared: 'pipelines/normalization.ts', explanation: scoped })
+    const wrapper = mount(ExplainPanel, {
+      props: {
+        declared: 'pipelines/normalization.ts',
+        open: true,
+        target: { pipelineName: 'normalize', stepIndex: 1 },
+      },
+    })
+    await flushPromises()
+
+    expect(fetchMock).toHaveBeenCalledWith('pipelines/normalization.ts', {
+      pipelineName: 'normalize',
+      stepIndex: 1,
+    })
+    expect(wrapper.get('[data-testid="explain-scope"]').text()).toBe('up to step 1')
+    expect(wrapper.get('[data-testid="explain-summary"]').text()).toContain('up to step 1')
+    wrapper.unmount()
+  })
+
+  it('prefers the server-clamped step index in the scoped note', async () => {
+    const clamped: PipelineExplanation = {
+      ...EXPLANATION,
+      target: { pipelineId: 'normalize', stepIndex: 3 },
+    }
+    fetchMock.mockResolvedValue({ declared: 'pipelines/normalization.ts', explanation: clamped })
+    const wrapper = mount(ExplainPanel, {
+      props: {
+        declared: 'pipelines/normalization.ts',
+        open: true,
+        target: { pipelineName: 'normalize', stepIndex: 42 },
+      },
+    })
+    await flushPromises()
+
+    expect(fetchMock).toHaveBeenCalledWith('pipelines/normalization.ts', {
+      pipelineName: 'normalize',
+      stepIndex: 42,
+    })
+    expect(wrapper.get('[data-testid="explain-scope"]').text()).toBe('up to step 3')
+    wrapper.unmount()
+  })
+
+  it('refetches when the explain target changes', async () => {
+    const wrapper = mountPanel()
+    await flushPromises()
+    await wrapper.setProps({ target: { stepIndex: 2 } })
+    await flushPromises()
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenLastCalledWith('pipelines/normalization.ts', { stepIndex: 2 })
+    wrapper.unmount()
+  })
+
+  it('keeps the full-model request when the target is null', async () => {
+    const wrapper = mount(ExplainPanel, {
+      props: { declared: 'pipelines/normalization.ts', open: true, target: null },
+    })
+    await flushPromises()
+
+    expect(fetchMock).toHaveBeenCalledWith('pipelines/normalization.ts')
+    expect(wrapper.find('[data-testid="explain-scope"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('cycles the drawer width from md to xl (half screen)', async () => {
+    const wrapper = mountPanel()
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="explain-panel"] aside').classes()).toContain('w-[480px]')
+    await wrapper.get('[data-testid="drawer-size-toggle"]').trigger('click')
+
+    const aside = wrapper.get('[data-testid="explain-panel"] aside')
+    expect(aside.classes()).toContain('w-1/2')
+    expect(aside.attributes('data-drawer-size')).toBe('xl')
     wrapper.unmount()
   })
 
