@@ -15,7 +15,7 @@ pragma, and `scripts/vue-watch-baseline.json` (14 files, 30 calls, 15 imports), 
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 1h30m
-Estimated: -
+Estimated: 1h30m
 
 ## Steps
 
