@@ -24,6 +24,7 @@ stages (metrics + checkpoints). Custom/user tools stay on plain `defineTool`.
 ## Time
 
 Planned: 4h
+Estimated: 1h
 
 ## Done when
 
