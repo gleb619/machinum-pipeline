@@ -36,12 +36,14 @@
   "uris": {
     "book2": "chapter://../../books/book2",
     "chapters": "md://./chapters",
-    "chunks-plan": "jsonl://./chapters/schema/chunks/*.jsonl",
     "en": "md://./chapters/en",
     "ru": "md://./chapters/ru",
     "schema": "md://./chapters/schema",
     "en-chapters": "chapter://./chapters/en",
-    "ru-chapters": "chapter://./chapters/ru"
+    "ru-chapters": "chapter://./chapters/ru",
+    "prepared": "chapter://./chapters/prepared",
+    "prepared-out": "chapter://./chapters/prepared?prune=true",
+    "prepared-chunks": "chapter://./chapters/prepared?split=chunks"
   },
   "settings": {
     "llm.tool": "mock",
@@ -59,8 +61,8 @@
       "mode": "split",
       "split": 60,
       "sidebar": {
-        "collapsed": true,
-        "panel": "explorer",
+        "collapsed": false,
+        "panel": "info",
         "explorer": {
           "expanded": [
             "pipelines"

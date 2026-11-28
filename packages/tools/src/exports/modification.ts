@@ -210,3 +210,8 @@ export {
   type CreatePasteChapterTitleOptions,
   type PasteChapterTitleInput,
 } from '../modification/paste-chapter-title.js'
+export { titlesToPasteInputs } from '../modification/translate-title-inputs.js'
+export {
+  createRuTitleFromChapterDoc,
+  type RuTitleFromChapterDocOptions,
+} from '../modification/ru-title-from-chapter-doc.js'

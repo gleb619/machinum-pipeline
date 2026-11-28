@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TargetContext } from '@mt/core'
@@ -13,11 +21,11 @@ describe('chapter-output target — path validation', () => {
   let baseDir: string
   let ctx: TargetContext
 
-  const uri = (): ParsedUri => ({
+  const uri = (query: Record<string, string> = {}): ParsedUri => ({
     raw: `chapter://${baseDir}`,
     host: baseDir,
     path: baseDir,
-    query: {},
+    query,
   })
 
   beforeEach(() => {
@@ -133,5 +141,47 @@ describe('chapter-output target — path validation', () => {
     ).rejects.toThrow(/meta\.chapterNum/)
 
     expect(readdirSync(baseDir)).toEqual([])
+  })
+  it('?prune=true deletes stale chapters at the root and in lang subdirs', async () => {
+    mkdirSync(join(baseDir, 'ru'), { recursive: true })
+    mkdirSync(join(baseDir, 'schema'), { recursive: true })
+    writeFileSync(join(baseDir, 'chapter2.md'), 'stale root')
+    writeFileSync(join(baseDir, 'ru', 'chapter3.md'), 'stale ru')
+    writeFileSync(join(baseDir, 'ru', 'notes.md'), 'keep')
+    writeFileSync(join(baseDir, 'schema', 'chapter1.schema.md'), 'keep')
+
+    const target = createChapterOutputTarget<string>(uri({ prune: 'true' }))
+    await target.open(ctx)
+
+    expect(readdirSync(baseDir).sort()).toEqual(['ru', 'schema'])
+    expect(readdirSync(join(baseDir, 'ru')).sort()).toEqual(['notes.md'])
+    expect(existsSync(join(baseDir, 'schema', 'chapter1.schema.md'))).toBe(true)
+
+    await target.write({ item: '# One', meta: { chapterNum: 1 } }, ctx)
+    await target.close(ctx)
+    expect(readFileSync(join(baseDir, 'chapter1.md'), 'utf-8')).toBe('# One')
+  })
+
+  it('?prune=true never prunes on resume', async () => {
+    writeFileSync(join(baseDir, 'chapter1.md'), 'kept')
+    mkdirSync(join(baseDir, 'ru'), { recursive: true })
+    writeFileSync(join(baseDir, 'ru', 'chapter2.md'), 'kept too')
+
+    const target = createChapterOutputTarget<string>(uri({ prune: 'true' }))
+    await target.open({ ...ctx, resumeCursor: 1 } as unknown as TargetContext)
+
+    expect(readFileSync(join(baseDir, 'chapter1.md'), 'utf-8')).toBe('kept')
+    expect(readFileSync(join(baseDir, 'ru', 'chapter2.md'), 'utf-8')).toBe('kept too')
+    await target.close(ctx)
+  })
+
+  it('prunes nothing without ?prune', async () => {
+    writeFileSync(join(baseDir, 'chapter9.md'), 'stale')
+
+    const target = createChapterOutputTarget<string>(uri())
+    await target.open(ctx)
+
+    expect(readFileSync(join(baseDir, 'chapter9.md'), 'utf-8')).toBe('stale')
+    await target.close(ctx)
   })
 })

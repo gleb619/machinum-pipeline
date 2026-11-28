@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { annotate, category, defineTool, tool, withItem } from '@mt/core'
 import type { ToolContext } from '@mt/core'
+import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { readCtx } from '../core/llm-config.js'
 import { LlmError } from '../core/llm-errors.js'
 import { resolveProcessLlm } from '../core/llm-install.js'
@@ -11,14 +12,16 @@ import { parseTranslationReply } from '../normalization/translation-reply.js'
 import { TITLE_RULES, loadGlossaryOrEmpty } from '../normalization/translation-stage.js'
 import { LineParityError, lintLineParity } from '../verification/line-parity-linter.js'
 
-export interface BatchTitleTranslatorOptions {
+export interface BatchTitleTranslatorOptions extends ChaptersDirOptions {
   /**
    * Backend for the batch request. Precedence: this option > process-level installed
    * provider / picked backend (`resolveProcessLlm().schemaCall`) > error at invoke.
    */
   call?: SchemaDocLlmCall
   /** Directory with `glossary.json`. */
-  chaptersDir: string
+  chaptersDir?: string
+  /** Chapter directory URI/alias; used when `chaptersDir` is absent. Default `@chapters`. */
+  chaptersUri?: string
   /**
    * Output budget of the single batch request. Default resolves through
    * `MT_TRANSLATE_TITLE_MAX_TOKENS` / `settings.translate.title.maxTokens`, else
@@ -129,11 +132,12 @@ export function createBatchTitleTranslator(options: BatchTitleTranslatorOptions)
       description:
         'Translates a batch of chapter titles with one xml request (title rules + glossary).',
       async invoke(env, ctx) {
+        const chaptersDir = resolveChaptersDir(ctx, options)
         const inputs = env.items ?? (Array.isArray(env.item) ? env.item : [env.item])
         // `chaptersToTitleInputs` emits the whole `# heading` line; the translator sees the title
         // without the markdown marker (same as `titleExtract` does for the per-title tool).
         const titles = inputs.map((input) => input.text.replace(/^#\s+/, '').trim())
-        const titlesFile = join(options.chaptersDir, options.titlesFile ?? 'titles.json')
+        const titlesFile = join(chaptersDir, options.titlesFile ?? 'titles.json')
         const reused =
           options.reuseTitles === false
             ? new Map<string, string>()
@@ -152,7 +156,7 @@ export function createBatchTitleTranslator(options: BatchTitleTranslatorOptions)
               'batch-title-translator: no LLM backend available; pass options.call or install/configure a process-level LLM provider',
             )
           }
-          const glossary = await loadGlossaryOrEmpty(options.chaptersDir)
+          const glossary = await loadGlossaryOrEmpty(chaptersDir)
           const prompt = buildTranslationPrompt({
             text: missing.map((entry) => entry.title).join('\n'),
             glossary,

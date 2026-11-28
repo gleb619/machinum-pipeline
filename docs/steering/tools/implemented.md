@@ -102,6 +102,10 @@ path/branch/LLM policy lives in `samples/sample2-practical/lib/`. No separate pa
 | TL277 | `createEmitCleanChapter` | `emit-clean-chapter` | UC058 | `modification/preprocess.ts` |
 | TL278 | `createWritePreprocessReport` | `write-preprocess-report` | UC058 | `modification/preprocess.ts` |
 | TL279 | `createBatchTitleTranslator` | `batch-title-translator` | UC059 | `modification/batch-title-translator.ts` |
+| TL283 | `createChapterPartSplitter` | `chapter-part-splitter` | UC056 | `normalization/chapter-split.ts` |
+| TL284 | `createPasteChapterTitle` | `paste-chapter-title` | — | `modification/paste-chapter-title.ts` |
+| TL285 | `titlesToPasteInputs` | `titles-to-paste-inputs` | UC059 | `modification/translate-title-inputs.ts` |
+| TL286 | `createRuTitleFromChapterDoc` | `ru-title-from-chapter-doc` | UC060 | `modification/ru-title-from-chapter-doc.ts` |
 
 ### `createBatchTitleTranslator` titles reuse
 
@@ -162,3 +166,18 @@ exchange variable/meta overrides, then env `MT_GATE_<NAME>_ARTIFACT`, then setti
 the report tool reads the plan once per invoke and writes the unchanged
 `{ version, verdict, forced, chapters }` shape. A missing artifact *file* means verdict
 `missing` (skip unless forced); missing *config* throws the core resolution-chain error.
+
+### Title and chapter-URI glue
+
+- `titlesToPasteInputs` (`modification/translate-title-inputs.ts`, TL285) maps the translated
+  title batch plus the `chapters` variable onto `{ chapterNum, titleRu }` items.
+- `createRuTitleFromChapterDoc({ chaptersDir?, chaptersUri? })`
+  (`modification/ru-title-from-chapter-doc.ts`, TL286) reads the RU title of an existing
+  `ru/chapter<N>.md` (frontmatter `title`, else H1) into `meta.titleRu`, so a rerun keeps the
+  pasted title; absent file = pass-through.
+- Chapter tools (`createChapterBodyTranslator`, `createBatchTitleTranslator`,
+  `createPasteChapterTitle`, `createTranslateOutputs`, `createGlossaryIndexTool`) accept
+  `chaptersDir` (explicit path, wins) or `chaptersUri` (alias expanded through mt.json `uris`,
+  default `@chapters`); `tagWithGlossary` takes a directory string or
+  `{ chaptersDir?, chaptersUri? }`. They resolve the directory at invoke time via
+  `resolveChaptersDir` (`core/chapters-uri.ts`).

@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { defineTool, setVariables, withItem } from '@mt/core'
 import type { ToolContext } from '@mt/core'
+import { type ChaptersDirOptions, resolveChaptersDir } from '../../core/chapters-uri.js'
 import { readCtx } from '../../core/llm-config.js'
 import { resolveProcessLlm } from '../../core/llm-install.js'
 import type { LineParityInput } from '../../verification/line-parity-linter.js'
@@ -38,7 +39,7 @@ import { titleOf } from './title.js'
 
 // The chapter-body-translator tool: one line-by-line (or blocked) pass over `meta.chapters`.
 
-export interface ChapterBodyTranslatorOptions {
+export interface ChapterBodyTranslatorOptions extends ChaptersDirOptions {
   /**
    * LLM backend. Optional: an explicit `call` always wins; when omitted, the process-level
    * pick is used at invoke time (`resolveProcessLlm()?.schemaCall`), exactly like
@@ -46,7 +47,9 @@ export interface ChapterBodyTranslatorOptions {
    */
   call?: SchemaDocLlmCall
   /** Directory with `glossary.json` and `schema/{chapter<N>.summary.md, chapter<N>.entities.json, vocabulary.json}`. */
-  chaptersDir: string
+  chaptersDir?: string
+  /** Chapter directory URI/alias; used when `chaptersDir` is absent. Default `@chapters`. */
+  chaptersUri?: string
   /** Log one request-accounting line per chapter. Default: true. */
   log?: boolean
   /** Work mode of the translation prompt. Default: `'plain'` (backward compatible). */
@@ -121,11 +124,13 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
   let loggedConfig = false
   let derivedGlossaryIndex: GlossaryIndex | undefined
   let derivedGlossaryIndexLoaded = false
+  let derivedGlossaryIndexDir: string | undefined
 
-  const priorTermsFromIndex = (chapter: number): string => {
-    if (!derivedGlossaryIndexLoaded) {
+  const priorTermsFromIndex = (chapter: number, chaptersDir: string): string => {
+    if (!derivedGlossaryIndexLoaded || derivedGlossaryIndexDir !== chaptersDir) {
       derivedGlossaryIndexLoaded = true
-      derivedGlossaryIndex = readGlossaryIndex(join(options.chaptersDir, GLOSSARY_INDEX_FILE))
+      derivedGlossaryIndexDir = chaptersDir
+      derivedGlossaryIndex = readGlossaryIndex(join(chaptersDir, GLOSSARY_INDEX_FILE))
     }
     return derivedGlossaryIndex === undefined ? '' : renderPriorTerms(derivedGlossaryIndex, chapter)
   }
@@ -174,6 +179,7 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
     description:
       'Translates each tagged chapter line by line, or in measured blocks (glossary + summary injection, optional work mode).',
     async invoke(env, ctx) {
+      const chaptersDir = resolveChaptersDir(ctx, options)
       const call = options.call ?? resolveProcessLlm()?.schemaCall
       if (call === undefined) {
         throw new Error(
@@ -196,7 +202,7 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
         typeof options.priorTerms === 'function'
           ? options.priorTerms
           : options.priorTerms === true && priorTermsEnabled(runEnv)
-            ? priorTermsFromIndex
+            ? (chapter: number) => priorTermsFromIndex(chapter, chaptersDir)
             : undefined
       const specs = specsFor(priorTerms)
       const slotsBudget = resolveSlotsTokenBudget(ctx)
@@ -207,7 +213,7 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
         const resolved = await resolveContextSlots({
           specs,
           selected: slots,
-          chaptersDir: options.chaptersDir,
+          chaptersDir,
           chapter: n,
           ctx,
           budgetTokens: slotsBudget,
@@ -224,7 +230,7 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
         resolved.find((block) => block.name === name)?.text ?? ''
       const glossaryOf = async (resolved: ResolvedContextSlot[]) =>
         resolved.some((block) => block.name === 'glossary')
-          ? loadGlossaryOrEmpty(options.chaptersDir)
+          ? loadGlossaryOrEmpty(chaptersDir)
           : { terms: [] }
       let scoredStage: ReturnType<typeof createScoredLlmStage> | undefined
       if (scoredOn) {

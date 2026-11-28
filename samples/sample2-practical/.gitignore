@@ -16,4 +16,4 @@ runs/
 reports/
 mt.local.json
 chapters/filtered/
-chapters/schema/chunks/
+chapters/prepared/

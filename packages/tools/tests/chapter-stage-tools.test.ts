@@ -120,6 +120,32 @@ describe('analyze / translate outputs', () => {
     expect(titles['9'].ru).toBe('Старый')
     expect(titles['1']).toEqual({ en: 'Chapter 1: A', ru: 'Глава 1: А' })
   })
+
+  it('joins the parts of one chapter with partSeparator', async () => {
+    const dir = chaptersDir()
+    const tool = createTranslateOutputs({
+      chaptersDir: dir,
+      titles: false,
+      partSeparator: '\n\n',
+      log: false,
+    })
+    const res = await tool.invoke(
+      {
+        ...createExchange(
+          { en: '# Chapter 1: A', ru: '# Глава 1: А' },
+          { variables: [variable('chapterNums', [1, 1]), variable('titlesRu', ['А', ''])] },
+        ),
+        items: [
+          { en: '# Chapter 1: A', ru: '# Глава 1: А' },
+          { en: 'Body.', ru: 'Тело.' },
+        ],
+      },
+      ctx,
+    )
+    const out = intents(res)
+    expect(out[0]).toMatchObject({ subdir: 'ru', filename: 'chapter1.md' })
+    expect(out[0]?.content).toBe('# Глава 1: А\n\nТело.')
+  })
 })
 
 describe('readGlossaryFile', () => {

@@ -1,7 +1,14 @@
 import { readFile, stat } from 'node:fs/promises'
 import { basename, sep } from 'node:path'
 import type { ExchangeInput, ParsedUri, Source, SourceContext } from '@mt/core'
-import { category, chapterHeadingNumber, chapterSelection, useCase } from '@mt/core'
+import {
+  DEFAULT_CHUNK_SEPARATOR,
+  category,
+  chapterHeadingNumber,
+  chapterSelection,
+  parseChunks,
+  useCase,
+} from '@mt/core'
 import { chapterNumFromFileName } from './chapter-files.js'
 import type { WalkedFile } from './file-walk.js'
 import { walkFiles } from './file-walk.js'
@@ -27,11 +34,27 @@ import { resolveUriInContext } from './settings.js'
  * Selection: `?only=1,3`, defaulting to `MT_ONLY_CHAPTERS`; the URI wins over the environment.
  * The root may be a single `.md` file (the one-file corpus). A missing root yields nothing.
  *
+ * `?split=chunks` fans each chapter out into its fixated parts: a leading YAML frontmatter
+ * block is dropped, the body is parsed on `---` separator lines with the core `parseChunks`
+ * helper, and every part becomes one envelope with `meta.partIndex` / `meta.partCount`.
+ * A chapter without separators yields exactly one part (`partIndex: 0`, `partCount: 1`).
+ *
  * Template: <dir>/<lang>/chapter<num>.md
  */
 
 /** Authored chapter names: `chapter-1.md`, `chapter_1_en.md`, `chapter 1.en.md`. */
 const AUTHORED_CHAPTER_RE = /^chapter[-_ ]?(\d+)(?:[._-]([a-z]{2,3}))?\.md$/i
+
+/** Values accepted by `chapter://...?split=<value>`. */
+export const CHAPTER_SPLIT_VALUES = ['chunks'] as const
+export type ChapterSplitValue = (typeof CHAPTER_SPLIT_VALUES)[number]
+
+/**
+ * A YAML frontmatter block is `---` … `---` at the very start of the file. The closing
+ * delimiter must be its own line, so body separators after it stay intact — a body that
+ * merely starts with a separator line but has no closing block is left untouched.
+ */
+const FRONTMATTER_RE = /^(?:\uFEFF)?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/
 
 /** A discovered chapter; `text` is set only when recognition had to read the file. */
 interface ChapterDoc {
@@ -65,6 +88,35 @@ function parseOnly(value: string | undefined, raw: string): Set<number> | undefi
     if (Number.isInteger(parsed) && parsed > 0) nums.push(parsed)
   }
   return nums.length > 0 ? new Set(nums) : undefined
+}
+
+/** Validate `?split=` at factory time; `undefined` means one envelope per chapter. */
+function parseSplitValue(uri: ParsedUri): ChapterSplitValue | undefined {
+  const value = uri.query.split
+  if (value === undefined) return undefined
+  if (!(CHAPTER_SPLIT_VALUES as readonly string[]).includes(value)) {
+    throw new Error(
+      `chapter source '${uri.raw}': unknown ?split value '${value}' ` +
+        `(allowed: ${CHAPTER_SPLIT_VALUES.join(', ')})`,
+    )
+  }
+  return value as ChapterSplitValue
+}
+
+/** Drop a leading YAML frontmatter block; the body keeps every `---` line after it. */
+function stripLeadingFrontmatter(text: string): string {
+  const match = FRONTMATTER_RE.exec(text)
+  return match === null ? text : text.slice(match[0].length)
+}
+
+/**
+ * Fixated parts of one chapter. `parseChunks` trims and drops empty parts, so text without
+ * separator lines parses to a single part; an empty body is normalised to one empty part so
+ * consumers always see `partIndex: 0` / `partCount: 1`.
+ */
+function chapterParts(text: string): string[] {
+  const parts = parseChunks(stripLeadingFrontmatter(text), DEFAULT_CHUNK_SEPARATOR)
+  return parts.length > 0 ? parts : ['']
 }
 
 /** Chapters under `baseDir` in the source's deterministic order (`lang` -> number -> path). */
@@ -175,28 +227,41 @@ function isNotFound(error: unknown): boolean {
 async function* readChapterEnvelopes<T>(
   baseDir: string,
   only: Set<number> | undefined,
+  split: ChapterSplitValue | undefined,
 ): AsyncIterable<ExchangeInput<T>> {
   for (const doc of await discoverChapters(baseDir, only)) {
     const text = doc.text ?? (await readFile(doc.path, 'utf-8'))
     const meta: Record<string, unknown> = { chapterNum: doc.chapterNum, filePath: doc.path }
     if (doc.lang !== undefined) meta.lang = doc.lang
-    yield { id: `chapter:${doc.path}`, item: text as T, meta }
+    if (split === undefined) {
+      yield { id: `chapter:${doc.path}`, item: text as T, meta }
+      continue
+    }
+    const parts = chapterParts(text)
+    for (const [index, part] of parts.entries()) {
+      yield {
+        id: `chapter:${doc.path}#part${index}`,
+        item: part as T,
+        meta: { ...meta, partIndex: index, partCount: parts.length },
+      }
+    }
   }
 }
 
 export function createChapterInputSource<T>(uri: ParsedUri): Source<T> {
   const only = parseOnly(uri.query.only, uri.raw)
+  const split = parseSplitValue(uri)
   return {
     uri: uri.raw,
     lifestyle: 'resumable',
     async *start(ctx: SourceContext): AsyncIterable<ExchangeInput<T>> {
       const baseDir = resolveUriInContext(uri, 'chapter', ctx)
-      yield* readChapterEnvelopes<T>(baseDir, only ?? chapterSelection(ctx.run.global.env))
+      yield* readChapterEnvelopes<T>(baseDir, only ?? chapterSelection(ctx.run.global.env), split)
     },
     async *resume(ctx: SourceContext, cursor: unknown): AsyncIterable<ExchangeInput<T>> {
       const baseDir = resolveUriInContext(uri, 'chapter', ctx)
       const selection = only ?? chapterSelection(ctx.run.global.env)
-      yield* resumeFrom(() => readChapterEnvelopes<T>(baseDir, selection), cursor)
+      yield* resumeFrom(() => readChapterEnvelopes<T>(baseDir, selection, split), cursor)
     },
   }
 }
@@ -207,7 +272,7 @@ registerWaypointPair({
     factory: createChapterInputSource,
     name: 'chapter-input source',
     description:
-      'Reads a chapter corpus (directory or single `.md` file): numbered chapter files (normalized or authored naming) decide the corpus, with a heading fallback only when no name carries a number; non-chapter documents are skipped.',
+      'Reads a chapter corpus (directory or single `.md` file): numbered chapter files (normalized or authored naming) decide the corpus, with a heading fallback only when no name carries a number; non-chapter documents are skipped; `?split=chunks` fans each chapter out into its fixated `---` parts.',
     schemes: ['chapter'],
     useCase: useCase('UC082'),
     category: category(['storage']),

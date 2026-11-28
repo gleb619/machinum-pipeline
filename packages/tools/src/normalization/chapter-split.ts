@@ -6,6 +6,9 @@ import {
   category,
   defineTool,
   getVariable,
+  hasSeparators,
+  joinChunks,
+  parseChunks,
   registry,
   setVariable,
   tool,
@@ -278,32 +281,8 @@ export function splitProduced(map: ChapterMap | undefined): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Chapter part splitter (chunks:// flow): split one chapter into budget-sized parts
+// Chapter chunk fixator (--- flow): write budget-sized chunks back into the chapter body
 // ---------------------------------------------------------------------------
-
-/** Variable carrying the part envelopes of one chapter to the body stage. */
-export const VAR_CHAPTER_PARTS = 'chapterParts'
-
-/** One part of a chapter: a lossless slice of the source, so the `# ` heading sits on part 0. */
-export interface ChapterPart {
-  chapterNum: number
-  /** 0-based part index. */
-  partIndex: number
-  /** Total number of parts of this chapter (1 = the chapter passed through whole). */
-  partCount: number
-  text: string
-}
-
-export interface ChapterPartSplitterOptions {
-  /**
-   * Hard ceiling of one part in chars (`TranslateBudget.partChars`, §4 of
-   * docs/plans/translation-slots-chunks.md). Parts are paragraph-aligned; a single paragraph
-   * larger than the ceiling is hard-split at line boundaries. Absent: resolved per invoke from
-   * `translate.budget.*` (settings > env > default), so a pipeline wires no number and the
-   * operator's budget drives the sizing.
-   */
-  partChars?: number
-}
 
 /**
  * Splits `markdown` into paragraph-aligned parts of at most `partChars` chars, losslessly:
@@ -371,57 +350,87 @@ export function splitChapterToParts(markdown: string, partChars: number): string
   return parts.length > 0 ? parts : ['']
 }
 
+export interface ChapterPartSplitterOptions {
+  /**
+   * Hard ceiling of one chunk in chars (`TranslateBudget.partChars`, §4 of
+   * docs/plans/translation-slots-chunks.md). Chunks are paragraph-aligned; a single paragraph
+   * larger than the ceiling is hard-split at line boundaries. Absent: resolved per invoke from
+   * `translate.budget.*` (settings > env > default), so a pipeline wires no number and the
+   * operator's budget drives the sizing.
+   */
+  partChars?: number
+}
+
+export interface ChapterFrontmatterParts {
+  /** Raw frontmatter block including the closing `---` and its line ending; `''` when absent. */
+  frontmatter: string
+  /** Document body after the frontmatter. */
+  body: string
+}
+
+const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/
+
 /**
- * Chunk-flow stage: splits a chapter into parts at paragraph boundaries so every part fits the
- * resolved translate budget. Emits the parts as `items` and records {@link VAR_CHAPTER_PARTS}
- * (`{ chapterNum, partIndex, partCount, text }[]`); envelope meta gets `chapterNum`,
- * `partIndex` 0 and `partCount`.
+ * Split a chapter document into its YAML frontmatter and body. The frontmatter `---` fences
+ * must never be mistaken for chunk separators, so callers chunk only the returned body.
+ */
+export function splitChapterFrontmatter(markdown: string): ChapterFrontmatterParts {
+  const match = FRONTMATTER.exec(markdown)
+  if (match === null) return { frontmatter: '', body: markdown }
+  return { frontmatter: match[0], body: markdown.slice(match[0].length) }
+}
+
+/**
+ * Chunk-flow fixator: writes the chapter's budget-sized parts back into its body as
+ * `---`-separated chunks, so the next run reuses the same boundaries instead of re-splitting.
+ *
+ * - Frontmatter is preserved verbatim and never parsed for separators.
+ * - A body that already has separator lines is reused as-is (`parseChunks`).
+ * - Otherwise the body is split at paragraph boundaries with `splitChapterToParts`; the H1 stays
+ *   on chunk 0 because the heading is part of the body.
+ * - Output is one chapter envelope (no `items`) with `meta.chunkCount`; a second run is
+ *   byte-identical because `parseChunks` + `joinChunks` are inverse on canonical chunk text.
  */
 export function createChapterPartSplitter(options: ChapterPartSplitterOptions = {}) {
   return defineTool<string, string>({
     name: 'chapter-part-splitter',
-    version: '1.0.0',
+    version: '2.0.0',
     description:
-      'Splits one chapter into paragraph-aligned lossless parts that fit the translate chunk budget (parts rejoin byte-identically).',
+      'Fixates one chapter body into --- separated chunks that fit the translate budget; reuses existing separators.',
     annotations: [
       tool('TL283', {
         name: 'chapter-part-splitter',
-        description: 'Splits a chapter into budget-sized parts for the chunks:// body flow.',
+        description: 'Fixates a chapter body into --- separated budget-sized chunks.',
         refs: ['UC056'],
       }),
       category(['splitter']),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
-      const resolved = options.partChars ?? resolveTranslateBudget(ctx).partChars
-      const partChars = Math.floor(resolved)
-      if (!Number.isInteger(partChars) || partChars < 1) {
-        throw new Error(
-          `chapter-part-splitter: partChars must be a positive integer, got ${JSON.stringify(resolved)}`,
-        )
+      const { frontmatter, body } = splitChapterFrontmatter(env.item)
+      const reused = hasSeparators(body, '---')
+      let parts: string[]
+      if (reused) {
+        parts = parseChunks(body, '---')
+      } else {
+        const resolved = options.partChars ?? resolveTranslateBudget(ctx).partChars
+        const partChars = Math.floor(resolved)
+        if (!Number.isInteger(partChars) || partChars < 1) {
+          throw new Error(
+            `chapter-part-splitter: partChars must be a positive integer, got ${JSON.stringify(resolved)}`,
+          )
+        }
+        parts = splitChapterToParts(body, partChars)
       }
-      const texts = splitChapterToParts(env.item, partChars)
+      const chunkCount = parts.filter((part) => part.trim().length > 0).length
       const chapterNum =
         typeof env.meta.chapterNum === 'number'
           ? env.meta.chapterNum
           : Number(env.meta.chapterNum ?? 0)
-      const parts: ChapterPart[] = texts.map((text, partIndex) => ({
-        chapterNum,
-        partIndex,
-        partCount: texts.length,
-        text,
-      }))
-      ctx.run.logger.info(
-        `[split] chapter=${chapterNum} parts=${texts.length} partChars=${partChars}`,
-      )
-      return setVariable(
-        {
-          ...withItem(env, texts[0] ?? ''),
-          items: texts,
-          meta: { ...env.meta, chapterNum, partIndex: 0, partCount: texts.length },
-        },
-        VAR_CHAPTER_PARTS,
-        parts,
-      )
+      ctx.run.logger.info(`[chunk] chapter=${chapterNum} parts=${chunkCount} reused=${reused}`)
+      return {
+        ...withItem(env, `${frontmatter}${joinChunks(parts, '---')}`),
+        meta: { ...env.meta, chapterNum, chunkCount },
+      }
     },
   })
 }

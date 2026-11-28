@@ -187,6 +187,83 @@ describe('chapter-input source (WT018)', () => {
     expect(none).toEqual([])
   })
 
+  it('?split=chunks yields one normalized part when no separators exist', async () => {
+    writeFileSync(join(dir, 'chapter1.md'), '# Chapter 1\n\nbody')
+
+    const out = await collect(
+      createChapterInputSource<string>(chapterUri(dir, { split: 'chunks' })).start(ctx),
+    )
+
+    expect(out).toHaveLength(1)
+    expect(out[0]?.item).toBe('# Chapter 1\n\nbody')
+    expect(out[0]?.meta).toMatchObject({ chapterNum: 1, partIndex: 0, partCount: 1 })
+    expect(out[0]?.meta.filePath).toBe(join(dir, 'chapter1.md'))
+    expect(out[0]?.id).toBe(`chapter:${join(dir, 'chapter1.md')}#part0`)
+  })
+
+  it('?split=chunks fans out on --- separators in order and preserves lang', async () => {
+    mkdirSync(join(dir, 'en'), { recursive: true })
+    writeFileSync(
+      join(dir, 'en', 'chapter2.md'),
+      'part one\n\n---\n\npart two\n\n---\n\npart three',
+    )
+
+    const out = await collect(
+      createChapterInputSource<string>(chapterUri(dir, { split: 'chunks' })).start(ctx),
+    )
+
+    expect(out.map((env) => env.item)).toEqual(['part one', 'part two', 'part three'])
+    expect(out.map((env) => env.meta.partIndex)).toEqual([0, 1, 2])
+    expect(out.map((env) => env.meta.partCount)).toEqual([3, 3, 3])
+    expect(out.map((env) => env.meta.chapterNum)).toEqual([2, 2, 2])
+    expect(out.map((env) => env.meta.lang)).toEqual(['en', 'en', 'en'])
+    expect(out.map((env) => env.id)).toEqual(
+      [0, 1, 2].map((i) => `chapter:${join(dir, 'en', 'chapter2.md')}#part${i}`),
+    )
+  })
+
+  it('?split=chunks does not count the frontmatter delimiters as separators', async () => {
+    writeFileSync(
+      join(dir, 'chapter3.md'),
+      '---\ntitle: Three\nchapter: 3\n---\n\nfirst\n\n---\n\nsecond\n',
+    )
+
+    const out = await collect(
+      createChapterInputSource<string>(chapterUri(dir, { split: 'chunks' })).start(ctx),
+    )
+
+    expect(out.map((env) => env.item)).toEqual(['first', 'second'])
+    expect(out.map((env) => env.meta.partIndex)).toEqual([0, 1])
+    expect(out.map((env) => env.meta.partCount)).toEqual([2, 2])
+    expect(out[0]?.meta.chapterNum).toBe(3)
+  })
+
+  it('?split=chunks keeps ?only= and resume working across parts', async () => {
+    writeFileSync(join(dir, 'chapter1.md'), 'a\n\n---\n\nb')
+    writeFileSync(join(dir, 'chapter2.md'), 'c')
+    writeFileSync(join(dir, 'chapter3.md'), 'd\n\n---\n\ne')
+
+    const only = await collect(
+      createChapterInputSource<string>(chapterUri(dir, { split: 'chunks', only: '1,2' })).start(
+        ctx,
+      ),
+    )
+    expect(only.map((env) => env.item)).toEqual(['a', 'b', 'c'])
+
+    const source = createChapterInputSource<string>(chapterUri(dir, { split: 'chunks' }))
+    if (!source.resume) throw new Error('resume not supported')
+    const tail = await collect(source.resume(ctx, 3))
+    expect(tail.map((env) => env.item)).toEqual(['d', 'e'])
+  })
+
+  it('throws at factory time on an unknown ?split=', () => {
+    expect(() =>
+      createChapterInputSource<string>(chapterUri(dir, { split: 'paragraphs' })),
+    ).toThrow(
+      `chapter source 'chapter://${dir}?split=paragraphs': unknown ?split value 'paragraphs' (allowed: chunks)`,
+    )
+  })
+
   it('yields nothing when the root file is missing', async () => {
     const missing = join(dir, 'nope', 'chapter1.md')
 

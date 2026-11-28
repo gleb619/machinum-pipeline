@@ -6,13 +6,14 @@ import { CHAPTERS, SAMPLE_DIR, clean, run } from './helpers.js'
 const EN_DIR = join(CHAPTERS, 'en')
 const RU_DIR = join(CHAPTERS, 'ru')
 const TITLES = join(CHAPTERS, 'titles.json')
+const PREPARED_DIR = join(CHAPTERS, 'prepared')
 let hasFailure = false
 
 beforeAll(async () => {
-  await clean(EN_DIR, RU_DIR, TITLES, join(SAMPLE_DIR, '.mt'))
+  await clean(EN_DIR, RU_DIR, PREPARED_DIR, TITLES, join(SAMPLE_DIR, '.mt'))
   const scoped = { MT_ONLY_CHAPTERS: '1,2' }
   run('01-normalization.ts', { pipeline: 'extractEn', env: scoped })
-  run('03-preparation.ts', { pipeline: 'planChunks', env: scoped })
+  run('03-preparation.ts', { pipeline: 'fixateChunks', env: scoped })
   run('04-translation.ts', { pipeline: 'translateChunks', env: scoped })
   run('04-translation.ts', { pipeline: 'translateTitles', env: scoped })
 }, 120_000)
@@ -22,7 +23,7 @@ afterEach(({ task }) => {
 })
 
 afterAll(async () => {
-  if (!hasFailure) await clean(EN_DIR, RU_DIR, TITLES)
+  if (!hasFailure) await clean(EN_DIR, RU_DIR, PREPARED_DIR, TITLES)
 })
 
 describe('translate-titles', () => {

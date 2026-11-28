@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { category, defineTool, tool } from '@mt/core'
+import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { appendMdOutput } from '../core/md-outputs.js'
 import { cmpTerm } from './stat-freq.js'
 import {
@@ -208,8 +209,10 @@ export function serializeGlossaryIndex(index: GlossaryIndex): string {
   return `${json}\n`
 }
 
-export interface CreateGlossaryIndexToolOptions {
-  chaptersDir: string
+export interface CreateGlossaryIndexToolOptions extends ChaptersDirOptions {
+  chaptersDir?: string
+  /** Chapter directory URI/alias; used when `chaptersDir` is absent. Default `@chapters`. */
+  chaptersUri?: string
   /** Index filename under the md target root; default {@link GLOSSARY_INDEX_FILE}. */
   indexFile?: string
 }
@@ -221,7 +224,6 @@ export interface CreateGlossaryIndexToolOptions {
  * and emits nothing.
  */
 export function createGlossaryIndexTool(options: CreateGlossaryIndexToolOptions) {
-  const chaptersDir = options.chaptersDir
   const indexFile = options.indexFile ?? GLOSSARY_INDEX_FILE
   return defineTool<unknown, unknown>({
     name: 'write-glossary-index',
@@ -238,6 +240,7 @@ export function createGlossaryIndexTool(options: CreateGlossaryIndexToolOptions)
       category(['analyzer']),
     ],
     async invoke(env, ctx) {
+      const chaptersDir = resolveChaptersDir(ctx, options)
       const glossaryPath = join(chaptersDir, 'glossary.json')
       if (!existsSync(glossaryPath)) {
         ctx.run.logger.info('index: no glossary')

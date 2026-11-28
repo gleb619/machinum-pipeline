@@ -1,11 +1,10 @@
-import { getVariable } from '@mt/core'
+import { parseChunks } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import {
-  VAR_CHAPTER_PARTS,
   createChapterPartSplitter,
+  splitChapterFrontmatter,
   splitChapterToParts,
 } from '../src/normalization/chapter-split.js'
-import type { ChapterPart } from '../src/normalization/chapter-split.js'
 import { ctx, ctxWith } from './chapter-stage-helpers.js'
 
 const CHAPTER = (paragraphs: string[]) => `# Chapter 1: Start\n\n${paragraphs.join('\n\n')}\n`
@@ -72,6 +71,20 @@ describe('splitChapterToParts', () => {
   })
 })
 
+describe('splitChapterFrontmatter', () => {
+  it('keeps the frontmatter verbatim and excludes its --- fences from the body', () => {
+    const md = '---\ntitle: Old\nnumber: 3\n---\n\n# Chapter 3: Start\n\nBody.\n'
+    const { frontmatter, body } = splitChapterFrontmatter(md)
+    expect(frontmatter).toBe('---\ntitle: Old\nnumber: 3\n---\n')
+    expect(body).toBe('\n# Chapter 3: Start\n\nBody.\n')
+  })
+
+  it('returns the whole document as body when there is no frontmatter', () => {
+    const md = '# Chapter 1: Start\n\nBody.\n'
+    expect(splitChapterFrontmatter(md)).toEqual({ frontmatter: '', body: md })
+  })
+})
+
 describe('createChapterPartSplitter', () => {
   const invoke = (text: string, partChars: number, meta: Record<string, unknown> = {}) =>
     createChapterPartSplitter({ partChars }).invoke(
@@ -79,27 +92,54 @@ describe('createChapterPartSplitter', () => {
       ctx,
     )
 
-  it('emits parts with chapterNum/partIndex/partCount meta and the parts variable', async () => {
+  it('fixates a split chapter into --- separated chunks and keeps the H1 on chunk 0', async () => {
     const md = CHAPTER(['alpha text', 'beta text', 'gamma text'])
     const out = await invoke(md, 25, { chapterNum: 7 })
-    const parts = getVariable<ChapterPart[]>(out, VAR_CHAPTER_PARTS) ?? []
+    const parts = parseChunks(out.item as string, '---')
+    expect(parts.length).toBeGreaterThan(1)
+    expect(out.item).toContain('\n\n---\n\n')
+    expect(parts[0]).toMatch(/^# Chapter 1: Start/)
+    for (const part of parts.slice(1)) expect(part).not.toMatch(/^#/)
     expect(out.meta.chapterNum).toBe(7)
-    expect(out.meta.partIndex).toBe(0)
-    expect(out.meta.partCount).toBe(parts.length)
-    expect(out.items).toHaveLength(parts.length)
-    expect(out.item).toBe((out.items as string[])[0])
-    parts.forEach((part, index) => {
-      expect(part.chapterNum).toBe(7)
-      expect(part.partIndex).toBe(index)
-      expect(part.partCount).toBe(parts.length)
-      expect(part.text).toBe((out.items as string[])[index])
-    })
+    expect(out.meta.chunkCount).toBe(parts.length)
+    expect(out.items).toBeUndefined()
   })
 
-  it('single-part chapter: one item, partCount 1', async () => {
-    const out = await invoke(CHAPTER(['tiny']), 10000, { chapterNum: 1 })
-    expect(out.items).toHaveLength(1)
-    expect(out.meta.partCount).toBe(1)
+  it('is idempotent on a second run', async () => {
+    const md = CHAPTER(['alpha text', 'beta text', 'gamma text'])
+    const first = await invoke(md, 25, { chapterNum: 1 })
+    const second = await createChapterPartSplitter({}).invoke(
+      { id: 'ex-test', variables: [], item: first.item as string, meta: first.meta },
+      ctx,
+    )
+    expect(second.item).toBe(first.item)
+    expect(second.meta.chunkCount).toBe(first.meta.chunkCount)
+  })
+
+  it('reuses existing --- boundaries without re-splitting', async () => {
+    const md = CHAPTER(['alpha text', 'beta text'])
+    const first = await invoke(md, 10000, { chapterNum: 1 })
+    expect(first.meta.chunkCount).toBe(1)
+    const fixated = `${first.item as string}\n\n---\n\nbeta text`
+    const out = await invoke(fixated, 10, { chapterNum: 1 })
+    expect(out.item).toBe(fixated)
+    expect(out.meta.chunkCount).toBe(2)
+  })
+
+  it('preserves frontmatter verbatim and never counts its --- as a chunk boundary', async () => {
+    const md = `---\ntitle: Old\nnumber: 3\n---\n\n${CHAPTER(['tiny'])}`
+    const out = await invoke(md, 10000, { chapterNum: 3 })
+    expect(out.item).toMatch(/^---\ntitle: Old\nnumber: 3\n---\n/)
+    expect(out.meta.chunkCount).toBe(1)
+    const { body } = splitChapterFrontmatter(out.item as string)
+    expect(parseChunks(body, '---')).toHaveLength(1)
+  })
+
+  it('single-part chapter: chunkCount 1, no separator added', async () => {
+    const md = CHAPTER(['tiny'])
+    const out = await invoke(md, 10000, { chapterNum: 1 })
+    expect(out.meta.chunkCount).toBe(1)
+    expect(out.item).not.toContain('\n\n---\n\n')
   })
 
   it('resolves partChars from translate.budget.* settings when the option is absent', async () => {
@@ -116,10 +156,8 @@ describe('createChapterPartSplitter', () => {
       { id: 'ex-test', variables: [], item: md, meta: { chapterNum: 2 } },
       budgetCtx,
     )
-    const parts = getVariable<ChapterPart[]>(out, VAR_CHAPTER_PARTS) ?? []
-    // chunkChars = 30 - 1 - 1 - 1 = 27: the three paragraphs (10+2+9+2+10 = 33) cannot share one part
-    expect(parts.length).toBeGreaterThan(1)
-    expect(out.meta.partCount).toBe(parts.length)
+    expect(out.meta.chunkCount).toBeGreaterThan(1)
+    expect(parseChunks(out.item as string, '---')).toHaveLength(out.meta.chunkCount as number)
   })
 
   it('throws on an invalid partChars', async () => {

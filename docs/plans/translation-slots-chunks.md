@@ -278,9 +278,32 @@ bump + `pnpm --filter=@mt/cli gen:skill`).
 
 ## Implementation correction (2026-11-28)
 
-T6 re-ran `planChunks` inside the translation process because the `chunks://body` buffer is
-process-local. That duplicated the preparation stage inside `translation.ts` and made the last
-phase split the book instead of translating prepared input. The shipped flow persists the plan:
-`planChunks` writes `chapters/schema/chunks/chapter<N>.jsonl` (one envelope per part) and
-`translateChunks` reads it through the `@chunks-plan` alias. The open question 1 is therefore
-settled in favour of preparation; translation has no splitter and no `planChunks` import.
+T6 originally re-ran the splitter inside the translation process because the `chunks://body`
+buffer is process-local. That duplicated preparation inside `translation.ts` and made the last
+phase split the book instead of translating prepared input.
+
+The shipped flow keeps the chunk plan **in the chapter markdown itself**, so there is one source
+of truth and no sidecar index:
+
+1. Preparation's `fixateChunks` (`03-preparation.ts`) reads `bookChapterSource()` and runs
+   `createChapterPartSplitter()`, which writes each chapter body back with budget-sized parts
+   separated by `---` lines. Existing separators are reused, so a rerun is byte-identical;
+   `meta.chunkCount` records the part count.
+2. The fixated chapter docs go to `@prepared-out` (`chapter://./chapters/prepared?prune=true`).
+   `prune` removes stale `chapter<N>.md` on a fresh run, so `MT_ONLY_CHAPTERS=3` cannot leave
+   chapters 1–21 behind from an earlier run.
+3. `translateChunks` starts from `@prepared-chunks`
+   (`chapter://./chapters/prepared?split=chunks`). The `chapter://` source parses the frontmatter
+   away, splits the body on `---` with core `parseChunks` and yields one envelope per fixated
+   part with `meta.chapterNum` / `meta.partIndex` / `meta.partCount`.
+4. Translation only translates: tag glossary terms, load the chapter context slots, translate
+   each part, lint parity, then assemble the parts with a blank line. It has no splitter and no
+   JSONL source; `chunks://` is not part of this flow.
+5. `chapters/schema/chunks/*.jsonl` and the `@chunks-plan` alias are gone. `lint:parity` compares
+   `chapters/prepared/en` with `chapters/ru`, because the prepared markdown is the exact text
+   that was translated.
+
+Consequence: the fixator normalises each part with `parseChunks`/`joinChunks` (parts are trimmed
+and canonicalised to `\n\n---\n\n`). The prepared chapter is therefore the parity baseline,
+not the raw extracted chapter. Open question 1 is settled in favour of preparation; translation
+never re-splits or preprocesses the book.

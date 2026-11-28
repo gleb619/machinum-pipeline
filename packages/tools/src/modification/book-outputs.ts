@@ -1,4 +1,6 @@
 import { category, defineTool, getVariable, tool, withItem } from '@mt/core'
+import type { ToolContext } from '@mt/core'
+import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { appendMdOutput } from '../core/md-outputs.js'
 import { chapterNumberOf } from '../normalization/glossary-extractor.js'
 import { assertSummaryIsShort } from '../normalization/summary-bullets.js'
@@ -106,8 +108,12 @@ export const writeTitles = defineTool<unknown, string>({
   },
 })
 
-/** Tags every batched chapter with the glossary terms (the translator reads the tags). */
-export function tagWithGlossary(glossaryDir: string) {
+/**
+ * Tags every batched chapter with the glossary terms (the translator reads the tags).
+ * Pass a directory, or `{ chaptersDir?, chaptersUri? }` so the directory can come from an
+ * mt.json alias (default `@chapters`).
+ */
+export function tagWithGlossary(chapters: string | { chaptersDir?: string; chaptersUri?: string }) {
   return defineTool<unknown, string | string[]>({
     name: 'tag-with-glossary',
     version: '1.0.0',
@@ -120,7 +126,10 @@ export function tagWithGlossary(glossaryDir: string) {
       }),
       category(['translator']),
     ],
-    async invoke(env) {
+    async invoke(env, ctx: ToolContext) {
+      const options: ChaptersDirOptions =
+        typeof chapters === 'string' ? { chaptersDir: chapters } : chapters
+      const glossaryDir = resolveChaptersDir(ctx, options)
       const glossary = await loadGlossaryOrEmpty(glossaryDir)
       const tag = (markdown: string) => tagTerms(markdown, glossary)
       if (env.items) {

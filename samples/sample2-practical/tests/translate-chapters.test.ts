@@ -7,6 +7,7 @@ import { CHAPTERS, SAMPLE_DIR, clean, lintParity, run } from './helpers.js'
 const EN_DIR = join(CHAPTERS, 'en')
 const RU_DIR = join(CHAPTERS, 'ru')
 const SCHEMA_DIR = join(CHAPTERS, 'schema')
+const PREPARED_DIR = join(CHAPTERS, 'prepared')
 const GLOSSARY = join(CHAPTERS, 'glossary.json')
 const TITLES = join(CHAPTERS, 'titles.json')
 const PROMPT_LOG = join(SAMPLE_DIR, '.mt-translate-prompts.jsonl')
@@ -14,7 +15,16 @@ const PROMPT_LOG = join(SAMPLE_DIR, '.mt-translate-prompts.jsonl')
 let hasFailure = false
 
 async function cleanup(): Promise<void> {
-  await clean(RU_DIR, SCHEMA_DIR, GLOSSARY, TITLES, EN_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
+  await clean(
+    RU_DIR,
+    SCHEMA_DIR,
+    PREPARED_DIR,
+    GLOSSARY,
+    TITLES,
+    EN_DIR,
+    PROMPT_LOG,
+    join(SAMPLE_DIR, '.mt'),
+  )
 }
 
 beforeAll(async () => {
@@ -23,7 +33,7 @@ beforeAll(async () => {
   run('01-normalization.ts', { pipeline: 'extractEn', env: scoped })
   run('03-preparation.ts', { pipeline: 'summary', env: scoped })
   run('03-preparation.ts', { pipeline: 'glossary', env: scoped })
-  run('03-preparation.ts', { pipeline: 'planChunks', env: scoped })
+  run('03-preparation.ts', { pipeline: 'fixateChunks', env: scoped })
   run('04-translation.ts', {
     pipeline: 'translateChunks',
     env: { ...scoped, MT_TRANSLATE_PROMPT_LOG: PROMPT_LOG },
@@ -47,9 +57,22 @@ describe('translate-chapters', () => {
     ])
   })
 
-  it('keeps EN/RU line parity', async () => {
+  it('prepares fixated chapter markdown without a JSONL sidecar', async () => {
+    const prepared = await readFile(join(PREPARED_DIR, 'en', 'chapter1.md'), 'utf-8')
+    expect(prepared.trim()).toBe((await readFile(join(EN_DIR, 'chapter1.md'), 'utf-8')).trim())
+    await expect(readdir(join(SCHEMA_DIR, 'chunks'))).rejects.toThrow()
+  })
+
+  it('keeps rerunning preparation byte-identical', async () => {
+    const before = await readFile(join(PREPARED_DIR, 'en', 'chapter1.md'), 'utf-8')
+    run('03-preparation.ts', { pipeline: 'fixateChunks', env: { MT_ONLY_CHAPTERS: '1,2' } })
+    const after = await readFile(join(PREPARED_DIR, 'en', 'chapter1.md'), 'utf-8')
+    expect(after).toBe(before)
+  })
+
+  it('keeps prepared EN/RU line parity', async () => {
     for (const name of ['chapter1.md', 'chapter2.md']) {
-      const en = await readFile(join(EN_DIR, name), 'utf-8')
+      const en = await readFile(join(PREPARED_DIR, 'en', name), 'utf-8')
       const ru = await readFile(join(RU_DIR, name), 'utf-8')
       const report = lintLineParity(en, ru)
       expect(report.ok, JSON.stringify(report.issues.slice(0, 3))).toBe(true)
@@ -96,14 +119,14 @@ describe('translate-chapters', () => {
   })
 
   it('passes the standalone parity linter', () => {
-    const result = lintParity(EN_DIR, RU_DIR)
+    const result = lintParity(join(PREPARED_DIR, 'en'), RU_DIR)
     expect(result.stdout).toContain('OK: 2 chapter(s)')
     expect(result.status).toBe(0)
   })
 
   it('supports a retry after a bad mock reply', async () => {
     await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
-    run('03-preparation.ts', { pipeline: 'planChunks', env: { MT_ONLY_CHAPTERS: '1' } })
+    run('03-preparation.ts', { pipeline: 'fixateChunks', env: { MT_ONLY_CHAPTERS: '1' } })
     run('04-translation.ts', {
       pipeline: 'translateChunks',
       env: {
@@ -120,7 +143,7 @@ describe('translate-chapters', () => {
   it('translates the whole book in block mode within the request budget', async () => {
     await clean(RU_DIR, PROMPT_LOG, EN_DIR, join(SAMPLE_DIR, '.mt'))
     run('01-normalization.ts', { pipeline: 'extractEn', timeout: 120_000 })
-    run('03-preparation.ts', { pipeline: 'planChunks', timeout: 120_000 })
+    run('03-preparation.ts', { pipeline: 'fixateChunks', timeout: 120_000 })
     run('04-translation.ts', {
       pipeline: 'translateChunks',
       env: {
@@ -132,7 +155,7 @@ describe('translate-chapters', () => {
     })
     const calls = (await readFile(PROMPT_LOG, 'utf-8')).trim().split('\n').filter(Boolean).length
     expect(calls).toBeLessThanOrEqual(30)
-    const result = lintParity(EN_DIR, RU_DIR)
+    const result = lintParity(join(PREPARED_DIR, 'en'), RU_DIR)
     expect(result.status, result.stdout).toBe(0)
   }, 180_000)
 
@@ -143,7 +166,7 @@ describe('translate-chapters', () => {
 
   it('uses the mt.json body settings when the env is unset', async () => {
     await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
-    run('03-preparation.ts', { pipeline: 'planChunks', env: { MT_ONLY_CHAPTERS: '1' } })
+    run('03-preparation.ts', { pipeline: 'fixateChunks', env: { MT_ONLY_CHAPTERS: '1' } })
     run('04-translation.ts', {
       pipeline: 'translateChunks',
       env: { MT_ONLY_CHAPTERS: '1' },
@@ -158,7 +181,7 @@ describe('translate-chapters', () => {
 
   it('warns once when the block size exceeds the measured safe size', async () => {
     await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
-    run('03-preparation.ts', { pipeline: 'planChunks', env: { MT_ONLY_CHAPTERS: '1' } })
+    run('03-preparation.ts', { pipeline: 'fixateChunks', env: { MT_ONLY_CHAPTERS: '1' } })
     run('04-translation.ts', {
       pipeline: 'translateChunks',
       env: { MT_ONLY_CHAPTERS: '1', MT_TRANSLATE_BLOCK_LINES: '9' },

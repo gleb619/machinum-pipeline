@@ -9,7 +9,7 @@
 | WT001 | `jsonl://./file.jsonl` | `jsonl.ts` | ✓ | ✓ | Supports glob patterns for source |
 | WT002 | `md://./chapters/` | `md.ts` | ✓ | ✓ | Markdown files in directory; source `?split=chunks\|paragraphs\|lines` fans each file out with the registered splitter; target `?series=true` splits each document with the registered `series` splitter before writing |
 | WT003 | `hs://` / `http://` / `https://` | `http-server.ts` / `http-target.ts` | ✓ | ✓ | Long-lived HTTP POST endpoint (`hs://`/`http://`); outbound HTTP client (`http://`/`https://`) |
-| WT004 | `chapter://./en/` | `chapter-output.ts` | — | ✓ | Language-folder chapter layout (`<dir>/<lang>/chapter<N>.md`); sample1 registers this target under its own `@ru` alias; the read side is WT018 |
+| WT004 | `chapter://./en/` | `chapter-output.ts` | — | ✓ | Language-folder chapter layout (`<dir>/<lang>/chapter<N>.md`); `?prune=true` deletes stale `chapter<N>.md` files (root + one `lang/` level) on a fresh run, never on resume; sample1 registers this target under its own `@ru` alias; the read side is WT018 |
 | WT005 | `schema-doc://./docs/` | `schema-doc.ts` | ✓ | ✓ | Per-chapter schema doc files; source reads a directory of `chapter<N>.schema.md` (one envelope per file, sorted by chapter) or a single `.schema.md` file |
 | WT006 | `git://<path>?via=<scheme>&branch=<b>` / `git://?inner=<endpoint>` | `git-worktree.ts` / `git-inplace.ts` | ✓ | ✓ | Two modes: worktree (`via` names any registered inner scheme, optional auto-commit + ff-merge on close) and in-place (`inner` runs in the working tree, target commits a scoped pathspec on close; `?onNoGit=journal\|fail`). `git://?slot=` is a definition-time slot hole |
 | WT007 | `range://<start>..<end>` | `range.ts` | ✓ | — | Integer generator; `?step=` magnitude, direction derived |
@@ -23,7 +23,7 @@
 | WT015 | `batches://` … `words://` | `entity-buffers.ts` | ✓ | ✓ (`batches` only) | Typed entity-buffer family: `batches`, `chapters`, `paragraphs`, `chunks`, `tokens`, `lines`, `words`; ladder rungs are source-only |
 | WT016 | `book://./out/book` | `book.ts` | — | ✓ | Writes the assembled book: `book.md` (markdown) + `book.json` (TOC + warnings); needs the `book` variable from the `book-compiler` tool |
 | WT017 | `emit://<channel>` | `emit.ts` | — | ✓ | Publishes each envelope as a custom bus event; `?payload=item\|items\|envelope\|meta`. Consumed by an `events://<channel>` source |
-| WT018 | `chapter://./en/` | `chapter-input.ts` | ✓ | — | Chapter-typed source (directory, or a single `.md` file): one envelope per chapter with `meta.chapterNum` stamped, names decide the corpus and the `# Chapter N` heading fallback runs only on a corpus with no numbered names; `?only=1,3` narrows, else `MT_ONLY_CHAPTERS` |
+| WT018 | `chapter://./en/` | `chapter-input.ts` | ✓ | — | Chapter-typed source (directory, or a single `.md` file): one envelope per chapter with `meta.chapterNum` stamped, names decide the corpus and the `# Chapter N` heading fallback runs only on a corpus with no numbered names; `?only=1,3` narrows, else `MT_ONLY_CHAPTERS`; `?split=chunks` drops leading YAML frontmatter, parses the body on `---` lines with core `parseChunks`, and yields one envelope per part with `meta.partIndex`/`partCount` (one part when there are no separators) |
 
 ## Annotations
 

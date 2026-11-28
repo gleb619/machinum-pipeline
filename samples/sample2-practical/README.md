@@ -30,7 +30,7 @@ per stage.
 | Phase | Entry point | Stages (named exports) |
 |---|---|---|
 | Normalization | `pipelines/01-normalization.ts` | `extractEn` → `stats` → `split` |
-| Preparation | `pipelines/03-preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossaryIndex` → `quality` → `preprocess` → `planChunks` |
+| Preparation | `pipelines/03-preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossaryIndex` → `quality` → `preprocess` → `fixateChunks` |
 | Translation | `pipelines/04-translation.ts` | `translateChunks` → `translateTitles` → `assemble` |
 | Filtering (example) | `pipelines/02-filtering.ts` | `cleanup` → `seriesSplit` |
 
@@ -48,8 +48,8 @@ per stage.
 | `03-preparation.ts#glossaryIndex` | project the glossary onto the chapters where it occurs |
 | `03-preparation.ts#quality` | offline quality gate → `chapters/schema/quality.json` |
 | `03-preparation.ts#preprocess` | conditional typo/proofread/gender pass → `chapters/clean/` (the whole stage is a `filter://gate/preprocess` no-op on a `translate` verdict) |
-| `03-preparation.ts#planChunks` | split every chapter into budget-sized parts (`translate.budget.*`) → `chapters/schema/chunks/chapter<N>.jsonl` (one envelope per part) |
-| `04-translation.ts#translateChunks` | read the prepared `@chunks-plan`, tag terms, load the context slots per chapter, one LLM call per line/block, parity lint, assemble parts → `chapters/ru/chapter<N>.md` |
+| `03-preparation.ts#fixateChunks` | fixate every chapter body into budget-sized `---`-separated chunks (`translate.budget.*`) → `chapters/prepared/<lang>/chapter<N>.md`; existing separators are reused |
+| `04-translation.ts#translateChunks` | read `@prepared-chunks` (one envelope per fixated `---` part), tag terms, load the context slots per chapter, one LLM call per line/block, parity lint, assemble parts → `chapters/ru/chapter<N>.md` |
 | `04-translation.ts#translateTitles` | one xml request per five titles → pasted into the ru chapter docs (heading; frontmatter `title:` when a block exists) — no `titles.json` |
 | `04-translation.ts#assemble` | numeric chapter sort → `bookCompiler` → `chapters/book/book.md` + `book.json` |
 
@@ -57,12 +57,16 @@ Order matters: `normalization` writes the size and split artefacts; `preparation
 prompt context and the translate/preprocess verdict; `translation` consumes both and assembles
 the RU output. Run the phases in that order.
 
-The body flow is chunk-based: `planChunks` splits each chapter into lossless, budget-sized parts
-(`translate.budget.maxChars` − reserves in mt.json; `MT_TRANSLATE_BUDGET_*` env overrides) and
-persists them under `chapters/schema/chunks/`, one JSONL envelope per part. `translateChunks`
-reads that prepared plan through the `@chunks-plan` alias, translates the parts and reassembles
-each chapter byte-faithfully. Translation never re-splits the book: run `runner:plan-chunks`
-(or the full `runner:preparation`) after changing the source, budget or `MT_ONLY_CHAPTERS`.
+The body flow keeps its plan in the chapter markdown itself: `fixateChunks` splits each chapter
+into budget-sized parts (`translate.budget.maxChars` − reserves in mt.json;
+`MT_TRANSLATE_BUDGET_*` env overrides) and writes the body back with `---` separator lines under
+`chapters/prepared/`. There is no JSONL sidecar and no second source of truth. `translateChunks`
+reads `@prepared-chunks` (`chapter://./chapters/prepared?split=chunks`), so each envelope is one
+fixated part; it translates the parts and reassembles each chapter with a blank line between
+them. Translation never splits or preprocesses the book: run `runner:fixate-chunks` (or the full
+`runner:preparation`) after changing the source, budget or `MT_ONLY_CHAPTERS`. The
+`@prepared-out` alias carries `?prune=true`, so a narrowed rerun also removes stale prepared
+chapters.
 Titles are translated after the bodies (the paste needs the ru files) and land in the ru chapter
 docs themselves; the `titles.json` of older runs is ignored and can be deleted.
 
@@ -143,9 +147,9 @@ pnpm run runner:stats             # size artefact the split/filter stages read
 pnpm run runner:filter-cleanup    # filter:// demo: drop junk chapters
 pnpm run runner:filter-series     # filter://series-filter → split
 pnpm run runner:summary   # or one stage
-pnpm run runner:plan-chunks
+pnpm run runner:fixate-chunks
 pnpm run runner:chapters
-pnpm run lint:parity      # standalone EN/RU line-parity table
+pnpm run lint:parity      # standalone prepared-EN/RU line-parity table
 pnpm run check-llm        # which backend/model the pipes will use
 ```
 

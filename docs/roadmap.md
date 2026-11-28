@@ -6,7 +6,7 @@ steps to board rows and keeps the anchors other files cite (`step 8`, `step 9`, 
 `§Request budget`) resolvable.
 
 Flow: `books/book2 → stats → split → summary → ner → vocabulary → glossary → glossary-index →
-quality → (preprocess) → plan-chunks → chapters → titles → assemble`
+quality → (preprocess) → fixate-chunks → chapters → titles → assemble`
 
 Phases: `normalization` (`pipelines/01-normalization.ts`) → `preparation`
 (`pipelines/03-preparation.ts`) → `translation` (`pipelines/04-translation.ts`).

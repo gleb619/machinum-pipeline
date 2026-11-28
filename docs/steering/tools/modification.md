@@ -147,17 +147,17 @@ Building blocks of the `sample2-practical` / `pipe08` translate stage (EN->RU, l
   `chunkChars = maxChars − thinkReserve − slotsReserve − outputReserve − overheadChars`, `slotsCeiling =
   min(slotsReserve, chunkChars / 4)` (slots never starve the body; `resolveSlotsTokenBudget` converts it to
   tokens), `partChars = chunkChars`.
-- Chunk flow tools: `createChapterPartSplitter({ partChars? })` (`normalization/chapter-split.ts`) splits one
-  chapter into paragraph-aligned **lossless** parts (`parts.join('') === source`, so the translated parts
-  reassemble with the exact line structure the parity gate compares); `partChars` absent = resolved per invoke
-  from `resolveTranslateBudget`. Emits the parts as `items`, meta `chapterNum/partIndex/partCount`, variable
-  `chapterParts`, log `[split] chapter=N parts=K partChars=C`. `createPasteChapterTitle({ chaptersDir })`
-  (`modification/paste-chapter-title.ts`) pastes `{ chapterNum, titleRu }` into `chapters/ru/chapter<N>.md`:
-  the frontmatter `title:` line (only when a frontmatter block exists) and the first H1 heading are rewritten
-  surgically, every other byte kept; no-op when the ru file does not exist yet. `createTranslateOutputs` groups
-  pairs by `chapterNums[i]` in arrival (partIndex) order and joins them with `''` per chapter; its `titles: false`
-  option skips the `titles.json` merge for the chunks:// flow. The body translator accepts per-part envelopes
-  (items = tagged part strings, title from `meta.titleRu`, falling back to the part-0 heading).
+- Chunk flow tools: `createChapterPartSplitter({ partChars? })` (`normalization/chapter-split.ts`) is a
+  **fixator**: one chapter in, one out with body chunks joined by `---` (`joinChunks`). Frontmatter is
+  preserved verbatim and its fences never count as separators; existing separators are reused
+  (`parseChunks`), otherwise `splitChapterToParts(body, partChars)` runs (`partChars` from
+  `resolveTranslateBudget`). H1 stays on chunk 0; meta gets `chunkCount`; log
+  `[chunk] chapter=N parts=K reused=…`; a second run is byte-identical.
+  `createPasteChapterTitle({ chaptersDir?, chaptersUri? })` pastes `{ chapterNum, titleRu }` into
+  `chapters/ru/chapter<N>.md` (frontmatter `title:` when present, else the H1) byte-surgically; no-op when
+  the ru file is absent. `createTranslateOutputs` joins parts with `partSeparator` (default `''`; the
+  `---` flow passes `'\n\n'` because `parseChunks` trims). Chapter tools accept `chaptersDir` or
+  `chaptersUri` (default `@chapters`) and resolve at invoke time via `resolveChaptersDir`.
 - Block translation (roadmap step 9): `createChapterBodyTranslator({ blockLines, maxTokens })` sends `blockLines`
   consecutive body lines per `xml` request (reply `<result><id>N</id><translated>…</translated></result>`);
   default `blockLines: 1` keeps the historical per-line path. A block is tried twice; lines still missing or
@@ -294,4 +294,4 @@ Reusable glue so sample pipelines only compose package tools (no bespoke `define
   When every candidate fails, `ask()` returns `undefined` so the caller keeps the ordinary single-call path.
 - `verification/chapter-pairs-linter.ts` — `chapterPairsLinter`: `lineParityLinter` over each `{ en, ru }` pair,
   `parityByChapter` variable.
-- `modification/translate-outputs.ts` — `createTranslateOutputs({ chaptersDir })`: `ru/chapter<N>.md` + merged `titles.json`.
+- `modification/translate-outputs.ts` — `createTranslateOutputs({ chaptersDir?, chaptersUri?, partSeparator? })`: `ru/chapter<N>.md` + merged `titles.json`.

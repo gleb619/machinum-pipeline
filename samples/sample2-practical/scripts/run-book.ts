@@ -31,7 +31,7 @@ export const BOOK_STAGES = [
   'glossary-index',
   'quality',
   'preprocess',
-  'plan-chunks',
+  'fixate-chunks',
   'chapters',
   'titles',
   'assemble',

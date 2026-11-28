@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { category, defineTool, tool, withItem } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
+import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { atomicWriteFile } from '../core/fs-write.js'
 
 /**
@@ -19,9 +20,11 @@ export interface PasteChapterTitleInput {
   titleRu: string
 }
 
-export interface CreatePasteChapterTitleOptions {
+export interface CreatePasteChapterTitleOptions extends ChaptersDirOptions {
   /** Book chapters directory; the ru chapter is `join(chaptersDir, 'ru', chapter<N>.md)`. */
-  chaptersDir: string
+  chaptersDir?: string
+  /** Chapter directory URI/alias; used when `chaptersDir` is absent. Default `@chapters`. */
+  chaptersUri?: string
   /** Log one line per pasted title. Default: true. */
   log?: boolean
 }
@@ -47,9 +50,10 @@ export function pasteTitleIntoChapter(markdown: string, titleRu: string): string
 export function createPasteChapterTitle(options: CreatePasteChapterTitleOptions) {
   const pasteOne = async (
     input: PasteChapterTitleInput,
+    chaptersDir: string,
     ctx: ToolContext,
   ): Promise<PasteChapterTitleInput> => {
-    const path = join(options.chaptersDir, 'ru', `chapter${input.chapterNum}.md`)
+    const path = join(chaptersDir, 'ru', `chapter${input.chapterNum}.md`)
     if (!existsSync(path)) {
       ctx.run.logger.info(
         `[translate] chapter=${input.chapterNum} title not pasted: ${path} does not exist yet`,
@@ -81,12 +85,13 @@ export function createPasteChapterTitle(options: CreatePasteChapterTitleOptions)
       env: Exchange<PasteChapterTitleInput>,
       ctx: ToolContext,
     ): Promise<Exchange<PasteChapterTitleInput>> {
+      const chaptersDir = resolveChaptersDir(ctx, options)
       const items = env.items
       if (items !== undefined && items.length > 0) {
-        const pasted = await Promise.all(items.map((item) => pasteOne(item, ctx)))
+        const pasted = await Promise.all(items.map((item) => pasteOne(item, chaptersDir, ctx)))
         return { ...withItem(env, pasted[0] as PasteChapterTitleInput), items: pasted }
       }
-      return withItem(env, await pasteOne(env.item, ctx))
+      return withItem(env, await pasteOne(env.item, chaptersDir, ctx))
     },
   })
 }

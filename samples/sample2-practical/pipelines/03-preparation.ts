@@ -1,20 +1,7 @@
-import { mkdirSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
-import {
-  annotate,
-  atomicWriteFile,
-  definePipeline,
-  defineProcess,
-  defineTool,
-  getVariable,
-  useCase,
-  withItem,
-} from '@mt/core'
+import { annotate, definePipeline, defineProcess, useCase } from '@mt/core'
 import '@mt/filters'
 import '@mt/waypoint'
 import {
-  type ChapterPart,
-  VAR_CHAPTER_PARTS,
   VOCAB_MAX_NGRAM,
   VOCAB_MIN_WORD_LEN,
   VOCAB_TOP_K,
@@ -36,8 +23,6 @@ import {
 } from '@mt/tools'
 import {
   bookChapterSource,
-  chaptersDirOf,
-  chunksPlanDir,
   properNounSources,
   qualityChapterSource,
   qualitySourceUri,
@@ -112,7 +97,7 @@ export const glossary = definePipeline({ id: 'practical-glossary' })
 
 /** CPU-only: project `glossary.json` onto the chapters where each term occurs. */
 const glossaryIndexChild = definePipeline({ id: 'practical-glossary-index-child' })
-  .use(createGlossaryIndexTool({ chaptersDir: chaptersDirOf() }))
+  .use(createGlossaryIndexTool({ chaptersUri: '@chapters' }))
   .to('@chapters')
 
 export const glossaryIndex = definePipeline({ id: 'practical-glossary-index' })
@@ -169,64 +154,22 @@ export const preprocess = annotate(
   useCase('UC058', { name: 'Auto-fix chapter text issues' }),
 )
 
-let chunkPlanReset = false
-
 /**
- * Persists this chapter's budget-sized parts for the translation phase:
- * `schema/chunks/chapter<N>.jsonl`, one envelope per part. The first invoke clears the plan
- * directory so a rerun never translates stale parts.
+ * Fixates the chunk boundaries of every chapter for the translation phase: the chapter
+ * markdown goes out unchanged except that its body is split into budget-sized parts joined by
+ * `---` separator lines (`translate.budget.*` in mt.json, env `MT_TRANSLATE_BUDGET_*`
+ * overrides). Existing separators are reused, so a rerun is byte-identical and the plan lives
+ * in `chapters/prepared/` — there is no sidecar index. Translation reads `@prepared-chunks`
+ * and never re-splits or preprocesses the book.
  */
-const writeChunkPlan = defineTool<string, string>({
-  name: 'write-chunk-plan',
-  version: '1.0.0',
-  description: 'Writes chapter parts to schema/chunks/chapter<N>.jsonl for the translation phase.',
-  async invoke(env, ctx) {
-    const chapterNum = Number(env.meta.chapterNum ?? 0)
-    const parts = getVariable<ChapterPart[]>(env, VAR_CHAPTER_PARTS) ?? []
-    if (chapterNum < 1 || parts.length === 0) {
-      throw new Error(
-        `write-chunk-plan: expected chapterNum >= 1 and parts, got chapterNum=${chapterNum} parts=${parts.length}`,
-      )
-    }
-    if (!chunkPlanReset) {
-      chunkPlanReset = true
-      rmSync(chunksPlanDir(), { recursive: true, force: true })
-    }
-    mkdirSync(chunksPlanDir(), { recursive: true })
-    const lines = parts
-      .map((part) =>
-        JSON.stringify({
-          id: `chunk:${part.chapterNum}:${part.partIndex}`,
-          item: part.text,
-          meta: {
-            chapterNum: part.chapterNum,
-            partIndex: part.partIndex,
-            partCount: part.partCount,
-          },
-        }),
-      )
-      .join('\n')
-    const file = join(chunksPlanDir(), `chapter${chapterNum}.jsonl`)
-    await atomicWriteFile(file, `${lines}\n`)
-    ctx.run.logger.info(`[plan] chapter=${chapterNum} parts=${parts.length} file=${file}`)
-    return withItem(env, env.item)
-  },
-})
-
-/**
- * Chunk plan: split every chapter into budget-sized parts (`translate.budget.*` in mt.json,
- * env `MT_TRANSLATE_BUDGET_*` overrides) and persist them for the translation phase.
- * Translation reads `@chunks-plan` and never re-splits the book.
- */
-export const planChunks = definePipeline({ id: 'practical-plan-chunks' })
+export const fixateChunks = definePipeline({ id: 'practical-fixate-chunks' })
   .from(bookChapterSource())
   .use(createChapterPartSplitter())
-  .use(writeChunkPlan)
-  .to('void://')
+  .to('@prepared-out')
 
-/** summary → NER → vocabulary → glossary → glossary-index → quality → preprocess → planChunks. */
+/** summary → NER → vocabulary → glossary → glossary-index → quality → preprocess → fixateChunks. */
 export default defineProcess(
-  [summary, ner, vocabulary, glossary, glossaryIndex, quality, preprocess, planChunks],
+  [summary, ner, vocabulary, glossary, glossaryIndex, quality, preprocess, fixateChunks],
   {
     id: 'practical-preparation',
   },
