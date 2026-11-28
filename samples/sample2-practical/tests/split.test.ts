@@ -4,15 +4,10 @@ import { mkdtemp, readFile, readdir, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ChapterMapEntry } from '@mt/tools'
-import {
-  type ChapterMeasure,
-  type StatsArtifact,
-  bodyCharsOf,
-  buildStats,
-  chapterBodyOf,
-} from '@mt/tools'
+import { type StatsArtifact, chapterBodyOf } from '@mt/tools'
 import { chapterNumberOf } from '@mt/tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { hasSplit, qualitySourceUri } from '../lib/config.js'
 import { CHAPTERS, SAMPLE_DIR, clean, run, writeFileAt } from './helpers.js'
 
 const SCHEMA_DIR = join(CHAPTERS, 'schema')
@@ -21,7 +16,8 @@ const MAP_FILE = join(SCHEMA_DIR, 'chapter-map.json')
 const SPLIT_DIR = join(CHAPTERS, 'split')
 const BOOK_DIR = join(SAMPLE_DIR, '..', '..', 'books', 'book2')
 const CHAPTER_COUNT = 21
-const FIXTURE_ORIG = CHAPTER_COUNT
+/** A middle chapter, so the split shifts every chapter after it — renumbering, not appending. */
+const FIXTURE_ORIG = 3
 
 type ChapterMap = Record<string, ChapterMapEntry>
 type MappedEntry = { id: number } & ChapterMapEntry
@@ -31,16 +27,6 @@ let identityMap = ''
 let fixtureRoot = ''
 let fixtureBook = ''
 let fixtureOut = ''
-
-function measure(n: number, markdown: string): ChapterMeasure {
-  return {
-    n,
-    id: String(n),
-    words: markdown.split(/\s+/).filter(Boolean).length,
-    bodyChars: bodyCharsOf(markdown),
-    tokens: 0,
-  }
-}
 
 function parseMap(text: string): ChapterMap {
   return JSON.parse(text) as ChapterMap
@@ -81,34 +67,32 @@ async function snapshot(dir: string): Promise<Record<string, string>> {
 }
 
 /**
- * Synthetic book: 20 real book2 chapters plus one chapter holding chapter 3 three times under a
- * single heading (~3× the mean), so the 1.5×-mean rule has something to split. Created and
- * removed inside this test file, never committed.
+ * Synthetic book: the 21 real book2 chapters with chapter 3's body replaced by three copies
+ * under one heading (~3× the mean), so the 1.5×-mean rule has something to split. Keeping it in
+ * the middle means the renumbered ids of chapters 4..21 shift, which is the case the identity
+ * book cannot exercise. Created and removed inside this test file, never committed.
  */
-async function buildFixture(): Promise<number> {
+async function buildFixture(): Promise<void> {
   fixtureRoot = await mkdtemp(join(tmpdir(), 'mt-split-'))
   fixtureBook = join(fixtureRoot, 'book')
   fixtureOut = join(fixtureRoot, 'out')
   // `NODE_OPTIONS=--import tsx` resolves from the run cwd, so the fixture needs `tsx`.
   await symlink(join(SAMPLE_DIR, 'node_modules'), join(fixtureRoot, 'node_modules'), 'dir')
 
-  const measures: ChapterMeasure[] = []
-  for (let n = 1; n < CHAPTER_COUNT; n++) {
-    const markdown = await readFile(join(BOOK_DIR, `chapter-${n}.en.md`), 'utf-8')
-    await writeFileAt(join(fixtureBook, `chapter${n}.en.md`), markdown)
-    measures.push(measure(n, markdown))
+  for (let n = 1; n <= CHAPTER_COUNT; n++) {
+    const source = await readFile(join(BOOK_DIR, `chapter-${n}.en.md`), 'utf-8')
+    if (n !== FIXTURE_ORIG) {
+      await writeFileAt(join(fixtureBook, `chapter${n}.en.md`), source)
+      continue
+    }
+    const tripled = [chapterBodyOf(source), chapterBodyOf(source), chapterBodyOf(source)].join(
+      '\n\n',
+    )
+    await writeFileAt(
+      join(fixtureBook, `chapter${FIXTURE_ORIG}.en.md`),
+      `# Chapter ${FIXTURE_ORIG}: Giant\n\n${tripled}\n`,
+    )
   }
-
-  const third = await readFile(join(BOOK_DIR, 'chapter-3.en.md'), 'utf-8')
-  const tripled = [chapterBodyOf(third), chapterBodyOf(third), chapterBodyOf(third)].join('\n\n')
-  const giant = `# Chapter ${FIXTURE_ORIG}: Giant\n\n${tripled}\n`
-  await writeFileAt(join(fixtureBook, `chapter${FIXTURE_ORIG}.en.md`), giant)
-  measures.push(measure(FIXTURE_ORIG, giant))
-
-  await writeFileAt(
-    join(fixtureOut, 'schema', 'stats.json'),
-    `${JSON.stringify(buildStats(measures), null, 2)}\n`,
-  )
   await writeFileAt(
     join(fixtureRoot, 'mt.json'),
     `${JSON.stringify(
@@ -124,7 +108,15 @@ async function buildFixture(): Promise<number> {
       2,
     )}\n`,
   )
-  return measures.length
+}
+
+/** The real stats stage, so `oversize` comes from the pipeline rather than a test-side helper. */
+function runStatsFixture(): void {
+  run(join(SAMPLE_DIR, 'pipelines', '01-normalization.ts'), {
+    pipeline: 'stats',
+    cwd: fixtureRoot,
+    timeout: 120_000,
+  })
 }
 
 function runFixture(): void {
@@ -142,6 +134,7 @@ beforeAll(async () => {
   identityMap = await readFile(MAP_FILE, 'utf-8')
 
   await buildFixture()
+  runStatsFixture()
   runFixture()
 }, 240_000)
 
@@ -170,7 +163,7 @@ describe('split', () => {
     expect(existsSync(SPLIT_DIR)).toBe(false)
   })
 
-  it('splits an oversized chapter and renumbers the whole book', async () => {
+  it('splits a middle oversized chapter and renumbers the rest of the book', async () => {
     const stats = JSON.parse(
       await readFile(join(fixtureOut, 'schema', 'stats.json'), 'utf-8'),
     ) as StatsArtifact
@@ -188,18 +181,30 @@ describe('split', () => {
     )
 
     const oversized = byOrigin.get(FIXTURE_ORIG) ?? []
-    expect(oversized.length).toBeGreaterThanOrEqual(2)
+    const parts = oversized.length
+    expect(parts).toBeGreaterThanOrEqual(2)
     expect(oversized.map((entry) => entry.part)).toEqual(oversized.map((_, i) => i + 1))
-    expect(oversized.every((entry) => entry.of === oversized.length)).toBe(true)
+    expect(oversized.every((entry) => entry.of === parts)).toBe(true)
+    expect(oversized.map((entry) => entry.id)).toEqual(
+      Array.from({ length: parts }, (_, index) => FIXTURE_ORIG + index),
+    )
+    expect(total).toBe(CHAPTER_COUNT + parts - 1)
+
+    // The source was split in the middle: every later chapter moved down by `parts - 1`.
+    for (let orig = FIXTURE_ORIG + 1; orig <= CHAPTER_COUNT; orig++) {
+      const shifted = byOrigin.get(orig) ?? []
+      expect(shifted).toHaveLength(1)
+      expect(shifted[0]?.id).toBe(orig + parts - 1)
+    }
 
     // ids contiguous per source chapter, ascending with the source numbering
     let next = 1
     for (const origin of [...byOrigin.keys()].sort((left, right) => left - right)) {
-      const parts = byOrigin.get(origin) ?? []
-      expect(parts.map((entry) => entry.part)).toEqual(parts.map((_, i) => i + 1))
-      expect(parts.every((entry) => entry.of === parts.length)).toBe(true)
-      expect(parts.map((entry) => entry.id)).toEqual(parts.map((_, i) => next + i))
-      next += parts.length
+      const originParts = byOrigin.get(origin) ?? []
+      expect(originParts.map((entry) => entry.part)).toEqual(originParts.map((_, i) => i + 1))
+      expect(originParts.every((entry) => entry.of === originParts.length)).toBe(true)
+      expect(originParts.map((entry) => entry.id)).toEqual(originParts.map((_, i) => next + i))
+      next += originParts.length
     }
 
     const files = (await readdir(join(fixtureOut, 'split'))).sort(
@@ -209,10 +214,28 @@ describe('split', () => {
     for (const entry of entries) {
       const markdown = await readFile(join(fixtureOut, 'split', `chapter${entry.id}.md`), 'utf-8')
       expect(chapterNumberOf(markdown, 0)).toBe(entry.id)
+      const heading = /^#[ \t]+([^\r\n]*)/m.exec(markdown)?.[1]?.trim()
+      if (entry.of > 1) {
+        expect(heading).toBe(`Chapter ${entry.id}: Giant (part ${entry.part}/${entry.of})`)
+      } else {
+        expect(heading).not.toContain('(part ')
+      }
     }
 
     // the fixture run must not touch the real sample artefacts
     expect(await readFile(MAP_FILE, 'utf-8')).toBe(identityMap)
+  })
+
+  it('routes downstream stages to the split directory after a split', () => {
+    const previous = process.env.MT_PROJECT_ROOT
+    process.env.MT_PROJECT_ROOT = fixtureRoot
+    try {
+      expect(hasSplit()).toBe(true)
+      expect(qualitySourceUri()).toBe(`md://${join(fixtureOut, 'split')}`)
+    } finally {
+      if (previous === undefined) Reflect.deleteProperty(process.env, 'MT_PROJECT_ROOT')
+      else process.env.MT_PROJECT_ROOT = previous
+    }
   })
 
   it('reruns a split fixture byte-identically', async () => {

@@ -108,7 +108,8 @@ Output lands under `chapters/filtered/` in the project root; fixtures and setups
 editing the `chapters` entry of `uris` in mt.json. On the stock
 `book2` every chapter is healthy, so `cleanup` keeps all 21 and `seriesSplit` has nothing above the
 threshold; `tests/filtering.test.ts` injects empty, stub and 3x-sized chapters to exercise the drops
-and the split hand-off.
+and the split hand-off. `tests/split.test.ts` keeps stock book2 on the identity map and proves the
+middle-3x fixture splits, renumbers every later chapter and routes downstream to `chapters/split/`.
 
 ## Slot git binding (`slots.git`)
 

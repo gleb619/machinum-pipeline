@@ -41,7 +41,7 @@ Rules of the road:
 | 1 | Free-model guard + model probe | Shipped · gap T249 | `tests/llm-guard.test.ts` rejects a paid id and a silent `mock` backend; `check-llm` prints one probed row per stage model | T249 | `lib/llm.ts`, `check-llm.ts` |
 | 2 | Stats (chapter size) | Shipped | `schema/stats.json`: 21 rows, `oversize: []`, mean/median/threshold | — | `pipelines/01-normalization.ts` (`stats`), `lib/stats.ts`, `tests/stats.test.ts` |
 | 3 | Summary fix (G1) | Shipped | `tests/summary.test.ts`: 21 non-empty, distinct bullet blocks | — | `pipelines/03-preparation.ts` (`summary`), `f4cd37f` |
-| 4 | Split + stable ids (G4) | Shipped · path unexercised | book2 ⇒ identity `chapter-map.json`; 3× fixture ⇒ `oversize:[21]`, ≥2 parts, byte-identical rerun | T240 | `pipelines/01-normalization.ts` (`split`), `lib/split-map.ts`, `tests/split.test.ts` |
+| 4 | Split + stable ids (G4) | Shipped · fixture proof | book2 ⇒ identity `chapter-map.json`; middle 3× fixture ⇒ `oversize:[3]`, ≥2 parts, chapters 4..21 ids shifted, byte-identical rerun, downstream source = `split/` | T240 | `pipelines/01-normalization.ts` (`split`), `packages/tools/src/normalization/chapter-split.ts`, `tests/split.test.ts` |
 | 5 | Quality gate (G7) | Shipped | book2 ⇒ `translate`; fixture matrix (typos/quotes, forbidden/leaks, mojibake, foreign script, duplicate paragraph) ⇒ `preprocess` with named `reasons[]`; `quality.json` stable-ordered | T238 | `pipelines/03-preparation.ts` (`quality`), `packages/tools/src/verification/chapter-signals.ts`, `tests/quality.test.ts` |
 | 6 | NER | Shipped · descriptions dropped (slot pins spelling only) | mock run writes `entities.json` + 21 per-chapter files, every entity `count>=1`, ≤8 scripted calls | T236 | `pipelines/03-preparation.ts` (`ner`), `lib/ner.ts`, `tests/ner.test.ts` |
 | 7 | Vocabulary (G6) | Shipped · noise open | 4-grams present, every term has `chapters[]`, second run identical bytes, LLM counter = 0 | T237 | `pipelines/03-preparation.ts` (`vocabulary`), `lib/vocab.ts`, `tests/vocabulary.test.ts` |
@@ -185,5 +185,5 @@ Measured best config (T263): block 6, concurrency 3, `MT_TRANSLATE_TERMS=off` �
 | Free-tier daily ceiling for this account | the budget table assumes 50/day worst case | T243 |
 | Whether the LLM path honours `Retry-After` (`packages/tools/src/core/http-retry.ts` exists; usage in `llm-client` unconfirmed) | quota stops decide whether a day of work resumes or restarts | T242 |
 | Title translator request count per book (batch size 5 in `translate-chapters.ts:68`) | the title batch already loses its budget to reasoning | T248 |
-| Semantics of `chapterNumberOf` for non-integer chapter ids after the split | integer-keyed tooling must keep working | T240 |
+| Chapter ids after the split | split rewrites every H1 to `Chapter <integer id>`; `tests/split.test.ts` asserts `chapterNumberOf` equals the map id | T240 |
 | Does the `<terms>` table reduce name drift? | the slot is wired but unmeasured | T265 |
