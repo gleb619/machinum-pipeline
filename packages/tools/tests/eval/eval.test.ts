@@ -113,6 +113,66 @@ describe('translation eval harness', () => {
     )
   })
 
+  it('catches a merged narration+dialogue line that drops a paragraph slot (4a)', () => {
+    const baseline = readBaseline()
+    const glossary = readGlossary()
+    const en = [
+      '# Chapter 4a — The Square',
+      '',
+      'Aelwyn crossed the square of Everspring while the bells rang over the rooftops.',
+      '',
+      '"We leave at dawn," she said. "The Shadowveil cannot wait any longer."',
+    ].join('\n')
+    const merged = JSON.stringify({
+      title: 'Глава 4a — Площадь',
+      paragraphs: [
+        'Аэлвин пересекла площадь Эверспринга, пока колокола звонили над крышами. «Мы выходим на рассвете», — сказала она. «Теневейл не может больше ждать».',
+      ],
+    })
+    const violations = compareToBaseline(
+      scoreRecording(en, merged, glossary).metrics,
+      baseline.tolerances,
+    )
+    const names = violations.map((violation) => violation.metric)
+
+    expect(names).toContain('parseFailureRate')
+    expect(names).toContain('lengthRatioLines')
+    expect(names).toContain('parityErrors')
+  })
+
+  it('catches a slot-preserving merged line only via term consistency (4b)', () => {
+    const baseline = readBaseline()
+    const glossary = readGlossary()
+    const en = [
+      '# Chapter 4b — The Square',
+      '',
+      'Aelwyn crossed the square of Everspring while the bells rang over the rooftops and the morning crowd parted before her without a word, and the market stalls were still shuttered against the morning cold.',
+      '',
+      '"We leave at dawn," she said, once the guards had closed the gate behind them and the square had emptied. "The Shadowveil cannot wait any longer, and neither can we."',
+    ].join('\n')
+    // The dialogue is fused into the narration paragraph and re-wrapped so both slots stay
+    // occupied; the merge drops the character name, leaving the source term untranslated.
+    // Every structural metric still passes — only the glossary term check notices.
+    const merged = JSON.stringify({
+      title: 'Глава 4b — Площадь',
+      paragraphs: [
+        'Она пересекла площадь Эверспринга, пока колокола звонили над крышами, а утренняя толпа расступалась перед ней без слова. Старик у колодца поднял на неё глаза, но приветствовать не решился: за последнюю неделю в город пришло слишком много тревожных вестей.',
+        '«Мы выходим на рассвете», — сказала она, когда стража закрыла за ними ворота и площадь опустела. «Теневейл не может больше ждать, и мы тоже». Aelwyn посмотрела на темнеющие холмы.',
+      ],
+    })
+    const scored = scoreRecording(en, merged, glossary)
+    const violations = compareToBaseline(scored.metrics, baseline.tolerances)
+
+    expect(violations.map((violation) => violation.metric)).toEqual([
+      'termConsistency',
+      'termConsistencyIssues',
+    ])
+    expect(scored.findings.some((finding) => finding.code === 'term-consistency')).toBe(true)
+
+    const withoutTerms = compareToBaseline(scoreRecording(en, merged).metrics, baseline.tolerances)
+    expect(withoutTerms).toEqual([])
+  })
+
   it('reports malformed recordings as a full parse failure', () => {
     const testCase = loadCases()[0]
     expect(testCase).toBeDefined()
