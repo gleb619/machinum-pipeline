@@ -1,6 +1,7 @@
 import { annotate, category, tool, useCase } from '@mt/core'
 import type { LlmConfigLayer } from './llm-config.js'
 import { type GateInput, type GateOutput, createLlmGate } from './llm-gate.js'
+import { gateArgs } from './llm-gate/args.js'
 
 /**
  * Default endpoint: stock local ollama. Point `MT_OLLAMA_URL` at a remote GPU server
@@ -45,6 +46,10 @@ export const ollamaTool = annotate(
     llm: OLLAMA_LLM,
     llmDefaults: OLLAMA_DEFAULTS,
     metaFlags: { ollama: true },
+    args: gateArgs(
+      '`prompt` / `messages` (+ `systemPrompt`, `promptName`, `vars`), `model` (default from MT_OLLAMA_MODEL), `temperature`, `maxTokens`, `responseFormat`, `llm` / `context` overrides',
+      'ollama',
+    ),
   }),
   tool('TL222', {
     name: 'ollama',

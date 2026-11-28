@@ -1,4 +1,4 @@
-import type { Tool, ToolContext } from '@mt/core'
+import type { Tool, ToolArg, ToolContext } from '@mt/core'
 import type {
   LlmClient,
   LlmMessage,
@@ -116,6 +116,11 @@ export interface LlmGateOptions<I, O> {
   toOutput?: (state: GateState<I>, input: I) => O
   /** Extra flags published as variables by `emit` (e.g. `{ chatCompletion: true }`). */
   metaFlags?: Record<string, unknown>
+  /**
+   * Declared Exchange args of the gate (item / meta / variable), shown by
+   * `mt tools call <name> --info`. Declare what the slots actually read and publish.
+   */
+  args?: readonly ToolArg[]
 }
 
 /** Default output shape (chat-completion compatible). */

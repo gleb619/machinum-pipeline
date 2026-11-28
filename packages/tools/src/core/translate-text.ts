@@ -3,9 +3,11 @@ import {
   category,
   defineTool,
   getVariable,
+  itemArg,
   setVariable,
   tool,
   useCase,
+  variableArg,
   withItem,
 } from '@mt/core'
 import type { ComposableTool, Exchange, ReportedTerm, Tool, ToolContext } from '@mt/core'
@@ -33,8 +35,15 @@ import {
   shouldChunkText,
 } from './chunk-processor.js'
 import type { LlmConfigLayer } from './llm-config.js'
-import { readCtx } from './llm-config.js'
-import { type GateInput, type GateSlot, type GateState, createLlmGate } from './llm-gate.js'
+import { VAR_CONTEXT, VAR_LLM, VAR_PROMPTS, readCtx } from './llm-config.js'
+import {
+  type GateInput,
+  type GateSlot,
+  type GateState,
+  VAR_LLM_USAGE,
+  createLlmGate,
+} from './llm-gate.js'
+import { gateArgs } from './llm-gate/args.js'
 import { promptSourcesFromCtx, resolvePrompt } from './llm-prompts.js'
 import { numberOrZero as num } from './values.js'
 
@@ -160,6 +169,10 @@ export function createTranslateGate(
     normalize: translateNormalize(options.targetLang),
     toOutput: translateToOutput,
     metaFlags: { translated: true },
+    args: gateArgs(
+      '`{ text, targetLang, sourceLang?, model? }` text to translate (`targetLang` falls back to the tool option)',
+      'translated',
+    ),
   })
 }
 
@@ -328,6 +341,42 @@ export function createChunkedTranslateText(
     name: gate.name,
     version: gate.version,
     description: `${gate.description ?? ''} Chunk mode: oversized text is split into budget-sized chunks, translated, and merged.`,
+    // The wrapper rebuilds the output envelope from the input, so only the aggregated usage and
+    // the chunk records reach the caller; the gate's own emit flags do not.
+    args: [
+      itemArg({
+        type: 'object',
+        description:
+          '`{ text, targetLang, sourceLang?, model? }` text to translate (oversized text is split and merged)',
+      }),
+      variableArg({
+        name: VAR_LLM,
+        type: 'object',
+        description: 'LLM config layer (provider, model, baseUrl, keys) below the call input',
+      }),
+      variableArg({
+        name: VAR_PROMPTS,
+        type: 'object',
+        description: 'prompt template overrides (name -> text or `@file`)',
+      }),
+      variableArg({
+        name: VAR_CONTEXT,
+        type: 'object',
+        description: 'context budget/strategies used by the chunk budget and the `fit` slot',
+      }),
+      variableArg({
+        name: VAR_LLM_USAGE,
+        type: 'object',
+        direction: 'out',
+        description: 'aggregated usage of all chunk calls',
+      }),
+      variableArg({
+        name: 'translateChunks',
+        type: 'object',
+        direction: 'out',
+        description: 'per-input chunk record `{ chunks, limit, inputBudget, model }`',
+      }),
+    ],
     async invoke(env, ctx) {
       const inputs = env.items ?? [env.item]
       const outputs: TranslateOutput[] = []

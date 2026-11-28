@@ -1,6 +1,6 @@
 import { unlink } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
-import { category, defineTool, pathExists, setVariable, tool } from '@mt/core'
+import { category, defineTool, itemArg, pathExists, setVariable, tool, variableArg } from '@mt/core'
 import type { Exchange, Tool, ToolContext } from '@mt/core'
 
 /** Options for {@link createWaitForFile}. */
@@ -69,6 +69,18 @@ export function createWaitForFile(options: WaitForFileOptions): Tool<unknown, un
         refs: [],
       }),
       category(['pipeline']),
+    ],
+    args: [
+      itemArg({
+        type: 'string',
+        description: 'envelope item, interpolated into the latch path via `{item}`',
+      }),
+      variableArg({
+        name: 'latchFile',
+        type: 'string',
+        direction: 'out',
+        description: 'absolute path of the latch file the run waited for',
+      }),
     ],
     async invoke(env: Exchange<unknown>, ctx: ToolContext): Promise<Exchange<unknown>> {
       const templated = resolveTemplate(options.path, env)

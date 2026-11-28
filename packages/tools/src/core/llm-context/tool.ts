@@ -1,8 +1,13 @@
-import { category, defineTool, tool } from '@mt/core'
-import { setVariable, withItem } from '@mt/core'
+import { category, defineTool, itemArg, setVariable, tool, variableArg, withItem } from '@mt/core'
 import type { Exchange, Tool, ToolContext } from '@mt/core'
 import type { LlmMessage } from '../llm-client.js'
-import { VAR_CONTEXT_WINDOW, exchangeConfigBag } from '../llm-config.js'
+import {
+  VAR_CONTEXT,
+  VAR_CONTEXT_WINDOW,
+  VAR_LLM,
+  VAR_PROMPTS,
+  exchangeConfigBag,
+} from '../llm-config.js'
 import { createFitter } from './fitter.js'
 import type { ContextWindowItem, ContextWindowOptions, ContextWindowRecord } from './types.js'
 
@@ -28,6 +33,34 @@ export function createContextWindow(
         refs: [],
       }),
       category(['llm']),
+    ],
+    args: [
+      itemArg({
+        type: 'object',
+        description:
+          'messages to shrink: `{ messages, model?, context? }`, a `LlmMessage[]`, or a plain string (becomes one user message)',
+      }),
+      variableArg({
+        name: VAR_LLM,
+        type: 'object',
+        description: 'LLM config layer used by the `summarize` strategy and the model default',
+      }),
+      variableArg({
+        name: VAR_PROMPTS,
+        type: 'object',
+        description: 'prompt template overrides used by the `summarize` strategy',
+      }),
+      variableArg({
+        name: VAR_CONTEXT,
+        type: 'object',
+        description: 'context budget/strategies (maxTokens, contextLimit, reserve, lastMessage)',
+      }),
+      variableArg({
+        name: VAR_CONTEXT_WINDOW,
+        type: 'object',
+        direction: 'out',
+        description: 'fit record `{ before, after, budget, fits, applied[] }` (array for batches)',
+      }),
     ],
     async invoke(
       env: Exchange<ContextWindowItem>,

@@ -1,5 +1,15 @@
 import { execFile } from 'node:child_process'
-import { category, defineTool, setVariable, tool, useCase, wait, withItem } from '@mt/core'
+import {
+  category,
+  defineTool,
+  itemArg,
+  setVariable,
+  tool,
+  useCase,
+  variableArg,
+  wait,
+  withItem,
+} from '@mt/core'
 import type { Exchange, Tool, ToolContext } from '@mt/core'
 
 import {
@@ -105,6 +115,18 @@ export function languagetoolInstallTool(
       }),
       useCase('UC057'),
       category(['pipeline']),
+    ],
+    args: [
+      itemArg({
+        required: false,
+        description: 'input is ignored; the item is replaced by the install result',
+      }),
+      variableArg({
+        name: VAR_LT_SERVER,
+        type: 'object',
+        direction: 'out',
+        description: 'provisioned server `{ ok, baseUrl, image, composePath, languageCount? }`',
+      }),
     ],
     async invoke(
       env: Exchange<unknown>,

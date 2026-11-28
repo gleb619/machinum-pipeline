@@ -1,6 +1,7 @@
 import { annotate, category, tool, useCase } from '@mt/core'
 import type { LlmConfigLayer } from './llm-config.js'
 import { type GateInput, type GateOutput, createLlmGate } from './llm-gate.js'
+import { gateArgs } from './llm-gate/args.js'
 
 /**
  * Tool-layer LLM config of the `openrouterFree` gate: pins the **provider** only (`openrouter`,
@@ -40,6 +41,10 @@ export const openrouterFree = annotate(
     llm: OPENROUTER_FREE_LLM,
     llmDefaults: OPENROUTER_FREE_DEFAULTS,
     metaFlags: { openrouterFree: true },
+    args: gateArgs(
+      '`prompt` / `messages` (+ `systemPrompt`, `promptName`, `vars`), `model` (default openrouter/free), `temperature`, `maxTokens`, `responseFormat`, `llm` / `context` overrides',
+      'openrouterFree',
+    ),
   }),
   tool('TL223', {
     name: 'openrouter-free',

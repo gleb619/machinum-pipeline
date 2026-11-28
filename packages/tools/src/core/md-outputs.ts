@@ -1,4 +1,11 @@
-import { MD_OUTPUTS_VARIABLE, defineTool, getVariable, setVariable } from '@mt/core'
+import {
+  MD_OUTPUTS_VARIABLE,
+  defineTool,
+  getVariable,
+  itemArg,
+  setVariable,
+  variableArg,
+} from '@mt/core'
 import type { Exchange, MdOutputEntry, Tool } from '@mt/core'
 
 /** Variable carrying `MdOutputEntry[]` write intents for the `md://` target. */
@@ -41,6 +48,15 @@ export function mdOutputEmitter(config: MdOutputEmitterConfig): Tool<string, str
     name: config.toolName ?? `${config.name}-emit`,
     version: '1.0.0',
     description: `Appends item markdown to the mdOutputs variable as '${config.name}' in ${subdir || '.'}.`,
+    args: [
+      itemArg({ type: 'string', description: `markdown written as the '${config.name}' file` }),
+      variableArg({
+        name: VAR_MD_OUTPUTS,
+        type: 'array',
+        direction: 'out',
+        description: `md:// write intents, this '${config.name}' entry appended (filename from envelope meta)`,
+      }),
+    ],
     async invoke(ex: Exchange<string>) {
       const meta = ex.meta ?? {}
       if (config.when && !config.when(meta)) return ex

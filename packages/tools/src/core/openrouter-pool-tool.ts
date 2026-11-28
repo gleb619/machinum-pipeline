@@ -1,5 +1,14 @@
 import { createHash } from 'node:crypto'
-import { annotate, category, defineTool, setVariable, tool, useCase, withItem } from '@mt/core'
+import {
+  annotate,
+  category,
+  defineTool,
+  setVariable,
+  tool,
+  useCase,
+  variableArg,
+  withItem,
+} from '@mt/core'
 import type { Exchange, Tool } from '@mt/core'
 import { type LlmClient, createLlmClient } from './llm-client.js'
 import {
@@ -17,6 +26,7 @@ import {
   llmEmit,
   llmPrepare,
 } from './llm-gate.js'
+import { gateArgs } from './llm-gate/args.js'
 import { sharedPoolFor } from './openrouter-pool.js'
 
 export const OPENROUTER_POOL_DEFAULT_MODELS: readonly string[] = ['openrouter/free']
@@ -174,6 +184,18 @@ export function createOpenrouterPool(options: OpenrouterPoolOptions = {}) {
     llm,
     llmDefaults,
     metaFlags: { openrouterPoolTool: true },
+    args: gateArgs(
+      '`prompt` / `messages` (+ `systemPrompt`, `promptName`, `vars`), `model`, `temperature`, `maxTokens`, `responseFormat`, `llm` / `context` overrides',
+      'openrouterPoolTool',
+      [
+        variableArg({
+          name: VAR_OPENROUTER_POOL,
+          type: 'object',
+          direction: 'out',
+          description: 'sticky pin snapshot `{ model, pinnedAt, repins }`',
+        }),
+      ],
+    ),
     client: (cfg: ResolvedLlmConfig, ctx: unknown): LlmClient => {
       const base =
         typeof options.client === 'function'

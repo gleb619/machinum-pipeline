@@ -3,6 +3,7 @@ import type { ToolContext } from '@mt/core'
 import { type LlmMessage, OpenAiCompatClient } from './llm-client.js'
 import { DEFAULT_ROUTER_URL, readCtx } from './llm-config.js'
 import { type GateInput, createLlmGate } from './llm-gate.js'
+import { gateArgs } from './llm-gate/args.js'
 
 export { DEFAULT_ROUTER_URL }
 
@@ -108,6 +109,10 @@ export const chatCompletion = annotate(
     description:
       'LLM chat completion via OpenRouter proxy. Supports system prompts, temperature, and max tokens.',
     metaFlags: { chatCompletion: true },
+    args: gateArgs(
+      '`{ messages: [{ role, content }], model?, systemPrompt?, temperature?, maxTokens?, responseFormat?, llm?, context? }`',
+      'chatCompletion',
+    ),
   }),
   tool('TL028', {
     name: 'chat-completion',
@@ -124,6 +129,10 @@ export const runPrompt = annotate(
     version: '1.0.0',
     description: 'Simplified single-prompt runner. Wraps `chat-completion` with a user message.',
     metaFlags: { runPrompt: true },
+    args: gateArgs(
+      '`{ prompt, model?, systemPrompt?, responseFormat?, llm?, context? }` — sent as one user message',
+      'runPrompt',
+    ),
   }),
   tool('TL229', {
     name: 'run-prompt',

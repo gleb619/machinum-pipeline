@@ -1,7 +1,26 @@
 import { annotate, category, defineComposableTool, tool, useCase } from '@mt/core'
-import type { ComposableTool, Tool } from '@mt/core'
+import type { ComposableTool, Tool, ToolArg } from '@mt/core'
+import { gateArgs } from './args.js'
 import { llmCall, llmEmit, llmFit, llmParse, llmPrepare } from './slots.js'
 import type { GateInput, GateOutput, GateSlot, LlmGateOptions } from './types.js'
+
+/**
+ * Attach declared args to a gate. `defineComposableTool` builds its Tool without an `args` option,
+ * so the declaration is set on the built tool and re-set on every `.with()` derivative (each
+ * override rebuilds the tool object and would otherwise drop it).
+ */
+function withDeclaredArgs<I, O>(
+  gate: ComposableTool<I, O, GateSlot>,
+  args: readonly ToolArg[],
+): ComposableTool<I, O, GateSlot> {
+  const declared = Object.freeze([...args])
+  const derive = gate.with.bind(gate)
+  return {
+    ...gate,
+    args: declared,
+    with: (overrides) => withDeclaredArgs(derive(overrides), args),
+  }
+}
 
 /**
  * LLM gate = composable tool with slots `prepare -> fit -> call -> parse -> emit`.
@@ -10,7 +29,7 @@ import type { GateInput, GateOutput, GateSlot, LlmGateOptions } from './types.js
 export function createLlmGate<I = GateInput, O = GateOutput>(
   opts: LlmGateOptions<I, O>,
 ): ComposableTool<I, O, GateSlot> {
-  return defineComposableTool<I, O, GateSlot>({
+  const gate = defineComposableTool<I, O, GateSlot>({
     name: opts.name,
     version: opts.version ?? '1.0.0',
     description:
@@ -24,6 +43,7 @@ export function createLlmGate<I = GateInput, O = GateOutput>(
       emit: llmEmit(opts) as Tool<unknown, unknown>,
     },
   })
+  return opts.args ? withDeclaredArgs(gate, opts.args) : gate
 }
 
 /** Generic gate: GateInput in, chat-completion shaped output (+ `json`). */
@@ -33,6 +53,10 @@ export const llmGate = annotate(
     description:
       'Generic LLM gate with swappable slots prepare/fit/call/parse/emit. Provider, model, prompts and context budget are configurable (see docs/steering/tools.md).',
     metaFlags: { llmGate: true },
+    args: gateArgs(
+      '`prompt` / `messages` (+ `systemPrompt`, `promptName`, `vars`), `model`, `temperature`, `maxTokens`, `responseFormat`, `llm` / `context` overrides',
+      'llmGate',
+    ),
   }),
   tool('TL216', {
     name: 'llm-gate',

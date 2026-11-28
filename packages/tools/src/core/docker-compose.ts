@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { defineTool, setVariable, withItem } from '@mt/core'
+import { defineTool, itemArg, setVariable, variableArg, withItem } from '@mt/core'
 import type { Exchange, Tool } from '@mt/core'
 
 import {
@@ -132,6 +132,18 @@ export function dockerComposeEmitter(
     description:
       'Generates a docker-compose.yml with ollama/qdrant/lightrag service presets ' +
       'and optional top-level include: entries; written atomically relative to the project root.',
+    args: [
+      itemArg({
+        required: false,
+        description: 'input is ignored; the item is replaced by `{ path, services, include }`',
+      }),
+      variableArg({
+        name: VAR_DOCKER_COMPOSE,
+        type: 'object',
+        direction: 'out',
+        description: 'generated file `{ path, services }`',
+      }),
+    ],
     async invoke(env: Exchange<unknown>, ctx) {
       const projectRoot = ctx.run.global.project.root
       const targetPath = resolve(projectRoot, outPath)
