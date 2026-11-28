@@ -263,6 +263,25 @@ The verdict names the quality and speed winner; the command exits 1 when either 
 defect (parity error, foreign-script hit or metadata leak). Name variants are a quality signal
 only and never change the exit code.
 
+## Preference pairs for training
+
+A run with `MT_SCORED=1` appends one `.mt/scored-candidates.jsonl` line per scored block call
+(the prompt plus every candidate reply). `scripts/export-preference-pairs.ts` turns that report
+into preference pairs offline — the winning reply as `chosen`, the best-scoring loser as
+`rejected` — for the SFT/DPO dataset pipeline:
+
+```bash
+cd samples/sample2-practical
+MT_SCORED=1 pnpm run runner:chapters
+npx tsx scripts/export-preference-pairs.ts \
+  --in .mt/scored-candidates.jsonl --out .mt/preference-pairs.jsonl
+```
+
+Calls closer than `scoreGap 0.10`, identical replies and repeated `promptHash + chosen` lines are
+dropped; the script prints `pairs=… dropped=…` plus per-stage counts. Each line carries
+`schema: 1` so a shape change is visible to the consumer instead of silently breaking a training
+run.
+
 ## Running manually (packed local deps)
 
 ```bash

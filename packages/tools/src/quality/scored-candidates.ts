@@ -502,13 +502,16 @@ export interface CandidateReportRow {
   model: string
   eligible: boolean
   score: number
-  components: CandidateScoreComponents
-  hardGates: CandidateGateCode[]
-  warnings: number
+  /** Soft sub-scores; absent when the writer only has a single score (the T257 fan-out). */
+  components?: CandidateScoreComponents
+  hardGates?: CandidateGateCode[]
+  warnings?: number
   latencyMs: number
   completionTokens: number
   finishReason?: string
   error?: string
+  /** Raw reply, kept so a report can be turned into preference pairs offline (T259). */
+  content?: string
 }
 
 /** One JSONL line: everything needed to analyse a scored call later. */
@@ -516,6 +519,8 @@ export interface CandidateReportEntry {
   stage: CandidateStage
   chapter?: number
   promptHash: string
+  /** Exact prompt the candidates answered; absent from reports written before T259. */
+  prompt?: { system: string; user: string }
   candidates: CandidateReportRow[]
   winner: string | null
   scoreGap: number

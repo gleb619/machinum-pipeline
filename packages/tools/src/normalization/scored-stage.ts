@@ -14,6 +14,7 @@ import { type LlmProvider, readCtx, resolveLlmConfigFromCtx } from '../core/llm-
 import type { ChatCompletionInput, ChatCompletionOutput } from '../core/openrouter-tool.js'
 import { lintLineParity } from '../verification/line-parity-linter.js'
 import type { SchemaDocLlmCall } from './schema/llm.js'
+import { SCORED_REPORT_FILE, appendScoredReport } from './scored-stage-report.js'
 import { stripTerms } from './term-tagger.js'
 
 export const SCORED_MAX_CANDIDATES = 3
@@ -230,9 +231,11 @@ export interface ScoredCandidateResult {
   score: number
   findings: string[]
   tokens: number
+  completionTokens: number
   latencyMs: number
   cached: boolean
   startedAt: string
+  finishReason?: string
   error?: string
 }
 
@@ -270,6 +273,11 @@ export interface ScoredLlmStageOptions {
   /** Cache backend (tests); default `.mt/cache` under the project root. */
   cache?: CacheLike
   metricsSink?: ScoredMetricSink
+  /**
+   * Preference report path (T259). Default `.mt/scored-candidates.jsonl` under the project root;
+   * `false` disables the write.
+   */
+  reportPath?: string | false
 }
 
 export interface ScoredLlmStage {
@@ -400,6 +408,7 @@ export function createScoredLlmStage(options: ScoredLlmStageOptions): ScoredLlmS
     Math.max(1, Math.floor(options.maxCandidates ?? SCORED_DEFAULT_MAX_CANDIDATES)),
   )
   const minGap = options.minGap ?? SCORED_DEFAULT_MIN_GAP
+  let reportWarned = false
 
   return {
     stage: options.stage,
@@ -468,9 +477,11 @@ export function createScoredLlmStage(options: ScoredLlmStageOptions): ScoredLlmS
               score: scored.score,
               findings: scored.findings,
               tokens: output.tokens,
+              completionTokens: output.completionTokens,
               latencyMs,
               cached,
               startedAt: startedAt.toISOString(),
+              ...(output.finishReason !== undefined ? { finishReason: output.finishReason } : {}),
             } satisfies ScoredCandidateResult & { index: number }
           } catch (error) {
             return {
@@ -482,6 +493,7 @@ export function createScoredLlmStage(options: ScoredLlmStageOptions): ScoredLlmS
               score: 0,
               findings: ['error'],
               tokens: 0,
+              completionTokens: 0,
               latencyMs: Math.max(0, Math.round(performance.now() - started)),
               cached: false,
               startedAt: startedAt.toISOString(),
@@ -542,6 +554,29 @@ export function createScoredLlmStage(options: ScoredLlmStageOptions): ScoredLlmS
       ctx.run.logger.info(
         `[scored] stage=${options.stage} chapter=${info.chapter ?? '-'} winner=${winner.label} score=${winner.score.toFixed(2)} of=${results.length} rejected=${rejected || '-'}`,
       )
+
+      const reportPath =
+        options.reportPath === false
+          ? undefined
+          : (options.reportPath ?? `${readCtx(ctx).projectRoot}/${SCORED_REPORT_FILE}`)
+      if (reportPath !== undefined) {
+        try {
+          appendScoredReport(reportPath, {
+            stage: options.stage,
+            ...(info.chapter !== undefined ? { chapter: info.chapter } : {}),
+            system,
+            user,
+            results,
+            winnerId: winner.candidate.id,
+            scoreGap: second === undefined ? 0 : Math.max(0, round3(top.score - second.score)),
+          })
+        } catch (error) {
+          if (!reportWarned) {
+            reportWarned = true
+            ctx.run.logger.warn(`[scored] report write failed (ignored): ${errorMessage(error)}`)
+          }
+        }
+      }
 
       const requests = results.filter((result) => !result.cached).length
       return {

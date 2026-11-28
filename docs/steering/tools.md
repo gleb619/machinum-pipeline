@@ -50,6 +50,18 @@ errors keep their identity. Stages never touch the envelope; the Exchange bounda
 Pattern + verification stage names: [tools/patterns.md](tools/patterns.md),
 [tools/core.md](tools/core.md).
 
+## Preference data provenance (T259)
+
+`MT_SCORED=1` fan-out calls append one `.mt/scored-candidates.jsonl` line per scored call
+(`normalization/scored-stage-report.ts`): `stage`, `chapter`, `promptHash`, the exact `prompt`,
+every candidate row with its raw `content`/`score`, `winner` and `scoreGap`. The report is the
+only place a reply is kept after the winner is chosen, so it is also the training-data source:
+an offline export (the sample's `scripts/export-preference-pairs.ts`) reads it, keeps pairs with
+`scoreGap >= 0.10`, drops identical replies and dedupes by `promptHash + chosen`, then emits
+`{ schema: 1, stage, chapter, system, user, chosen, rejected, scoreGap, models }` for the
+SFT/DPO pipeline. The export never runs inside a pipeline, so the scorer cannot see the training
+labels and a report cannot be influenced by them.
+
 ## Sections
 
 - [catalogue](tools/catalogue.md) — tool catalogue and programmatic aliases

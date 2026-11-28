@@ -1,10 +1,11 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SqliteMetricsStore, type ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import type { CacheLike } from '../core/llm-client.js'
 import type { ChatCompletionInput, ChatCompletionOutput } from '../core/openrouter-tool.js'
+import type { CandidateReportEntry } from '../quality/scored-candidates.js'
 import {
   type CandidateSpec,
   type ScoredMetricRow,
@@ -64,6 +65,7 @@ function stageWith(
         return build(candidate)(input)
       },
       metricsSink: sink,
+      reportPath: false,
       ...extra,
     }),
   }
@@ -118,6 +120,35 @@ describe('createScoredLlmStage', () => {
     const result = await stage.ask('s', 'u', ctxWith(), { source: 'Same.' })
     expect(result?.winnerLabel).toBe('a')
     expect(result?.gapTooSmall).toBe(true)
+  })
+
+  it('writes one preference-report line per fan-out call', async () => {
+    const reportPath = join(mkdtempSync(join(tmpdir(), 'mt-scored-report-')), 'report.jsonl')
+    const { stage } = stageWith(
+      candidates,
+      (candidate) =>
+        reply(xml(candidate.id === 'a' ? ['Первая.', 'Вторая.'] : ['Вторая.', 'Вторая.'])),
+      { reportPath },
+    )
+    const result = await stage.ask('SYS', 'USER', ctxWith(), {
+      source: 'First.\nSecond.',
+      chapter: 4,
+    })
+    expect(result?.winnerLabel).toBe('a')
+
+    const lines = readFileSync(reportPath, 'utf-8').trim().split('\n')
+    expect(lines).toHaveLength(1)
+    const entry = JSON.parse(lines[0] as string) as CandidateReportEntry
+    expect(entry.stage).toBe('translate')
+    expect(entry.chapter).toBe(4)
+    expect(entry.prompt).toEqual({ system: 'SYS', user: 'USER' })
+    expect(entry.promptHash).toMatch(/^[0-9a-f]{64}$/)
+    expect(entry.winner).toBe('a')
+    expect(entry.scoreGap).toBeGreaterThan(0)
+    expect(entry.candidates.map((row) => row.content)).toEqual([
+      xml(['Первая.', 'Вторая.']),
+      xml(['Вторая.', 'Вторая.']),
+    ])
   })
 
   it('still returns the surviving candidate when the other errors', async () => {
