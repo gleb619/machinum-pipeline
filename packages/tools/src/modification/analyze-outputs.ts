@@ -1,4 +1,5 @@
-import { category, defineTool, getVariable, tool, withItem } from '@mt/core'
+import { category, defineStage, defineTool, getVariable, tool, withItem, wrap } from '@mt/core'
+import type { Exchange, ToolContext } from '@mt/core'
 import { appendMdOutput } from '../core/md-outputs.js'
 import { chapterNumberOf } from '../normalization/glossary-extractor.js'
 import { chapterTitle } from '../normalization/heuristic-summary.js'
@@ -16,6 +17,103 @@ export interface AnalyzeOutputsOptions {
   log?: boolean
 }
 
+/** Resolved output layout of one tool instance, threaded through the chain input. */
+type AnalyzeLayout = {
+  summaryDir: string
+  taggedDir: string
+  glossaryFile: string
+  graphFile: string
+  log: boolean
+}
+
+/** Chain input: the envelope plus the layout of the instance that received it. */
+type AnalyzeRun = { env: Exchange<string | string[]>; layout: AnalyzeLayout }
+
+/** Stage payload after `collect`: the batch inputs and the variables the artifacts are built from. */
+type AnalyzeSources = AnalyzeRun & {
+  inputs: string[]
+  summaries: string[]
+  tagged: string[]
+}
+
+/** After an intent stage: the envelope carrying the `mdOutputs` appended so far. */
+type AnalyzeIntents = AnalyzeSources & { out: Exchange<string> }
+
+/** Stage: the batch inputs plus the variables the artifacts are built from. */
+const collectStage = defineStage('collect', (run: AnalyzeRun) => {
+  const { env } = run
+  return {
+    ...run,
+    inputs: (env.items ?? [env.item]).flat(),
+    summaries: getVariable<string[]>(env, 'summaryByItem') ?? [],
+    tagged: getVariable<string[]>(env, 'taggedItems') ?? [],
+  }
+})
+
+/** Stage: the per-chapter summary and tagged-copy intents. */
+const chapterIntentsStage = defineStage('chapter-intents', (s: AnalyzeSources) => {
+  const { summaryDir, taggedDir } = s.layout
+  let out = withItem(s.env, '')
+  s.inputs.forEach((md, i) => {
+    const n = chapterNumberOf(md, i + 1)
+    const title = chapterTitle(md) || `Chapter ${n}`
+    out = appendMdOutput(out, {
+      name: 'summary',
+      subdir: summaryDir,
+      filename: `chapter${n}.summary.md`,
+      content: `# ${title}\n\n## Summary\n\n${s.summaries[i] ?? ''}\n`,
+    })
+    out = appendMdOutput(out, {
+      name: taggedDir,
+      subdir: taggedDir,
+      filename: `chapter${n}.md`,
+      content: s.tagged[i] ?? md,
+    })
+  })
+  return { ...s, out }
+})
+
+/** Stage: the glossary and (when present) relation-graph intents, both at the target root. */
+const glossaryIntentsStage = defineStage('glossary-intents', (s: AnalyzeIntents) => {
+  const { glossaryFile, graphFile } = s.layout
+  let out = appendMdOutput(s.out, {
+    name: 'glossary',
+    subdir: '',
+    filename: glossaryFile,
+    content: String(getVariable(s.env, 'glossaryJson') ?? ''),
+  })
+  const graphJson = getVariable(s.env, 'glossaryGraphJson')
+  if (typeof graphJson === 'string' && graphJson !== '') {
+    out = appendMdOutput(out, {
+      name: 'glossary-graph',
+      subdir: '',
+      filename: graphFile,
+      content: graphJson,
+    })
+  }
+  return { ...s, out }
+})
+
+/** Stage: one stats line, then the finished envelope. */
+const reportStage = defineStage('report', (s: AnalyzeIntents, ctx: ToolContext) => {
+  if (s.layout.log) {
+    const glossary = getVariable<{ terms: unknown[] }>(s.env, 'glossary')
+    ctx.run.logger.info(
+      `[analyze] ${s.inputs.length} chapters, ${glossary?.terms.length ?? 0} glossary terms`,
+    )
+  }
+  return s.out
+})
+
+/** The `analyze-outputs` chain, exported for `intercept(...)`. */
+export const analyzeOutputsChain = wrap<AnalyzeRun, Exchange<string>, ToolContext>(
+  'analyze-outputs',
+  collectStage,
+  chapterIntentsStage,
+  glossaryIntentsStage,
+  reportStage,
+)
+
 /**
  * Turns an analysis batch into `mdOutputs` write intents (for an `md://` target):
  *
@@ -25,12 +123,18 @@ export interface AnalyzeOutputsOptions {
  * - `<graphFile>`                          (variable `glossaryGraphJson`, when the extractor built one)
  *
  * Run after `heuristicSummaryTool` / `glossaryExtractor` / `termTagger`. Item becomes `''`.
+ * The invoke is the {@link analyzeOutputsChain} stage chain (`collect` → `chapter-intents` →
+ * `glossary-intents` → `report`), so every artifact group is separately interceptable.
  */
 export function createAnalyzeOutputs(options: AnalyzeOutputsOptions = {}) {
-  const summaryDir = options.summaryDir ?? 'schema'
-  const taggedDir = options.taggedDir ?? 'en-tagged'
-  const glossaryFile = options.glossaryFile ?? 'glossary.json'
-  const graphFile = options.graphFile ?? 'glossary.graph.json'
+  const layout: AnalyzeLayout = {
+    summaryDir: options.summaryDir ?? 'schema',
+    taggedDir: options.taggedDir ?? 'en-tagged',
+    glossaryFile: options.glossaryFile ?? 'glossary.json',
+    graphFile: options.graphFile ?? 'glossary.graph.json',
+    log: options.log !== false,
+  }
+  const { summaryDir, taggedDir, glossaryFile, graphFile } = layout
   return defineTool<string | string[], string>({
     name: 'analyze-outputs',
     version: '1.0.0',
@@ -44,50 +148,7 @@ export function createAnalyzeOutputs(options: AnalyzeOutputsOptions = {}) {
       }),
       category(['analyzer']),
     ],
-    async invoke(env, ctx) {
-      const inputs = (env.items ?? [env.item]).flat()
-      const summaries = getVariable<string[]>(env, 'summaryByItem') ?? []
-      const tagged = getVariable<string[]>(env, 'taggedItems') ?? []
-      let out = withItem(env, '')
-      inputs.forEach((md, i) => {
-        const n = chapterNumberOf(md, i + 1)
-        const title = chapterTitle(md) || `Chapter ${n}`
-        out = appendMdOutput(out, {
-          name: 'summary',
-          subdir: summaryDir,
-          filename: `chapter${n}.summary.md`,
-          content: `# ${title}\n\n## Summary\n\n${summaries[i] ?? ''}\n`,
-        })
-        out = appendMdOutput(out, {
-          name: taggedDir,
-          subdir: taggedDir,
-          filename: `chapter${n}.md`,
-          content: tagged[i] ?? md,
-        })
-      })
-      out = appendMdOutput(out, {
-        name: 'glossary',
-        subdir: '',
-        filename: glossaryFile,
-        content: String(getVariable(env, 'glossaryJson') ?? ''),
-      })
-      const graphJson = getVariable(env, 'glossaryGraphJson')
-      if (typeof graphJson === 'string' && graphJson !== '') {
-        out = appendMdOutput(out, {
-          name: 'glossary-graph',
-          subdir: '',
-          filename: graphFile,
-          content: graphJson,
-        })
-      }
-      if (options.log !== false) {
-        const glossary = getVariable<{ terms: unknown[] }>(env, 'glossary')
-        ctx.run.logger.info(
-          `[analyze] ${inputs.length} chapters, ${glossary?.terms.length ?? 0} glossary terms`,
-        )
-      }
-      return out
-    },
+    invoke: (env, ctx) => analyzeOutputsChain({ env, layout }, ctx),
   })
 }
 
