@@ -1,5 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { lintLineParity, translateBlockLines } from '@mt/tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { CHAPTERS, SAMPLE_DIR, clean, lintParity, run } from './helpers.js'
@@ -11,6 +11,7 @@ const PREPARED_DIR = join(CHAPTERS, 'prepared')
 const GLOSSARY = join(CHAPTERS, 'glossary.json')
 const TITLES = join(CHAPTERS, 'titles.json')
 const PROMPT_LOG = join(SAMPLE_DIR, '.mt-translate-prompts.jsonl')
+const BOOK_DIR = resolve(SAMPLE_DIR, '../../books/book2')
 
 let hasFailure = false
 
@@ -120,6 +121,13 @@ describe('translate-chapters', () => {
 
   it('passes the standalone parity linter', () => {
     const result = lintParity(join(PREPARED_DIR, 'en'), RU_DIR)
+    expect(result.stdout).toContain('OK: 2 chapter(s)')
+    expect(result.status).toBe(0)
+  })
+
+  it('lints a book translated straight from books/book2', () => {
+    const result = lintParity(BOOK_DIR, RU_DIR, { MT_ONLY_CHAPTERS: '1,2' })
+    expect(result.stdout, result.stderr).not.toContain('RU file missing')
     expect(result.stdout).toContain('OK: 2 chapter(s)')
     expect(result.status).toBe(0)
   })

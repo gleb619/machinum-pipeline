@@ -25,7 +25,7 @@
     "runner:assemble": "NODE_OPTIONS='--import tsx' mt run ./pipelines/04-translation.ts --pipeline assemble",
     "runner": "pnpm run runner:normalization && pnpm run runner:preparation && pnpm run runner:translation",
     "check-llm": "tsx check-llm.ts",
-    "lint:parity": "tsx lint-parity.ts chapters/prepared/en chapters/ru",
+    "lint:parity": "tsx lint-parity.ts",
     "backup": "tsx scripts/backup-run.ts",
     "book": "tsx scripts/run-book.ts",
     "compare": "tsx scripts/compare-runs.ts",

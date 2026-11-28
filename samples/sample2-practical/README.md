@@ -150,7 +150,7 @@ pnpm run runner:filter-series     # filter://series-filter → split
 pnpm run runner:summary   # or one stage
 pnpm run runner:fixate-chunks
 pnpm run runner:chapters
-pnpm run lint:parity      # standalone prepared-EN/RU line-parity table
+pnpm run lint:parity      # standalone EN/RU line-parity table (fixated EN, else the book)
 pnpm run check-llm        # which backend/model the pipes will use
 ```
 

@@ -184,7 +184,8 @@ Building blocks of the `sample2-practical` / `pipe08` translate stage (EN->RU, l
   `term-tag-left`, `think-block`, `low-cyrillic`; warn: `untranslated-line`. On a hard error the tool throws
   `LineParityError` (`retryable: true`) so the engine retry kicks in; after the last attempt the run fails with the
   message. `LineParityError.feedback` / `parityFeedback(report)` = measured feedback for retry-prompt injection
-  (line counts + delta, Cyrillic ratio, hard-error messages; T138). Standalone check without `mt`: `samples/sample2-practical/lint-parity.ts <enDir> <ruDir>` (table, exit 1 on mismatch).
+  (line counts + delta, Cyrillic ratio, hard-error messages; T138). Standalone check without `mt`: `samples/sample2-practical/lint-parity.ts [enDir] [ruDir]`
+  (chapters paired by number, so the EN side may be the fixated chapters, the extracted ones or the book itself; table, exit 1 on mismatch).
 - `lintPromptTemplate(name, text, { allowedVars })` (pure) / `lintPromptSet(family, templates, { modes, allowedVars,
   output })` (pure) / `lintTranslatePromptSet(templates)` (pure, thin wrapper for the `translate` family) — prompt
   template linter (issue objects, never throws): `placeholder-syntax` (unbalanced `{{`/`}}`, invalid names, triple

@@ -65,9 +65,10 @@ export async function clean(...paths: string[]): Promise<void> {
   await Promise.all(paths.map((path) => cleanPath(path)))
 }
 
-export function lintParity(enDir: string, ruDir: string) {
+export function lintParity(enDir: string, ruDir: string, env: Record<string, string> = {}) {
   return spawnSync(TSX_BIN, ['lint-parity.ts', enDir, ruDir], {
     cwd: SAMPLE_DIR,
     encoding: 'utf-8',
+    env: { ...process.env, ...env },
   })
 }
