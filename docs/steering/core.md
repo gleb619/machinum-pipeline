@@ -16,6 +16,7 @@ Core is the engine library — it contains all types, the DSL, the URI registry,
 - [wrap](core/wrap.md) — intra-tool wrap stages, runtime annotations, `ToolArg` constructors
 - [uri](core/uri.md) — `filter://` filters, `UriRegistry`, HTTP listener registry
 - [engine](core/engine.md) — Runner, event bus, metrics, checkpoints, cursors, run lock, store
+- [integrations](integrations.md) — metrics sink bus + optional exporters (Prometheus, OTel, Sentry, Langfuse)
 - [concurrency](core/concurrency.md) — stage gate, dependency rule, replay rules, concurrency, batch subflow
 - [retry](core/retry.md) — retry & error policy, caching, vault, secret-ref resolver registry
 - [agent](core/agent.md) — agent layer (T391): headless Pi session, vault `agent` entry, `mt_*` tools

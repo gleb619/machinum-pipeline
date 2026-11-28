@@ -1,4 +1,5 @@
 import type { ErrorPolicy } from '../contexts.js'
+import type { MetricsRecorder } from '../metrics.js'
 import type { Book } from './domain.js'
 import type { Exchange } from './exchange.js'
 import type { Logger } from './logging.js'
@@ -122,6 +123,11 @@ export interface RunContext {
   logger: Logger
   /** Absolute path to .mt/runs/<runId>/artifacts/ — for persisting intermediate outputs */
   artifactsDir: string
+  /**
+   * Per-run metrics recorder, when metrics are enabled. Tools can feed `wrap()`
+   * stage events into the same sink bus with {@link stageMetricsInterceptor}.
+   */
+  metrics?: MetricsRecorder
   /**
    * Set only for the nested run of one batch package: the package being processed. The
    * `batch://members`, `batch://group` and `batch://return` waypoints work against it.

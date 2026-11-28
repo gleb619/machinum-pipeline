@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { SqliteMetricsStore } from './metrics-store.js'
-import type { Logger } from './types.js'
+import type { Logger, Settings } from './types.js'
 
 /**
  * Outcome of one measured step invocation.
@@ -8,10 +8,11 @@ import type { Logger } from './types.js'
 export type MetricsOutcome = 'ok' | 'error'
 
 /**
- * Kind of pipeline step a metric event belongs to. Only `'tool'` is measured
- * today; the union leaves room for source/target timing without a migration.
+ * Kind of pipeline step a metric event belongs to. The Runner measures
+ * `'tool'`; `'stage'` events come from `wrap()` chains, `'run'` from exporters
+ * that summarize a whole run.
  */
-export type MetricsStepType = 'tool'
+export type MetricsStepType = 'tool' | 'stage' | 'run'
 
 /**
  * One metric event — a single measured step invocation. This is the
@@ -38,6 +39,8 @@ export interface MetricsEvent {
   readonly tokens?: number
   /** Candidate score (0..1) when the invocation was scored. */
   readonly score?: number
+  /** Full `wrap()` stage path (`chain/stage/...`), for `stepType: 'stage'`. */
+  readonly stagePath?: readonly string[]
 }
 
 /**
@@ -82,6 +85,14 @@ export interface CreateMetricsRecorderOptions {
   readonly flushIntervalMs?: number
   /** Flush immediately when the pending buffer reaches this size; default 500. */
   readonly highWaterMark?: number
+  /** Project root handed to sink factories; defaults to `process.cwd()`. */
+  readonly projectRoot?: string
+  /** Env (process.env already merged by the Runner); `MT_METRICS_SINKS` is read here. */
+  readonly env?: Record<string, string | undefined>
+  /** Extra sink specs (mt.json `metrics.sinks`) merged with the env list. */
+  readonly sinks?: readonly string[]
+  /** Failures before a sink is disabled for the rest of the run; default 3. */
+  readonly sinkStrikeLimit?: number
 }
 
 /**
@@ -95,6 +106,191 @@ export function metricsEnabled(env: { MT_METRICS?: string }): boolean {
 /** Default location of the metrics DB: `<projectRoot>/.mt/metrics.db`. */
 export function defaultMetricsDbPath(projectRoot: string): string {
   return join(projectRoot, '.mt', 'metrics.db')
+}
+
+/** One configured sink: `MT_METRICS_SINKS=prometheus,sentry:option|option`. */
+export interface MetricsSinkSpec {
+  readonly name: string
+  readonly options: readonly string[]
+}
+
+/** What a {@link MetricsSinkFactory} needs to build one sink instance. */
+export interface MetricsSinkConfig {
+  readonly env: Record<string, string | undefined>
+  readonly projectRoot: string
+  readonly pipelineId: string
+  readonly logger: Logger
+  /** Options after the colon in a sink spec (`name:opt|opt`). */
+  readonly options: readonly string[]
+}
+
+/** Builds a sink from env/config; return `null` when the sink is not configured. */
+export type MetricsSinkFactory = (config: MetricsSinkConfig) => MetricsSink | null
+
+/**
+ * Optional telemetry exporter. Sinks are fanned out from
+ * {@link BufferedMetricsRecorder}; an implementation must never throw into the
+ * run (the recorder catches and disables it after ~3 failures) and must not
+ * block the caller (`accept` may return a promise, which is fire-and-forget).
+ */
+export interface MetricsSink {
+  readonly name: string
+  open(): void | Promise<void>
+  accept(event: MetricsEvent): void | Promise<void>
+  close(): void | Promise<void>
+  /** Optional run-level summary, delivered once before {@link close}. */
+  acceptRun?(summary: MetricsRunSummary): void | Promise<void>
+}
+
+const sinkInstances = new Map<string, MetricsSink>()
+const sinkFactories = new Map<string, MetricsSinkFactory>()
+
+/**
+ * Register a sink instance delivered to every recorder created afterwards.
+ * Registrations are global (one process = one bus); later entries replace an
+ * earlier sink with the same name.
+ */
+export function registerMetricsSink(sink: MetricsSink): void {
+  sinkInstances.set(sink.name, sink)
+}
+
+/** Remove a programmatically registered sink by name. */
+export function unregisterMetricsSink(name: string): void {
+  sinkInstances.delete(name)
+}
+
+/** Names of programmatically registered sinks, in registration order. */
+export function registeredMetricsSinkNames(): string[] {
+  return [...sinkInstances.keys()]
+}
+
+/** Clear programmatic sinks (tests / embedders replacing the bus). */
+export function resetMetricsSinks(): void {
+  sinkInstances.clear()
+}
+
+/** Register a named factory used to resolve `MT_METRICS_SINKS` entries. */
+export function registerMetricsSinkFactory(name: string, factory: MetricsSinkFactory): void {
+  sinkFactories.set(name, factory)
+}
+
+/** Remove one named sink factory. */
+export function unregisterMetricsSinkFactory(name: string): void {
+  sinkFactories.delete(name)
+}
+
+/** Registered factory names (built-ins register when `@mt/integrations` is imported). */
+export function registeredMetricsSinkFactories(): string[] {
+  return [...sinkFactories.keys()]
+}
+
+/** Clear all factories (tests). */
+export function resetMetricsSinkFactories(): void {
+  sinkFactories.clear()
+}
+
+/** Read sink specs from `mt.json -> metrics.sinks` (or `settings["metrics.sinks"]`). */
+export function metricsSinksFromSettings(settings: Settings | undefined): string[] {
+  const nested = settings?.metrics
+  const value =
+    typeof nested === 'object' && nested !== null && 'sinks' in nested
+      ? (nested as { sinks?: unknown }).sinks
+      : settings?.['metrics.sinks']
+  if (typeof value === 'string') return [value]
+  if (!Array.isArray(value)) return []
+  return value.filter((entry): entry is string => typeof entry === 'string')
+}
+
+/**
+ * Parse sink specs from an env string or an mt.json array. A spec is `name`
+ * optionally followed by `:opt|opt`; commas separate specs. Empty entries are
+ * ignored so `undefined`/`''` yield no sinks.
+ */
+export function parseMetricsSinkSpecs(
+  value: string | readonly string[] | undefined,
+): MetricsSinkSpec[] {
+  if (value === undefined) return []
+  const entries = typeof value === 'string' ? value.split(',') : value
+  const specs: MetricsSinkSpec[] = []
+  for (const raw of entries) {
+    const entry = typeof raw === 'string' ? raw.trim() : ''
+    if (entry === '') continue
+    const separator = entry.indexOf(':')
+    const name = (separator < 0 ? entry : entry.slice(0, separator)).trim()
+    if (name === '') continue
+    const options =
+      separator < 0
+        ? []
+        : entry
+            .slice(separator + 1)
+            .split('|')
+            .map((option) => option.trim())
+            .filter((option) => option !== '')
+    specs.push({ name, options })
+  }
+  return specs
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/** Build the sink config shared by every factory (per-spec options added by the caller). */
+function baseSinkConfig(options: CreateMetricsRecorderOptions): MetricsSinkConfig {
+  return {
+    env: options.env ?? process.env,
+    projectRoot: options.projectRoot ?? process.cwd(),
+    pipelineId: options.pipelineId,
+    logger: options.logger,
+    options: [],
+  }
+}
+
+/**
+ * Resolve the sinks for one recorder: programmatic registrations first, then
+ * the mt.json `metrics.sinks` list and `MT_METRICS_SINKS` (env wins). Unknown
+ * names warn and are skipped — a typo never fails a run.
+ */
+function resolveMetricsSinks(options: CreateMetricsRecorderOptions): MetricsSink[] {
+  const config = baseSinkConfig(options)
+  const specs = [
+    ...parseMetricsSinkSpecs(options.sinks),
+    ...parseMetricsSinkSpecs(config.env.MT_METRICS_SINKS),
+  ]
+  const sinks = new Map<string, MetricsSink>()
+  for (const sink of sinkInstances.values()) sinks.set(sink.name, sink)
+  for (const spec of specs) {
+    if (sinks.has(spec.name)) continue
+    const factory = sinkFactories.get(spec.name)
+    if (!factory) {
+      options.logger.warn(`Metrics sink '${spec.name}' is not registered; skipping`)
+      continue
+    }
+    try {
+      const sink = factory({ ...config, options: spec.options })
+      if (sink) sinks.set(sink.name, sink)
+    } catch (error) {
+      options.logger.warn(`Metrics sink '${spec.name}' failed to initialize: ${errorText(error)}`)
+    }
+  }
+  return [...sinks.values()]
+}
+
+/** Open every sink; one that cannot open is warned about and skipped. */
+async function openMetricsSinks(
+  sinks: readonly MetricsSink[],
+  logger: Logger,
+): Promise<MetricsSink[]> {
+  const opened: MetricsSink[] = []
+  for (const sink of sinks) {
+    try {
+      await sink.open()
+      opened.push(sink)
+    } catch (error) {
+      logger.warn(`Metrics sink '${sink.name}' failed to open; skipping: ${errorText(error)}`)
+    }
+  }
+  return opened
 }
 
 /**
@@ -118,7 +314,8 @@ export async function createMetricsRecorder(
     )
     return null
   }
-  return new BufferedMetricsRecorder(options, store)
+  const sinks = await openMetricsSinks(resolveMetricsSinks(options), options.logger)
+  return new BufferedMetricsRecorder(options, store, sinks)
 }
 
 /**
@@ -130,6 +327,12 @@ export async function createMetricsRecorder(
  * bursts of concurrent tool invocations collapse into fewer sync writes.
  * Flush/close failures are warn-logged and dropped — metrics never fail a run.
  */
+interface SinkState {
+  readonly sink: MetricsSink
+  strikes: number
+  disabled: boolean
+}
+
 export class BufferedMetricsRecorder implements MetricsRecorder {
   private buffer: MetricsEvent[] = []
   private okCount = 0
@@ -140,12 +343,15 @@ export class BufferedMetricsRecorder implements MetricsRecorder {
   private warnLogged = false
   private readonly startedAt = new Date()
   private readonly highWaterMark: number
+  private readonly sinkStates: SinkState[]
 
   constructor(
     private readonly options: CreateMetricsRecorderOptions,
     private readonly store: MetricsStore,
+    sinks: readonly MetricsSink[] = [],
   ) {
     this.highWaterMark = options.highWaterMark ?? 500
+    this.sinkStates = sinks.map((sink) => ({ sink, strikes: 0, disabled: false }))
     const interval = options.flushIntervalMs ?? 1000
     if (interval > 0) {
       this.timer = setInterval(() => {
@@ -164,7 +370,59 @@ export class BufferedMetricsRecorder implements MetricsRecorder {
     this.buffer.push(event)
     if (event.outcome === 'ok') this.okCount++
     else this.errorCount++
+    this.deliver(event)
     if (this.buffer.length >= this.highWaterMark) this.flush()
+  }
+
+  /** Fire-and-forget fan-out: a slow or broken exporter never blocks the run. */
+  private deliver(event: MetricsEvent): void {
+    for (const state of this.sinkStates) {
+      if (state.disabled) continue
+      this.dispatch(state, () => state.sink.accept(event), 'accept')
+    }
+  }
+
+  private deliverRun(summary: MetricsRunSummary): void {
+    for (const state of this.sinkStates) {
+      if (state.disabled) continue
+      const acceptRun = state.sink.acceptRun
+      if (typeof acceptRun !== 'function') continue
+      this.dispatch(state, () => acceptRun.call(state.sink, summary), 'acceptRun')
+    }
+  }
+
+  private dispatch(state: SinkState, action: () => void | Promise<void>, operation: string): void {
+    try {
+      const result = action()
+      if (result !== undefined && typeof (result as PromiseLike<unknown>)?.then === 'function') {
+        void Promise.resolve(result).catch((error: unknown) =>
+          this.failSink(state, operation, error),
+        )
+      }
+    } catch (error) {
+      this.failSink(state, operation, error)
+    }
+  }
+
+  /** Circuit breaker: warn on each failure, disable the sink after the strike limit. */
+  private failSink(state: SinkState, operation: string, error: unknown): void {
+    state.strikes++
+    const limit = this.options.sinkStrikeLimit ?? 3
+    if (state.strikes < limit) {
+      this.options.logger.warn(
+        `Metrics sink '${state.sink.name}' ${operation} failed (${state.strikes}/${limit}): ${errorText(error)}`,
+      )
+      return
+    }
+    state.disabled = true
+    this.options.logger.warn(
+      `Metrics sink '${state.sink.name}' disabled after ${state.strikes} ${operation} failures: ${errorText(error)}`,
+    )
+    try {
+      void Promise.resolve(state.sink.close()).catch(() => {})
+    } catch {
+      // Already disabled; close failures are irrelevant.
+    }
   }
 
   /**
@@ -179,18 +437,19 @@ export class BufferedMetricsRecorder implements MetricsRecorder {
       clearInterval(this.timer)
       this.timer = null
     }
+    const endedAt = new Date()
+    const summary: MetricsRunSummary = {
+      runId: this.options.runId,
+      pipelineId: this.options.pipelineId,
+      startedAt: this.startedAt.toISOString(),
+      endedAt: endedAt.toISOString(),
+      durationMs: endedAt.getTime() - this.startedAt.getTime(),
+      okCount: this.okCount,
+      errorCount: this.errorCount,
+    }
     try {
       await this.flushNow()
-      const endedAt = new Date()
-      this.store.upsertRunSummary({
-        runId: this.options.runId,
-        pipelineId: this.options.pipelineId,
-        startedAt: this.startedAt.toISOString(),
-        endedAt: endedAt.toISOString(),
-        durationMs: endedAt.getTime() - this.startedAt.getTime(),
-        okCount: this.okCount,
-        errorCount: this.errorCount,
-      })
+      this.store.upsertRunSummary(summary)
     } catch (error) {
       this.warnOnce(`Failed to flush metrics for run ${this.options.runId}: ${error}`)
     } finally {
@@ -200,6 +459,18 @@ export class BufferedMetricsRecorder implements MetricsRecorder {
         // A close failure is unrecoverable and irrelevant — the process is done.
       }
     }
+    this.deliverRun(summary)
+    await Promise.all(
+      this.sinkStates.map(async (state) => {
+        try {
+          await state.sink.close()
+        } catch (error) {
+          this.options.logger.warn(
+            `Metrics sink '${state.sink.name}' close failed: ${errorText(error)}`,
+          )
+        }
+      }),
+    )
   }
 
   /** Fire-and-forget flush (timer / high-water mark path). */

@@ -20,6 +20,8 @@ machinum-pipeline/
 │   ├── components/  @mt/components — Vue 3 + Tailwind admin UI (bundled into webui; also built as a VS Code webview bundle — [layout.md](layout.md) §11)
 │   ├── tui/         @mt/tui     — terminal UI skeleton (HTTP-only client of `mt serve`; layout contract in [layout.md](layout.md))
 │   ├── mcp/         @mt/mcp    — MCP server over stdio
+│   ├── plugins/     @mt/plugins — optional `vlt:`/`keepass:` secret resolvers
+│   ├── integrations/ @mt/integrations — optional metrics exporters (Prometheus, OTel, Sentry, Langfuse; [integrations.md](integrations.md))
 │   ├── chrome/                 — MV3 Chrome extension
 │   └── vscode/                 — VS Code extension (JSON schema + code lens; hosts the shared components webview, planned)
 ├── samples/
@@ -211,7 +213,7 @@ my-book-project/
 
 ## Key Architecture Rules
 
-- `core/` has zero external runtime dependencies beyond TypeScript stdlib (sole exception: `better-sqlite3` for the metrics store — lazily loaded, optional at runtime; see [core.md](steering/core/engine.md#metricsts--metrics-storets--run-metrics-sqlite-wal))
+- `core/` has zero external runtime dependencies beyond TypeScript stdlib (sole exception: `better-sqlite3` for the metrics store — lazily loaded, optional at runtime; see [core.md](steering/core/engine.md#metricsts--metrics-storets--run-metrics-sqlite-wal)). `@mt/integrations` depends on `core/`, never the reverse; it also has zero vendor SDKs (plain `fetch` + Node stdlib). The CLI imports it for its registration side effect only.
 - `cli/` imports from `core/`, `waypoint/`, `filters/` and `plugins/` only — never the reverse (sole exceptions: `mt serve` imports `@mt/webui/standalone` and `mt mcp` imports `@mt/mcp/server`, both lazily, so the CLI starts without h3/SQLite)
 - `tui/` is HTTP-only — it talks to `mt serve` over `/api/*` and imports no `@mt/*` package (see [tui.md](tui.md) and [layout.md](layout.md))
 - `router/` is standalone — zero `@mt/*` imports and zero `@mt/*` deps in its `package.json` (enforced by `packages/router/tests/layers.arch.test.ts`); the OpenRouter key pool is therefore a deliberate copy of `packages/tools/src/core/openrouter-pool.ts`, kept in sync by hand. The one allowed cross-package direction is `webui/ → router/`: `mt serve` mounts the router API on its port via the `@mt/router` embeddable builder (T197); the router imports nothing back

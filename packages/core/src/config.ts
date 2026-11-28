@@ -103,6 +103,7 @@ export async function loadGlobalContext(projectRoot: string): Promise<GlobalCont
   const config = await readMtConfig(projectRoot)
   const settings: Settings = { ...config.settings }
   if (config.uris) settings.uris = config.uris
+  if (config.metrics) settings.metrics = config.metrics
 
   const env = await loadEnv(
     projectRoot,

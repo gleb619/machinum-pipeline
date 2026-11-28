@@ -30,7 +30,8 @@
     "@mt/plugins": "workspace:*",
     "@mt/router": "workspace:*",
     "@mt/waypoint": "workspace:*",
-    "@mt/webui": "workspace:*"
+    "@mt/webui": "workspace:*",
+    "@mt/integrations": "workspace:*"
   },
   "devDependencies": {
     "@mt/tools": "workspace:*",

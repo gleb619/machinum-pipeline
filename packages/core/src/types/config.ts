@@ -47,6 +47,10 @@ export interface MtConfig {
     concurrency?: number
   }
   settings?: Settings
+  /** Metrics exporter bus settings (`sinks` names resolved against registered factories). */
+  metrics?: {
+    sinks?: string[]
+  }
   /** Named URI aliases (e.g. `{ "en": "md://./chapters/en" }`), surfaced as `settings.uris` */
   uris?: Record<string, string>
   /** Project metadata: `slot` names the default slot for template holes (default `'main'`). */

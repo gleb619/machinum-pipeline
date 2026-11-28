@@ -2,8 +2,8 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.51.0 | 2026-11-28 -->
-<!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins}.md -->
+<!-- skill-version: 1.51.2 | 2026-11-28 -->
+<!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 
 # mt (machinum-pipeline) for coding agents
 
@@ -44,6 +44,7 @@ new family. `GET /api/runs` exposes it, and `runIds` from a `defineProcess` star
 
 `mt.json` keys you will touch: `project.name`, `pipelines[]`, `uris{}` (named aliases),
 `filters{}` (project `filter://` names, see Pipeline DSL),
+`metrics.sinks[]` (metrics exporters: `prometheus`, `otel`, `sentry`, `langfuse`; env `MT_METRICS_SINKS`),
 `settings.llm.{tool,model,use}`, `settings.constants.<NAME>` (tunable overrides, below),
 `settings.translate.body.{blockLines,concurrency,maxTokens,terms}` (chapter body translation; env
 `MT_TRANSLATE_BLOCK_LINES` / `_CONCURRENCY` / `_MAX_TOKENS` / `_TERMS` overrides),

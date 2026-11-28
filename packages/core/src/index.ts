@@ -30,21 +30,8 @@ export * from './agent/index.js'
 export { acquireListener, hostsShareListener } from './http-listener.js'
 export type { ListenerFactory } from './http-listener.js'
 export { Store } from './store.js'
-export {
-  BufferedMetricsRecorder,
-  createMetricsRecorder,
-  defaultMetricsDbPath,
-  metricsEnabled,
-} from './metrics.js'
-export type {
-  CreateMetricsRecorderOptions,
-  MetricsEvent,
-  MetricsOutcome,
-  MetricsRecorder,
-  MetricsRunSummary,
-  MetricsStepType,
-  MetricsStore,
-} from './metrics.js'
+export * from './metrics.js'
+export * from './metrics-stage.js'
 export { SqliteMetricsStore } from './metrics-store.js'
 export type { MetricsDatabase, MetricsQuery, MetricsStatement } from './metrics-store.js'
 export {

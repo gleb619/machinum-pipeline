@@ -6,6 +6,7 @@ import {
   createMetricsRecorder,
   defaultMetricsDbPath,
   metricsEnabled,
+  metricsSinksFromSettings,
 } from '../../metrics.js'
 import { getSetting } from '../../settings.js'
 import { Store } from '../../store.js'
@@ -133,7 +134,12 @@ export abstract class RunnerState {
       pipelineId: this.pipeline.id,
       dbPath,
       logger: this.logger(),
+      projectRoot: this.globalContext.project.root,
+      env,
+      sinks: metricsSinksFromSettings(this.globalContext.settings),
     })
+    // Tools reach the same recorder through their RunContext (for wrap() stages).
+    if (this.runContext && this.metrics) this.runContext.metrics = this.metrics
   }
 
   /**
@@ -223,7 +229,10 @@ export abstract class RunnerState {
     await this.store.ensureDir('runs', this.runId)
     await this.store.ensureDir('runs', this.runId, 'artifacts')
     await this.store.writeJson(stateData, 'runs', this.runId, 'state.json')
-    await this.store.writeJson(this.runContext ?? {}, 'runs', this.runId, 'context.json')
+    // The recorder is live (timers, buffers) — never serialize it into context.json.
+    const persistedContext: Record<string, unknown> = { ...(this.runContext ?? {}) }
+    persistedContext.metrics = undefined
+    await this.store.writeJson(persistedContext, 'runs', this.runId, 'context.json')
   }
 
   /**

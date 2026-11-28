@@ -9,6 +9,7 @@ const srcDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'src')
 const ALLOWED = new Set([
   '@mt/core',
   '@mt/filters',
+  '@mt/integrations',
   '@mt/mcp/server',
   '@mt/plugins',
   '@mt/tools',
@@ -61,7 +62,7 @@ async function mtImports(): Promise<ImportRef[]> {
 }
 
 describe('CLI import layers (architectural)', () => {
-  it('imports only @mt/core, @mt/waypoint and the standalone server entry points', async () => {
+  it('imports only @mt/core, @mt/waypoint, integrations and the standalone server entry points', async () => {
     const refs = await mtImports()
     const offenders = refs.filter((ref) => !ALLOWED.has(ref.specifier))
     expect(offenders).toEqual([])

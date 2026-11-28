@@ -195,6 +195,11 @@ bun packages/mt/scripts/build-bin.ts --target bun-linux-arm64   # cross build ->
 | `MT_LOG_LEVEL` | `info` | Logging verbosity |
 | `MT_METRICS` | `true` | Run metrics (`@mt/core`): `false` disables recording entirely — no DB file is created |
 | `MT_METRICS_DB` | `<projectRoot>/.mt/metrics.db` | SQLite metrics DB path (WAL mode); see [core.md](core/engine.md#metricsts--metrics-storets--run-metrics-sqlite-wal) |
+| `MT_METRICS_SINKS` | — | Comma list of metrics exporters (`prometheus`, `otel`, `sentry`, `langfuse`); see [integrations.md](integrations.md) |
+| `MT_METRICS_PROMETHEUS_*` | pull `127.0.0.1:9465/metrics` | `MODE` (`pull`/`push`), `HOST`, `PORT`, `PATH`, `PUSHGATEWAY`, `JOB` |
+| `MT_METRICS_OTEL_*` | `http://127.0.0.1:4318` | `ENDPOINT`, `SERVICE`, `HEADERS` (`k=v,k2=v2`), `BATCH_SIZE`, `FLUSH_MS` |
+| `MT_METRICS_SENTRY_*` | — | `DSN` (required), `ENVIRONMENT`, `RELEASE`, `BREADCRUMBS` (default 100) |
+| `MT_METRICS_LANGFUSE_*` | `https://cloud.langfuse.com` | `URL`, `PUBLIC_KEY`, `SECRET_KEY` (both required), `BATCH_SIZE` |
 | `MT_DEBUG` | `false` | Verbose checkpoint debug output |
 | `MT_VAULT` | — | Path to a single vault file; when set, user/project vaults are ignored ([vault.md](../guiding/vault.md)) |
 | `MT_VLT` | `true` | Vault `vlt:<name>` secret refs: `false` disables vlt resolution entirely ([vault.md](../guiding/vault.md)) |

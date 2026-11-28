@@ -65,7 +65,8 @@
     "remark-stringify": "^11.0.0",
     "tiktoken": "^1.0.22",
     "unified": "^11.0.0",
-    "zod": "^3.23.0"
+    "zod": "^3.23.0",
+    "@mt/integrations": "workspace:*"
   },
   "optionalDependencies": {
     "better-sqlite3": "^9.6.0"

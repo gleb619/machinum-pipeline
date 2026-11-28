@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Side-effect import: registers the optional metrics sink factories (Prometheus/OTel/Sentry/Langfuse).
+import '@mt/integrations'
 import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 

@@ -64,6 +64,7 @@ const KNOWN_MT_PACKAGES = new Set([
   '@mt/mcp',
   '@mt/chrome-extension',
   '@mt/plugins',
+  '@mt/integrations',
 ])
 
 function collectTsFiles(dir: string): string[] {

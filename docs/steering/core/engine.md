@@ -138,8 +138,9 @@ binary works and a broken native addon is non-fatal). This is the one deliberate
 "core has zero external runtime dependencies" rule; the driver is loaded lazily at open time.
 
 - **Event shape** (`MetricsEvent`, exporter-facing — Prometheus/OTel consumers read this, not SQL):
-  `{ runId, pipelineId, stepType, stepName (engine step id), toolName, exchangeId, startedAt (ISO),
-  durationMs, outcome: 'ok'|'error', errorMessage? }`. Only `'tool'` steps are measured today.
+  `{ runId, pipelineId, stepType: 'tool'|'stage'|'run', stepName (engine step id), toolName,
+  exchangeId, startedAt (ISO), durationMs, outcome: 'ok'|'error', errorMessage?, stagePath?,
+  tokens?, score? }`. The Runner emits `'tool'`; `wrap()` chains emit `'stage'`.
 - **Where it hooks in**: the Runner creates a recorder in `start()`/`resume()` and closes it on
   `done`/`failed`. Each tool invoke inside `withRetry` is timed (params + interceptors + invoke +
   retries); cached invocations return before timing, so only real work is measured. Works with zero
@@ -158,6 +159,9 @@ binary works and a broken native addon is non-fatal). This is the one deliberate
 - **Disable**: `MT_METRICS=false`. If the DB cannot be opened (missing/broken native addon, bad
   path), exactly one WARN line is logged (`Metrics disabled: ...`) and the run proceeds without
   metrics.
+- **Sinks**: `BufferedMetricsRecorder` fans every event out to registered [`MetricsSink`](../integrations.md)
+  exporters (fire-and-forget, circuit-broken after 3 failures). Enable with `MT_METRICS_SINKS` or
+  `mt.json -> metrics.sinks`; `MT_METRICS=false` disables the DB and the sinks.
 - Env var precedence: `process.env` wins over mt.json `env` (same as the rest of the engine).
 
 ### `engine/checkpoint.ts`
