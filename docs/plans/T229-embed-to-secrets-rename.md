@@ -163,7 +163,7 @@ must re-add their secrets. The alternative (keep legacy AAD constants) is reject
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 8h
-Estimated: -
+Estimated: 2h
 
 ## Done when
 
