@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { defineTool, getVariable, withItem } from '@mt/core'
-import type { ToolContext } from '@mt/core'
+import { defineStage, defineTool, getVariable, withItem, wrap } from '@mt/core'
+import type { Exchange, ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { appendMdOutput } from '../core/md-outputs.js'
 import type { LineParityInput } from '../verification/line-parity-linter.js'
@@ -41,6 +41,129 @@ function readTitles(path: string): Record<string, { en: string; ru: string }> {
 }
 
 /**
+ * Resolved output layout of one tool instance, threaded through the chain input. `dir` keeps
+ * the raw `ChaptersDirOptions` — the chapter directory resolves at invoke time (stage `collect`),
+ * not at construction.
+ */
+type TranslateLayout = {
+  dir: ChaptersDirOptions
+  ruDir: string
+  titlesFile: string
+  writeTitles: boolean
+  partSeparator: string
+  log: boolean
+}
+
+/** Chain input: the envelope plus the layout of the instance that received it. */
+type TranslateRun = { env: Exchange<LineParityInput>; layout: TranslateLayout }
+
+/** Stage payload after `collect`: the batch pairs and the variables and files they merge into. */
+type TranslateSources = TranslateRun & {
+  chaptersDir: string
+  pairs: LineParityInput[]
+  nums: number[]
+  titlesRu: string[]
+  titles: Record<string, { en: string; ru: string }>
+}
+
+/** After `group`: chapter parts assembled back into one entry per chapter number. */
+type TranslateGrouped = TranslateSources & {
+  chapters: Map<number, { en: string[]; ru: string[] }>
+}
+
+/** After an intent stage: the envelope carrying the `mdOutputs` appended so far. */
+type TranslateIntents = TranslateGrouped & { out: Exchange<string> }
+
+/** Stage: the resolved chapter directory, the batch inputs, the variables and the titles file. */
+const translateCollectStage = defineStage(
+  'collect',
+  (run: TranslateRun, ctx: ToolContext): TranslateSources => {
+    const { env, layout } = run
+    const chaptersDir = resolveChaptersDir(ctx, layout.dir)
+    const emptyTitles: Record<string, { en: string; ru: string }> = {}
+    return {
+      ...run,
+      chaptersDir,
+      pairs: env.items ?? [env.item],
+      nums: getVariable<number[]>(env, 'chapterNums') ?? [],
+      titlesRu: getVariable<string[]>(env, 'titlesRu') ?? [],
+      titles: layout.writeTitles ? readTitles(join(chaptersDir, layout.titlesFile)) : emptyTitles,
+    }
+  },
+)
+
+/** Stage: group the parts per chapter and merge the title pairs. */
+const translateGroupStage = defineStage('group', (s: TranslateSources): TranslateGrouped => {
+  const chapters = new Map<number, { en: string[]; ru: string[] }>()
+  s.pairs.forEach((pair, i) => {
+    const n = s.nums[i] ?? 0
+    const entry = chapters.get(n) ?? { en: [], ru: [] }
+    entry.en.push(pair.en)
+    entry.ru.push(pair.ru)
+    chapters.set(n, entry)
+    if (s.layout.writeTitles) {
+      // Only the part carrying the heading contributes the title pair; later parts of the
+      // same chapter keep it (their `titlesRu` entry is body text, not a title).
+      const en = /^#\s+(.+)$/m.exec(pair.en)?.[1]?.trim()
+      const prev = s.titles[String(n)]
+      s.titles[String(n)] = {
+        en: en ?? prev?.en ?? '',
+        ru: en !== undefined ? (s.titlesRu[i] ?? '') : (prev?.ru ?? ''),
+      }
+    }
+  })
+  return { ...s, chapters }
+})
+
+/** Stage: one `md://` intent per assembled chapter (parts joined with `partSeparator`). */
+const translateChapterIntentsStage = defineStage('chapters', (s: TranslateGrouped) => {
+  let out = withItem(s.env, '')
+  for (const [n, entry] of s.chapters) {
+    out = appendMdOutput(out, {
+      name: s.layout.ruDir,
+      subdir: s.layout.ruDir,
+      filename: `chapter${n}.md`,
+      content: entry.ru.join(s.layout.partSeparator),
+    })
+  }
+  return { ...s, out }
+})
+
+/** Stage: the merged titles file (skipped when the instance has `titles: false`). */
+const translateTitlesIntentStage = defineStage('titles', (s: TranslateIntents) => {
+  if (!s.layout.writeTitles) return s
+  return {
+    ...s,
+    out: appendMdOutput(s.out, {
+      name: 'titles',
+      subdir: '',
+      filename: s.layout.titlesFile,
+      content: `${JSON.stringify(s.titles, null, 2)}\n`,
+    }),
+  }
+})
+
+/** Stage: the one-line summary, then the finished envelope. */
+const translateReportStage = defineStage('report', (s: TranslateIntents, ctx: ToolContext) => {
+  if (s.layout.log) {
+    ctx.run.logger.info(
+      `[translate] wrote ${s.chapters.size} chapter(s) [${[...s.chapters.keys()].join(', ')}]`,
+    )
+  }
+  return s.out
+})
+
+/** The `translate-outputs` chain, exported for `intercept(...)`. */
+export const translateOutputsChain = wrap<TranslateRun, Exchange<string>, ToolContext>(
+  'translate-outputs',
+  translateCollectStage,
+  translateGroupStage,
+  translateChapterIntentsStage,
+  translateTitlesIntentStage,
+  translateReportStage,
+)
+
+/**
  * Write intents for translated `{ en, ru }` pairs: `<ruDir>/chapter<N>.md` per chapter and,
  * unless `titles: false`, the merged `<titlesFile>`. Needs variables `chapterNums` and
  * `titlesRu` (from `createChapterBodyTranslator`). Item becomes `''`.
@@ -49,63 +172,25 @@ function readTitles(path: string): Record<string, { en: string; ru: string }> {
  * assembled back into a single chapter file: pairs are grouped by `chapterNums[i]` in arrival
  * order and joined with `partSeparator` (default `''`, which restores a lossless byte slice;
  * the fixated `---` flow passes `'\n\n'` because its chunks are trimmed).
+ *
+ * The invoke is the {@link translateOutputsChain} stage chain (`collect` → `group` →
+ * `chapters` → `titles` → `report`), so the chapter-directory resolution, the titles-file read
+ * and each artifact group can be intercepted separately.
  */
 export function createTranslateOutputs(options: TranslateOutputsOptions) {
-  const ruDir = options.ruDir ?? 'ru'
-  const titlesFile = options.titlesFile ?? 'titles.json'
-  const writeTitles = options.titles !== false
-  const partSeparator = options.partSeparator ?? ''
+  const layout: TranslateLayout = {
+    dir: options,
+    ruDir: options.ruDir ?? 'ru',
+    titlesFile: options.titlesFile ?? 'titles.json',
+    writeTitles: options.titles !== false,
+    partSeparator: options.partSeparator ?? '',
+    log: options.log !== false,
+  }
+  const { ruDir, titlesFile, writeTitles } = layout
   return defineTool<LineParityInput, string>({
     name: 'translate-outputs',
     version: '1.1.0',
     description: `Emits ${ruDir}/chapter<N>.md${writeTitles ? ` and ${titlesFile}` : ''} (parts of one chapter assembled in order).`,
-    async invoke(env, ctx: ToolContext) {
-      const chaptersDir = resolveChaptersDir(ctx, options)
-      const pairs = env.items ?? [env.item]
-      const nums = getVariable<number[]>(env, 'chapterNums') ?? []
-      const titlesRu = getVariable<string[]>(env, 'titlesRu') ?? []
-      const titles = writeTitles ? readTitles(join(chaptersDir, titlesFile)) : {}
-      const chapters = new Map<number, { en: string[]; ru: string[] }>()
-      pairs.forEach((pair, i) => {
-        const n = nums[i] ?? 0
-        const entry = chapters.get(n) ?? { en: [], ru: [] }
-        entry.en.push(pair.en)
-        entry.ru.push(pair.ru)
-        chapters.set(n, entry)
-        if (writeTitles) {
-          // Only the part carrying the heading contributes the title pair; later parts of the
-          // same chapter keep it (their `titlesRu` entry is body text, not a title).
-          const en = /^#\s+(.+)$/m.exec(pair.en)?.[1]?.trim()
-          const prev = titles[String(n)]
-          titles[String(n)] = {
-            en: en ?? prev?.en ?? '',
-            ru: en !== undefined ? (titlesRu[i] ?? '') : (prev?.ru ?? ''),
-          }
-        }
-      })
-      let out = withItem(env, '')
-      for (const [n, entry] of chapters) {
-        out = appendMdOutput(out, {
-          name: ruDir,
-          subdir: ruDir,
-          filename: `chapter${n}.md`,
-          content: entry.ru.join(partSeparator),
-        })
-      }
-      if (writeTitles) {
-        out = appendMdOutput(out, {
-          name: 'titles',
-          subdir: '',
-          filename: titlesFile,
-          content: `${JSON.stringify(titles, null, 2)}\n`,
-        })
-      }
-      if (options.log !== false) {
-        ctx.run.logger.info(
-          `[translate] wrote ${chapters.size} chapter(s) [${[...chapters.keys()].join(', ')}]`,
-        )
-      }
-      return out
-    },
+    invoke: (env, ctx) => translateOutputsChain({ env, layout }, ctx),
   })
 }
