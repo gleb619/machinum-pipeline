@@ -43,6 +43,28 @@
       "lengthRatioChars": 0.8382,
       "lengthRatioLines": 1,
       "parseFailureRate": 0
+    },
+    "chapter4": {
+      "parityErrors": 0,
+      "parityWarnings": 0,
+      "cyrillicRatio": 1,
+      "termConsistency": 1,
+      "termConsistencyIssues": 0,
+      "untranslatedShare": 0,
+      "lengthRatioChars": 0.8751,
+      "lengthRatioLines": 1,
+      "parseFailureRate": 0
+    },
+    "chapter5": {
+      "parityErrors": 0,
+      "parityWarnings": 0,
+      "cyrillicRatio": 1,
+      "termConsistency": 1,
+      "termConsistencyIssues": 0,
+      "untranslatedShare": 0,
+      "lengthRatioChars": 0.9133,
+      "lengthRatioLines": 1,
+      "parseFailureRate": 0
     }
   }
 }

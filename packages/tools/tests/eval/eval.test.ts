@@ -3,12 +3,28 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { Glossary } from '../../src/normalization/term-tagger.js'
+import {
+  leakSourceName,
+  mergeSlots,
+  paragraphLines,
+  rewrapSlot,
+  slotPreservingMerge,
+} from './merge-variants.js'
 import { compareToBaseline, formatMetricTable, parseRecording, scoreRecording } from './score.js'
 import type { BaselineTolerances, MetricRow, ScoreResult } from './score.js'
 
 const evalDir = dirname(fileURLToPath(import.meta.url))
 const fixturesDir = join(evalDir, 'fixtures')
 const recordingsDir = join(evalDir, 'recordings')
+
+/** Chapters scored offline, in `fixtures/chapter<N>.md` + `recordings/chapter<N>.jsonl`. */
+const chapterNumbers = [1, 2, 3, 4, 5]
+/**
+ * Chapters at the size real books have (T253). `books/book2` runs 13-17 body lines per chapter
+ * with paragraphs up to 624 chars, so a merge in a 3-4 slot fixture is a size error the
+ * production run never makes: relative metrics move 4x further there than in a 16-line chapter.
+ */
+const productionChapters = [4, 5]
 
 interface Baseline {
   tolerances: BaselineTolerances
@@ -32,12 +48,25 @@ function readGlossary(): Glossary {
 
 function loadCases(): EvalCase[] {
   const glossary = readGlossary()
-  return [1, 2, 3].map((chapter) => {
+  return chapterNumbers.map((chapter) => {
     const label = `chapter${chapter}`
     const en = readFileSync(join(fixturesDir, `${label}.md`), 'utf-8').trim()
     const raw = readFileSync(join(recordingsDir, `${label}.jsonl`), 'utf-8')
     return { label, en, raw, result: scoreRecording(en, raw, glossary) }
   })
+}
+
+function loadCase(label: string): EvalCase {
+  const found = loadCases().find((testCase) => testCase.label === label)
+  if (!found) throw new Error(`no eval case for ${label}`)
+  return found
+}
+
+/** Metrics the baseline reports as out of tolerance for one scored result. */
+function violatingMetrics(result: ScoreResult): string[] {
+  return compareToBaseline(result.metrics, readBaseline().tolerances).map(
+    (violation) => violation.metric,
+  )
 }
 
 function violationMessages(cases: readonly EvalCase[], baseline: Baseline): string[] {
@@ -59,7 +88,7 @@ describe('translation eval harness', () => {
       metrics: testCase.result.metrics,
     }))
     process.stdout.write(`\n${formatMetricTable(rows)}\n`)
-    expect(rows).toHaveLength(3)
+    expect(rows).toHaveLength(chapterNumbers.length)
   })
 
   it('offline recordings stay within every baseline tolerance', () => {
@@ -171,6 +200,90 @@ describe('translation eval harness', () => {
 
     const withoutTerms = compareToBaseline(scoreRecording(en, merged).metrics, baseline.tolerances)
     expect(withoutTerms).toEqual([])
+  })
+
+  it('keeps the production fixtures at book shape', () => {
+    for (const chapter of productionChapters) {
+      const label = `chapter${chapter}`
+      const testCase = loadCase(label)
+      const lines = paragraphLines(testCase.en)
+      expect(lines.length, `${label} body lines`).toBeGreaterThanOrEqual(10)
+      expect(lines.length, `${label} body lines`).toBeLessThanOrEqual(17)
+      const longest = Math.max(...lines.map((line) => line.length))
+      expect(longest, `${label} longest line`).toBeGreaterThanOrEqual(400)
+      // The recording has to stay slot-for-slot with the source or it stops being a pass case.
+      expect(parseRecording(testCase.raw).paragraphs, `${label} slots`).toHaveLength(lines.length)
+    }
+  })
+
+  it('catches a merged line that drops a slot from a 16-line chapter', () => {
+    const testCase = loadCase('chapter4')
+    const merged = mergeSlots(parseRecording(testCase.raw), 1)
+    const scored = scoreRecording(testCase.en, JSON.stringify(merged), readGlossary())
+
+    expect(violatingMetrics(scored)).toEqual([
+      'parityErrors',
+      'lengthRatioLines',
+      'parseFailureRate',
+    ])
+    // One merge costs a 4-slot fixture 25% of its slots and this one 6%, and it moves
+    // lengthRatioLines by 0.22 there against 0.06 here. The ratio floor of 0.95 stops seeing a
+    // single merge from 20 body lines on, so parityErrors and parseFailureRate are what hold the
+    // gate at book length — measurable only because a book-length fixture exists.
+    expect(scored.metrics.parseFailureRate).toBeLessThan(0.1)
+    expect(scored.metrics.lengthRatioLines).toBeGreaterThan(0.93)
+
+    const short = scoreRecording(
+      loadCase('chapter1').en,
+      JSON.stringify(mergeSlots(parseRecording(loadCase('chapter1').raw), 0)),
+      readGlossary(),
+    )
+    expect(short.metrics.parseFailureRate).toBeGreaterThan(scored.metrics.parseFailureRate ?? 0)
+  })
+
+  it('catches a 400+ char line re-wrapped into two output lines', () => {
+    const testCase = loadCase('chapter4')
+    const recording = parseRecording(testCase.raw)
+    const longSlot = recording.paragraphs[1] ?? ''
+    expect(longSlot.length, 'the fixture line under test').toBeGreaterThanOrEqual(400)
+
+    const rewrapped = rewrapSlot(recording, 1)
+    const scored = scoreRecording(testCase.en, JSON.stringify(rewrapped), readGlossary())
+    const names = violatingMetrics(scored)
+
+    // Slot count and every ratio survive the re-wrap; only the line structure reports it.
+    expect(names).toEqual(['parityErrors'])
+    expect(scored.metrics.parseFailureRate).toBe(0)
+    expect(scored.metrics.lengthRatioLines).toBeGreaterThan(1)
+    expect(scored.findings.some((finding) => finding.code === 'line-count')).toBe(true)
+  })
+
+  it('leaves a slot-preserving merge invisible to the structural metrics', () => {
+    const testCase = loadCase('chapter4')
+    const merged = slotPreservingMerge(parseRecording(testCase.raw))
+    const scored = scoreRecording(testCase.en, JSON.stringify(merged), readGlossary())
+
+    expect(merged.paragraphs).toHaveLength(parseRecording(testCase.raw).paragraphs.length)
+    expect(scored.metrics.parseFailureRate).toBe(0)
+    expect(scored.metrics.lengthRatioLines).toBe(1)
+    expect(violatingMetrics(scored).filter((metric) => !metric.startsWith('term'))).toEqual([])
+  })
+
+  it('catches a production-size merged line only through the glossary term check', () => {
+    const testCase = loadCase('chapter4')
+    const merged = leakSourceName(slotPreservingMerge(parseRecording(testCase.raw)), 5, 'Aelwyn')
+    const scored = scoreRecording(testCase.en, JSON.stringify(merged), readGlossary())
+
+    expect(violatingMetrics(scored)).toEqual(['termConsistency', 'termConsistencyIssues'])
+    expect(scored.findings.some((finding) => finding.code === 'term-consistency')).toBe(true)
+
+    // Same recording, no glossary: the gate passes a merged narration line at book length.
+    expect(
+      compareToBaseline(
+        scoreRecording(testCase.en, JSON.stringify(merged)).metrics,
+        readBaseline().tolerances,
+      ),
+    ).toEqual([])
   })
 
   it('reports malformed recordings as a full parse failure', () => {

@@ -99,6 +99,9 @@ export async function runLiveEval(): Promise<LiveEvalReport> {
     const ctx = {} as ToolContext
     const rows: MetricRow[] = []
 
+    // Live corpus stays on the three short fixtures: the body tool sends one request per body
+    // line, and the book-shaped chapters (fixtures/chapter4.md, chapter5.md; 16 and 11 lines)
+    // would add 27 requests on top of the server's ~80 s per request, past the live test timeout.
     for (const chapter of [1, 2, 3]) {
       const label = `chapter${chapter}`
       const en = (await readFile(new URL(`${label}.md`, fixturesDir), 'utf-8')).trim()
