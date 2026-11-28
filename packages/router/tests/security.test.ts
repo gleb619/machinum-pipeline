@@ -10,6 +10,17 @@ import { assertSafeBind, isLoopbackHost } from '../server/utils/bind-guard.js'
 import { redact } from '../server/utils/redact.js'
 
 describe('bind guard', () => {
+  // A developer shell may export MT_ROUTER_TOKEN; env is part of the config, so the guard tests must
+  // clear it to prove the "non-loopback without token" refusal.
+  const savedToken = process.env.MT_ROUTER_TOKEN
+  beforeAll(() => {
+    // biome-ignore lint/performance/noDelete: env var must be truly unset for the fallback path
+    delete process.env.MT_ROUTER_TOKEN
+  })
+  afterAll(() => {
+    if (savedToken !== undefined) process.env.MT_ROUTER_TOKEN = savedToken
+  })
+
   it.each(['127.0.0.1', 'localhost', '::1', '[::1]', '127.0.0.5'])('%s is loopback', (h) => {
     expect(isLoopbackHost(h)).toBe(true)
     expect(() => assertSafeBind(h, undefined)).not.toThrow()

@@ -416,6 +416,17 @@ describe('router provider token (T119)', () => {
     })
     expect(other.apiKey).toBeUndefined()
   })
+
+  it('sends MT_ROUTER_TOKEN as a bearer header on the completions request', async () => {
+    const { transport, seen } = scripted([{ status: 200, body: okBody('routed') }])
+    const cfg = resolveLlmConfig({
+      env: { MT_ROUTER_TOKEN: 'rt-secret' },
+      routerUrl: 'http://router:7777',
+    })
+    await createLlmClient(cfg, undefined, { transport }).chatCompletion(req)
+    expect(seen[0]?.url).toBe('http://router:7777/api/chat/completions')
+    expect(seen[0]?.headers.Authorization).toBe('Bearer rt-secret')
+  })
 })
 
 describe('LLM cache key identity (T262)', () => {
