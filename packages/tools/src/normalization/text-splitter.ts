@@ -1,5 +1,14 @@
-import { category, defineTool, registry, setVariables, tool, useCase, withItem } from '@mt/core'
-import type { Exchange, Splitter, SplitterContext, Tool, ToolContext } from '@mt/core'
+import {
+  category,
+  defineStage,
+  defineTool,
+  registry,
+  setVariables,
+  tool,
+  useCase,
+  withItem,
+} from '@mt/core'
+import type { Exchange, Splitter, SplitterContext, Stage, Tool, ToolContext } from '@mt/core'
 import {
   CHARS_PER_TOKEN_HEURISTIC,
   type TokenCountFn,
@@ -11,6 +20,7 @@ import {
   whitespaceStrategy,
 } from '@mt/core'
 import { DEFAULT_MAX_TOKENS, SERIES_SPLIT_TARGET_CHARS } from '@mt/core'
+import { toolStageChain } from '../core/stage-chain.js'
 import {
   type ChapterDoc,
   type ChapterDocNode,
@@ -133,9 +143,96 @@ export interface TokenSplitter extends Tool<string, string[]> {
   with(overrides: Partial<TokenSplitterOptions>): TokenSplitter
 }
 
+/** One envelope fed to the chain, kept as its own chunk group so output order is input order. */
+interface SplitGroup {
+  input: string
+  /** Chunks produced for this input; the input itself while it still fits the limit. */
+  chunks: string[]
+  /** True when the input exceeded the limit, so `split` and `fallback` own `chunks`. */
+  oversized: boolean
+}
+
+/** Payload threaded through the `token-splitter` chain, built by the `detect` stage. */
+interface TokenSplitState {
+  env: Exchange<string>
+  /** Token ceiling per chunk (`maxTokens` option or the `DEFAULT_MAX_TOKENS` chain). */
+  limit: number
+  /** Envelopes in the run, for the `split` variable. */
+  inputCount: number
+  groups: SplitGroup[]
+  /** Strategy and fallback levels that actually cut something; reaches `strategy`. */
+  used: Set<string>
+}
+
+/**
+ * The strategy pipeline as named stages: `detect` (resolve the limit, find oversized inputs)
+ * → `split` (the configured strategy) → `fallback` (the finer paragraph → sentence →
+ * whitespace passes over chunks the strategy left too big) → `emit` (chunks + variables).
+ * Keeping `fallback` a stage of its own makes the oversized-chunk path visible to stage
+ * interceptors, which is what the split-quality metrics need.
+ */
+function tokenSplitStages(
+  strategy: TokenSplitStrategy,
+  maxTokens: number | undefined,
+): [
+  Stage<Exchange<string>, TokenSplitState, ToolContext>,
+  Stage<TokenSplitState, TokenSplitState, ToolContext>,
+  Stage<TokenSplitState, TokenSplitState, ToolContext>,
+  Stage<TokenSplitState, Exchange<string[]>, ToolContext>,
+] {
+  return [
+    defineStage<Exchange<string>, TokenSplitState, ToolContext>('detect', async (env, ctx) => {
+      const limit = maxTokens ?? resolveTunedNum('DEFAULT_MAX_TOKENS', DEFAULT_MAX_TOKENS, env, ctx)
+      const inputs = env.items ?? [env.item]
+      const used = new Set<string>()
+      const groups: SplitGroup[] = []
+      for (const input of inputs) {
+        if ((await countTokens(input)) <= limit) {
+          groups.push({ input, chunks: [input], oversized: false })
+          continue
+        }
+        used.add(strategy.name)
+        groups.push({ input, chunks: [], oversized: true })
+      }
+      return { env, limit, inputCount: inputs.length, groups, used }
+    }),
+    defineStage<TokenSplitState, TokenSplitState, ToolContext>('split', async (state) => {
+      for (const group of state.groups) {
+        if (group.oversized) group.chunks = await strategy.split(group.input)
+      }
+      return state
+    }),
+    defineStage<TokenSplitState, TokenSplitState, ToolContext>('fallback', async (state) => {
+      const levels = fallbackLevels(state.limit)
+      for (const group of state.groups) {
+        if (!group.oversized) continue
+        const chunks: string[] = []
+        for (const chunk of group.chunks) {
+          if ((await countTokens(chunk)) <= state.limit) {
+            chunks.push(chunk)
+            continue
+          }
+          chunks.push(...(await refineOversizedChunk(chunk, state.limit, levels, state.used)))
+        }
+        group.chunks = chunks
+      }
+      return state
+    }),
+    defineStage<TokenSplitState, Exchange<string[]>, ToolContext>('emit', (state) => {
+      const chunks = state.groups.flatMap((group) => group.chunks)
+      return setVariables(withItem(state.env, chunks), {
+        split: chunks.length > state.inputCount,
+        chunkCount: chunks.length,
+        strategy: state.used.size > 0 ? [...state.used].join('+') : strategy.name,
+      })
+    }),
+  ]
+}
+
 export function createTokenSplitter(options: Partial<TokenSplitterOptions> = {}): TokenSplitter {
   const maxTokens = options.maxTokens
   const strategy = options.strategy ?? paragraphStrategy()
+  const stages = tokenSplitStages(strategy, maxTokens)
 
   const base = defineTool<string, string[]>({
     name: 'token-splitter',
@@ -152,33 +249,13 @@ export function createTokenSplitter(options: Partial<TokenSplitterOptions> = {})
       category(['splitter']),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string[]>> {
-      const inputs = env.items ?? [env.item]
-      const allChunks: string[] = []
-      const limit = maxTokens ?? resolveTunedNum('DEFAULT_MAX_TOKENS', DEFAULT_MAX_TOKENS, env, ctx)
-      const levels = fallbackLevels(limit)
-      const used = new Set<string>()
-
-      for (const input of inputs) {
-        if ((await countTokens(input)) <= limit) {
-          allChunks.push(input)
-          continue
-        }
-
-        used.add(strategy.name)
-        for (const chunk of await strategy.split(input)) {
-          if ((await countTokens(chunk)) <= limit) {
-            allChunks.push(chunk)
-          } else {
-            allChunks.push(...(await refineOversizedChunk(chunk, limit, levels, used)))
-          }
-        }
-      }
-
-      return setVariables(withItem(env, allChunks), {
-        split: allChunks.length > inputs.length,
-        chunkCount: allChunks.length,
-        strategy: used.size > 0 ? [...used].join('+') : strategy.name,
-      })
+      const chain = toolStageChain<Exchange<string>, Exchange<string[]>, ToolContext>(
+        'token-splitter',
+        ctx,
+        env.id,
+        ...stages,
+      )
+      return chain(env, ctx)
     },
   })
 
@@ -282,44 +359,95 @@ function chapterBody(doc: ChapterDocNode): string {
   return meaningfulBody(doc).join('\n\n')
 }
 
+/** Chapter document handed to the `series-split` chain, before any stage has run. */
+interface SeriesSource {
+  markdown: string
+  options: SeriesSplitOptions
+  env: Exchange<unknown>
+}
+interface SeriesDoc extends SeriesSource {
+  doc: ChapterDocNode
+}
+interface SeriesBody extends SeriesDoc {
+  /** Meaningful body (no frontmatter, headings or decorative lines), as `emit` sees it. */
+  body: string
+}
+interface SeriesPlan extends SeriesBody {
+  /** Parts to cut the body into; `< 2` (tiny body, or a denied `shouldSplit`) keeps it whole. */
+  target: number
+}
+interface SeriesCut extends SeriesPlan {
+  /** Body pieces; empty when the chapter stays whole. */
+  pieces: string[]
+}
+
+/**
+ * The series pipeline as named stages: `parse` (chapter doc) → `body` (meaningful text) →
+ * `plan` (part count and the `shouldSplit` gate) → `partition` (sentence-safe pieces) →
+ * `emit` (numbered part documents). Both the `series://` splitter and the `series-split` tool
+ * run it, so a checkpoint or metric can tell which phase of a split a run reached.
+ */
+const seriesSplitStages: [
+  Stage<SeriesSource, SeriesDoc, SplitterContext | undefined>,
+  Stage<SeriesDoc, SeriesBody, SplitterContext | undefined>,
+  Stage<SeriesBody, SeriesPlan, SplitterContext | undefined>,
+  Stage<SeriesPlan, SeriesCut, SplitterContext | undefined>,
+  Stage<SeriesCut, SeriesSplitResult, SplitterContext | undefined>,
+] = [
+  defineStage<SeriesSource, SeriesDoc, SplitterContext | undefined>('parse', (source) => ({
+    ...source,
+    doc: readChapterDoc(source.markdown),
+  })),
+  defineStage<SeriesDoc, SeriesBody, SplitterContext | undefined>('body', (parsed) => ({
+    ...parsed,
+    body: chapterBody(parsed.doc),
+  })),
+  defineStage<SeriesBody, SeriesPlan, SplitterContext | undefined>('plan', (s, ctx) => {
+    const parts = resolveParts(s.body.length, s.options, s.env, ctx)
+    const denied = parts >= 2 && s.options.shouldSplit && !s.options.shouldSplit(s.doc)
+    return { ...s, target: parts < 2 || denied ? 0 : parts }
+  }),
+  defineStage<SeriesPlan, SeriesCut, SplitterContext | undefined>('partition', (s) => ({
+    ...s,
+    // Paragraph-first, sentence-safe partition from core text-split (balanced: each part gets
+    // approximately body.length / target characters). The last sentence of a piece always
+    // stays whole, and whole paragraphs are preferred when there are enough.
+    pieces: s.target < 2 ? [] : splitReadableParts(s.body, s.target),
+  })),
+  defineStage<SeriesCut, SeriesSplitResult, SplitterContext | undefined>('emit', async (s) => {
+    if (s.pieces.length < 2) return { parts: [s.markdown], split: false }
+    const series = s.doc.series ?? s.doc.chapter.title
+    const parts = await Promise.all(
+      s.pieces.map((piece, index) => {
+        const chapter = s.doc.chapter.toChapter()
+        chapter.title = `${s.doc.chapter.title} ${index + 1}`
+        chapter.content = piece
+        return writeChapterDoc({
+          number: s.doc.number,
+          series,
+          warnings: s.doc.warnings.map((warning) => ({ ...warning })),
+          meta: s.doc.meta ? { ...s.doc.meta } : undefined,
+          chapter,
+        })
+      }),
+    )
+    return { parts, split: true, series }
+  }),
+]
+
 async function splitSeriesMarkdown(
   markdown: string,
   options: SeriesSplitOptions,
   env: Exchange<unknown>,
   ctx?: SplitterContext,
 ): Promise<SeriesSplitResult> {
-  const doc = readChapterDoc(markdown)
-  const body = chapterBody(doc)
-  const parts = resolveParts(body.length, options, env, ctx)
-  if (parts < 2 || (options.shouldSplit && !options.shouldSplit(doc))) {
-    return { parts: [markdown], split: false }
-  }
-
-  // Paragraph-first, sentence-safe partition from core text-split (balanced: each part gets
-  // approximately body.length / parts characters). The last sentence of a piece always
-  // stays whole, and whole paragraphs are preferred when there are enough.
-  const bodyParts = splitReadableParts(body, parts)
-  if (bodyParts.length < 2) {
-    return { parts: [markdown], split: false }
-  }
-
-  const series = doc.series ?? doc.chapter.title
-  const output = await Promise.all(
-    bodyParts.map((body, index) => {
-      const chapter = doc.chapter.toChapter()
-      chapter.title = `${doc.chapter.title} ${index + 1}`
-      chapter.content = body
-      return writeChapterDoc({
-        number: doc.number,
-        series,
-        warnings: doc.warnings.map((warning) => ({ ...warning })),
-        meta: doc.meta ? { ...doc.meta } : undefined,
-        chapter,
-      })
-    }),
+  const chain = toolStageChain<SeriesSource, SeriesSplitResult, SplitterContext | undefined>(
+    'series-split',
+    ctx,
+    env.id,
+    ...seriesSplitStages,
   )
-
-  return { parts: output, split: true, series }
+  return chain({ markdown, options, env }, ctx)
 }
 
 function textItem(env: Exchange<unknown>): string {

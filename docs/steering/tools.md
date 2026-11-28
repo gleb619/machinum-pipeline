@@ -22,6 +22,28 @@ variables (`llm`, `prompts`, `context`, `schemaDocLlm`) also accept the legacy `
 **Persistence.** Put anything that must survive pause/resume/dead-letter in a variable; `meta` is in-flight
 only and is not written to dead-letter entries or `jsonl://` targets. Ephemeral variables are in-flight too.
 
+## Staging built-in tools (`wrap()` chains)
+
+Multi-phase built-in tools run `invoke` as a `wrap()` chain of named `defineStage()` stages (`@mt/core`),
+which makes the phases **inside** a tool interceptable: metrics (`stepType: 'stage'`) and checkpoints land
+per stage instead of only between tools. Custom/user tools stay on plain `defineTool`.
+
+- Build the chain per invoke with `toolStageChain()` (`src/core/stage-chain.ts`): it attaches
+  `stageMetricsInterceptor` to `ctx.run.metrics` and is a no-op when a context carries no recorder.
+  Interceptors live on the chain object, so a chain cached on the tool would mix every run's identity
+  into every stage event.
+- Stages are plain immutable values, so they are built once (module level or factory scope); each takes
+  `(payload, ctx)` and returns the next payload. No early exit — a gate sets a flag that later stages
+  pass through (`series-split`: `plan` denies, `partition` yields nothing).
+- A failing stage throws `StageError` (`chain`, `stage`, `index`, `path`, original as `cause`); the
+  runner's retry duck-typing reads `retryable`/`retryAfterMs` through it. Tools that record a failure
+  into a variable unwrap with `stageErrorMessage()` so their output is unchanged.
+- Staged: `token-splitter`, `series-split` (`normalization/text-splitter.ts`), `chunk-split`,
+  `chunk-clean` (`normalization/token-splitter.ts`), `split-chapter`, `write-split-outputs`,
+  `chapter-part-splitter` (`normalization/chapter-split.ts`), `md-formatter` (`modification/md-formatter.ts`).
+- Tests: `src/core/stage-chain.test.ts`, `src/normalization/text-splitter.stages.test.ts`,
+  `tests/md-formatter.test.ts`. Core API: [core/wrap.md](core/wrap.md).
+
 ## Sections
 
 - [catalogue](tools/catalogue.md) — tool catalogue and programmatic aliases

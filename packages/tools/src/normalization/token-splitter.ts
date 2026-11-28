@@ -1,5 +1,14 @@
-import { category, defineTool, setVariables, tool, useCase, withItem, withMeta } from '@mt/core'
-import type { Exchange, ToolContext, Variable } from '@mt/core'
+import {
+  category,
+  defineStage,
+  defineTool,
+  setVariables,
+  tool,
+  useCase,
+  withItem,
+  withMeta,
+} from '@mt/core'
+import type { Exchange, Stage, ToolContext, Variable } from '@mt/core'
 import {
   DEFAULT_CHUNK_SEPARATOR,
   DEFAULT_CHUNK_TARGET,
@@ -13,6 +22,7 @@ import {
 } from '@mt/core'
 import { CHARS_PER_TOKEN_HEURISTIC } from '@mt/core'
 import { readCtx } from '../core/llm-config.js'
+import { toolStageChain } from '../core/stage-chain.js'
 import { resolveTunedNum } from '../resolve-constants.js'
 
 export {
@@ -76,9 +86,53 @@ export interface ChunkCleanOptions {
   separator?: string
 }
 
+/** Text threaded through the chunk chains, together with the envelope it came from. */
+interface ChunkState {
+  env: Exchange<string>
+  text: string
+}
+interface ChunkCounted extends ChunkState {
+  /** Separator-delimited chunks in `text`. */
+  chunkCount: number
+}
+
+/** Shared tail of both chunk chains: count the fixated chunks, then stamp the envelope. */
+function chunkTailStages(
+  separator: string,
+): [
+  Stage<ChunkState, ChunkCounted, ToolContext>,
+  Stage<ChunkCounted, Exchange<string>, ToolContext>,
+] {
+  return [
+    defineStage<ChunkState, ChunkCounted, ToolContext>('count', (s) => ({
+      ...s,
+      chunkCount: parseChunks(s.text, separator).length,
+    })),
+    defineStage<ChunkCounted, Exchange<string>, ToolContext>('emit', (s) =>
+      withMeta(
+        setVariables(withItem(s.env, s.text), {
+          [VAR_CHUNK_COUNT]: s.chunkCount,
+          [VAR_CHUNK_SEPARATOR]: separator,
+        }),
+        { chunkCount: s.chunkCount },
+      ),
+    ),
+  ]
+}
+
 /** Create a chunk-clean tool with a fixed separator. */
 export function createChunkClean(options: ChunkCleanOptions = {}) {
   const separator = options.separator ?? DEFAULT_CHUNK_SEPARATOR
+  const stages: [
+    Stage<ChunkState, ChunkState, ToolContext>,
+    ...ReturnType<typeof chunkTailStages>,
+  ] = [
+    defineStage<ChunkState, ChunkState, ToolContext>('strip', (s) => ({
+      ...s,
+      text: stripSeparators(s.text, separator),
+    })),
+    ...chunkTailStages(separator),
+  ]
   return defineTool<string, string>({
     name: 'chunk-clean',
     version: '1.0.0',
@@ -93,16 +147,14 @@ export function createChunkClean(options: ChunkCleanOptions = {}) {
       useCase('UC058'),
       category(['normalizer']),
     ],
-    async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<string>> {
-      const output = stripSeparators(env.item, separator)
-      const chunkCount = parseChunks(output, separator).length
-      return withMeta(
-        setVariables(withItem(env, output), {
-          [VAR_CHUNK_COUNT]: chunkCount,
-          [VAR_CHUNK_SEPARATOR]: separator,
-        }),
-        { chunkCount },
+    async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
+      const chain = toolStageChain<ChunkState, Exchange<string>, ToolContext>(
+        'chunk-clean',
+        ctx,
+        env.id,
+        ...stages,
       )
+      return chain({ env, text: env.item }, ctx)
     },
   })
 }
@@ -124,6 +176,20 @@ export function createChunkSplit(options: ChunkSplitOptions = {}) {
   const separator = options.separator ?? DEFAULT_CHUNK_SEPARATOR
   const reuse = options.reuse ?? true
   const count = options.count ?? heuristicTokenCount
+  const stages: [
+    Stage<ChunkState, ChunkState, ToolContext>,
+    ...ReturnType<typeof chunkTailStages>,
+  ] = [
+    defineStage<ChunkState, ChunkState, ToolContext>('split', (s, ctx) => {
+      if (reuse && hasSeparators(s.text, separator)) return s
+      const targetTokens = resolveChunkSize(s.env, ctx, options)
+      return {
+        ...s,
+        text: joinChunks(splitIntoChunks(s.text, { targetTokens, count }), separator),
+      }
+    }),
+    ...chunkTailStages(separator),
+  ]
   return defineTool<string, string>({
     name: 'chunk-split',
     version: '1.0.0',
@@ -140,22 +206,13 @@ export function createChunkSplit(options: ChunkSplitOptions = {}) {
       category(['splitter']),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
-      const input = env.item
-      let output: string
-      if (reuse && hasSeparators(input, separator)) {
-        output = input
-      } else {
-        const targetTokens = resolveChunkSize(env, ctx, options)
-        output = joinChunks(splitIntoChunks(input, { targetTokens, count }), separator)
-      }
-      const chunkCount = parseChunks(output, separator).length
-      return withMeta(
-        setVariables(withItem(env, output), {
-          [VAR_CHUNK_COUNT]: chunkCount,
-          [VAR_CHUNK_SEPARATOR]: separator,
-        }),
-        { chunkCount },
+      const chain = toolStageChain<ChunkState, Exchange<string>, ToolContext>(
+        'chunk-split',
+        ctx,
+        env.id,
+        ...stages,
       )
+      return chain({ env, text: env.item }, ctx)
     },
   })
 }

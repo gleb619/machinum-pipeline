@@ -4,6 +4,7 @@ import { splitTargetChars } from '@mt/common'
 import {
   batchMembersOf,
   category,
+  defineStage,
   defineTool,
   getVariable,
   hasSeparators,
@@ -14,8 +15,9 @@ import {
   tool,
   withItem,
 } from '@mt/core'
-import type { Exchange, ToolContext } from '@mt/core'
+import type { Exchange, Stage, ToolContext } from '@mt/core'
 import { appendMdOutput } from '../core/md-outputs.js'
+import { toolStageChain } from '../core/stage-chain.js'
 import type { StatsArtifact } from './chapter-stats.js'
 import { createSeriesSplitTool } from './text-splitter.js'
 import { resolveTranslateBudget } from './translation-stage/config.js'
@@ -179,9 +181,20 @@ function resolveStatsPath(options: SplitChapterToolOptions, ctx: ToolContext): s
   )
 }
 
+/** Chapter identity read from the envelope, before the series splitter runs. */
+interface SplitChapterHead {
+  env: Exchange<string>
+  orig: number
+  title: string
+}
+interface SplitChapterParts extends SplitChapterHead {
+  parts: string[]
+}
+
 /**
  * Per-chapter stage: run the series splitter pinned to the book threshold and record
- * `{ orig, title, parts }`.
+ * `{ orig, title, parts }`. The chain names the three phases: `detect` (chapter number and
+ * H1), `split` (stats-pinned series split), `record` (the {@link SplitUnit} variable).
  */
 export function createSplitChapterTool(options: SplitChapterToolOptions = {}) {
   let cachedSplitter: ReturnType<typeof createSeriesSplitTool> | undefined
@@ -191,6 +204,29 @@ export function createSplitChapterTool(options: SplitChapterToolOptions = {}) {
     })
     return cachedSplitter
   }
+
+  const stages: [
+    Stage<Exchange<string>, SplitChapterHead, ToolContext>,
+    Stage<SplitChapterHead, SplitChapterParts, ToolContext>,
+    Stage<SplitChapterParts, Exchange<string[]>, ToolContext>,
+  ] = [
+    defineStage<Exchange<string>, SplitChapterHead, ToolContext>('detect', (env) => ({
+      env,
+      orig: Number(env.meta.chapterNum ?? 0),
+      title: headingOf(env.item),
+    })),
+    defineStage<SplitChapterHead, SplitChapterParts, ToolContext>('split', async (s, ctx) => ({
+      ...s,
+      parts: (await splitter(ctx).invoke(s.env, ctx)).item.map(String),
+    })),
+    defineStage<SplitChapterParts, Exchange<string[]>, ToolContext>('record', (s) =>
+      setVariable(withItem(s.env, s.parts), VAR_SPLIT_UNIT, {
+        orig: s.orig,
+        title: s.title,
+        parts: s.parts,
+      }),
+    ),
+  ]
 
   return defineTool<string, string[]>({
     name: 'split-chapter',
@@ -206,19 +242,73 @@ export function createSplitChapterTool(options: SplitChapterToolOptions = {}) {
       category(['splitter']),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string[]>> {
-      const orig = Number(env.meta.chapterNum ?? 0)
-      const title = headingOf(env.item)
-      const split = await splitter(ctx).invoke(env, ctx)
-      const parts = split.item.map(String)
-      return setVariable(withItem(env, parts), VAR_SPLIT_UNIT, { orig, title, parts })
+      const chain = toolStageChain<Exchange<string>, Exchange<string[]>, ToolContext>(
+        'split-chapter',
+        ctx,
+        env.id,
+        ...stages,
+      )
+      return chain(env, ctx)
     },
   })
 }
 
+/** Batch envelope plus the split units collected from its members. */
+interface SplitUnits {
+  env: Exchange<unknown>
+  units: SplitUnit[]
+}
+interface SplitPlanned extends SplitUnits {
+  plan: SplitPlan
+}
+
 /**
  * Aggregation stage: renumber the book and emit `schema/chapter-map.json` (plus
- * `split/chapter<id>.md` only when at least one chapter was split).
+ * `split/chapter<id>.md` only when at least one chapter was split). Chain phases:
+ * `collect` (units from the batch members), `plan` (renumber), `emit` (write intents).
  */
+const writeSplitStages: [
+  Stage<Exchange<unknown>, SplitUnits, ToolContext>,
+  Stage<SplitUnits, SplitPlanned, ToolContext>,
+  Stage<SplitPlanned, Exchange<unknown>, ToolContext>,
+] = [
+  defineStage<Exchange<unknown>, SplitUnits, ToolContext>('collect', (env) => {
+    const members = batchMembersOf<unknown>(env) ?? []
+    const units = members
+      .map((member) => getVariable<SplitUnit>(member, VAR_SPLIT_UNIT))
+      .filter((unit): unit is SplitUnit => unit !== undefined)
+    if (units.length === 0) {
+      throw new Error(
+        'write-split-outputs: no chapter units in the batch (split stage did not run)',
+      )
+    }
+    return { env, units }
+  }),
+  defineStage<SplitUnits, SplitPlanned, ToolContext>('plan', (s) => ({
+    ...s,
+    plan: planSplit(s.units),
+  })),
+  defineStage<SplitPlanned, Exchange<unknown>, ToolContext>('emit', (s) => {
+    let out = withItem(s.env, '')
+    if (s.plan.split) {
+      for (const file of s.plan.files) {
+        out = appendMdOutput(out, {
+          name: 'split-chapter',
+          subdir: 'split',
+          filename: `chapter${file.id}.md`,
+          content: file.markdown,
+        })
+      }
+    }
+    return appendMdOutput(out, {
+      name: 'chapter-map',
+      subdir: 'schema',
+      filename: 'chapter-map.json',
+      content: serializeChapterMap(s.plan.map),
+    })
+  }),
+]
+
 export const writeSplitOutputs = defineTool<unknown, unknown>({
   name: 'write-split-outputs',
   version: '1.0.0',
@@ -232,35 +322,14 @@ export const writeSplitOutputs = defineTool<unknown, unknown>({
     }),
     category(['serializer']),
   ],
-  async invoke(env) {
-    const members = batchMembersOf<unknown>(env) ?? []
-    const units = members
-      .map((member) => getVariable<SplitUnit>(member, VAR_SPLIT_UNIT))
-      .filter((unit): unit is SplitUnit => unit !== undefined)
-    if (units.length === 0) {
-      throw new Error(
-        'write-split-outputs: no chapter units in the batch (split stage did not run)',
-      )
-    }
-
-    const plan = planSplit(units)
-    let out = withItem(env, '')
-    if (plan.split) {
-      for (const file of plan.files) {
-        out = appendMdOutput(out, {
-          name: 'split-chapter',
-          subdir: 'split',
-          filename: `chapter${file.id}.md`,
-          content: file.markdown,
-        })
-      }
-    }
-    return appendMdOutput(out, {
-      name: 'chapter-map',
-      subdir: 'schema',
-      filename: 'chapter-map.json',
-      content: serializeChapterMap(plan.map),
-    })
+  async invoke(env, ctx) {
+    const chain = toolStageChain<Exchange<unknown>, Exchange<unknown>, ToolContext>(
+      'write-split-outputs',
+      ctx,
+      env.id,
+      ...writeSplitStages,
+    )
+    return chain(env, ctx)
   },
 })
 
@@ -380,6 +449,19 @@ export function splitChapterFrontmatter(markdown: string): ChapterFrontmatterPar
   return { frontmatter: match[0], body: markdown.slice(match[0].length) }
 }
 
+/** Chapter document with its frontmatter separated from the body. */
+interface ChapterBody {
+  env: Exchange<string>
+  frontmatter: string
+  body: string
+}
+interface ChapterChunks extends ChapterBody {
+  /** Fixator parts of the body (`parseChunks` reuse or `splitChapterToParts` output). */
+  parts: string[]
+  /** True when the body already carried `---` separators and was reused as-is. */
+  reused: boolean
+}
+
 /**
  * Chunk-flow fixator: writes the chapter's budget-sized parts back into its body as
  * `---`-separated chunks, so the next run reuses the same boundaries instead of re-splitting.
@@ -390,8 +472,45 @@ export function splitChapterFrontmatter(markdown: string): ChapterFrontmatterPar
  *   on chunk 0 because the heading is part of the body.
  * - Output is one chapter envelope (no `items`) with `meta.chunkCount`; a second run is
  *   byte-identical because `parseChunks` + `joinChunks` are inverse on canonical chunk text.
+ * Chain phases: `frontmatter` (separate the YAML block), `parts` (reuse separators or split at
+ * the resolved budget), `emit` (chunk count, log line, reassembled body).
  */
 export function createChapterPartSplitter(options: ChapterPartSplitterOptions = {}) {
+  const stages: [
+    Stage<Exchange<string>, ChapterBody, ToolContext>,
+    Stage<ChapterBody, ChapterChunks, ToolContext>,
+    Stage<ChapterChunks, Exchange<string>, ToolContext>,
+  ] = [
+    defineStage<Exchange<string>, ChapterBody, ToolContext>('frontmatter', (env) => {
+      const { frontmatter, body } = splitChapterFrontmatter(env.item)
+      return { env, frontmatter, body }
+    }),
+    defineStage<ChapterBody, ChapterChunks, ToolContext>('parts', (s, ctx) => {
+      const reused = hasSeparators(s.body, '---')
+      if (reused) return { ...s, parts: parseChunks(s.body, '---'), reused }
+      const resolved = options.partChars ?? resolveTranslateBudget(ctx).partChars
+      const partChars = Math.floor(resolved)
+      if (!Number.isInteger(partChars) || partChars < 1) {
+        throw new Error(
+          `chapter-part-splitter: partChars must be a positive integer, got ${JSON.stringify(resolved)}`,
+        )
+      }
+      return { ...s, parts: splitChapterToParts(s.body, partChars), reused }
+    }),
+    defineStage<ChapterChunks, Exchange<string>, ToolContext>('emit', (s, ctx) => {
+      const chunkCount = s.parts.filter((part) => part.trim().length > 0).length
+      const chapterNum =
+        typeof s.env.meta.chapterNum === 'number'
+          ? s.env.meta.chapterNum
+          : Number(s.env.meta.chapterNum ?? 0)
+      ctx.run.logger.info(`[chunk] chapter=${chapterNum} parts=${chunkCount} reused=${s.reused}`)
+      return {
+        ...withItem(s.env, `${s.frontmatter}${joinChunks(s.parts, '---')}`),
+        meta: { ...s.env.meta, chapterNum, chunkCount },
+      }
+    }),
+  ]
+
   return defineTool<string, string>({
     name: 'chapter-part-splitter',
     version: '2.0.0',
@@ -406,31 +525,13 @@ export function createChapterPartSplitter(options: ChapterPartSplitterOptions = 
       category(['splitter']),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
-      const { frontmatter, body } = splitChapterFrontmatter(env.item)
-      const reused = hasSeparators(body, '---')
-      let parts: string[]
-      if (reused) {
-        parts = parseChunks(body, '---')
-      } else {
-        const resolved = options.partChars ?? resolveTranslateBudget(ctx).partChars
-        const partChars = Math.floor(resolved)
-        if (!Number.isInteger(partChars) || partChars < 1) {
-          throw new Error(
-            `chapter-part-splitter: partChars must be a positive integer, got ${JSON.stringify(resolved)}`,
-          )
-        }
-        parts = splitChapterToParts(body, partChars)
-      }
-      const chunkCount = parts.filter((part) => part.trim().length > 0).length
-      const chapterNum =
-        typeof env.meta.chapterNum === 'number'
-          ? env.meta.chapterNum
-          : Number(env.meta.chapterNum ?? 0)
-      ctx.run.logger.info(`[chunk] chapter=${chapterNum} parts=${chunkCount} reused=${reused}`)
-      return {
-        ...withItem(env, `${frontmatter}${joinChunks(parts, '---')}`),
-        meta: { ...env.meta, chapterNum, chunkCount },
-      }
+      const chain = toolStageChain<Exchange<string>, Exchange<string>, ToolContext>(
+        'chapter-part-splitter',
+        ctx,
+        env.id,
+        ...stages,
+      )
+      return chain(env, ctx)
     },
   })
 }
