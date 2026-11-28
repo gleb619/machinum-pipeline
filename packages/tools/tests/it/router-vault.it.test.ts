@@ -77,7 +77,7 @@ async function chat(client: LlmClient): Promise<string> {
     model: `${ENTRY}/${model}`,
     messages: [{ role: 'user', content: 'Reply with exactly: GPU OK' }],
     temperature: 0,
-    maxTokens: 16,
+    maxTokens: 256,
   })
   seen.push(JSON.stringify(res))
   expect(res.usage.completionTokens).toBeGreaterThan(0)
@@ -136,7 +136,7 @@ describe('router + vault GPU integration (keyless)', () => {
     expect(res.status).toBe(200)
     const ids = (JSON.parse(text) as { data: Array<{ id: string }> }).data.map((m) => m.id)
     expect(ids).toContain(`${ENTRY}/${model}`)
-  }, 30_000)
+  })
 
   it('token router: 401 without bearer, works with it, token never echoed', async () => {
     const h = await boot(TOKEN)
@@ -167,7 +167,7 @@ describe('router + vault GPU integration (keyless)', () => {
     expect((JSON.parse(okText) as { data: Array<{ id: string }> }).data.map((m) => m.id)).toContain(
       `${ENTRY}/${model}`,
     )
-  }, 30_000)
+  })
 
   it('responses and router log files contain no token', async () => {
     for (const body of seen) expect(body).not.toContain(TOKEN)

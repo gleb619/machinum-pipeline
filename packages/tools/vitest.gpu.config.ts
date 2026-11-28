@@ -7,7 +7,11 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     include: ['tests/it/**/*.it.test.ts'],
-    testTimeout: 30_000,
+    // A cold chat on the GPU server takes ~80 s (model reload); the globalSetup warmup keeps
+    // the model in VRAM so chats are warm, but the ceiling must survive a cold request.
+    testTimeout: 120_000,
+    hookTimeout: 120_000,
+    globalSetup: ['tests/it/global-setup.ts'],
     watch: false,
     bail: 1,
   },
