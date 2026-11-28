@@ -60,6 +60,7 @@ that forwards pipeline/tool/stage telemetry to external systems — WITHOUT coup
 ## Time
 
 Planned: 16h
+Estimated: 4h
 
 ## Done when
 
