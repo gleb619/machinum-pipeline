@@ -17,14 +17,14 @@ type SkillTarget = keyof typeof SKILL_TARGETS
 
 const USAGE = `Usage: mt skill [options]
 
-Print the embedded agent skill (SKILL.md) for this mt version to stdout.
+Print the bundled agent skill (SKILL.md) for this mt version to stdout.
 
 Options:
   --out <file>        Write the skill to <file> (atomic, parent dirs created)
   --install [dir]     Write <dir>/SKILL.md (default dir: ${SKILL_TARGETS.agents})
   --target <name>     With --install: preset dir (${Object.keys(SKILL_TARGETS).join('|')})
   --force             Overwrite an existing file
-  --path              Print the skill version and where the embedded copy came from
+  --path              Print the skill version and where the bundled copy came from
   -h, --help          Show this help
 
 Examples:
@@ -121,7 +121,7 @@ async function writeSkill(file: string, force: boolean): Promise<void> {
 }
 
 /**
- * `mt skill` - print or install the agent skill embedded at build time from docs/SKILL.md.
+ * `mt skill` - print or install the agent skill bundled at build time from docs/SKILL.md.
  * stdout carries only the skill content; every notice goes to stderr.
  */
 export async function skillCommand(args: string[]): Promise<void> {
@@ -132,7 +132,7 @@ export async function skillCommand(args: string[]): Promise<void> {
       return
     }
     if (options.path) {
-      console.log(`${SKILL_SOURCE} (embedded at build time) skill-version ${SKILL_VERSION}`)
+      console.log(`${SKILL_SOURCE} (bundled at build time) skill-version ${SKILL_VERSION}`)
       return
     }
     if (options.out) {

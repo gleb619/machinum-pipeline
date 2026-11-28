@@ -3,17 +3,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  DEFAULT_EMBED_PASSWORD,
-  DEFAULT_EMBED_WARNING,
-  createEmbedStore,
+  DEFAULT_SECRET_PASSWORD,
+  DEFAULT_SECRET_WARNING,
+  createSecretStore,
   generateMasterKey,
-  getEmbedSecret,
+  getSecret,
   masterKeyStatus,
-  resetEmbedCache,
-  resetEmbedDefaultWarning,
   resetMasterKeyWarnings,
+  resetSecretDefaultWarning,
+  resetSecretStoreCache,
   resolveMasterKey,
-  setEmbedSecret,
+  setSecret,
   writeMasterKeyFile,
 } from '../src/secrets.js'
 
@@ -31,9 +31,9 @@ describe('master key', () => {
     await mkdir(home, { recursive: true })
     projectKey = join(project, '.mt', 'master.key')
     userKey = join(home, 'master.key')
-    env = { MT_PROJECT_ROOT: project, MT_HOME: home, MT_EMBED_PATH: join(dir, 'store.json') }
-    resetEmbedCache()
-    resetEmbedDefaultWarning()
+    env = { MT_PROJECT_ROOT: project, MT_HOME: home, MT_SECRETS_PATH: join(dir, 'store.json') }
+    resetSecretStoreCache()
+    resetSecretDefaultWarning()
     resetMasterKeyWarnings()
   })
 
@@ -68,9 +68,13 @@ describe('master key', () => {
     await chmod(userKey, 0o600)
 
     expect(
-      await resolveMasterKey({ ...env, MT_EMBED_PASSWORD: 'e', MT_EMBED_PASSWORD_FILE: pwFile }),
+      await resolveMasterKey({
+        ...env,
+        MT_SECRETS_PASSWORD: 'e',
+        MT_SECRETS_PASSWORD_FILE: pwFile,
+      }),
     ).toMatchObject({ source: 'env', password: 'e' })
-    expect(await resolveMasterKey({ ...env, MT_EMBED_PASSWORD_FILE: pwFile })).toMatchObject({
+    expect(await resolveMasterKey({ ...env, MT_SECRETS_PASSWORD_FILE: pwFile })).toMatchObject({
       source: 'env-file',
       password: 'from-file',
     })
@@ -103,23 +107,23 @@ describe('master key', () => {
 
   it('seals the store under the project key file, not the default', async () => {
     await writeMasterKeyFile(projectKey)
-    await createEmbedStore({ path: env.MT_EMBED_PATH }, env)
-    await setEmbedSecret({ name: 'K', secret: 'sk-1' }, {}, env)
-    resetEmbedCache()
-    expect((await getEmbedSecret('K', env)).secret).toBe('sk-1')
+    await createSecretStore({ path: env.MT_SECRETS_PATH }, env)
+    await setSecret({ name: 'K', secret: 'sk-1' }, {}, env)
+    resetSecretStoreCache()
+    expect((await getSecret('K', env)).secret).toBe('sk-1')
     // wrong source (default password) cannot open it
     const other = { ...env, MT_PROJECT_ROOT: join(dir, 'elsewhere') }
-    resetEmbedCache()
+    resetSecretStoreCache()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await expect(getEmbedSecret('K', other)).rejects.toThrow('wrong master password')
+    await expect(getSecret('K', other)).rejects.toThrow('wrong master password')
   })
 
   it('default fallback warning suggests master-key generate', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await createEmbedStore({ path: env.MT_EMBED_PATH }, env)
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining(DEFAULT_EMBED_WARNING))
-    expect(DEFAULT_EMBED_WARNING).toContain('mt vault master-key generate')
-    expect(DEFAULT_EMBED_PASSWORD).toBeTruthy()
+    await createSecretStore({ path: env.MT_SECRETS_PATH }, env)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(DEFAULT_SECRET_WARNING))
+    expect(DEFAULT_SECRET_WARNING).toContain('mt vault master-key generate')
+    expect(DEFAULT_SECRET_PASSWORD).toBeTruthy()
   })
 
   it('status reports the source and path without the key', async () => {

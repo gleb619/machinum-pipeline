@@ -130,7 +130,7 @@ is 24 998, not 25 362).
 
 | Tool | ★ | Notes |
 | --- | --- | --- |
-| `github.com/bfsujason/bertalign` | 167 | LaBSE embeddings + two-step DP; built for literary texts where 1-to-many mappings are normal |
+| `github.com/bfsujason/bertalign` | 167 | LaBSE sentence vectors + two-step DP; built for literary texts where 1-to-many mappings are normal |
 | `github.com/thompsonb/vecalign` | 204 | linear-time Vecalign reimplementation; good for large corpora |
 | `github.com/danielvarga/hunalign` | 132 | dictionary-based, fast, still fine for clean sentence-per-line input |
 | `github.com/xy-cypher/LF-aligner` | 4 | Perl, translator-facing GUI; not for pipelines |

@@ -65,15 +65,15 @@ function resolveBareSpecifier(
 /**
  * Inside a `bun build --compile` binary there is no node_modules, so user pipelines that do
  * `import ... from 'mt'` would fail to resolve. Register virtual modules that point at the
- * copies embedded in the binary (same instances the CLI/Runner uses, so URI registry and
+ * copies bundled in the binary (same instances the CLI/Runner uses, so URI registry and
  * class identity are shared). No-op under Node.
  *
  * `zod` is registered as a fallback only: a project that ships its own copy gets it (the
- * pipeline loader resolves it per importer), a project without one gets the embedded copy.
+ * pipeline loader resolves it per importer), a project without one gets the bundled copy.
  *
  * Returns true when the plugin was registered.
  */
-export function registerEmbeddedModules(): boolean {
+export function registerBundledModules(): boolean {
   const bun = (globalThis as { Bun?: BunLike }).Bun
   if (!bun || typeof bun.plugin !== 'function') return false
 
@@ -93,7 +93,7 @@ export function registerEmbeddedModules(): boolean {
   }
 
   bun.plugin({
-    name: 'mt-embedded',
+    name: 'mt-bundled',
     setup(build) {
       for (const [spec, exports] of Object.entries(specs)) {
         build.module(spec, () => ({ exports, loader: 'object' }))

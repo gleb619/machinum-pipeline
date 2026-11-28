@@ -4,8 +4,8 @@
 //             bun-darwin-x64 | bun-darwin-arm64 | bun-windows-x64   (default: host)
 //   --outfile default: dist/bin/mt (host) or dist/bin/mt-<os>-<arch>[-musl][.exe] (with --target)
 //   --all     build the host binary and every cross target
-// Requires `pnpm build` first (bundles dist/bin.js and embeds dist/ui, the admin UI build).
-// Includes `mt serve`: h3 admin API + bun:sqlite + embedded UI (no node/node_modules needed).
+// Requires `pnpm build` first (bundles dist/bin.js and bundles dist/ui, the admin UI build).
+// Includes `mt serve`: h3 admin API + bun:sqlite + bundled UI (no node/node_modules needed).
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -43,8 +43,8 @@ function* walk(dir: string): Generator<string> {
   }
 }
 
-// Generated entry: registers the embedded admin UI (URL path -> embedded file) before the CLI starts.
-function embedAssets(dir: string, globalName: string, genFile: string): string {
+// Generated entry: registers the bundled admin UI (URL path -> bundled file) before the CLI starts.
+function bundleAssets(dir: string, globalName: string, genFile: string): string {
   let files: string[] = []
   try {
     files = [...walk(dir)]
@@ -60,9 +60,9 @@ function embedAssets(dir: string, globalName: string, genFile: string): string {
   return genFile
 }
 
-embedAssets(join(dist, 'ui'), '__MT_UI__', 'ui-embedded.gen.js')
+bundleAssets(join(dist, 'ui'), '__MT_UI__', 'ui-bundled.gen.js')
 const entry = join(dist, 'bin-entry.gen.js')
-writeFileSync(entry, "import './ui-embedded.gen.js'\nimport './bin.js'\n")
+writeFileSync(entry, "import './ui-bundled.gen.js'\nimport './bin.js'\n")
 
 // Not bundled into the binary:
 // - `openai` / `@anthropic-ai/sdk` — the official SDK transports are optional; the tools fall back
@@ -113,4 +113,4 @@ if (argv.includes('--all')) {
   await buildFor(target, outfile)
 }
 
-for (const f of ['ui-embedded.gen.js', 'bin-entry.gen.js']) rmSync(join(dist, f), { force: true })
+for (const f of ['ui-bundled.gen.js', 'bin-entry.gen.js']) rmSync(join(dist, f), { force: true })

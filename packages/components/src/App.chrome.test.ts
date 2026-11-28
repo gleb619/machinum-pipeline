@@ -565,7 +565,7 @@ describe('App chrome', () => {
       pipelineName: 'stats',
       input: { item: 'hi', meta: {}, variables: [{ name: 'tag', value: '' }] },
     })
-    // The result stays in the drawer (which embeds the tool-run view).
+    // The result stays in the drawer (which renders the tool-run view).
     expect(wrapper.find('[data-testid="graph-run-dialog-summary"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="tool-run-view"]').exists()).toBe(true)
 

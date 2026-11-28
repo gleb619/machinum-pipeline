@@ -3,8 +3,8 @@ import {
   DEFAULT_REMOTE_SYNC,
   isSecretRef,
   readMtConfig,
-  resolveEmbedValue,
   resolveProjectId,
+  resolveSecretValue,
 } from '@mt/core'
 import { resolveKeepassValue, resolveVltValue } from '@mt/plugins'
 import { normalizeBaseUrl } from './http.js'
@@ -37,7 +37,7 @@ export async function resolveRemoteConfig(
 /**
  * A `--token-ref` / `remote.tokenRef` bare value names an env var (plaintext never allowed there);
  * a bare `MT_SERVE_TOKEN` value IS the token, as the server's `resolveServeToken()` reads it.
- * `env:` and `vlt:` / `keepass:` / `embed:` refs resolve identically for both sources.
+ * `env:` and `vlt:` / `keepass:` / `secrets:` refs resolve identically for both sources.
  */
 async function resolveToken(value: string, bareValueIsEnvName: boolean): Promise<string> {
   if (value.startsWith('env:')) {
@@ -49,7 +49,7 @@ async function resolveToken(value: string, bareValueIsEnvName: boolean): Promise
   if (isSecretRef(value)) {
     let resolved = await resolveVltValue(value, process.env)
     resolved = await resolveKeepassValue(resolved, process.env)
-    return resolveEmbedValue(resolved, process.env)
+    return resolveSecretValue(resolved, process.env)
   }
   if (!bareValueIsEnvName) return value
   const secret = process.env[value]?.trim()

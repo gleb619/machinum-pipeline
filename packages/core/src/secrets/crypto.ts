@@ -1,21 +1,25 @@
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto'
 
 /**
- * Store format v2 (keyring, envelope encryption): the master password (scrypt) unlocks a
+ * Store format v3 (keyring, envelope encryption): the master password (scrypt) unlocks a
  * keyring of named 256-bit ENCRYPTION keys (`kid`); each secret is sealed with AES-256-GCM
  * under one of those keys and records its `kid`, so different secrets can use different
  * keys and a key can be rotated or retired. Terminology: "master password" unlocks the store,
  * "encryption key" (kid) encrypts secrets, "secret" is the stored value (API key, token).
  *
+ * v3 renamed the backend (refs, env vars, file name) and the AAD strings with it, so a v2
+ * store cannot be opened; its secrets must be added again.
+ *
  * Errors name the path and entry only — never a password, encryption key or secret value.
  */
 
-const KEYRING_AAD = Buffer.from('mt-embed-v2-keyring', 'ascii')
-const SECRET_AAD_PREFIX = 'mt-embed-v2-secret'
-const EMBED_KDF_N = 16384
-const EMBED_KDF_R = 8
-const EMBED_KDF_P = 1
-const EMBED_MAXMEM = 64 * 1024 * 1024
+const KEYRING_AAD = Buffer.from('mt-secrets-v3-keyring', 'ascii')
+const SECRET_AAD_PREFIX = 'mt-secrets-v3-secret'
+const STORE_VERSION = 3
+const SECRET_KDF_N = 16384
+const SECRET_KDF_R = 8
+const SECRET_KDF_P = 1
+const SECRET_MAXMEM = 64 * 1024 * 1024
 
 export interface KeyRecord {
   /** base64 256-bit encryption key */
@@ -50,7 +54,7 @@ export interface StoreData {
   secrets: Record<string, StoredSecret>
 }
 
-export interface EmbedEnvelope {
+export interface SecretEnvelope {
   version: number
   kdf: string
   n: number
@@ -65,10 +69,10 @@ export interface EmbedEnvelope {
 
 export function deriveKey(password: string, salt: Buffer): Buffer {
   return scryptSync(password, salt, 32, {
-    N: EMBED_KDF_N,
-    r: EMBED_KDF_R,
-    p: EMBED_KDF_P,
-    maxmem: EMBED_MAXMEM,
+    N: SECRET_KDF_N,
+    r: SECRET_KDF_R,
+    p: SECRET_KDF_P,
+    maxmem: SECRET_MAXMEM,
   })
 }
 
@@ -76,21 +80,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export function validateEnvelope(data: unknown, path: string): EmbedEnvelope {
+export function validateEnvelope(data: unknown, path: string): SecretEnvelope {
   const fail = (msg: string): never => {
-    throw new Error(`Invalid embedded store ${path}: ${msg}`)
+    throw new Error(`Invalid secrets store ${path}: ${msg}`)
   }
   if (!isRecord(data)) fail('expected a JSON object')
   const env = data as Record<string, unknown>
-  if (env.version !== 2) fail('"version" must be 2')
+  if (env.version !== STORE_VERSION) {
+    fail(
+      `"version" must be ${STORE_VERSION}: a v2 store predates the secrets rename, run \`mt vault secrets-init\` and add its secrets again`,
+    )
+  }
   if (env.kdf !== 'scrypt') fail('"kdf" must be "scrypt"')
   for (const key of ['n', 'r', 'p'] as const) {
     if (typeof env[key] !== 'number' || !Number.isInteger(env[key]) || (env[key] as number) <= 0) {
       fail(`"${key}" must be a positive integer`)
     }
   }
-  if (env.n !== EMBED_KDF_N || env.r !== EMBED_KDF_R || env.p !== EMBED_KDF_P) {
-    fail(`"n"/"r"/"p" must be ${EMBED_KDF_N}/${EMBED_KDF_R}/${EMBED_KDF_P} (fixed KDF parameters)`)
+  if (env.n !== SECRET_KDF_N || env.r !== SECRET_KDF_R || env.p !== SECRET_KDF_P) {
+    fail(
+      `"n"/"r"/"p" must be ${SECRET_KDF_N}/${SECRET_KDF_R}/${SECRET_KDF_P} (fixed KDF parameters)`,
+    )
   }
   for (const key of ['salt', 'iv', 'tag', 'ciphertext'] as const) {
     if (typeof env[key] !== 'string') fail(`"${key}" must be a base64 string`)
@@ -104,13 +114,13 @@ export function validateEnvelope(data: unknown, path: string): EmbedEnvelope {
       }
     }
   }
-  return env as unknown as EmbedEnvelope
+  return env as unknown as SecretEnvelope
 }
 
 /** One sanitized error for every decrypt/parse failure — never echoes password or content. */
 export function openFailure(path: string): Error {
   return new Error(
-    `Cannot open embedded store ${path}: wrong master password, or a corrupted/tampered file`,
+    `Cannot open secrets store ${path}: wrong master password, or a corrupted/tampered file`,
   )
 }
 
@@ -140,7 +150,7 @@ function secretAad(name: string, kid: string): Buffer {
   return Buffer.from(`${SECRET_AAD_PREFIX}:${kid}:${name}`, 'utf-8')
 }
 
-export function unlockKeyring(envelope: EmbedEnvelope, password: string, path: string): Keyring {
+export function unlockKeyring(envelope: SecretEnvelope, password: string, path: string): Keyring {
   let data: unknown
   try {
     const key = deriveKey(password, Buffer.from(envelope.salt, 'base64'))
@@ -170,13 +180,13 @@ function wrapKeyring(keyring: Keyring, password: string) {
   }
 }
 
-export function buildEnvelope(store: StoreData, password: string): EmbedEnvelope {
+export function buildEnvelope(store: StoreData, password: string): SecretEnvelope {
   return {
-    version: 2,
+    version: STORE_VERSION,
     kdf: 'scrypt',
-    n: EMBED_KDF_N,
-    r: EMBED_KDF_R,
-    p: EMBED_KDF_P,
+    n: SECRET_KDF_N,
+    r: SECRET_KDF_R,
+    p: SECRET_KDF_P,
     ...wrapKeyring(store.keyring, password),
     secrets: store.secrets,
   }
@@ -186,7 +196,7 @@ export function keyMaterial(keyring: Keyring, kid: string, name: string): Buffer
   const record = Object.hasOwn(keyring.keys, kid) ? keyring.keys[kid] : undefined
   if (record === undefined) {
     throw new Error(
-      `Embedded store secret "${name}" is sealed with encryption key "${kid}", which is not in the keyring`,
+      `Secrets store secret "${name}" is sealed with encryption key "${kid}", which is not in the keyring`,
     )
   }
   return Buffer.from(record.key, 'base64')
@@ -201,7 +211,7 @@ export function openSecret(keyring: Keyring, name: string, stored: StoredSecret)
     if (!isRecord(data) || typeof data.secret !== 'string') throw new Error('shape')
     return data as unknown as SecretPayload
   } catch {
-    throw new Error(`Embedded store secret "${name}" cannot be decrypted: corrupted or tampered`)
+    throw new Error(`Secrets store secret "${name}" cannot be decrypted: corrupted or tampered`)
   }
 }
 

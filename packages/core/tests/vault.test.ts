@@ -7,7 +7,7 @@ const { execFileMock } = vi.hoisted(() => ({ execFileMock: vi.fn() }))
 vi.mock('node:child_process', () => ({ execFile: execFileMock }))
 
 import { loadGlobalContext } from '../src/config.js'
-import { setEmbedSecret } from '../src/secrets.js'
+import { setSecret } from '../src/secrets.js'
 import type { Vault } from '../src/types.js'
 import {
   findPlaintextKeys,
@@ -199,12 +199,12 @@ describe('vault', () => {
   it('global context carries vault but excludes it from serialization', async () => {
     const saved = process.env.MT_VAULT
     const p = join(dir, 'v.json')
-    await write(p, { a: { provider: 'openai', apiKey: 'embed:a' } })
+    await write(p, { a: { provider: 'openai', apiKey: 'secrets:a' } })
     process.env.MT_VAULT = p
-    const savedEmbed = { path: process.env.MT_EMBED_PATH, pw: process.env.MT_EMBED_PASSWORD }
-    process.env.MT_EMBED_PATH = join(dir, 'store.embed.json')
-    process.env.MT_EMBED_PASSWORD = 'test-master'
-    await setEmbedSecret({ name: 'a', secret: SECRET })
+    const savedSecrets = { path: process.env.MT_SECRETS_PATH, pw: process.env.MT_SECRETS_PASSWORD }
+    process.env.MT_SECRETS_PATH = join(dir, 'store.secrets.json')
+    process.env.MT_SECRETS_PASSWORD = 'test-master'
+    await setSecret({ name: 'a', secret: SECRET })
     try {
       const ctx = await loadGlobalContext(join(dir, 'proj'))
       expect(ctx.vault?.entries.a?.apiKey).toBe(SECRET)
@@ -215,8 +215,8 @@ describe('vault', () => {
       if (saved === undefined) Reflect.deleteProperty(process.env, 'MT_VAULT')
       else process.env.MT_VAULT = saved
       for (const [key, value] of [
-        ['MT_EMBED_PATH', savedEmbed.path],
-        ['MT_EMBED_PASSWORD', savedEmbed.pw],
+        ['MT_SECRETS_PATH', savedSecrets.path],
+        ['MT_SECRETS_PASSWORD', savedSecrets.pw],
       ] as const) {
         if (value === undefined) Reflect.deleteProperty(process.env, key)
         else process.env[key] = value
@@ -231,20 +231,20 @@ describe('vault', () => {
       const err = (await loadVault(join(dir, 'proj'), env).catch((e: Error) => e)) as Error
       expect(err.message).toContain('entry "leaky"')
       expect(err.message).toContain('plaintext apiKey')
-      expect(err.message).toContain('embed:<name>')
+      expect(err.message).toContain('secrets:<name>')
       expect(err.message).not.toContain('SUPERSECRET')
     })
 
     it('rejects a plaintext member of apiKeys[]', async () => {
       const p = join(dir, 'proj', '.mt', 'vault.json')
-      await write(p, { pool: { provider: 'openai', apiKeys: ['embed:ok', SECRET] } })
+      await write(p, { pool: { provider: 'openai', apiKeys: ['secrets:ok', SECRET] } })
       const err = (await loadVault(join(dir, 'proj'), env).catch((e: Error) => e)) as Error
       expect(err.message).toContain('apiKeys[1]')
       expect(err.message).not.toContain('SUPERSECRET')
     })
 
-    it('treats vlt:/keepass:/embed: values as refs', () => {
-      for (const ref of ['vlt:a', 'keepass:b', 'embed:c']) expect(isSecretRef(ref)).toBe(true)
+    it('treats vlt:/keepass:/secrets: values as refs', () => {
+      for (const ref of ['vlt:a', 'keepass:b', 'secrets:c']) expect(isSecretRef(ref)).toBe(true)
       expect(isSecretRef(SECRET)).toBe(false)
       expect(isSecretRef('')).toBe(false)
     })

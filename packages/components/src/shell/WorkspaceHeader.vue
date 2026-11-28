@@ -74,7 +74,7 @@ function isActive(mode: UiMode): boolean {
 
     <EditorFooter
       v-if="props.editor"
-      :embedded="true"
+      :inline="true"
       :dirty="props.editor.footer.dirty"
       :saving="props.editor.footer.saving"
       :disabled="props.editor.footer.disabled"

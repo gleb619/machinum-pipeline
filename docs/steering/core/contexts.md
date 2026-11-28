@@ -87,7 +87,7 @@ Defaults and safety rules:
   (best effort, `.js`→`.ts` resolution included), and relative `jsonl://` / `md://` inputs declared by
   `.from(...)`. A user `remote.sync.include` list replaces that derivation; `exclude` is added on top.
 - Always excluded (and enforced server-side): `.mt/`, `node_modules/`, `.git/`, `dist/`, `.env*`,
-  `vault.json`, `*.vault.json`, `*.kdbx`, `*.embed.json`, `*.key`, `*.pem`.
+  `vault.json`, `*.vault.json`, `*.kdbx`, `*.secrets.json`, `*.key`, `*.pem`.
   `.mt/runs/<id>/**` is allowed only for explicit output/pull manifests (`allowRunState`).
 - `projectId` defaults to `<slug-of-project-dir>-<first-8-of-sha256(abs-root)>`; `mt.json ->
   remote.projectId` overrides it. `resolveProjectId` rejects path separators/`..`.

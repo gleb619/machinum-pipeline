@@ -2,12 +2,12 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { atomicWriteFile } from '../atomic.js'
 import type {
-  EmbedEntryInfo,
-  EmbedSecret,
-  RekeyEmbedOptions,
-  RotateEmbedSecretOptions,
-  SetEmbedSecretInput,
-  SetEmbedSecretOptions,
+  RekeySecretStoreOptions,
+  RotateSecretOptions,
+  SecretEntry,
+  SecretEntryInfo,
+  SetSecretInput,
+  SetSecretOptions,
 } from '../types.js'
 import {
   type SecretPayload,
@@ -19,19 +19,19 @@ import {
 } from './crypto.js'
 import { activeKid, checkKid } from './keys.js'
 import {
-  EMBED_REF_PREFIX,
   type Env,
-  defaultEmbedPath,
-  embedDisabled,
-  isEmbedRef,
+  SECRET_REF_PREFIX,
+  defaultSecretStorePath,
+  isStoreRef,
   requirePassword,
+  secretsDisabled,
 } from './paths.js'
 import {
   cleanName,
   locate,
   openOrNewStore,
   openStore,
-  resetEmbedCache,
+  resetSecretStoreCache,
   writeStore,
 } from './store.js'
 
@@ -39,19 +39,19 @@ import {
  * Add a secret to the store; the store file (with a generated encryption key) is created on
  * first use. An existing name is an error unless `overwrite` is set.
  */
-export async function setEmbedSecret(
-  input: SetEmbedSecretInput,
-  options: SetEmbedSecretOptions = {},
+export async function setSecret(
+  input: SetSecretInput,
+  options: SetSecretOptions = {},
   env: Env = process.env,
 ): Promise<{ path: string; kid: string }> {
   const name = input.name.trim()
-  if (name === '') throw new Error('Embedded store entry name must be non-empty')
+  if (name === '') throw new Error('Secrets store entry name must be non-empty')
   const { path, password } = await locate(options, env)
   const store = await openOrNewStore(path, password)
   const previous = Object.hasOwn(store.secrets, name) ? store.secrets[name] : undefined
   if (previous !== undefined && options.overwrite !== true) {
     throw new Error(
-      `Embedded store entry "${name}" already exists in ${path} (use --force to overwrite)`,
+      `Secrets store entry "${name}" already exists in ${path} (use --force to overwrite)`,
     )
   }
   const kid = options.kid !== undefined ? checkKid(options.kid) : activeKid(store.keyring)
@@ -77,20 +77,20 @@ export async function setEmbedSecret(
 }
 
 /** Read one secret by entry name (decrypted with the encryption key it records). */
-export async function getEmbedSecret(name: string, env: Env = process.env): Promise<EmbedSecret> {
+export async function getSecret(name: string, env: Env = process.env): Promise<SecretEntry> {
   const id = cleanName(name)
-  if (id === '') throw new Error('Invalid embedded store reference: missing entry name')
-  const path = defaultEmbedPath(env)
+  if (id === '') throw new Error('Invalid secrets store reference: missing entry name')
+  const path = defaultSecretStorePath(env)
   const password = await requirePassword(env, undefined)
   const store = await openStore(path, password)
   const stored = Object.hasOwn(store.secrets, id) ? store.secrets[id] : undefined
   if (stored === undefined) {
     throw new Error(
-      `Embedded store entry "${id}" not found. Check the name or run \`mt vault embed-list\`.`,
+      `Secrets store entry "${id}" not found. Check the name or run \`mt vault secrets-list\`.`,
     )
   }
   const payload = openSecret(store.keyring, id, stored)
-  const secret: EmbedSecret = { name: id, secret: payload.secret, kid: stored.kid }
+  const secret: SecretEntry = { name: id, secret: payload.secret, kid: stored.kid }
   if (payload.username !== undefined) secret.username = payload.username
   if (payload.url !== undefined) secret.url = payload.url
   if (payload.notes !== undefined) secret.notes = payload.notes
@@ -98,14 +98,14 @@ export async function getEmbedSecret(name: string, env: Env = process.env): Prom
 }
 
 /** List entry metadata (names, kids, timestamps) — never secrets. Sorted by name. */
-export async function listEmbedEntries(env: Env = process.env): Promise<EmbedEntryInfo[]> {
-  const path = defaultEmbedPath(env)
+export async function listSecretEntries(env: Env = process.env): Promise<SecretEntryInfo[]> {
+  const path = defaultSecretStorePath(env)
   const password = await requirePassword(env, undefined)
   const store = await openStore(path, password)
   return Object.entries(store.secrets)
     .map(([name, stored]) => {
       const payload = openSecret(store.keyring, name, stored)
-      const info: EmbedEntryInfo = { name, kid: stored.kid, createdAt: stored.createdAt }
+      const info: SecretEntryInfo = { name, kid: stored.kid, createdAt: stored.createdAt }
       if (stored.rotatedAt !== undefined) info.rotatedAt = stored.rotatedAt
       if (payload.username !== undefined) info.username = payload.username
       if (payload.url !== undefined) info.url = payload.url
@@ -116,37 +116,37 @@ export async function listEmbedEntries(env: Env = process.env): Promise<EmbedEnt
 }
 
 /**
- * Resolve one vault key value: non-`embed:` values pass through unchanged; refs are
- * resolved against the configured store. Disabled with `MT_EMBED=false`.
+ * Resolve one vault key value: non-`secrets:` values pass through unchanged; refs are
+ * resolved against the configured store. Disabled with `MT_SECRETS=false`.
  */
-export async function resolveEmbedValue(value: string, env: Env = process.env): Promise<string> {
-  if (!isEmbedRef(value) || embedDisabled(env)) return value
-  const id = value.slice(EMBED_REF_PREFIX.length).replace(/^\/\//, '')
+export async function resolveSecretValue(value: string, env: Env = process.env): Promise<string> {
+  if (!isStoreRef(value) || secretsDisabled(env)) return value
+  const id = value.slice(SECRET_REF_PREFIX.length).replace(/^\/\//, '')
   if (id.trim() === '') {
-    throw new Error('Invalid embedded store secret reference "embed:" (missing entry name)')
+    throw new Error('Invalid secrets store secret reference "secrets:" (missing entry name)')
   }
-  const secret = await getEmbedSecret(id, env)
+  const secret = await getSecret(id, env)
   return secret.secret
 }
 
 /**
- * Replace the value of an existing entry, keeping its name (so `embed:<name>` refs stay
+ * Replace the value of an existing entry, keeping its name (so `secrets:<name>` refs stay
  * valid) and other metadata, and seal it under the ACTIVE encryption key. Stamps `rotatedAt`.
  */
-export async function rotateEmbedSecret(
+export async function rotateSecret(
   input: { name: string; secret: string },
-  options: RotateEmbedSecretOptions = {},
+  options: RotateSecretOptions = {},
   env: Env = process.env,
 ): Promise<{ path: string; kid: string; rotatedAt: string }> {
   const name = cleanName(input.name)
-  if (name === '') throw new Error('Embedded store entry name must be non-empty')
+  if (name === '') throw new Error('Secrets store entry name must be non-empty')
   if (input.secret === '') throw new Error('New secret value must be non-empty')
   const { path, password } = await locate(options, env)
   const store = await openStore(path, password)
   const previous = Object.hasOwn(store.secrets, name) ? store.secrets[name] : undefined
   if (previous === undefined) {
     throw new Error(
-      `Embedded store entry "${name}" not found in ${path} (add it with \`mt vault embed-add ${name}\`)`,
+      `Secrets store entry "${name}" not found in ${path} (add it with \`mt vault secrets-add ${name}\`)`,
     )
   }
   const payload: SecretPayload = {
@@ -170,21 +170,21 @@ export async function rotateEmbedSecret(
  * password is checked first (a wrong one changes nothing), the result is verified by
  * unlocking the temp file with the new password, then renamed over the store (atomic,
  * mode 0600). Secrets stay sealed under their encryption keys; run
- * {@link rotateEmbedKeys} with `reencrypt` afterwards to also replace the key material.
+ * {@link rotateSecretKeys} with `reencrypt` afterwards to also replace the key material.
  */
-export async function rekeyEmbedStore(
-  options: RekeyEmbedOptions,
+export async function rekeySecretStore(
+  options: RekeySecretStoreOptions,
   env: Env = process.env,
 ): Promise<{ path: string; entries: number }> {
-  const path = resolve(options.path ?? defaultEmbedPath(env))
+  const path = resolve(options.path ?? defaultSecretStorePath(env))
   const current = await requirePassword(env, options.currentPassword)
   if (options.newPassword === '') {
-    throw new Error('New embedded store master password must be non-empty')
+    throw new Error('New secrets store master password must be non-empty')
   }
   if (options.newPassword === current) {
     throw new Error('New master password is identical to the current one: nothing to rotate')
   }
-  resetEmbedCache(path)
+  resetSecretStoreCache(path)
   const store = await openStore(path, current)
   const envelope = buildEnvelope(store, options.newPassword)
   await atomicWriteFile(path, `${JSON.stringify(envelope, null, 2)}\n`, {
@@ -200,6 +200,6 @@ export async function rekeyEmbedStore(
       }
     },
   })
-  resetEmbedCache(path)
+  resetSecretStoreCache(path)
   return { path, entries: Object.keys(store.secrets).length }
 }

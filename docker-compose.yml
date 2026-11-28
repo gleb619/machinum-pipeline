@@ -114,7 +114,7 @@ services:
         tmpfs:
           mode: 0777
 
-  # Production: the single Bun binary with the embedded UI (base `/`, no /mt gateway). Not started by default.
+  # Production: the single Bun binary with the bundled UI (base `/`, no /mt gateway). Not started by default.
   #   docker compose --profile prod up -d mt-prod   ->  http://127.0.0.1:7822
   mt-prod:
     profiles: ["prod"]

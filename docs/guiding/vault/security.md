@@ -6,24 +6,24 @@
 
 - Plaintext keys never reach disk in the vault file; resolved values are never written back to the vault,
   checkpoints, meta or logs.
-- `.mt/vault*`, `vault.json`, `*.vault.json`, `*.kdbx` and `*.embed.json` are gitignored. Never
+- `.mt/vault*`, `vault.json`, `*.vault.json`, `*.kdbx` and `*.secrets.json` are gitignored. Never
   commit real vaults, databases or encrypted stores.
 - `saveVault` writes atomically with mode 0600.
 - `GlobalContext.vault` is non-enumerable: excluded from `JSON.stringify`, spreads, checkpoints, meta, logs.
 - Use `maskVault()` before displaying/logging any entry.
 
-### Caveats — what the embedded store does and does not protect
+### Caveats — what the secrets store does and does not protect
 
-- **Default password is public.** Without `MT_EMBED_PASSWORD(_FILE)` or a `master.key` file the store
+- **Default password is public.** Without `MT_SECRETS_PASSWORD(_FILE)` or a `master.key` file the store
   is sealed with a built-in password that ships in the source. That is obfuscation, not protection:
   anyone who gets the store file can open it. `mt init` avoids this by generating a private master
   key; for older installs run `mt vault master-key generate --rekey` *before* adding production keys.
 - **Master key file = the store's lock.** Back up `.mt/master.key` (or `~/.mt/master.key`): losing it
-  makes the embedded secrets unrecoverable. It is gitignored (`.mt/master.key`, `*.key`); never commit
+  makes the stored secrets unrecoverable. It is gitignored (`.mt/master.key`, `*.key`); never commit
   it, and keep it 0600. A project key shadows a user-level store opened without it.
-- **Re-key is not re-encrypt.** `embed-rekey` only re-wraps the keyring under the new master password;
+- **Re-key is not re-encrypt.** `secrets-rekey` only re-wraps the keyring under the new master password;
   the encryption keys stay the same. If a store was ever exposed under the default (or an old) password,
-  also run `mt vault embed-keyring rotate --reencrypt` and `embed-keyring rm <old-kid>`, and rotate the
+  also run `mt vault secrets-keyring rotate --reencrypt` and `secrets-keyring rm <old-kid>`, and rotate the
   upstream secrets themselves at the provider — an attacker who copied the old file still holds the old
   keys and the old ciphertexts.
 - **Rotation does not revoke.** Rotating an encryption key or a secret value protects future use only.
@@ -31,10 +31,10 @@
   revoked at the issuer.
 - **Metadata is plaintext.** Secret names, `kid`s and timestamps in the store file are not encrypted.
 - **Memory and process scope.** Resolved secrets live in process memory for the run (`GlobalContext.vault`);
-  anyone who can read the process or its environment (`MT_EMBED_PASSWORD`, `/proc`) can read them. Prefer
-  `MT_EMBED_PASSWORD_FILE` with 0600 over an inline env var.
+  anyone who can read the process or its environment (`MT_SECRETS_PASSWORD`, `/proc`) can read them. Prefer
+  `MT_SECRETS_PASSWORD_FILE` with 0600 over an inline env var.
 - **No plaintext fallback, no migration.** Plaintext `apiKey`/`apiKeys[]` are rejected at load and write;
-  put keys in a backend with `mt vault add --api-key` or the `embed-*` / `keepass-*` / `vlt` commands.
+  put keys in a backend with `mt vault add --api-key` or the `secrets-*` / `keepass-*` / `vlt` commands.
 - **Backends differ.** `vlt:` and `keepass:` delegate protection to those tools; their strength is theirs,
   not this store's.
 
@@ -45,7 +45,7 @@ is standalone, keep formats in sync). Each entry becomes an upstream named after
 `ollama` -> ollama, `openai`/`custom` -> openai-compat (needs `baseUrl`), `openrouter` -> keys join the default `openrouter`
 pool (after `OPENROUTER_API_KEYS`). `anthropic` is skipped with a warning, `router` entries are ignored by the router itself (they are client-side refs, below). Env upstreams
 (`MT_ROUTER_UPSTREAMS`, `MT_ROUTER_OLLAMA_URL`) win on name conflicts. Edits are picked up without restart (mtime check, at
-most every 2s); a broken file keeps the previous entries. `embed:` refs resolve synchronously in the
+most every 2s); a broken file keeps the previous entries. `secrets:` refs resolve synchronously in the
 same poll; `keepass:` refs refresh in the background. Key values are never logged or returned by the
 router API.
 Router side in detail: [steering/router.md](../../steering/router.md) (upstreams, routing prefixes, hot reload, keyless
@@ -82,14 +82,14 @@ to the chosen tool; without an explicit `MT_LLM_MODEL` / `llm.model` the vault m
 ## Router entry (client side)
 
 A `router` entry points `llm.use` at the router; no upstream key is needed (the router holds them). `apiKey` is
-optional and, if set (as a ref, e.g. `embed:router-token`), is sent as the router token (`MT_ROUTER_TOKEN` equivalent). Models are routable ids; list them
+optional and, if set (as a ref, e.g. `secrets:router-token`), is sent as the router token (`MT_ROUTER_TOKEN` equivalent). Models are routable ids; list them
 with `listRouterModels()` (`GET /api/models`). All values below are fake.
 
 ```json
 { "version": 1, "entries": {
   "rt":   { "provider": "router", "baseUrl": "http://localhost:7777", "defaultModel": "openrouter/free" },
   "rtol": { "provider": "router", "baseUrl": "http://localhost:7777", "defaultModel": "ollama/gemma4:latest",
-            "apiKey": "embed:router-token" }
+            "apiKey": "secrets:router-token" }
 } }
 ```
 

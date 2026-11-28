@@ -3,15 +3,15 @@ import { resolve } from 'node:path'
 import {
   addEntry,
   annotate,
-  defaultEmbedPath,
+  defaultSecretStorePath,
   emptyVault,
-  getEmbedSecret,
+  getSecret,
   isSecretRef,
   loadVault,
   maskVault,
   removeEntry,
   saveVault,
-  setEmbedSecret,
+  setSecret,
   useCase,
 } from '@mt/core'
 import type { VaultEntry } from '@mt/core'
@@ -23,8 +23,8 @@ import {
   loadSingle,
   unknownEntryMessage,
 } from './args.js'
-import { embedEnv } from './embed.js'
 import { buildEntry } from './prompts.js'
+import { secretsEnv } from './secrets.js'
 
 export async function listCommand(): Promise<void> {
   const vault = await loadVault(process.cwd(), process.env, { resolveRefs: false })
@@ -83,25 +83,27 @@ export async function addCommand(
   if (existing.entries[name] && !options.force) {
     fail(`Entry "${name}" already exists in ${target} (use --force to overwrite)`)
   }
-  const env = embedEnv(options)
-  const stored = await moveKeysToEmbed(name, entry, options.force, env)
+  const env = secretsEnv(options)
+  const stored = await moveKeysToSecretStore(name, entry, options.force, env)
   await saveVault(target, addEntry(existing, name, entry))
   console.log(`Added entry "${name}" to ${target}`)
   if (entry.apiKey) console.log(`  apiKey: ${entry.apiKey}`)
   if (entry.apiKeys?.length) console.log(`  apiKeys: ${entry.apiKeys.join(', ')}`)
   if (stored > 0) {
-    console.log(`  ${stored} key${stored === 1 ? '' : 's'} stored in ${defaultEmbedPath(env)}`)
+    console.log(
+      `  ${stored} key${stored === 1 ? '' : 's'} stored in ${defaultSecretStorePath(env)}`,
+    )
   }
 }
 
 annotate(addCommand, useCase('UC068'))
 
 /**
- * Replace every plaintext key of `entry` with an `embed:<name>` ref, storing the value in the
- * embedded store (`<entry>` for `apiKey`, `<entry>-<n>` for `apiKeys[n-1]`). Returns the number
+ * Replace every plaintext key of `entry` with an `secrets:<name>` ref, storing the value in the
+ * secrets store (`<entry>` for `apiKey`, `<entry>-<n>` for `apiKeys[n-1]`). Returns the number
  * of keys moved. Secret values never reach output or errors.
  */
-async function moveKeysToEmbed(
+async function moveKeysToSecretStore(
   entryName: string,
   entry: VaultEntry,
   force: boolean,
@@ -110,17 +112,17 @@ async function moveKeysToEmbed(
   let moved = 0
   const store = async (secretName: string, value: string): Promise<string> => {
     if (isSecretRef(value)) return value
-    const existing = await getEmbedSecret(secretName, env).catch(() => undefined)
+    const existing = await getSecret(secretName, env).catch(() => undefined)
     if (existing?.secret !== value) {
       if (existing && !force) {
         fail(
-          `Embedded store already has a different secret "${secretName}" (use --force to overwrite, or pass --api-key embed:<other-name>)`,
+          `Secrets store already has a different secret "${secretName}" (use --force to overwrite, or pass --api-key secrets:<other-name>)`,
         )
       }
-      await setEmbedSecret({ name: secretName, secret: value }, { overwrite: true }, env)
+      await setSecret({ name: secretName, secret: value }, { overwrite: true }, env)
     }
     moved++
-    return `embed:${secretName}`
+    return `secrets:${secretName}`
   }
   if (entry.apiKey !== undefined) entry.apiKey = await store(entryName, entry.apiKey)
   if (entry.apiKeys !== undefined) {
@@ -132,7 +134,7 @@ async function moveKeysToEmbed(
   return moved
 }
 
-annotate(moveKeysToEmbed, useCase('UC069'))
+annotate(moveKeysToSecretStore, useCase('UC069'))
 
 export async function rmCommand(
   options: VaultOptions,

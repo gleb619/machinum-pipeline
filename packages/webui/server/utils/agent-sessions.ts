@@ -214,7 +214,7 @@ export async function createAgentSession(
     })
   } catch (error) {
     // A vault/endpoint problem is a user configuration error, not a server fault: return the
-    // actionable message (including the `mt vault embed-add` hint) as a 4xx instead of a 500.
+    // actionable message (including the `mt vault secrets-add` hint) as a 4xx instead of a 500.
     if (error instanceof Error && error.name === 'AgentConfigError') {
       throw createError({ statusCode: 400, statusMessage: error.message })
     }

@@ -6,7 +6,7 @@ import { VLT_REF_PREFIX, resolveVltValue } from './vlt.js'
  * `@mt/plugins` — optional secret backends for the mt vault.
  *
  * Importing this package registers the `vlt:` and `keepass:` vault secret resolvers
- * as a side effect (`import '@mt/plugins'`). The built-in `embed:` backend lives in
+ * as a side effect (`import '@mt/plugins'`). The built-in `secrets:` backend lives in
  * `@mt/core` (`secrets.ts`) and needs no registration.
  */
 

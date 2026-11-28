@@ -2,15 +2,15 @@ import { existsSync } from 'node:fs'
 import { readFile, stat, unlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import {
-  DEFAULT_EMBED_PASSWORD,
+  DEFAULT_SECRET_PASSWORD,
   annotate,
   atomicWriteFile,
-  defaultEmbedPath,
+  defaultSecretStorePath,
   generateMasterKey,
   masterKeyFileTooOpen,
   masterKeyPaths,
   masterKeyStatus,
-  rekeyEmbedStore,
+  rekeySecretStore,
   resolveMasterKey,
   useCase,
   writeMasterKeyFile,
@@ -28,7 +28,7 @@ export interface GenerateMasterKeyOptions {
 
 export interface GenerateMasterKeyResult {
   path: string
-  /** Number of secrets in the embed store that were re-wrapped (0 without `rekey`). */
+  /** Number of secrets in the secrets store that were re-wrapped (0 without `rekey`). */
   rekeyed: number
   storeExists: boolean
 }
@@ -43,7 +43,7 @@ export function masterKeyTarget(options: { path?: string; user?: boolean }, env:
 annotate(masterKeyTarget, useCase('UC075'))
 
 /**
- * Create a master key file. Never prints or returns the key. When an embed store already
+ * Create a master key file. Never prints or returns the key. When a secrets store already
  * exists it is sealed under the current password, so a new key file would lock it:
  * `rekey` re-wraps it under the new key (rolled back on failure); `force` skips that and
  * leaves the store unreadable until re-keyed by hand.
@@ -53,11 +53,11 @@ export async function generateMasterKeyFile(
   env: Env,
 ): Promise<GenerateMasterKeyResult> {
   const target = masterKeyTarget(options, env)
-  const storePath = defaultEmbedPath(env)
+  const storePath = defaultSecretStorePath(env)
   const storeExists = existsSync(storePath)
   if (storeExists && !options.rekey && !options.force) {
     throw new Error(
-      `An embedded store already exists (${storePath}) and is sealed under the current master password; a new key file would make it unreadable. Use --rekey to re-wrap it under the new key (or --force to proceed anyway and lose access).`,
+      `An secrets store already exists (${storePath}) and is sealed under the current master password; a new key file would make it unreadable. Use --rekey to re-wrap it under the new key (or --force to proceed anyway and lose access).`,
     )
   }
   const previous = await readFile(target, 'utf-8').catch(() => undefined)
@@ -65,7 +65,7 @@ export async function generateMasterKeyFile(
     const current = await resolveMasterKey(env)
     if (current && (current.source === 'env' || current.source === 'env-file')) {
       throw new Error(
-        'The store password comes from MT_EMBED_PASSWORD(_FILE), which would keep overriding a key file: unset it, or use `mt vault embed-rekey` to change the password.',
+        'The store password comes from MT_SECRETS_PASSWORD(_FILE), which would keep overriding a key file: unset it, or use `mt vault secrets-rekey` to change the password.',
       )
     }
     const key = generateMasterKey()
@@ -77,10 +77,10 @@ export async function generateMasterKeyFile(
           `${after?.path ?? 'another source'} takes precedence over ${target}: remove it or target that file`,
         )
       }
-      const result = await rekeyEmbedStore(
+      const result = await rekeySecretStore(
         {
           path: storePath,
-          currentPassword: current?.password ?? DEFAULT_EMBED_PASSWORD,
+          currentPassword: current?.password ?? DEFAULT_SECRET_PASSWORD,
           newPassword: key,
         },
         env,
@@ -103,7 +103,7 @@ export type ProjectMasterKeyOutcome =
 
 /**
  * `mt init` hook: give a new project its own master key unless one is already configured
- * (a project key would shadow it) or an embed store exists (a new key would lock it).
+ * (a project key would shadow it) or a secrets store exists (a new key would lock it).
  */
 export async function ensureProjectMasterKey(
   projectRoot: string,
@@ -119,11 +119,11 @@ export async function ensureProjectMasterKey(
       reason: `master key already configured (${active.source}${active.path ? `: ${active.path}` : ''})`,
     }
   }
-  const store = defaultEmbedPath(scoped)
+  const store = defaultSecretStorePath(scoped)
   if (existsSync(store)) {
     return {
       status: 'skipped',
-      reason: `embedded store ${store} exists: run \`mt vault master-key generate --rekey\` to move it to a private key`,
+      reason: `secrets store ${store} exists: run \`mt vault master-key generate --rekey\` to move it to a private key`,
     }
   }
   await writeMasterKeyFile(path)
@@ -131,8 +131,8 @@ export async function ensureProjectMasterKey(
 }
 
 const SOURCE_LABEL: Record<string, string> = {
-  env: 'MT_EMBED_PASSWORD',
-  'env-file': 'MT_EMBED_PASSWORD_FILE',
+  env: 'MT_SECRETS_PASSWORD',
+  'env-file': 'MT_SECRETS_PASSWORD_FILE',
   project: 'project master.key',
   user: 'user master.key',
   default: 'built-in default (obfuscation only, public password)',
@@ -177,15 +177,15 @@ export async function masterKeyGenerateCommand(
   console.log(`Generated master key: ${result.path} (mode 0600)`)
   if (result.rekeyed > 0 || (options.rekey && result.storeExists)) {
     console.log(
-      `  re-keyed ${result.rekeyed} secret${result.rekeyed === 1 ? '' : 's'} in the embedded store`,
+      `  re-keyed ${result.rekeyed} secret${result.rekeyed === 1 ? '' : 's'} in the secrets store`,
     )
   } else if (result.storeExists) {
     console.log(
-      '  WARNING: existing embedded store is now unreadable until re-keyed (it was sealed under the previous password)',
+      '  WARNING: existing secrets store is now unreadable until re-keyed (it was sealed under the previous password)',
     )
   }
   console.log(
-    `  BACK UP ${result.path}: losing it makes embed secrets unrecoverable. Do not commit it.`,
+    `  BACK UP ${result.path}: losing it makes stored secrets unrecoverable. Do not commit it.`,
   )
 }
 

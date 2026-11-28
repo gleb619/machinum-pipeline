@@ -54,15 +54,15 @@ describe('POST /api/runs/start runs defineProcess modules', () => {
   const saved: Record<string, string | undefined> = {}
 
   beforeAll(async () => {
-    for (const key of ['MT_VAULT', 'MT_EMBED_PATH', 'MT_EMBED_PASSWORD', 'MT_HOME']) {
+    for (const key of ['MT_VAULT', 'MT_SECRETS_PATH', 'MT_SECRETS_PASSWORD', 'MT_HOME']) {
       saved[key] = process.env[key]
     }
-    // Isolate the vault: one project-local file whose entry points at an embedded store
+    // Isolate the vault: one project-local file whose entry points at a secrets store
     // that does not exist. The run must not warn about it (T437).
     dir = await mkdtemp(join(dirname(fileURLToPath(import.meta.url)), 'start-process.ignore.'))
     process.env.MT_VAULT = join(dir, 'vault.json')
-    process.env.MT_EMBED_PATH = join(dir, 'secrets.embed.json')
-    process.env.MT_EMBED_PASSWORD = 'test-master'
+    process.env.MT_SECRETS_PATH = join(dir, 'secrets.json')
+    process.env.MT_SECRETS_PASSWORD = 'test-master'
     process.env.MT_HOME = join(dir, 'home')
 
     await writeFile(join(dir, 'mt.json'), JSON.stringify({ project: { name: 'process-fixture' } }))
@@ -72,7 +72,7 @@ describe('POST /api/runs/start runs defineProcess modules', () => {
       join(dir, 'vault.json'),
       JSON.stringify({
         version: 1,
-        entries: { optional: { provider: 'openrouter', apiKey: 'embed:absent' } },
+        entries: { optional: { provider: 'openrouter', apiKey: 'secrets:absent' } },
       }),
     )
     handle = await startBackend({ port: 0, host: '127.0.0.1', router: false, projectRoot: dir })
@@ -157,7 +157,7 @@ describe('POST /api/runs/start runs defineProcess modules', () => {
     expect(body.statusMessage ?? body.message ?? '').toContain('must export default definePipeline')
   })
 
-  it('does not warn about a vault ref whose embedded store is absent', async () => {
+  it('does not warn about a vault ref whose secrets store is absent', async () => {
     const written: string[] = []
     const spy = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
       written.push(String(chunk))

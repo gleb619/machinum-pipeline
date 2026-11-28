@@ -21,7 +21,7 @@ const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const promptsDir = join(pkgRoot, 'prompts')
 const generatedFile = join(pkgRoot, 'src', 'generated', 'prompts.ts')
 
-/** md file name without the suffix -> the text the generator embeds (trailing whitespace trimmed). */
+/** md file name without the suffix -> the text the generator inlines (trailing whitespace trimmed). */
 function promptFiles(): Record<string, string> {
   const out: Record<string, string> = {}
   for (const name of readdirSync(promptsDir)) {

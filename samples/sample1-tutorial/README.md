@@ -18,7 +18,7 @@ line-by-line translation, the LLM tool gallery, and the secret-backend demo.
 | `pipe07-normalize-analyze.ts` | Raw `{key,value}` JSONL → clean markdown → summaries, glossary, relation graph, `<term>` tagging |
 | `pipe08-translate-mock.ts` | Glossary-aware EN→RU titles + body, parity lint, plain/xml/properties modes, generic title/paragraph translators |
 | `pipe09-llm-tools.ts` | One tiny pipeline per LLM tool (summary, notes, entities, NER, vocabulary, metadata, schema, typo-fix, glossary, statdata, stat-dict-translate, proofread) |
-| `pipe10-secrets.ts` | Vault ref resolution with the built-in `embed:` backend (key length only, never the key) |
+| `pipe10-secrets.ts` | Vault ref resolution with the built-in `secrets:` backend (key length only, never the key) |
 | `pipe12-filters.ts` | `filter://` steps: a named builtin (`.subflow('filter://odd')`), the `.filter()` inline sugar, and a `pipe()` child with `filter://gt/3` |
 | `pipe13-slots.ts` | Slot template: `definePipeline(config, gitPipe)` runs a plain pipe inside a git flow (message tool + in-place scoped commit) |
 
@@ -54,7 +54,7 @@ samples/sample1-tutorial/
 ├── waypoints/my-target.ts          # sample-owned URI scheme
 ├── fixtures/                       # generated + committed glossary
 ├── jsonl/ chapters/                # runtime directories (generated outputs gitignored)
-├── demo/embed.sh                   # pipe10 secret demo
+├── demo/secrets.sh                   # pipe10 secret demo
 ├── prepare-input.ts
 ├── simulate-book1.ts               # client of pipe02's HTTP source
 └── tests/                          # one test file per pipe
@@ -79,7 +79,7 @@ pnpm run simulate          # posts three chapters of books/book1
 Pipe 10:
 
 ```bash
-pnpm run runner:10         # bash demo/embed.sh
+pnpm run runner:10         # bash demo/secrets.sh
 ```
 
 Use a real model for any LLM pipe by setting `MT_LLM_TOOL` (`ollama` | `router` |

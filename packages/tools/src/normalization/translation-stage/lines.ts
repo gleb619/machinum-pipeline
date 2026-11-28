@@ -141,7 +141,7 @@ export async function translateLine(
 
 /**
  * One reply value as a candidate line: `undefined` when it is empty or spans several lines.
- * A value carrying an embedded newline means the model merged or split source lines; keeping it
+ * A value carrying an inline newline means the model merged or split source lines; keeping it
  * would either add a chapter line or silently swallow the neighbouring one, so the line is left
  * to the per-line fallback instead.
  */

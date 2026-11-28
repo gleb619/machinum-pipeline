@@ -18,7 +18,7 @@ export function activeKid(keyring: Keyring): string {
     if (record.status === 'active') return kid
   }
   throw new Error(
-    'Embedded store has no active encryption key (run `mt vault embed-keyring use <kid>`)',
+    'Secrets store has no active encryption key (run `mt vault secrets-keyring use <kid>`)',
   )
 }
 
@@ -63,7 +63,7 @@ export function requireKey(keyring: Keyring, kid: string, path: string): KeyReco
   const record = Object.hasOwn(keyring.keys, kid) ? keyring.keys[kid] : undefined
   if (record === undefined) {
     throw new Error(
-      `Encryption key "${kid}" not found in ${path} (see \`mt vault embed-keyring list\`)`,
+      `Encryption key "${kid}" not found in ${path} (see \`mt vault secrets-keyring list\`)`,
     )
   }
   return record

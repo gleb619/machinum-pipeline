@@ -25,7 +25,7 @@ import { refreshVaultUpstreams, resetVaultState } from './utils/vault-upstreams.
  * under Node and inside the Bun single-file binary (Bun implements `node:http`), without nitropack.
  *
  * The two Nitro plugins cannot be auto-discovered here, so `prepareRouterRuntime()` runs them
- * explicitly. `createRouterApp()` is also embedded in `@mt/webui` (`mt serve`).
+ * explicitly. `createRouterApp()` is also bundled into `@mt/webui` (`mt serve`).
  */
 
 export type StartRouterOptions = RouterConfigInput
@@ -38,8 +38,8 @@ export interface RouterHandle {
   close(): Promise<void>
 }
 
-/** Router routes embedded in `mt serve`; `/api/health` intentionally belongs to the admin API. */
-const EMBEDDED_ROUTER_PATHS = [
+/** Router routes built into `mt serve`; `/api/health` intentionally belongs to the admin API. */
+const BUILTIN_ROUTER_PATHS = [
   '/api/chat/completions',
   '/api/translate',
   '/api/pool',
@@ -52,12 +52,12 @@ const EMBEDDED_ROUTER_PATHS = [
 /** True when a request path belongs to the router API mounted inside `mt serve`. */
 export function isRouterApiPath(path: string): boolean {
   const pathname = path.split('?')[0] ?? '/'
-  return EMBEDDED_ROUTER_PATHS.some(
+  return BUILTIN_ROUTER_PATHS.some(
     (route) => pathname === route || pathname.startsWith(`${route}/`),
   )
 }
 
-/** Redacted error body; shared by the standalone server and the embedded router. */
+/** Redacted error body; shared by the standalone server and the built-in router. */
 export function handleRouterError(error: H3Error, event: H3Event): void {
   const status = error.statusCode || 500
   const res = event.node.res

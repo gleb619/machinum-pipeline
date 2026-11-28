@@ -54,10 +54,10 @@ describe('vault write helpers', () => {
   })
 
   it('removes entries and rejects unknown names', () => {
-    const vault = addEntry(emptyVault(), 'local', { provider: 'ollama', apiKey: 'embed:local' })
+    const vault = addEntry(emptyVault(), 'local', { provider: 'ollama', apiKey: 'secrets:local' })
     const next = removeEntry(vault, 'local')
     expect(next.entries).toEqual({})
-    expect(vault.entries.local?.apiKey).toBe('embed:local')
+    expect(vault.entries.local?.apiKey).toBe('secrets:local')
     expect(() => removeEntry(vault, 'nope')).toThrow(/Unknown vault entry "nope"/)
   })
 
@@ -65,7 +65,7 @@ describe('vault write helpers', () => {
     const path = join(dir, 'nested', 'vault.json')
     await saveVault(
       path,
-      addEntry(emptyVault(), 'local', { provider: 'ollama', apiKey: 'embed:local' }),
+      addEntry(emptyVault(), 'local', { provider: 'ollama', apiKey: 'secrets:local' }),
     )
     expect((await stat(path)).mode & 0o777).toBe(0o600)
     expect(await readdir(join(dir, 'nested'))).toEqual(['vault.json'])
@@ -74,10 +74,10 @@ describe('vault write helpers', () => {
   it('rejects plaintext keys in addEntry and saveVault without echoing them', async () => {
     const add = () => addEntry(emptyVault(), 'local', { provider: 'ollama', apiKey: SECRET })
     expect(add).toThrow(/entry "local": plaintext apiKey is not allowed/)
-    expect(add).toThrow(/embed:<name>/)
+    expect(add).toThrow(/secrets:<name>/)
     expect(add).not.toThrow(SECRET)
     const pool = () =>
-      addEntry(emptyVault(), 'p', { provider: 'openai', apiKeys: ['embed:a', SECRET] })
+      addEntry(emptyVault(), 'p', { provider: 'openai', apiKeys: ['secrets:a', SECRET] })
     expect(pool).toThrow(/plaintext apiKeys\[1\]/)
 
     const path = join(dir, 'plain', 'vault.json')

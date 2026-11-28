@@ -33,7 +33,7 @@ Tracked in [kanban](../../kanban.md); documented here so nobody re-derives them:
 
 - The `mt` runtime imports `@mt/filters` for its builtins: the CLI shim
   (`packages/cli/src/utils/filters-config.ts`, used by `mt run`/`resume`/`explain`) and `mt install`,
-  the `mt` umbrella root, `mt/filters`, and the binary's embedded modules. So an `mt.json` `filters`
+  the `mt` umbrella root, `mt/filters`, and the binary's bundled modules. So an `mt.json` `filters`
   entry with `kind: "builtin"` resolves without a pipeline-module import.
 - `registerConfiguredFilters()` runs on the local `mt run` / `mt resume` / `mt explain` paths only -
   `mt run --remote` (`utils/remote-run.ts`), `mt serve`/webui and the MCP server do not bind `mt.json`

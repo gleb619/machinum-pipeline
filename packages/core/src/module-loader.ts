@@ -3,7 +3,7 @@
  *
  * Pipelines are plain TypeScript modules loaded at runtime. The single-file `mt` binary installs
  * its own loader (see `packages/mt`) that resolves the pipeline's imports per importer, so a
- * project can ship its own copy of a third-party library and still fall back to the copy embedded
+ * project can ship its own copy of a third-party library and still fall back to the bundled copy
  * in the binary. Everything else (Node, `tsx`, ...) uses the plain dynamic import.
  */
 import { pathToFileURL } from 'node:url'

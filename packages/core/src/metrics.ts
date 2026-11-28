@@ -164,7 +164,7 @@ export function registeredMetricsSinkNames(): string[] {
   return [...sinkInstances.keys()]
 }
 
-/** Clear programmatic sinks (tests / embedders replacing the bus). */
+/** Clear programmatic sinks (tests / host integrations replacing the bus). */
 export function resetMetricsSinks(): void {
   sinkInstances.clear()
 }

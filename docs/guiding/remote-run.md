@@ -72,7 +72,7 @@ longer in the in-process runner registry; start it again or resume it locally fr
   command line where shell history or `ps` can see it.
 - `mt serve` does not terminate TLS. Bind loopback and use an SSH tunnel
   (`ssh -L 7777:127.0.0.1:7777 host`) or a TLS reverse proxy. A non-loopback bind requires a token.
-- Secrets stay local: `.env*`, vault/KeePass/embed stores, keys and `.mt/` are excluded from sync.
+- Secrets stay local: `.env*`, vault/KeePass/secrets stores, keys and `.mt/` are excluded from sync.
   Configure the remote's own vault/env. A missing remote secret fails the run with the error surfaced
   through SSE.
 - Artifact pulling writes only target outputs and `.mt/runs/<runId>/` under the local project root.

@@ -50,7 +50,7 @@ Options:
   --prefix <dir>    install into <dir>/bin (default: $MT_INSTALL_DIR or ~/.local/bin)
   --name <name>     installed command name (default: mt; use mt-cli to avoid /usr/bin/mt)
   --user-master-key after install run `mt vault master-key generate --user`
-                    (skipped if a key or MT_EMBED_PASSWORD(_FILE) already exists; never printed)
+                    (skipped if a key or MT_SECRETS_PASSWORD(_FILE) already exists; never printed)
   --force           reinstall even if the same version is already installed
   --yes             do not ask for confirmation (required without a terminal)
   --dry-run         print what would happen, change nothing
@@ -241,7 +241,7 @@ place() { # src -> TARGET, atomically, mode 755
 
 # ---- uninstall --------------------------------------------------------------------------------
 if [ "$UNINSTALL" = 1 ]; then
-  say "Plan: remove ${TARGET}. ~/.mt (vault, embedded store, master.key) is NOT touched."
+  say "Plan: remove ${TARGET}. ~/.mt (vault, secrets store, master.key) is NOT touched."
   [ -e "$TARGET" ] || {
     say "nothing to remove: ${TARGET} does not exist"
     exit 0
@@ -254,7 +254,7 @@ if [ "$UNINSTALL" = 1 ]; then
     rm -f "$TARGET"
     say "removed ${TARGET}"
   fi
-  say "Back-up reminder: keep $(mt_home)/master.key if you still have embedded secrets."
+  say "Back-up reminder: keep $(mt_home)/master.key if you still have stored secrets."
   exit 0
 fi
 
@@ -335,7 +335,7 @@ case "$MODE" in
     cat >"${TMP}/wrapper" <<EOF
 #!/bin/sh
 # ${MARKER} -- runs the machinum-pipeline Docker image as \`${NAME}\`.
-# Mounts: current dir -> /work (project + .mt/), \${MT_HOME:-~/.mt} -> /home/mt/.mt (master.key, vault, embed store).
+# Mounts: current dir -> /work (project + .mt/), \${MT_HOME:-~/.mt} -> /home/mt/.mt (master.key, vault, secrets store).
 # Extra docker flags: MT_DOCKER_ARGS (e.g. "-p 3000:3000" for \`mt serve\`); image override: MT_IMAGE.
 set -eu
 home="\${MT_HOME:-\$HOME/.mt}"
@@ -347,7 +347,7 @@ exec docker run --rm \$tty --user "\$(id -u):\$(id -g)" \\
   -v "\$PWD":/work -w /work \\
   -v "\$home":/home/mt/.mt \\
   -e OPENROUTER_API_KEYS -e MT_OLLAMA_URL -e MT_ROUTER_URL -e MT_LOG_LEVEL -e MT_DEBUG \\
-  -e MT_EMBED_PASSWORD \\
+  -e MT_SECRETS_PASSWORD \\
   \${MT_DOCKER_ARGS:-} \\
   "\${MT_IMAGE:-${IMAGE}}" "\$@"
 EOF
@@ -386,14 +386,14 @@ path_hints
 
 # ---- master key -------------------------------------------------------------------------------
 if [ "$USER_KEY" = 1 ]; then
-  if [ -n "${MT_EMBED_PASSWORD:-}" ] || [ -n "${MT_EMBED_PASSWORD_FILE:-}" ]; then
-    say "master key: MT_EMBED_PASSWORD(_FILE) is set; not generating one."
+  if [ -n "${MT_SECRETS_PASSWORD:-}" ] || [ -n "${MT_SECRETS_PASSWORD_FILE:-}" ]; then
+    say "master key: MT_SECRETS_PASSWORD(_FILE) is set; not generating one."
   elif [ -e "$(mt_home)/master.key" ]; then
     say "master key: $(mt_home)/master.key already exists; left untouched."
   else
     mkdir -p "$(mt_home)"
     if "$TARGET" vault master-key generate --user; then
-      warn "BACK UP $(mt_home)/master.key. Losing it makes embedded secrets unrecoverable. Never commit it."
+      warn "BACK UP $(mt_home)/master.key. Losing it makes stored secrets unrecoverable. Never commit it."
     else
       warn "master key generation failed; run '${NAME} vault master-key generate --user [--rekey]' yourself."
     fi

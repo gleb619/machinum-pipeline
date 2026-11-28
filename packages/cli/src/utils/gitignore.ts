@@ -12,7 +12,7 @@ export const VAULT_IGNORE_PATTERNS = [
   '*.vault.json',
   '.mt/vault*',
   '*.kdbx',
-  '*.embed.json',
+  '*.secrets.json',
   '.mt/master.key',
   '*.key',
 ]

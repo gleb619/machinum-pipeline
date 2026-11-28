@@ -63,8 +63,8 @@ describe('agent session vault resolution', () => {
     dir = await mkdtemp(join(tmpdir(), 'mt-agent-vault-'))
     vaultPath = join(dir, 'vault.json')
     setEnv('MT_VAULT', vaultPath)
-    // No embedded store exists at this path: an `embed:` ref can never resolve here.
-    setEnv('MT_EMBED_PATH', join(dir, 'no-store.json'))
+    // No secrets store exists at this path: an `secrets:` ref can never resolve here.
+    setEnv('MT_SECRETS_PATH', join(dir, 'no-store.json'))
     setEnv('MT_AGENT_WEB', '1')
     Reflect.deleteProperty(process.env, 'MT_AGENT_VAULT')
     Reflect.deleteProperty(process.env, 'MT_AGENT_MODEL')
@@ -91,9 +91,9 @@ describe('agent session vault resolution', () => {
     resetAgentSessions()
   })
 
-  it('ignores an unrelated entry with an unresolvable embedded ref', async () => {
+  it('ignores an unrelated entry with an unresolvable secrets ref', async () => {
     await writeVault({
-      'openrouter-loop': { provider: 'openrouter', apiKey: 'embed:missing' },
+      'openrouter-loop': { provider: 'openrouter', apiKey: 'secrets:missing' },
       agent: { provider: 'ollama', baseUrl: 'http://localhost:11434/v1', defaultModel: 'm1' },
     })
 
@@ -103,13 +103,13 @@ describe('agent session vault resolution', () => {
     expect(body.id).toBeTruthy()
   })
 
-  it('answers 4xx with the embed-store hint when the agent entry itself is broken', async () => {
+  it('answers 4xx with the secrets-store hint when the agent entry itself is broken', async () => {
     await writeVault({
       agent: {
         provider: 'ollama',
         baseUrl: 'http://localhost:11434/v1',
         defaultModel: 'm1',
-        apiKey: 'embed:missing',
+        apiKey: 'secrets:missing',
       },
     })
 
@@ -118,6 +118,6 @@ describe('agent session vault resolution', () => {
     expect(res.status).toBeLessThan(500)
     const body = (await res.json()) as { statusMessage?: string; message?: string }
     const text = `${body.statusMessage ?? ''} ${body.message ?? ''}`
-    expect(text).toContain('mt vault embed-add')
+    expect(text).toContain('mt vault secrets-add')
   })
 })

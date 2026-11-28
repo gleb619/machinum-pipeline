@@ -95,7 +95,7 @@ source, tool, target or hook is started.
 | `@mt/waypoint` | Source/Target implementations; URI scheme registrations (side-effect import) | [`waypoint.md`](../steering/waypoint.md) |
 | `@mt/webui` | h3 admin API + SSE event stream + SQLite indicator; serves the admin UI (Nitro in dev only) | [`webui.md`](../steering/webui.md) |
 | `@mt/components` | Vue 3 + Tailwind admin UI (bundled into webui) | [`structure.md`](../steering/structure.md) |
-| `@mt/router` | Standalone Nuxt: keyless LLM gateway, API-only — OpenRouter proxy, upstream routing, key pool, cost tracking, mock mode; embedded in `mt serve` (T197) | [`router.md`](../steering/router.md) |
+| `@mt/router` | Standalone Nuxt: keyless LLM gateway, API-only — OpenRouter proxy, upstream routing, key pool, cost tracking, mock mode; built into `mt serve` (T197) | [`router.md`](../steering/router.md) |
 | `@mt/tui` | Terminal UI (skeleton) — HTTP-only client of `mt serve`; layout contract in [`layout.md`](../steering/layout.md) | [`structure.md`](../steering/structure.md) |
 | `@mt/mcp` | MCP server over stdio; wraps core/cli — no HTTP | [`mcp.md`](../steering/mcp.md) |
 | `chrome-extension` | MV3 — scrape chapters, auto-upload to web editors | [`extensions.md`](../steering/extensions.md) |
@@ -132,16 +132,16 @@ in-memory vault.
 
 `apiKey`/`apiKeys[]` values are **never plaintext**: they must be secret refs, resolved at load time
 (plaintext is rejected at load and on write, naming the entry; there is no migration command):
-`embed:<name>` (embedded AES-256-GCM store, pure `node:crypto`; the zero-config default), `vlt:<name>`
+`secrets:<name>` (encrypted AES-256-GCM store, pure `node:crypto`; the zero-config default), `vlt:<name>`
 (vlt CLI) or `keepass:<title|uuid>` (KeePass `.kdbx`, pure JS/WASM). The vault file keeps the refs;
-resolved values stay in memory. `mt vault add --api-key …` stores the key in the embed store and writes
-only the `embed:<name>` ref.
+resolved values stay in memory. `mt vault add --api-key …` stores the key in the secrets store and writes
+only the `secrets:<name>` ref.
 
-The embed store (format v2) is keyless by default: with no `MT_EMBED_PASSWORD(_FILE)` a public built-in
+The secrets store (format v3) is keyless by default: with no `MT_SECRETS_PASSWORD(_FILE)` a public built-in
 master password is used (obfuscation only, one-time warning). The master password (scrypt) unlocks a
 **keyring** of named 256-bit encryption keys (`kid`, active/retired); each secret is AES-256-GCM sealed
-under its own `kid`. Keys rotate with `mt vault embed-keyring …`, the master password changes with
-`embed-rekey`. See [vault.md](vault/backends.md#secret-backends).
+under its own `kid`. Keys rotate with `mt vault secrets-keyring …`, the master password changes with
+`secrets-rekey`. See [vault.md](vault/backends.md#secret-backends).
 
 The router is the inverse arrangement — a **gateway that holds the keys** so clients never need them:
 
@@ -181,7 +181,7 @@ other OpenAI-compatible server. Details: [steering/router.md](../steering/router
 │   ├── logs/<stepId>.log
 │   └── artifacts/             # intermediate outputs
 ├── cache/                     # tool memoisation
-├── vault.json                 # gitignored vault: endpoints + secret REFS (embed:/vlt:/keepass:), never plaintext keys
+├── vault.json                 # gitignored vault: endpoints + secret REFS (secrets:/vlt:/keepass:), never plaintext keys
 ├── schedules/                 # reserved (post-MVP)
 ├── worktrees/                 # git worktree roots when used
 ├── remote/                    # project sync (T203); also server-side mirrors
@@ -199,7 +199,7 @@ other OpenAI-compatible server. Details: [steering/router.md](../steering/router
 
 Project sync keeps the remote side in `<serveRoot>/.mt/remote/<projectId>/` and the client's
 last-synced hash map next to it locally (`<project>/.mt/remote/<projectId>.sync.json`). The source
-scope never contains `.env`, vault/KeePass/embed files, `.git/`, `node_modules/` or `dist/`; pull
+scope never contains `.env`, vault/KeePass/secrets files, `.git/`, `node_modules/` or `dist/`; pull
 only writes target outputs and `.mt/runs/<runId>/`. The HTTP layer is the same for CLI↔server and
 server↔server sync (`GET /api/sync/manifest`, `GET/PUT /api/sync/files`).
 
@@ -228,8 +228,8 @@ re-attach command, and mirrors the remote terminal state to its exit code. See
 
 The vault lives outside `mt.json`: `.mt/vault.json` (project scope) and `~/.mt/vault.json` (user scope);
 project entries override user entries by name, and `MT_VAULT` pins a single file. Both are gitignored and
-written atomically with mode 0600. The embedded secret store (v2: keyring + per-secret `kid`) is a separate
-file outside any repo: `MT_EMBED_PATH`, default `$MT_HOME|~/.mt/secrets.embed.json`.
+written atomically with mode 0600. The secrets store (v3: keyring + per-secret `kid`) is a separate
+file outside any repo: `MT_SECRETS_PATH`, default `$MT_HOME|~/.mt/secrets.json`.
 
 ---
 

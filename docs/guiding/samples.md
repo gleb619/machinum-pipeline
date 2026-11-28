@@ -170,7 +170,7 @@ fallback only for failed lines is the supported path.
 | `pipe07-normalize-analyze.ts` | Raw JSONL → clean markdown → summaries + glossary + `<term>` tagged text |
 | `pipe08-translate-mock.ts` | Glossary-aware titles + line-by-line body translation, parity lint, plain/xml/properties modes |
 | `pipe09-llm-tools.ts` | One tiny pipeline per LLM tool, side-by-side input/output reports |
-| `pipe10-secrets.ts` | Vault ref resolution with the built-in `embed:` backend |
+| `pipe10-secrets.ts` | Vault ref resolution with the built-in `secrets:` backend |
 | `pipe11-git-persist.ts` | `git://…?via=jsonl&branch=…&commit=on-close` worktree target (auto-commit + ff merge on close); `gitCommit` with option vs `meta.commitMessage` messages; `gitStage` with explicit pathspecs |
 | `pipe13-slots.ts` | Slot template: `definePipeline(config, gitPipe)` runs a plain `range://` → `md://` pipe inside a git flow (message tool + in-place, pathspec-scoped commit on close) |
 

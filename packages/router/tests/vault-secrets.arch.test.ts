@@ -110,7 +110,7 @@ describe('committed vault values (architectural)', () => {
       values.push(...(entry.apiKeys ?? []))
     }
     expect(values.length).toBeGreaterThan(0)
-    for (const value of values) expect(value).toMatch(/^(embed|vlt|keepass):/)
+    for (const value of values) expect(value).toMatch(/^(secrets|vlt|keepass):/)
   })
 
   it('the vault files are gitignored', () => {

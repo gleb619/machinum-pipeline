@@ -265,7 +265,7 @@ describe('run actions', () => {
         text: JSON.stringify({
           statusCode: 500,
           statusMessage: 'Server Error',
-          message: 'Vault entry "openrouter-loop": embedded store not found',
+          message: 'Vault entry "openrouter-loop": secrets store not found',
         }),
       }),
     )

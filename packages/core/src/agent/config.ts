@@ -73,7 +73,7 @@ export async function resolveAgentConfig(
   const env = options.env ?? process.env
   const vaultName = options.vaultName ?? nonEmpty(env.MT_AGENT_VAULT) ?? DEFAULT_AGENT_VAULT
   // Resolve only the entry this agent uses: an unrelated broken ref elsewhere in the user
-  // vault (e.g. `embed:` without a provisioned store) must not fail the agent session.
+  // vault (e.g. `secrets:` without a provisioned store) must not fail the agent session.
   let vault: Awaited<ReturnType<typeof loadVault>>
   try {
     vault = await loadVault(options.cwd, env, { only: [vaultName] })

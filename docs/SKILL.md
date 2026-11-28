@@ -1,8 +1,8 @@
 ---
 name: mt
-description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
+description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (secrets/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.51.2 | 2026-11-28 -->
+<!-- skill-version: 1.52.0 | 2026-11-28 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 
 # mt (machinum-pipeline) for coding agents
@@ -26,7 +26,7 @@ pipelines/*.ts       pipeline modules (default export = the pipeline)
   runs/<runId>/      state.json, context.json, events.jsonl, run.log, logs/, dead-letter.jsonl, artifacts/
   cache/             content-hash memo for cacheable tools
   vault.json         vault entries (refs only, never plaintext keys)
-  master.key         master key for the embedded secret store (0600, gitignored, back it up)
+  master.key         master key for the secrets store (0600, gitignored, back it up)
   remote/<projectId>.sync.json  last-synced SHA-256 map for `mt remote sync`
   remote/<projectId>/           server-side project mirror (source + .mt/runs/<id>/)
                                 (remote run starts here; projectId is mandatory)
@@ -336,9 +336,9 @@ All commands run from the project root. Exit code 0 ok, 1 error/usage (messages 
 | `mt tools list [--json] [--pipeline <file>]` | catalogue of the callable tools: `@mt/tools` built-ins plus every tool used by the pipelines in `mt.json`; Markdown table by default, `{ schemaVersion: 1, tools }` JSON with `--json` (includes `args` per tool) |
 | `mt tools call <name> [--info] [--pipeline <file>] [--item <string\|json>] [--meta <json>] [--var k=v]... [--json]` | run one tool standalone or inspect its arguments: `--info` prints metadata, cacheable/idempotent and declared args table without invoking; otherwise piped stdin is the JSON Exchange or flags build it; prints `item` by default, the whole Exchange with `--json`; logs on stderr |
 | `mt worker --main <url> [--token-ref <ENV_OR_REF>] [--name N] [--tag a,b] [--max-runs N] [--allow-pipeline GLOB]` | dial out to a main `mt serve`: register, mirror the project into `.mt/worker/<mainId>/`, hold the signal stream, spawn child `mt run` per `run`; drain then exit 0 (T205) |
-| `mt serve [--port N\|0] [--host H] [--no-router] [--token-ref <ENV_OR_REF>] [-d\|--detach]` | admin API + UI + SSE, with the router LLM gateway embedded on the same port (`--no-router` disables); `hs://` sources on that `host:port` reuse the same listener; `--token-ref` takes an env var name, `env:NAME`, or `vlt:`/`keepass:`/`embed:` ref (no plaintext `--token`); detached state in `.mt/backend/{pid,server.log}` |
+| `mt serve [--port N\|0] [--host H] [--no-router] [--token-ref <ENV_OR_REF>] [-d\|--detach]` | admin API + UI + SSE, with the router LLM gateway built in on the same port (`--no-router` disables); `hs://` sources on that `host:port` reuse the same listener; `--token-ref` takes an env var name, `env:NAME`, or `vlt:`/`keepass:`/`secrets:` ref (no plaintext `--token`); detached state in `.mt/backend/{pid,server.log}` |
 | `mt remote sync [--push\|--pull] [--dry-run] [--prune] [--force] [--watch] [--url <url>] [--token-ref <ENV_OR_REF>] [--run <runId>] [--allow-version-mismatch]` | sync project sources to a remote `mt serve` mirror, or pull a run's outputs + `.mt/runs/<id>/`; `--watch` = push dev loop (300 ms debounce); conflict refuses unless `--force` |
-| `mt router [--port N] [--host H] [--mock] [--log-dir D] [-d]` | standalone keyless LLM gateway, API-only (also embedded in `mt serve`); token only via `MT_ROUTER_TOKEN` |
+| `mt router [--port N] [--host H] [--mock] [--log-dir D] [-d]` | standalone keyless LLM gateway, API-only (also built into `mt serve`); token only via `MT_ROUTER_TOKEN` |
 | `mt agent [-p <text>] [--mode assist\|book] [--model <id>] [--cwd <dir>] [--json]` | chat with the mt agent over this project (Pi session + mt tools, below); no `-p` = REPL |
 | `mt mcp` | start the MCP server over stdio (JSON-RPC 2.0 on stdin/stdout): `initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read`; the project root is `MT_PROJECT_ROOT` or the cwd; `agent_init`/`agent_prompt` expose the mt agent to the client |
 | `mt vault <sub>` | secrets, see below |
@@ -393,7 +393,7 @@ mt agent -p "list runs" --json                 # every AgentEvent as one JSON li
   continues). `--cwd` selects the project root.
 - Pi is an **optional** dependency: without `@mariozechner/pi-coding-agent`/`pi-ai`, `mt agent` fails with
   `The mt agent needs the optional dependencies …` — everything else (`mt run`, `mt serve`, …) still works.
-- The single-file binary does **not** embed Pi and cannot load it at runtime (Bun's compiled-binary
+- The single-file binary does **not** bundle Pi and cannot load it at runtime (Bun's compiled-binary
   resolver ignores package.json `exports`); `mt agent` there reports the optional-dependency error.
   Use the npm install of `mt` (Node) or the dev docker container for the agent.
 - The webui agent API is **on by default**; `MT_AGENT_WEB=0` (or `false`) is the only opt-out and makes
@@ -408,7 +408,7 @@ mt agent -p "list runs" --json                 # every AgentEvent as one JSON li
 `GET /api/sync/manifest` and `GET|PUT /api/sync/files` implement a content-addressed delta; the
 same `mt remote sync` works CLI↔server and server↔server. Default source scope is `pipelines/**`,
 `mt.json`, transitive local imports, and relative `jsonl://`/`md://` `.from(...)` inputs. `.env*`,
-vault/KeePass/embed stores, `.git/`, `node_modules/`, `dist/` and `.mt/` never travel; the remote
+vault/KeePass/secrets stores, `.git/`, `node_modules/`, `dist/` and `.mt/` never travel; the remote
 resolves its own secrets. Caps: 20 MB/file, 64 MB/request, 500 MB/project. Writes are atomic.
 
 ```jsonc
@@ -430,7 +430,7 @@ resolves its own secrets. Caps: 20 MB/file, 64 MB/request, 500 MB/project. Write
 
 `mt run <pipeline.ts> --remote [url]` and `mt resume <runId> --remote [url]` execute on a remote
 `mt serve`. `--remote` without a URL uses `mt.json remote.url`; `--token-ref` takes `env:NAME`,
-`vlt:`/`keepass:`/`embed:` (never plaintext argv). Plain `mt run` stays local.
+`vlt:`/`keepass:`/`secrets:` (never plaintext argv). Plain `mt run` stays local.
 
 Lifecycle: health/version/capability preflight → T203 source push → `POST /api/runs/start` with
 `projectId` + relative pipeline path → SSE `/api/runs/:id/events?stream=true` into the local
@@ -528,7 +528,7 @@ mt skill --install                        # -> .agent/skills/mt/SKILL.md (cwd)
 mt skill --install --target claude        # .claude/skills/mt/SKILL.md
 mt skill --install ~/proj/.codex/skills/mt  # explicit dir
 mt skill --out ./SKILL.md [--force]       # atomic write, refuses to overwrite without --force
-mt skill --path                           # skill-version and where the embedded copy came from
+mt skill --path                           # skill-version and where the bundled copy came from
 ```text
 
 Presets: `agents` (`.agent/skills/mt/`, default), `claude` (`.claude/skills/mt/`),
@@ -539,38 +539,46 @@ Presets: `agents` (`.agent/skills/mt/`, default), `claude` (`.claude/skills/mt/`
 Hard rules:
 
 1. NEVER put API keys in `mt.json`, pipelines, vault files, `.env` committed to git, logs or chat.
-2. A vault `apiKey` / `apiKeys[]` is a reference only: `embed:<name>`, `vlt:<name>` or
+2. A vault `apiKey` / `apiKeys[]` is a reference only: `secrets:<name>`, `vlt:<name>` or
    `keepass:<title|uuid>`. Plaintext is rejected at load/save with an error naming the entry.
 3. Never pass passwords or secret values as CLI argument values where a file/stdin/prompt exists.
    Do not print `--reveal` output into transcripts.
-4. Never commit `.mt/`, `vault.json`, `*.vault.json`, `*.kdbx`, `*.embed.json`, `*.key`. `mt init` and
+4. Never commit `.mt/`, `vault.json`, `*.vault.json`, `*.kdbx`, `*.secrets.json`, `*.key`. `mt init` and
    `mt vault init` add these to `.gitignore`; verify with `git check-ignore -v .mt/master.key`.
 
-Backends (`packages/core/src/secrets.ts` for `embed:`; `packages/plugins/src/` for `vlt:` /
+Backends (`packages/core/src/secrets.ts` for `secrets:`; `packages/plugins/src/` for `vlt:` /
 `keepass:`, plugged into core's resolver registry by `import '@mt/plugins'` — done by the `mt` CLI,
 `mt serve`, the MCP server and the binary, so refs resolve everywhere; a program using `@mt/core`
 directly must import it itself, or the ref stays raw and the run fails when the key is used):
 
 | Ref | Backend | Config |
 |---|---|---|
-| `embed:<name>` | built-in AES-256-GCM store (default) | `MT_EMBED_PATH`, `MT_EMBED_PASSWORD(_FILE)` or master key file |
+| `secrets:<name>` | built-in AES-256-GCM store (default) | `MT_SECRETS_PATH`, `MT_SECRETS_PASSWORD(_FILE)` or master key file |
 | `vlt:<name>` | external `vlt` CLI (`@mt/plugins`) | `MT_VLT=false` disables |
 | `keepass:<title\|uuid>` | KeePass `.kdbx` (`@mt/plugins`) | `MT_KEEPASS_PATH`, `MT_KEEPASS_PASSWORD(_FILE)`, `MT_KEEPASS_KEY_FILE`; `MT_KEEPASS=false` disables |
 
-Master key resolution (first hit wins): `MT_EMBED_PASSWORD` > `MT_EMBED_PASSWORD_FILE` >
+Breaking rename (skill 1.52.0, T229): the built-in store backend changed its whole vocabulary to
+`secrets` — ref prefix, `MT_SECRETS_*` env vars, default store `~/.mt/secrets.json`, and the
+`mt vault secrets-*` subcommands. Nothing reads the old names: rewrite refs as `secrets:<name>`,
+point `MT_SECRETS_PATH` (or the master key file) at the renamed store, rename
+`*.secrets.json` vault files, and call `mt vault secrets-*`. An older store fails to open with
+`"version" must be 3` (the rename changed the AES-GCM AAD strings), so run `mt vault secrets-init`
+and add its secrets again. The old names are listed in `docs/plans/T229-*.md`.
+
+Master key resolution (first hit wins): `MT_SECRETS_PASSWORD` > `MT_SECRETS_PASSWORD_FILE` >
 `<project>/.mt/master.key` > `~/.mt/master.key` > public built-in default (only obfuscates, warns).
 Existing install without a key: `mt vault master-key generate --rekey` (add `--user` for the global one).
-CI/Docker: mount a secret and set `MT_EMBED_PASSWORD_FILE`; never bake a key into an image. The
+CI/Docker: mount a secret and set `MT_SECRETS_PASSWORD_FILE`; never bake a key into an image. The
 Docker image generates `$MT_HOME/master.key` on first run (needs a persistent `~/.mt` mount).
 
 ```bash
 mt vault list | show <name> [--reveal] | rm <name> | path | init
-mt vault add or --provider openrouter --models a,b --default-model a   # key via hidden prompt; stored as embed:or, only the ref hits vault.json
+mt vault add or --provider openrouter --models a,b --default-model a   # key via hidden prompt; stored as secrets:or, only the ref hits vault.json
 mt vault master-key generate [--user] [--path <f>] [--force] [--rekey] | status | show-path
-mt vault embed-init | embed-add <name> [--secret v] [--kid k] | embed-list | embed-status
-mt vault embed-rekey [--new-password-file f]          # change master password
-mt vault embed-rotate <name> [--value-file f]          # replace a secret value, ref stays valid
-mt vault embed-keyring generate|add|list|use|retire|rm|rotate [--kid k] [--reencrypt] [--force]
+mt vault secrets-init | secrets-add <name> [--secret v] [--kid k] | secrets-list | secrets-status
+mt vault secrets-rekey [--new-password-file f]          # change master password
+mt vault secrets-rotate <name> [--value-file f]          # replace a secret value, ref stays valid
+mt vault secrets-keyring generate|add|list|use|retire|rm|rotate [--kid k] [--reencrypt] [--force]
 mt vault keepass-init | keepass-add <title> --secret v | keepass-list | keepass-status
 mt vault vlt-install | vlt-status
 ```text
@@ -579,7 +587,7 @@ mt vault vlt-install | vlt-status
 overrides both. Load order is the user vault, then `<dir>/.mt/vault.json` from the git top-level down to the
 run root (nearer wins), so a sample run finds the repository vault. Project entries override user entries by
 name. Entry names contain no `/`.
-Losing `master.key` makes embedded secrets unrecoverable.
+Losing `master.key` makes stored secrets unrecoverable.
 
 ### Use a vault entry for the LLM
 
@@ -607,7 +615,7 @@ MT_AGENT_MODEL=llama3.1:8b mt agent -p "summarize the declared pipelines"
 
 Keyless endpoints (ollama) need no `apiKey`: a placeholder is registered with Pi for the process only.
 For a paid provider add the key as a ref (`mt vault add agent --provider openrouter …`, which stores
-`embed:agent`), never plaintext. `baseUrl` defaults per provider (`MT_OLLAMA_URL` for ollama,
+`secrets:agent`), never plaintext. `baseUrl` defaults per provider (`MT_OLLAMA_URL` for ollama,
 `MT_ROUTER_URL`+`/v1` for `router`), and a `router` entry lets the agent go through `mt router`.
 
 ## LLM backends and tests (mock)
@@ -754,10 +762,10 @@ const off = subscribeEvent('chapterReady', (event) => log.info('got', event))
 | `filters.<name>.use: unknown filter '…'` | mt.json `builtin` binding naming something that is not a builtin or registered filter | builtins are registered by the CLI before `mt.json` is read; check the name via `pnpm filters` / `mt tools`, or register a custom filter in code or via a `kind: "module"` entry |
 | `pipelineId mismatch` on resume | pipeline `id` changed | restore the id, or start a new run |
 | resume says no pipeline file | run predates recorded `pipelineFile` | `mt resume <id> <pipeline.ts>` |
-| `apiKey ... plaintext` rejected | raw key in vault | `mt vault add --api-key` (moves it to `embed:`) or use a ref |
+| `apiKey ... plaintext` rejected | raw key in vault | `mt vault add --api-key` (moves it to `secrets:`) or use a ref |
 | `has unresolved secret ref "vlt:…" / "keepass:…"` on use | the process never imported `@mt/plugins`, or `MT_VLT`/`MT_KEEPASS=false` disabled the backend | in a bare `@mt/core` library process add `import '@mt/plugins'` (or `mt/plugins`); the `mt` CLI/serve/mcp/binary register it already |
 | warning about built-in default password | no master key | `mt vault master-key generate --rekey` |
-| cannot decrypt embedded secret | wrong/lost master key or removed `kid` | restore `master.key` / `MT_EMBED_PASSWORD`; check `mt vault embed-status` |
+| cannot decrypt a stored secret | wrong/lost master key or removed `kid` | restore `master.key` / `MT_SECRETS_PASSWORD`; check `mt vault secrets-status` |
 | `vlt` session expired | vlt locked | `vlt login`, retry |
 | 401 / 429 from LLM | keys missing or pool exhausted | check vault refs, `OPENROUTER_API_KEYS`, router status |
 | missing package in the standalone binary | binary has no project `node_modules` | install deps next to the pipeline; native addons (`.node`) are unsupported |
@@ -767,7 +775,7 @@ const off = subscribeEvent('chapterReady', (event) => log.info('got', event))
 | sync conflict / both sides changed | remote diverged from the last-synced hash | inspect the reported paths, reconcile, then `--force` only if the local copy is the intended winner |
 | `Remote mt version ... incompatible` | major.minor differs | install the same `mt` line on both ends, or `--allow-version-mismatch` for a deliberate one-off |
 | `No vault entry "agent" for the mt agent` | `mt agent` has no endpoint | `mt vault add agent --provider ollama --base-url http://localhost:11434/v1`, or set `MT_AGENT_VAULT` to an existing entry |
-| `The mt agent needs the optional dependencies …` | Pi not installed (npm without optionals), or the single-file binary (never embeds and cannot load Pi) | install `@mariozechner/pi-coding-agent` + `pi-ai` in a Node install; use the docker dev stack (`mt-web`) for the agent |
+| `The mt agent needs the optional dependencies …` | Pi not installed (npm without optionals), or the single-file binary (never bundles and cannot load Pi) | install `@mariozechner/pi-coding-agent` + `pi-ai` in a Node install; use the docker dev stack (`mt-web`) for the agent |
 | behaviour matches old code | stale `mt` binary | rebuild/upgrade the binary |
 
 ## Do / Don't

@@ -10,7 +10,7 @@ export type { LogFormat } from './types.js'
  * Escape the markdown constructs that would change how a log message renders when
  * viewed with a Markdown renderer (links, HTML-ish tags, emphasis). Line-level
  * constructs (#, >, -, 1.) cannot trigger because every line starts with the
- * ISO timestamp; identifiers such as `MT_EMBED_PASSWORD` and JSON arrays stay
+ * ISO timestamp; identifiers such as `MT_SECRETS_PASSWORD` and JSON arrays stay
  * readable.
  */
 function escapeMarkdownLine(line: string): string {

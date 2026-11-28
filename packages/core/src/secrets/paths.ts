@@ -7,9 +7,9 @@ import { createConsoleLogger } from '../logging.js'
 import type { MasterKeyPaths, MasterKeyResolution, WriteMasterKeyOptions } from '../types.js'
 
 /**
- * Embedded encrypted store backend for vault secrets.
+ * Encrypted secrets store backend for vault secrets.
  *
- * A vault `apiKey` / `apiKeys[]` value of the form `embed:<name>` is a reference into a
+ * A vault `apiKey` / `apiKeys[]` value of the form `secrets:<name>` is a reference into a
  * small JSON file encrypted with AES-256-GCM, resolved in memory at load time. The vault
  * file on disk keeps the reference; resolved values are never written back.
  *
@@ -17,44 +17,44 @@ import type { MasterKeyPaths, MasterKeyResolution, WriteMasterKeyOptions } from 
  * addons, no external binaries.
  *
  * Configuration (environment):
- * - `MT_EMBED_PATH`          store path (default `$MT_HOME|~/.mt/secrets.embed.json`)
- * - `MT_EMBED_PASSWORD`      master password
- * - `MT_EMBED_PASSWORD_FILE` master password read from a file (trailing newline stripped)
+ * - `MT_SECRETS_PATH`          store path (default `$MT_HOME|~/.mt/secrets.json`)
+ * - `MT_SECRETS_PASSWORD`      master password
+ * - `MT_SECRETS_PASSWORD_FILE` master password read from a file (trailing newline stripped)
  * - `MT_PROJECT_ROOT`        project root for the `.mt/master.key` lookup (default: cwd)
  *
- * Master-password resolution order (first hit wins): `MT_EMBED_PASSWORD` >
- * `MT_EMBED_PASSWORD_FILE` > project `<root>/.mt/master.key` > user
- * `$MT_HOME|~/.mt/master.key` > built-in {@link DEFAULT_EMBED_PASSWORD} (one-time warning —
+ * Master-password resolution order (first hit wins): `MT_SECRETS_PASSWORD` >
+ * `MT_SECRETS_PASSWORD_FILE` > project `<root>/.mt/master.key` > user
+ * `$MT_HOME|~/.mt/master.key` > built-in {@link DEFAULT_SECRET_PASSWORD} (one-time warning —
  * the store is then only obfuscated, not protected). `mt init` and
  * `mt vault master-key generate` create a random master key file.
- * - `MT_EMBED=false`         disable resolution entirely (refs pass through)
+ * - `MT_SECRETS=false`         disable resolution entirely (refs pass through)
  */
 
 const logger = createConsoleLogger()
 
-export const EMBED_REF_PREFIX = 'embed:'
+export const SECRET_REF_PREFIX = 'secrets:'
 
 /**
- * Built-in fallback master password, used when neither `MT_EMBED_PASSWORD` nor
- * `MT_EMBED_PASSWORD_FILE` is set so `embed:` works out of the box. It is public, so a store
+ * Built-in fallback master password, used when neither `MT_SECRETS_PASSWORD` nor
+ * `MT_SECRETS_PASSWORD_FILE` is set so `secrets:` works out of the box. It is public, so a store
  * encrypted with it is only obfuscated, not protected.
  */
-export const DEFAULT_EMBED_PASSWORD = 'mt-embed-default-password-NOT-SECRET'
+export const DEFAULT_SECRET_PASSWORD = 'mt-secrets-default-password-NOT-SECRET'
 
-export const DEFAULT_EMBED_WARNING =
-  'mt: embedded secret store uses the built-in default password: secrets are only obfuscated, not protected. Run `mt vault master-key generate --rekey` to create a private master key and re-encrypt the store with it (or set MT_EMBED_PASSWORD / MT_EMBED_PASSWORD_FILE; `mt vault embed-rekey` changes the password explicitly).'
+export const DEFAULT_SECRET_WARNING =
+  'mt: secrets store uses the built-in default password: secrets are only obfuscated, not protected. Run `mt vault master-key generate --rekey` to create a private master key and re-encrypt the store with it (or set MT_SECRETS_PASSWORD / MT_SECRETS_PASSWORD_FILE; `mt vault secrets-rekey` changes the password explicitly).'
 
 let defaultWarned = false
 
 /** Forget that the default-password warning was shown (tests). */
-export function resetEmbedDefaultWarning(): void {
+export function resetSecretDefaultWarning(): void {
   defaultWarned = false
 }
 
 function warnDefaultPassword(): void {
   if (defaultWarned) return
   defaultWarned = true
-  logger.warn(DEFAULT_EMBED_WARNING)
+  logger.warn(DEFAULT_SECRET_WARNING)
 }
 
 const warnedKeyFiles = new Set<string>()
@@ -66,26 +66,26 @@ export function resetMasterKeyWarnings(): void {
 
 export type Env = Record<string, string | undefined>
 
-/** Default store path: `$MT_EMBED_PATH`, else `$MT_HOME|~/.mt/secrets.embed.json`. */
-export function defaultEmbedPath(env: Env = process.env): string {
-  const explicit = env.MT_EMBED_PATH
+/** Default store path: `$MT_SECRETS_PATH`, else `$MT_HOME|~/.mt/secrets.json`. */
+export function defaultSecretStorePath(env: Env = process.env): string {
+  const explicit = env.MT_SECRETS_PATH
   if (explicit) return resolve(explicit)
-  return join(env.MT_HOME || join(env.HOME || homedir(), '.mt'), 'secrets.embed.json')
+  return join(env.MT_HOME || join(env.HOME || homedir(), '.mt'), 'secrets.json')
 }
 
-/** True when a vault value is an embedded-store secret reference. */
-export function isEmbedRef(value: string): boolean {
-  return value.startsWith(EMBED_REF_PREFIX)
+/** True when a vault value is a secrets-store secret reference. */
+export function isStoreRef(value: string): boolean {
+  return value.startsWith(SECRET_REF_PREFIX)
 }
 
-/** Resolution is disabled with `MT_EMBED=false`. */
-export function embedDisabled(env: Env = process.env): boolean {
-  return env.MT_EMBED === 'false'
+/** Resolution is disabled with `MT_SECRETS=false`. */
+export function secretsDisabled(env: Env = process.env): boolean {
+  return env.MT_SECRETS === 'false'
 }
 
 /** True when a master password is explicitly configured via env (not a key file or the built-in default). */
-export function embedCredentialsConfigured(env: Env = process.env): boolean {
-  return Boolean(env.MT_EMBED_PASSWORD || env.MT_EMBED_PASSWORD_FILE)
+export function secretsCredentialsConfigured(env: Env = process.env): boolean {
+  return Boolean(env.MT_SECRETS_PASSWORD || env.MT_SECRETS_PASSWORD_FILE)
 }
 
 /** Where the active master password comes from. */
@@ -134,7 +134,7 @@ async function readKeyFile(path: string): Promise<string | undefined> {
 
 /**
  * Resolve the master password without the default fallback; `undefined` when nothing is
- * configured. Order: explicit > `MT_EMBED_PASSWORD` > `MT_EMBED_PASSWORD_FILE` > project key
+ * configured. Order: explicit > `MT_SECRETS_PASSWORD` > `MT_SECRETS_PASSWORD_FILE` > project key
  * file > user key file.
  */
 export async function resolveMasterKey(
@@ -142,17 +142,17 @@ export async function resolveMasterKey(
   explicit?: string,
 ): Promise<MasterKeyResolution | undefined> {
   if (explicit !== undefined) return { source: 'env', password: explicit }
-  if (env.MT_EMBED_PASSWORD !== undefined) {
-    return { source: 'env', password: env.MT_EMBED_PASSWORD }
+  if (env.MT_SECRETS_PASSWORD !== undefined) {
+    return { source: 'env', password: env.MT_SECRETS_PASSWORD }
   }
-  const file = env.MT_EMBED_PASSWORD_FILE
+  const file = env.MT_SECRETS_PASSWORD_FILE
   if (file) {
     try {
       const password = (await readFile(resolve(file), 'utf-8')).replace(/\r?\n$/, '')
       return { source: 'env-file', path: resolve(file), password }
     } catch (err) {
       const code = (err as { code?: string }).code ?? 'unknown error'
-      throw new Error(`Cannot read MT_EMBED_PASSWORD_FILE ${resolve(file)}: ${code}`)
+      throw new Error(`Cannot read MT_SECRETS_PASSWORD_FILE ${resolve(file)}: ${code}`)
     }
   }
   const paths = masterKeyPaths(env)
@@ -167,11 +167,11 @@ export async function requirePassword(env: Env, explicit: string | undefined): P
   const resolved = await resolveMasterKey(env, explicit)
   if (resolved === undefined) {
     warnDefaultPassword()
-    return DEFAULT_EMBED_PASSWORD
+    return DEFAULT_SECRET_PASSWORD
   }
   if (resolved.password === '') {
     throw new Error(
-      'Embedded store master password must be non-empty: fix MT_EMBED_PASSWORD (or MT_EMBED_PASSWORD_FILE), or unset both to use a master key file or the built-in default',
+      'Secrets store master password must be non-empty: fix MT_SECRETS_PASSWORD (or MT_SECRETS_PASSWORD_FILE), or unset both to use a master key file or the built-in default',
     )
   }
   return resolved.password
@@ -212,7 +212,7 @@ export async function writeMasterKeyFile(
   return { path: target }
 }
 
-/** The active source for the embed master password (`default` when nothing is configured). Never exposes the key. */
+/** The active source for the secrets master password (`default` when nothing is configured). Never exposes the key. */
 export async function masterKeyStatus(
   env: Env = process.env,
 ): Promise<{ source: MasterKeySource; path?: string; tooOpen: boolean }> {

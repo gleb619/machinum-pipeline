@@ -436,7 +436,7 @@ describe('inspectToRunExplain', () => {
     expect(text).toContain('    - log: batch-child.log (3 lines, 512 B)')
   })
 
-  it('embeds the pipeline explanation when it is available', () => {
+  it('includes the pipeline explanation when it is available', () => {
     const text = inspectToRunExplain(explainDoc(), {
       explanation: {
         schemaVersion: 1,

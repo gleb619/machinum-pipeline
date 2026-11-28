@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { SAMPLE_DIR, clean } from './helpers.js'
 
 const DEMO_DIR = join(SAMPLE_DIR, '.demo')
-const SECRET_REF = /^(embed|keepass|vlt):.+/
+const SECRET_REF = /^(secrets|keepass|vlt):.+/
 
 let hasFailure = false
 
@@ -13,13 +13,13 @@ async function cleanup(): Promise<void> {
   await clean(
     join(DEMO_DIR, 'result.jsonl'),
     join(DEMO_DIR, 'input.jsonl'),
-    join(DEMO_DIR, 'secrets.embed.json'),
+    join(DEMO_DIR, 'secrets.json'),
     join(SAMPLE_DIR, '.mt'),
   )
 }
 
 function runDemo(): string {
-  return execFileSync('bash', [join(SAMPLE_DIR, 'demo', 'embed.sh')], {
+  return execFileSync('bash', [join(SAMPLE_DIR, 'demo', 'secrets.sh')], {
     cwd: SAMPLE_DIR,
     encoding: 'utf-8',
     stdio: 'pipe',
@@ -48,7 +48,7 @@ afterAll(async () => {
   if (!hasFailure) await cleanup()
 })
 
-describe('pipe10 secrets demo (embed backend, offline)', () => {
+describe('pipe10 secrets demo (secrets backend, offline)', () => {
   it('keeps only refs in the vault file', async () => {
     const files = (await readdir(SAMPLE_DIR)).filter((file) => /^vault\..+\.json$/.test(file))
     expect(files.length).toBeGreaterThanOrEqual(1)
@@ -64,17 +64,17 @@ describe('pipe10 secrets demo (embed backend, offline)', () => {
     }
   })
 
-  it('resolves the embed ref and reports only the key length', async () => {
+  it('resolves the secrets ref and reports only the key length', async () => {
     const output = runDemo()
     expect(output).toContain('secrets-demo')
-    expect(output).toContain('"entry":"demo-embed"')
+    expect(output).toContain('"entry":"demo-secrets"')
     expect(output).toContain('"provider":"openrouter"')
-    expect(output).toContain('"keyLength":23')
+    expect(output).toContain('"keyLength":24')
     expect(output).not.toContain('sk-demo-FAKE')
     expect(await resultItem()).toEqual({
-      entry: 'demo-embed',
+      entry: 'demo-secrets',
       provider: 'openrouter',
-      keyLength: 23,
+      keyLength: 24,
     })
     expect(await readFile(join(DEMO_DIR, 'result.jsonl'), 'utf-8')).not.toContain('sk-demo-FAKE')
   })

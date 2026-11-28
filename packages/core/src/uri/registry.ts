@@ -413,7 +413,7 @@ export class UriRegistry {
    * waypoint factory runs.
    */
   expandAliases(uri: string, settings: Settings | undefined): string {
-    return this.expandEmbeddedInnerAlias(this.expandAliasChain(uri, settings), settings, 0)
+    return this.expandNestedInnerAlias(this.expandAliasChain(uri, settings), settings, 0)
   }
 
   /** Resolve one alias chain; the original (pre-inner-expansion) behaviour. */
@@ -464,7 +464,7 @@ export class UriRegistry {
    * `git://` in-place mode). Recurses through nested `inner=` params with the same
    * depth ceiling as a plain alias chain.
    */
-  private expandEmbeddedInnerAlias(
+  private expandNestedInnerAlias(
     uri: string,
     settings: Settings | undefined,
     depth: number,
@@ -479,9 +479,9 @@ export class UriRegistry {
     const inner = parsed.query.inner
     if (typeof inner !== 'string' || !this.isAliasCandidate(inner)) return uri
     if (depth >= MAX_URI_ALIAS_DEPTH) {
-      throw new Error(`Embedded 'inner' alias chain exceeds ${MAX_URI_ALIAS_DEPTH} hops: ${uri}`)
+      throw new Error(`Nested 'inner' alias chain exceeds ${MAX_URI_ALIAS_DEPTH} hops: ${uri}`)
     }
-    const expanded = this.expandEmbeddedInnerAlias(
+    const expanded = this.expandNestedInnerAlias(
       this.expandAliasChain(inner, settings),
       settings,
       depth + 1,

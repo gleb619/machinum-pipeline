@@ -91,7 +91,9 @@ describe('escapeMarkdown', () => {
   })
 
   it('leaves identifiers, arrays and block markers alone', () => {
-    expect(escapeMarkdown('MT_EMBED_PASSWORD {"a":[2,3]}')).toBe('MT_EMBED_PASSWORD {"a":[2,3]}')
+    expect(escapeMarkdown('MT_SECRETS_PASSWORD {"a":[2,3]}')).toBe(
+      'MT_SECRETS_PASSWORD {"a":[2,3]}',
+    )
     expect(escapeMarkdown('# heading')).toBe('# heading')
     expect(escapeMarkdown('- item')).toBe('- item')
   })

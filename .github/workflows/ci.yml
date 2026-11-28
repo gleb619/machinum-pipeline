@@ -41,7 +41,7 @@ jobs:
       - run: pnpm test
 
   skill-drift:
-    # docs/SKILL.md is the source of truth for the copy embedded in the binary.
+    # docs/SKILL.md is the source of truth for the copy bundled in the binary.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

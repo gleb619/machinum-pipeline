@@ -1,9 +1,9 @@
 import type {
-  AddEmbedKeyOptions,
-  EmbedKeyInfo,
-  EmbedKeyringOptions,
-  GenerateEmbedKeyOptions,
-  RotateEmbedKeysOptions,
+  AddSecretKeyOptions,
+  GenerateSecretKeyOptions,
+  RotateSecretKeysOptions,
+  SecretKeyInfo,
+  SecretKeyringOptions,
 } from '../types.js'
 import { type StoreData, type StoredSecret, deriveKey, openSecret, sealSecret } from './crypto.js'
 import { checkKid, freshKeyMaterial, nextKid, requireKey, withKey } from './keys.js'
@@ -13,7 +13,7 @@ import { locate, openOrNewStore, openStore, writeStore } from './store.js'
 // ---- keyring management ----------------------------------------------------------------
 
 export async function mutateKeyring(
-  options: EmbedKeyringOptions,
+  options: SecretKeyringOptions,
   env: Env,
   fn: (store: StoreData, path: string) => StoreData,
 ): Promise<string> {
@@ -24,15 +24,15 @@ export async function mutateKeyring(
 }
 
 /** Keys in the keyring with status and per-key secret counts — never key material. */
-export async function listEmbedKeys(
-  options: EmbedKeyringOptions = {},
+export async function listSecretKeys(
+  options: SecretKeyringOptions = {},
   env: Env = process.env,
-): Promise<EmbedKeyInfo[]> {
+): Promise<SecretKeyInfo[]> {
   const { path, password } = await locate(options, env)
   const store = await openStore(path, password)
   return Object.entries(store.keyring.keys)
     .map(([kid, record]) => {
-      const info: EmbedKeyInfo = {
+      const info: SecretKeyInfo = {
         kid,
         status: record.status,
         createdAt: record.createdAt,
@@ -45,8 +45,8 @@ export async function listEmbedKeys(
 }
 
 /** Generate a random 256-bit encryption key and add it to the keyring. */
-export async function generateEmbedKey(
-  options: GenerateEmbedKeyOptions = {},
+export async function generateSecretKey(
+  options: GenerateSecretKeyOptions = {},
   env: Env = process.env,
 ): Promise<{ path: string; kid: string; active: boolean }> {
   let kid = ''
@@ -67,16 +67,16 @@ export async function generateEmbedKey(
   return { path, kid, active }
 }
 
-const SUPPLIED_KEY_SALT = 'mt-embed-v2-supplied-key:'
+const SUPPLIED_KEY_SALT = 'mt-secrets-v3-supplied-key:'
 const MIN_PASSPHRASE_LENGTH = 12
 
 /**
  * Turn user-supplied encryption-key text into 32 bytes. Accepted: 64 hex characters, or
  * base64 of exactly 32 bytes (44 chars with padding / 43 without); anything else is treated
  * as a passphrase (at least 12 characters) and stretched with scrypt (same parameters as the
- * master password KDF, salt `mt-embed-v2-supplied-key:<kid>`).
+ * master password KDF, salt `mt-secrets-v3-supplied-key:<kid>`).
  */
-export function parseSuppliedEmbedKey(text: string, kid: string): Buffer {
+export function parseSuppliedSecretKey(text: string, kid: string): Buffer {
   const value = text.replace(/\r?\n$/, '')
   if (value === '') throw new Error('Supplied encryption key must be non-empty')
   if (/^[0-9a-fA-F]{64}$/.test(value)) return Buffer.from(value, 'hex')
@@ -93,12 +93,12 @@ export function parseSuppliedEmbedKey(text: string, kid: string): Buffer {
 }
 
 /** Add a user-supplied encryption key to the keyring. */
-export async function addEmbedKey(
-  options: AddEmbedKeyOptions,
+export async function addSecretKey(
+  options: AddSecretKeyOptions,
   env: Env = process.env,
 ): Promise<{ path: string; kid: string; active: boolean }> {
   const kid = checkKid(options.kid)
-  const material = parseSuppliedEmbedKey(options.key, kid)
+  const material = parseSuppliedSecretKey(options.key, kid)
   let active = false
   const path = await mutateKeyring(options, env, (store, p) => {
     const keyring = withKey(
@@ -116,9 +116,9 @@ export async function addEmbedKey(
 }
 
 /** Make `kid` the active encryption key for new writes (the previous one becomes retired). */
-export async function useEmbedKey(
+export async function useSecretKey(
   kid: string,
-  options: EmbedKeyringOptions = {},
+  options: SecretKeyringOptions = {},
   env: Env = process.env,
 ): Promise<string> {
   const id = checkKid(kid)
@@ -133,9 +133,9 @@ export async function useEmbedKey(
 }
 
 /** Retire a key: it still decrypts existing secrets but is never used for new writes. */
-export async function retireEmbedKey(
+export async function retireSecretKey(
   kid: string,
-  options: EmbedKeyringOptions = {},
+  options: SecretKeyringOptions = {},
   env: Env = process.env,
 ): Promise<string> {
   const id = checkKid(kid)
@@ -143,7 +143,7 @@ export async function retireEmbedKey(
     const record = requireKey(store.keyring, id, path)
     if (record.status === 'active') {
       throw new Error(
-        `Encryption key "${id}" is active: activate another key first (embed-keyring use)`,
+        `Encryption key "${id}" is active: activate another key first (secrets-keyring use)`,
       )
     }
     return store
@@ -154,9 +154,9 @@ export async function retireEmbedKey(
  * Remove a key from the keyring. Refused while any secret is still sealed with it unless
  * `force` (those secrets become undecryptable), and always refused for the active key.
  */
-export async function removeEmbedKey(
+export async function removeSecretKey(
   kid: string,
-  options: EmbedKeyringOptions & { force?: boolean } = {},
+  options: SecretKeyringOptions & { force?: boolean } = {},
   env: Env = process.env,
 ): Promise<string> {
   const id = checkKid(kid)
@@ -164,13 +164,13 @@ export async function removeEmbedKey(
     const record = requireKey(store.keyring, id, path)
     if (record.status === 'active') {
       throw new Error(
-        `Encryption key "${id}" is active: activate another key first (embed-keyring use)`,
+        `Encryption key "${id}" is active: activate another key first (secrets-keyring use)`,
       )
     }
     const used = Object.values(store.secrets).filter((s) => s.kid === id).length
     if (used > 0 && options.force !== true) {
       throw new Error(
-        `Encryption key "${id}" still seals ${used} secret${used === 1 ? '' : 's'}: re-encrypt them first (embed-keyring rotate --reencrypt) or pass --force`,
+        `Encryption key "${id}" still seals ${used} secret${used === 1 ? '' : 's'}: re-encrypt them first (secrets-keyring rotate --reencrypt) or pass --force`,
       )
     }
     const keys = { ...store.keyring.keys }
@@ -183,8 +183,8 @@ export async function removeEmbedKey(
  * Generate a new encryption key, activate it and (with `reencrypt`) re-seal every secret
  * under it. Without `reencrypt`, existing secrets stay readable under their old key.
  */
-export async function rotateEmbedKeys(
-  options: RotateEmbedKeysOptions = {},
+export async function rotateSecretKeys(
+  options: RotateSecretKeysOptions = {},
   env: Env = process.env,
 ): Promise<{ path: string; kid: string; reencrypted: number }> {
   let kid = ''

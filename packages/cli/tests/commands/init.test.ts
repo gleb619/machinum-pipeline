@@ -15,9 +15,9 @@ describe('init command (T001)', () => {
     process.chdir(testDir)
     for (const key of [
       'MT_HOME',
-      'MT_EMBED_PATH',
-      'MT_EMBED_PASSWORD',
-      'MT_EMBED_PASSWORD_FILE',
+      'MT_SECRETS_PATH',
+      'MT_SECRETS_PASSWORD',
+      'MT_SECRETS_PASSWORD_FILE',
       'MT_PROJECT_ROOT',
     ]) {
       savedEnv[key] = process.env[key]
@@ -249,7 +249,7 @@ describe('init command (T001)', () => {
 
   it('T116-03: leaves an existing .gitignore untouched when it already covers the patterns', async () => {
     const existing =
-      'node_modules/\n.mt/\nvault.json\n*.vault.json\n.mt/vault*\n*.kdbx\n*.embed.json\n.mt/master.key\n*.key\n'
+      'node_modules/\n.mt/\nvault.json\n*.vault.json\n.mt/vault*\n*.kdbx\n*.secrets.json\n.mt/master.key\n*.key\n'
     await writeFile(join(testDir, '.gitignore'), existing, 'utf-8')
 
     await initCommand({})

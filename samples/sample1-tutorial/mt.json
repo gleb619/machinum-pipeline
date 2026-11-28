@@ -34,7 +34,7 @@
   "settings": {
     "llm.tool": "mock",
     "llm.model": "",
-    "demo.vaultRef": "vault://demo-embed",
+    "demo.vaultRef": "vault://demo-secrets",
     "ui": {
       "mode": "split",
       "split": 60,

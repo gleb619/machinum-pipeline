@@ -7,7 +7,7 @@ Two audiences, two doc sets:
 | [steering/](steering/) | **Coding agents** | Development docs — read the relevant steering file *before editing* a package (API contracts, conventions, invariants, test rules). Concise, prescriptive, maintained alongside code. |
 | [guiding/](guiding/) | **Humans** | Project explanation — what machinum-pipeline is, how it works, how to install/run/extend it (architecture, use cases, tools catalogue, samples, vault, onboarding, lifecycle). Descriptive, readable top to bottom. |
 
-Also here: [SKILL.md](SKILL.md) — the agent skill for projects that *use* `mt` (embedded in the binary; `mt skill` prints/installs it). Keep it in sync with big changes (see AGENTS.md hard rules).
+Also here: [SKILL.md](SKILL.md) — the agent skill for projects that *use* `mt` (bundled in the binary; `mt skill` prints/installs it). Keep it in sync with big changes (see AGENTS.md hard rules).
 
 Also here: [layout.md](steering/layout.md) — shared UI layout contract for the webui (`packages/components/`) and the TUI: screens, names, button locations, state colours, key bindings. Change both skins together.
 

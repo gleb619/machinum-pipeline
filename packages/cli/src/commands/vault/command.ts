@@ -6,15 +6,6 @@ import {
 } from '../master-key.js'
 import { USAGE, type VaultOptions, fail, parseArgs, resolveTargets } from './args.js'
 import {
-  embedAddCommand,
-  embedInitCommand,
-  embedKeyringCommand,
-  embedListCommand,
-  embedRekeyCommand,
-  embedRotateCommand,
-  embedStatusCommand,
-} from './embed.js'
-import {
   addCommand,
   initCommand,
   listCommand,
@@ -28,6 +19,15 @@ import {
   keepassListCommand,
   keepassStatusCommand,
 } from './keepass.js'
+import {
+  secretsAddCommand,
+  secretsInitCommand,
+  secretsKeyringCommand,
+  secretsListCommand,
+  secretsRekeyCommand,
+  secretsRotateCommand,
+  secretsStatusCommand,
+} from './secrets.js'
 import { vltInstallCommand, vltStatusCommand } from './vlt.js'
 
 async function masterKeyCommandDispatch(options: VaultOptions): Promise<void> {
@@ -88,20 +88,20 @@ async function dispatch(args: string[]): Promise<void> {
       return keepassListCommand(options)
     case 'keepass-status':
       return keepassStatusCommand(options)
-    case 'embed-init':
-      return embedInitCommand(options)
-    case 'embed-add':
-      return embedAddCommand(options)
-    case 'embed-list':
-      return embedListCommand(options)
-    case 'embed-status':
-      return embedStatusCommand(options)
-    case 'embed-keyring':
-      return embedKeyringCommand(options)
-    case 'embed-rekey':
-      return embedRekeyCommand(options)
-    case 'embed-rotate':
-      return embedRotateCommand(options)
+    case 'secrets-init':
+      return secretsInitCommand(options)
+    case 'secrets-add':
+      return secretsAddCommand(options)
+    case 'secrets-list':
+      return secretsListCommand(options)
+    case 'secrets-status':
+      return secretsStatusCommand(options)
+    case 'secrets-keyring':
+      return secretsKeyringCommand(options)
+    case 'secrets-rekey':
+      return secretsRekeyCommand(options)
+    case 'secrets-rotate':
+      return secretsRotateCommand(options)
     case 'master-key':
       return masterKeyCommandDispatch(options)
     default:

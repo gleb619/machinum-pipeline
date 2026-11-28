@@ -14,7 +14,7 @@ import kdbxweb from 'kdbxweb'
  * file on disk keeps the reference; resolved values are never written back.
  *
  * Pure TypeScript/JavaScript: `kdbxweb` parses the database and `hash-wasm`
- * (WASM, embedded as base64) supplies Argon2, which kdbxweb deliberately leaves
+ * (WASM, inlined as base64) supplies Argon2, which kdbxweb deliberately leaves
  * to the host. No external binaries or native addons.
  *
  * Configuration (environment):

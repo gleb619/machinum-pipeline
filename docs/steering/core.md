@@ -21,6 +21,6 @@ Core is the engine library — it contains all types, the DSL, the URI registry,
 - [retry](core/retry.md) — retry & error policy, caching, vault, secret-ref resolver registry
 - [agent](core/agent.md) — agent layer (T391): headless Pi session, vault `agent` entry, `mt_*` tools
 
-Core ships the vault file and the built-in `embed:` backend only. The optional `vlt:` / `keepass:`
+Core ships the vault file and the built-in `secrets:` backend only. The optional `vlt:` / `keepass:`
 secret backends live in [`@mt/plugins`](plugins.md) and are reachable here solely through
 `registerSecretResolver()` — `core/` must never import them.

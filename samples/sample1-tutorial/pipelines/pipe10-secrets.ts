@@ -12,19 +12,19 @@ import '@mt/waypoint'
 /**
  * PIPE 10 — secret backends, config-only and offline.
  *
- * `mt run` loads the vault (`MT_VAULT=./vault.embed.json`) and resolves every `embed:` /
+ * `mt run` loads the vault (`MT_VAULT=./vault.secrets.json`) and resolves every `secrets:` /
  * `keepass:` / `vlt:` reference in memory before any tool runs. This pipe proves that happened:
  * it looks the entry up through `ctx.run.global.vault` and reports the entry name, provider and
  * the key LENGTH — never the key itself.
  *
- * The demo uses the built-in `embed:` backend (pure `node:crypto`, no external binary); the same
- * pipeline works with KeePass/vlt when their refs are configured. See `demo/embed.sh` and
- * `vault.embed.json`.
+ * The demo uses the built-in `secrets:` backend (pure `node:crypto`, no external binary); the same
+ * pipeline works with KeePass/vlt when their refs are configured. See `demo/secrets.sh` and
+ * `vault.secrets.json`.
  *
  * Which entry: `MT_DEMO_VAULT_REF`, else mt.json `settings["demo.vaultRef"]`, else
- * `vault://demo-embed`.
+ * `vault://demo-secrets`.
  */
-const DEFAULT_REF = 'vault://demo-embed'
+const DEFAULT_REF = 'vault://demo-secrets'
 
 const revealKeyLength = defineTool<unknown, { entry: string; provider: string; keyLength: number }>(
   {
@@ -36,7 +36,7 @@ const revealKeyLength = defineTool<unknown, { entry: string; provider: string; k
       const ref =
         process.env.MT_DEMO_VAULT_REF ?? (typeof setting === 'string' ? setting : DEFAULT_REF)
       const vault = ctx.run.global.vault
-      if (!vault) throw new Error('no vault loaded (set MT_VAULT=./vault.embed.json)')
+      if (!vault) throw new Error('no vault loaded (set MT_VAULT=./vault.secrets.json)')
       const { entry, name } = resolveVaultRef(vault, ref)
       const key = entry.apiKey
       if (key === undefined || key === '') throw new Error(`entry "${name}" has no apiKey`)
@@ -55,5 +55,5 @@ export default annotate(
     .from('jsonl://./.demo/input.jsonl')
     .use(revealKeyLength)
     .to('jsonl://./.demo/result.jsonl'),
-  useCase('UC073', { name: 'Choose a secret backend (embed / KeePass / vlt)' }),
+  useCase('UC073', { name: 'Choose a secret backend (secrets / KeePass / vlt)' }),
 )

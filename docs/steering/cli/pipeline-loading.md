@@ -52,5 +52,5 @@ The single-file binary installs its own loader (`@mt/core`'s `setPipelineModuleL
 `packages/mt/src/pipeline-loader.ts`): it resolves every bare specifier of the pipeline against the
 pipeline's own directory and rewrites it to an absolute path, because Bun's compiled-binary resolver
 only finds packages whose entry point is `<pkg>/index.js`. The project's own copy of a library
-therefore wins over the copy embedded in the binary, and the pipeline id stays the one derived from
+therefore wins over the bundled copy in the binary, and the pipeline id stays the one derived from
 the original file.

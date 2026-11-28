@@ -98,14 +98,14 @@ describe('GraphRunDialog', () => {
     expect(wrapper.get('[data-testid="graph-run-summary-logs"]').text()).toBe('2')
     expect(wrapper.get('[data-testid="graph-run-summary-run"]').text()).toBe('tool-abc')
 
-    // The tab view is embedded in the drawer (compact: no page header).
+    // The tab view renders in the drawer (compact: no page header).
     const view = wrapper.get('[data-testid="graph-run-dialog"] [data-testid="tool-run-view"]')
     expect(view.text()).toContain('Output exchange')
     expect(wrapper.find('[data-testid="tool-run-duration"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="tool-run-output"]').text()).toContain('ex-1')
   })
 
-  it('shows the drawer-scoped input exchange in the embedded tool run view', async () => {
+  it('shows the drawer-scoped input exchange in the inline tool run view', async () => {
     const wrapper = mount(GraphRunDialog, {
       props: { node: { name: 'translate', args: ARGS }, open: true },
     })
@@ -414,7 +414,7 @@ describe('GraphRunDialog', () => {
     expect(wrapper.html()).not.toMatch(/\\u[0-9a-fA-F]{4}/)
   })
 
-  it('hides the embedded ToolRunView Again in the drawer and keeps the dialog Again', async () => {
+  it('hides the inline ToolRunView Again in the drawer and keeps the dialog Again', async () => {
     const wrapper = mount(GraphRunDialog, {
       props: { node: { name: 'translate', args: ARGS }, open: true, result: RESULT },
     })

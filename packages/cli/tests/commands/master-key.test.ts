@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createEmbedStore, getEmbedSecret, resetEmbedCache, setEmbedSecret } from '@mt/core'
+import { createSecretStore, getSecret, resetSecretStoreCache, setSecret } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ensureProjectMasterKey, generateMasterKeyFile } from '../../src/commands/master-key.js'
 import { vaultCommand } from '../../src/commands/vault.js'
@@ -14,9 +14,9 @@ describe('master-key command', () => {
   const KEYS = [
     'MT_HOME',
     'MT_PROJECT_ROOT',
-    'MT_EMBED_PATH',
-    'MT_EMBED_PASSWORD',
-    'MT_EMBED_PASSWORD_FILE',
+    'MT_SECRETS_PATH',
+    'MT_SECRETS_PASSWORD',
+    'MT_SECRETS_PASSWORD_FILE',
   ]
 
   beforeEach(async () => {
@@ -31,10 +31,10 @@ describe('master-key command', () => {
     env = {
       MT_PROJECT_ROOT: join(dir, 'project'),
       MT_HOME: join(dir, 'home'),
-      MT_EMBED_PATH: join(dir, 'store.json'),
+      MT_SECRETS_PATH: join(dir, 'store.json'),
     }
     Object.assign(process.env, env)
-    resetEmbedCache()
+    resetSecretStoreCache()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
   })
 
@@ -44,7 +44,7 @@ describe('master-key command', () => {
       else process.env[key] = value
     }
     vi.restoreAllMocks()
-    resetEmbedCache()
+    resetSecretStoreCache()
     await rm(dir, { recursive: true, force: true })
   })
 
@@ -66,28 +66,28 @@ describe('master-key command', () => {
   })
 
   it('refuses when a store exists unless --rekey or --force', async () => {
-    await createEmbedStore({ path: env.MT_EMBED_PATH }, env)
+    await createSecretStore({ path: env.MT_SECRETS_PATH }, env)
     await expect(generateMasterKeyFile({}, env)).rejects.toThrow('--rekey')
     await expect(readFile(projectKey)).rejects.toThrow()
   })
 
   it('--rekey re-wraps an existing default-sealed store under the new key', async () => {
-    await createEmbedStore({ path: env.MT_EMBED_PATH }, env)
-    await setEmbedSecret({ name: 'K', secret: 'sk-keep' }, {}, env)
-    resetEmbedCache()
+    await createSecretStore({ path: env.MT_SECRETS_PATH }, env)
+    await setSecret({ name: 'K', secret: 'sk-keep' }, {}, env)
+    resetSecretStoreCache()
     const result = await generateMasterKeyFile({ rekey: true }, env)
     expect(result.rekeyed).toBe(1)
-    resetEmbedCache()
-    expect((await getEmbedSecret('K', env)).secret).toBe('sk-keep')
+    resetSecretStoreCache()
+    expect((await getSecret('K', env)).secret).toBe('sk-keep')
     // really sealed under the file: another project root (default password) cannot open it
-    resetEmbedCache()
-    await expect(
-      getEmbedSecret('K', { ...env, MT_PROJECT_ROOT: join(dir, 'other') }),
-    ).rejects.toThrow('wrong master password')
+    resetSecretStoreCache()
+    await expect(getSecret('K', { ...env, MT_PROJECT_ROOT: join(dir, 'other') })).rejects.toThrow(
+      'wrong master password',
+    )
   })
 
   it('--rekey rolls the key file back when re-keying fails', async () => {
-    await createEmbedStore({ path: env.MT_EMBED_PATH, password: 'unknown-pw' }, env)
+    await createSecretStore({ path: env.MT_SECRETS_PATH, password: 'unknown-pw' }, env)
     await expect(generateMasterKeyFile({ rekey: true }, env)).rejects.toThrow()
     await expect(readFile(projectKey)).rejects.toThrow()
   })
@@ -124,9 +124,9 @@ describe('master-key command', () => {
   it('ensureProjectMasterKey skips when a store exists or a key is configured', async () => {
     const root = join(dir, 'fresh')
     await mkdir(root, { recursive: true })
-    await createEmbedStore({ path: env.MT_EMBED_PATH }, env)
+    await createSecretStore({ path: env.MT_SECRETS_PATH }, env)
     expect((await ensureProjectMasterKey(root, process.env)).status).toBe('skipped')
-    await rm(env.MT_EMBED_PATH as string)
+    await rm(env.MT_SECRETS_PATH as string)
     await writeFile(join(dir, 'home', 'master.key'), 'user-key\n', { mode: 0o600 })
     expect((await ensureProjectMasterKey(root, process.env)).status).toBe('skipped')
   })

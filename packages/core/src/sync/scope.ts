@@ -10,7 +10,7 @@ export const DEFAULT_SYNC_INCLUDE = ['pipelines/**', 'mt.json']
 
 /**
  * Hard exclusions. These win over user globs and are also enforced by the server.
- * `vault.json`, `*.kdbx`, `*.embed.json`, `*.key` etc. are deliberately listed by
+ * `vault.json`, `*.kdbx`, `*.secrets.json`, `*.key` etc. are deliberately listed by
  * shape so a renamed secret store still cannot travel.
  */
 export const DEFAULT_SYNC_EXCLUDE = [
@@ -28,11 +28,11 @@ export const DEFAULT_SYNC_EXCLUDE = [
   'vault.json',
   '*.vault.json',
   '*.kdbx',
-  '*.embed.json',
+  '*.secrets.json',
   '*.key',
   '*.pem',
   'master.key',
-  'secrets.embed.json',
+  'secrets.json',
 ]
 
 /** Per-file transfer cap when `mt.json -> remote.sync.maxFileBytes` is absent. */
@@ -151,10 +151,10 @@ function sensitiveBasename(name: string): boolean {
     lower === 'vault.json' ||
     lower.endsWith('.vault.json') ||
     lower.endsWith('.kdbx') ||
-    lower.endsWith('.embed.json') ||
+    lower.endsWith('.secrets.json') ||
     lower.endsWith('.key') ||
     lower.endsWith('.pem') ||
-    lower === 'secrets.embed.json'
+    lower === 'secrets.json'
   )
 }
 

@@ -150,7 +150,7 @@ describe('block translation', () => {
     expect(ru).toBe('# Глава 1\n\nПервый\nОтдельный перевод\nТретий')
   })
 
-  it('rejects a candidate with an embedded newline and recovers it per line', async () => {
+  it('rejects a candidate with an inline newline and recovers it per line', async () => {
     const lineCalls: string[] = []
     const ru = await translateTaggedChapter(
       '# Chapter 1\n\nFirst line of the chapter.\nSecond line of the chapter.\nThird line of the chapter.',

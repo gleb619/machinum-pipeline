@@ -229,7 +229,7 @@ export interface RunnerOptions {
  *
  * Tools describe what to write, never where: the target resolves `subdir` and
  * `filename` against its own root (URI path, `waypoint.md.defaultFolder`, or
- * `project.root`) and validates both. Tools must not embed the target root here.
+ * `project.root`) and validates both. Tools must not include the target root here.
  */
 export interface MdOutputEntry {
   /** Logical slot name (e.g. 'schema-doc'); used in diagnostics. */

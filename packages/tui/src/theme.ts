@@ -1,6 +1,6 @@
 /**
  * Terminal skin of the shared state contract (docs/steering/colors.md §7).
- * Widgets never embed raw escapes: they ask for a state's SGR code and wrap text here.
+ * Widgets never inline raw escapes: they ask for a state's SGR code and wrap text here.
  */
 
 export type StateName = 'running' | 'paused' | 'done' | 'failed' | 'pending'

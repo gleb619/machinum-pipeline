@@ -1,7 +1,7 @@
 import type { VaultProvider } from '../vault.js'
 export interface LoadVaultOptions {
   /**
-   * Resolve secret refs (`vlt:`, `keepass:`, `embed:`) in `apiKey`/`apiKeys` (default true).
+   * Resolve secret refs (`vlt:`, `keepass:`, `secrets:`) in `apiKey`/`apiKeys` (default true).
    * Pass false when only the stored values matter (e.g. editing the file).
    */
   resolveRefs?: boolean

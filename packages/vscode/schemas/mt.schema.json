@@ -40,7 +40,7 @@
         },
         "tokenRef": {
           "type": "string",
-          "description": "Secret reference for the bearer token (env:NAME, vlt:, keepass:, embed:) - never plaintext"
+          "description": "Secret reference for the bearer token (env:NAME, vlt:, keepass:, secrets:) - never plaintext"
         },
         "projectId": {
           "type": "string",

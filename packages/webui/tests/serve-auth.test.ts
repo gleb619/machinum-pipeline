@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createEmbedStore, resetEmbedCache, setEmbedSecret } from '@mt/core'
+import { createSecretStore, resetSecretStoreCache, setSecret } from '@mt/core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   assertSafeServeBind,
@@ -42,17 +42,17 @@ describe('checkBearer', () => {
 
 describe('resolveServeToken', () => {
   let dir: string
-  let embedPath: string
+  let storePath: string
 
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), 'mt-serve-auth-'))
-    embedPath = join(dir, 'store.embed.json')
+    storePath = join(dir, 'store.secrets.json')
     await writeFile(join(dir, 'mt.json'), JSON.stringify({ serve: { tokenRef: 'env:CONF' } }))
-    resetEmbedCache()
+    resetSecretStoreCache()
   })
 
   afterAll(async () => {
-    resetEmbedCache()
+    resetSecretStoreCache()
     await rm(dir, { recursive: true, force: true })
   })
 
@@ -90,21 +90,21 @@ describe('resolveServeToken', () => {
     )
   })
 
-  it('resolves an embedded-store ref (vault ref machinery)', async () => {
+  it('resolves a secrets-store ref (vault ref machinery)', async () => {
     const env = {
-      MT_EMBED_PATH: embedPath,
-      MT_EMBED_PASSWORD: 'test-password',
+      MT_SECRETS_PATH: storePath,
+      MT_SECRETS_PASSWORD: 'test-password',
     }
-    resetEmbedCache()
-    await createEmbedStore({ path: embedPath }, env)
-    await setEmbedSecret({ name: 'serve-token', secret: 'vault-token' }, {}, env)
-    resetEmbedCache()
+    resetSecretStoreCache()
+    await createSecretStore({ path: storePath }, env)
+    await setSecret({ name: 'serve-token', secret: 'vault-token' }, {}, env)
+    resetSecretStoreCache()
 
-    expect(await resolveServeToken({ token: 'embed:serve-token', env })).toBe('vault-token')
-    expect(await resolveServeToken({ env: { ...env, MT_SERVE_TOKEN: 'embed:serve-token' } })).toBe(
-      'vault-token',
-    )
-    expect(await resolveServeTokenRef('embed:serve-token', env)).toBe('vault-token')
+    expect(await resolveServeToken({ token: 'secrets:serve-token', env })).toBe('vault-token')
+    expect(
+      await resolveServeToken({ env: { ...env, MT_SERVE_TOKEN: 'secrets:serve-token' } }),
+    ).toBe('vault-token')
+    expect(await resolveServeTokenRef('secrets:serve-token', env)).toBe('vault-token')
   })
 
   it('resolves --token-ref bare names as environment variables', async () => {

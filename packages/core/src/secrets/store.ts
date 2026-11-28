@@ -3,10 +3,10 @@ import { stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { atomicWriteFile } from '../atomic.js'
 import { readJsonOrThrow } from '../json-file.js'
-import type { CreateEmbedOptions } from '../types.js'
+import type { CreateSecretStoreOptions } from '../types.js'
 import { type StoreData, buildEnvelope, unlockKeyring, validateEnvelope } from './crypto.js'
 import { freshKeyMaterial, withKey } from './keys.js'
-import { type Env, defaultEmbedPath, requirePassword } from './paths.js'
+import { type Env, defaultSecretStorePath, requirePassword } from './paths.js'
 
 interface CacheEntry {
   signature: string
@@ -16,7 +16,7 @@ interface CacheEntry {
 const storeCache = new Map<string, CacheEntry>()
 
 /** Forget a cached store (all paths when omitted). */
-export function resetEmbedCache(path?: string): void {
+export function resetSecretStoreCache(path?: string): void {
   if (path === undefined) storeCache.clear()
   else storeCache.delete(resolve(path))
 }
@@ -27,17 +27,17 @@ async function fileSignature(path: string): Promise<string> {
 }
 
 /**
- * The configured embedded store file does not exist. Callers that load vault refs
+ * The configured secrets store file does not exist. Callers that load vault refs
  * leniently treat this like "entry not found": an optional store that was never
  * provisioned must not warn on every run; resolving a ref that actually needs it
  * still throws (see resolveVaultRef).
  */
-export class EmbedStoreMissingError extends Error {
+export class SecretStoreMissingError extends Error {
   constructor(readonly path: string) {
     super(
-      `Embedded store not found at ${path}. Set MT_EMBED_PATH or add a secret with \`mt vault embed-add <name>\`.`,
+      `Secrets store not found at ${path}. Set MT_SECRETS_PATH or add a secret with \`mt vault secrets-add <name>\`.`,
     )
-    this.name = 'EmbedStoreMissingError'
+    this.name = 'SecretStoreMissingError'
   }
 }
 
@@ -53,14 +53,14 @@ export async function openStore(path: string, password: string): Promise<StoreDa
     signature = `${await fileSignature(path)}:${fingerprint}`
   } catch (err) {
     const code = (err as { code?: string }).code
-    if (code === 'ENOENT') throw new EmbedStoreMissingError(path)
-    throw new Error(`Cannot read embedded store ${path}: ${code ?? 'unknown error'}`)
+    if (code === 'ENOENT') throw new SecretStoreMissingError(path)
+    throw new Error(`Cannot read secrets store ${path}: ${code ?? 'unknown error'}`)
   }
   const key = resolve(path)
   const cached = storeCache.get(key)
   if (cached?.signature === signature) return cached.store
   const store = (async (): Promise<StoreData> => {
-    const data = await readJsonOrThrow(path, 'embedded store')
+    const data = await readJsonOrThrow(path, 'secrets store')
     const envelope = validateEnvelope(data, path)
     return { keyring: unlockKeyring(envelope, password, path), secrets: envelope.secrets }
   })()
@@ -95,7 +95,7 @@ export async function writeStore(path: string, store: StoreData, password: strin
     mode: 0o600,
     createParent: true,
   })
-  resetEmbedCache(path)
+  resetSecretStoreCache(path)
 }
 
 export interface StoreLocation {
@@ -108,20 +108,20 @@ export async function locate(
   env: Env,
 ): Promise<StoreLocation> {
   return {
-    path: resolve(options.path ?? defaultEmbedPath(env)),
+    path: resolve(options.path ?? defaultSecretStorePath(env)),
     password: await requirePassword(env, options.password),
   }
 }
 
 /** Create an empty store with one generated active key (mode 0600, atomic). */
-export async function createEmbedStore(
-  options: CreateEmbedOptions = {},
+export async function createSecretStore(
+  options: CreateSecretStoreOptions = {},
   env: Env = process.env,
 ): Promise<string> {
-  const path = resolve(options.path ?? defaultEmbedPath(env))
+  const path = resolve(options.path ?? defaultSecretStorePath(env))
   try {
     await stat(path)
-    throw new Error(`Embedded store already exists: ${path} (remove it first or pick --path)`)
+    throw new Error(`Secrets store already exists: ${path} (remove it first or pick --path)`)
   } catch (err) {
     if ((err as { code?: string }).code !== 'ENOENT') throw err
   }
@@ -133,6 +133,6 @@ export async function createEmbedStore(
 export function cleanName(name: string): string {
   return name
     .trim()
-    .replace(/^embed:\/\//, '')
-    .replace(/^embed:/, '')
+    .replace(/^secrets:\/\//, '')
+    .replace(/^secrets:/, '')
 }

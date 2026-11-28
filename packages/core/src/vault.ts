@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { atomicWriteFile } from './atomic.js'
 import { readJsonOrThrow } from './json-file.js'
-import { EmbedStoreMissingError, isEmbedRef, resolveEmbedValue } from './secrets.js'
+import { SecretStoreMissingError, isStoreRef, resolveSecretValue } from './secrets.js'
 import type { LoadVaultOptions, ResolvedVaultRef, Vault, VaultEntry, VaultRef } from './types.js'
 
 /**
@@ -13,11 +13,11 @@ import type { LoadVaultOptions, ResolvedVaultRef, Vault, VaultEntry, VaultRef } 
  * Error messages never echo secret values.
  *
  * `apiKey` / `apiKeys[]` values must be secret references, never plaintext:
- * `vlt:<name>` (vlt CLI), `keepass:<title|uuid>` (KeePass database) or `embed:<name>`
- * (embedded encrypted store, the default backend). Plaintext values are rejected at load
+ * `vlt:<name>` (vlt CLI), `keepass:<title|uuid>` (KeePass database) or `secrets:<name>`
+ * (encrypted secrets store, the default backend). Plaintext values are rejected at load
  * and at save. Refs are resolved in memory at load time; the file on disk keeps the refs.
  *
- * Ref resolution: `embed:` is built in (see `secrets.ts`). `vlt:` / `keepass:` are
+ * Ref resolution: `secrets:` is built in (see `secrets.ts`). `vlt:` / `keepass:` are
  * resolved through {@link registerSecretResolver} — provided by `@mt/plugins`, which
  * registers them as an import side effect (`import '@mt/plugins'`).
  */
@@ -41,7 +41,7 @@ export function registerSecretResolver(prefix: string, resolver: SecretResolver)
   secretResolvers.set(prefix, resolver)
 }
 
-/** Remove all registered resolvers (tests). The built-in `embed:` resolution is unaffected. */
+/** Remove all registered resolvers (tests). The built-in `secrets:` resolution is unaffected. */
 export function resetSecretResolvers(): void {
   secretResolvers.clear()
 }
@@ -104,9 +104,9 @@ function searchDirs(root: string): string[] {
   return dirs.reverse()
 }
 
-const SECRET_REF_PREFIXES = ['vlt:', 'keepass:', 'embed:'] as const
+const SECRET_REF_PREFIXES = ['vlt:', 'keepass:', 'secrets:'] as const
 
-/** True when a key value is a secret reference (`vlt:`, `keepass:` or `embed:`). */
+/** True when a key value is a secret reference (`vlt:`, `keepass:` or `secrets:`). */
 export function isSecretRef(value: string): boolean {
   return SECRET_REF_PREFIXES.some((prefix) => value.startsWith(prefix))
 }
@@ -122,7 +122,7 @@ export function findPlaintextKeys(entry: VaultEntry): string[] {
 }
 
 function plaintextMessage(name: string, fields: string[]): string {
-  return `entry "${name}": plaintext ${fields.join(', ')} is not allowed (value not shown). Store the key in the embedded store and reference it as "embed:<name>" (or "vlt:<name>" / "keepass:<title>"), e.g. via \`mt vault add ${name} --api-key <key>\`.`
+  return `entry "${name}": plaintext ${fields.join(', ')} is not allowed (value not shown). Store the key in the secrets store and reference it as "secrets:<name>" (or "vlt:<name>" / "keepass:<title>"), e.g. via \`mt vault add ${name} --api-key <key>\`.`
 }
 
 /** Paths `loadVault` searched, kept beside the vault (not serialized, lost on copies). */
@@ -178,18 +178,18 @@ async function resolveSecretRefs(
     try {
       // Resolve into locals first: a partial failure leaves both fields untouched.
       const apiKey =
-        entry.apiKey === undefined ? undefined : await resolveSecretValue(entry.apiKey, env)
+        entry.apiKey === undefined ? undefined : await resolveEntrySecret(entry.apiKey, env)
       const apiKeys =
         entry.apiKeys === undefined
           ? undefined
-          : await Promise.all(entry.apiKeys.map((key) => resolveSecretValue(key, env)))
+          : await Promise.all(entry.apiKeys.map((key) => resolveEntrySecret(key, env)))
       if (apiKey !== undefined) entry.apiKey = apiKey
       if (apiKeys !== undefined) entry.apiKeys = apiKeys
     } catch (err) {
       // Lenient mode: a store that was never provisioned is the same as "entry not found".
       // Keep the raw ref (it fails loudly when `resolveVaultRef` actually needs it) and stay
       // quiet - an optional ref must not warn on every run start.
-      if (onResolveError !== undefined && err instanceof EmbedStoreMissingError) continue
+      if (onResolveError !== undefined && err instanceof SecretStoreMissingError) continue
       const message = err instanceof Error ? err.message : String(err)
       if (onResolveError === undefined) throw new Error(`Vault entry "${name}": ${message}`)
       onResolveError(name, new Error(message))
@@ -197,11 +197,11 @@ async function resolveSecretRefs(
   }
 }
 
-async function resolveSecretValue(
+async function resolveEntrySecret(
   value: string,
   env: Record<string, string | undefined>,
 ): Promise<string> {
-  if (isEmbedRef(value)) return resolveEmbedValue(value, env)
+  if (isStoreRef(value)) return resolveSecretValue(value, env)
   const colon = value.indexOf(':')
   if (colon > 0) {
     const resolver = secretResolvers.get(value.slice(0, colon + 1))
@@ -289,7 +289,7 @@ export function maskSecret(secret: string): string {
   return `${prefix}…${secret.slice(-4)}`
 }
 
-/** Refs (`embed:x`) are not secrets and stay readable; anything else is masked. */
+/** Refs (`secrets:x`) are not secrets and stay readable; anything else is masked. */
 function maskKey(value: string): string {
   return isSecretRef(value) ? value : maskSecret(value)
 }
@@ -374,7 +374,7 @@ export function resolveVaultRef(vault: Vault, ref: string): ResolvedVaultRef {
     )
   }
   // Lenient loading keeps a raw ref when its store was absent. Using such an entry must fail
-  // loudly instead of sending the literal `embed:...` string as an API key.
+  // loudly instead of sending the literal `secrets:...` string as an API key.
   const unresolved = [found.apiKey, ...(found.apiKeys ?? [])].filter(
     (value): value is string => value !== undefined && isSecretRef(value),
   )

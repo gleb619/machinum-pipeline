@@ -19,7 +19,7 @@ Both routes live in `server/utils/fs-explorer.ts` and share one guard:
 - Wire paths are validated with `normalizeSyncPath` (no absolute paths, no `..`, no backslashes, no NUL) →
   400 `Invalid path`; `resolveInsideRoot` adds the lexical root check → 400 `Path outside project`.
 - Secrets are never listed and never served, even when requested directly: `.env`, `.env.*`, `*.env`,
-  `vault.json`, `*.vault.json`, `*.kdbx`, `*.embed.json`, `*.key`, `*.pem`, `secrets.embed.json` →
+  `vault.json`, `*.vault.json`, `*.kdbx`, `*.secrets.json`, `*.key`, `*.pem`, `secrets.json` →
   403 `Forbidden path`. Same for any path under `.git`, `node_modules` or `.pnpm-store`.
 - Symlinks are skipped in listings; missing paths → 404; a file passed to `tree` (or a directory passed to
   `file`) → 400.

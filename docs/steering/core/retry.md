@@ -46,7 +46,7 @@ When `tool.cacheable === true`, output is memoised by `hash(toolName + version +
 
 ### Secret-ref resolver registry
 
-`embed:` is built in; the `vlt:` / `keepass:` backends live in
+`secrets:` is built in; the `vlt:` / `keepass:` backends live in
 [`@mt/plugins`](../plugins.md) and reach core through this registry only:
 `registerSecretResolver(prefix, resolver)` (the prefix must match `<name>:`, and a later
 registration replaces the earlier one), `registeredSecretPrefixes()` for diagnostics,
@@ -55,28 +55,28 @@ unregistered prefix passes through untouched, so a process that never imported `
 keeps the raw ref and fails later in `resolveVaultRef()` instead of sending a ref string as an
 API key.
 
-### `secrets.ts` — embedded store secret backend (built in)
+### `secrets.ts` — secrets store secret backend (built in)
 
-Vault `apiKey`/`apiKeys[]` values of the form `embed:<name>` (or `embed://…`) are refs into a
-small JSON file encrypted with AES-256-GCM (scrypt KDF, AAD `mt-embed-v1`) — pure `node:crypto`,
-no dependency/native addon/external binary. `getEmbedSecret()` reads by name,
-`listEmbedEntries()` returns metadata without secrets. The decrypted store is memoized per
-process by path + mtime + size + password fingerprint. `createEmbedStore()` / `setEmbedSecret()`
-provision stores atomically (mode 0600); `resolveEmbedValue()` honors `MT_EMBED=false`.
-Store format **v2** (keyring): the master password (scrypt) unlocks a keyring of named 256-bit
+Vault `apiKey`/`apiKeys[]` values of the form `secrets:<name>` (or `secrets://…`) are refs into a
+small JSON file encrypted with AES-256-GCM (scrypt KDF, AAD `mt-secrets-v3-keyring`) — pure `node:crypto`,
+no dependency/native addon/external binary. `getSecret()` reads by name,
+`listSecretEntries()` returns metadata without secrets. The decrypted store is memoized per
+process by path + mtime + size + password fingerprint. `createSecretStore()` / `setSecret()`
+provision stores atomically (mode 0600); `resolveSecretValue()` honors `MT_SECRETS=false`.
+Store format **v3** (keyring): the master password (scrypt) unlocks a keyring of named 256-bit
 *encryption keys* (`kid`, status `active|retired`); each secret is AES-256-GCM-sealed under its own
-`kid` (AAD `mt-embed-v2-secret:<kid>:<name>`), and `getEmbedSecret`/`resolveEmbedValue` pick the
-entry's key transparently. Keyring API: `generateEmbedKey`, `addEmbedKey` (+ `parseSuppliedEmbedKey`:
-64 hex / 32-byte base64 / >=12-char passphrase via scrypt), `listEmbedKeys`, `useEmbedKey`,
-`retireEmbedKey`, `removeEmbedKey({ force })`, `rotateEmbedKeys({ reencrypt })`; `setEmbedSecret`
-takes `kid`; `rotateEmbedSecret` replaces a value under the active key (`rotatedAt`);
-`rekeyEmbedStore` changes the master password (re-wraps the keyring, verified via temp file before the
+`kid` (AAD `mt-secrets-v3-secret:<kid>:<name>`), and `getSecret`/`resolveSecretValue` pick the
+entry's key transparently. Keyring API: `generateSecretKey`, `addSecretKey` (+ `parseSuppliedSecretKey`:
+64 hex / 32-byte base64 / >=12-char passphrase via scrypt), `listSecretKeys`, `useSecretKey`,
+`retireSecretKey`, `removeSecretKey({ force })`, `rotateSecretKeys({ reencrypt })`; `setSecret`
+takes `kid`; `rotateSecret` replaces a value under the active key (`rotatedAt`);
+`rekeySecretStore` changes the master password (re-wraps the keyring, verified via temp file before the
 atomic rename; wrong current password or new == current changes nothing). Terminology is strict:
 master password / encryption key (`kid`) / secret. Config:
-`MT_EMBED_PATH` (default `$MT_HOME|~/.mt/secrets.embed.json`), `MT_EMBED_PASSWORD` /
-`MT_EMBED_PASSWORD_FILE`. Errors name the path/entry only.
+`MT_SECRETS_PATH` (default `$MT_HOME|~/.mt/secrets.json`), `MT_SECRETS_PASSWORD` /
+`MT_SECRETS_PASSWORD_FILE`. Errors name the path/entry only.
 
-Master password resolution (`resolveMasterKey`): `MT_EMBED_PASSWORD` > `MT_EMBED_PASSWORD_FILE` > project `<MT_PROJECT_ROOT|cwd>/.mt/master.key` > user `$MT_HOME|~/.mt/master.key` > `DEFAULT_EMBED_PASSWORD` plus a one-time `console.warn` (obfuscation only; suggests `mt vault master-key generate`). `loadVault` sets `MT_PROJECT_ROOT` to its `projectRoot`. Key files: `generateMasterKey()` (256-bit base64url), `writeMasterKeyFile(path,{force,key})` (atomic, 0600, refuses overwrite without `force`), `masterKeyStatus()`, `masterKeyPaths()`, `masterKeyFileTooOpen()` (warn, never fail). The router duplicate (`packages/router/server/utils/embed.ts`) must keep the same order. The embedded store is the default backend, and `setEmbedSecret` creates the store on first use.
+Master password resolution (`resolveMasterKey`): `MT_SECRETS_PASSWORD` > `MT_SECRETS_PASSWORD_FILE` > project `<MT_PROJECT_ROOT|cwd>/.mt/master.key` > user `$MT_HOME|~/.mt/master.key` > `DEFAULT_SECRET_PASSWORD` plus a one-time `console.warn` (obfuscation only; suggests `mt vault master-key generate`). `loadVault` sets `MT_PROJECT_ROOT` to its `projectRoot`. Key files: `generateMasterKey()` (256-bit base64url), `writeMasterKeyFile(path,{force,key})` (atomic, 0600, refuses overwrite without `force`), `masterKeyStatus()`, `masterKeyPaths()`, `masterKeyFileTooOpen()` (warn, never fail). The router duplicate (`packages/router/server/utils/secrets.ts`) must keep the same order. The secrets store is the default backend, and `setSecret` creates the store on first use.
 
 `loadVault` resolves every registered ref kind (`resolveRefs: false` keeps stored refs for
 editing); details: [../guiding/vault.md](../../guiding/vault.md).

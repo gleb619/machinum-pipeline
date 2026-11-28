@@ -186,7 +186,7 @@ and the default theme once; override colours with the §5 palette.
 
 A run tab mirrors the pipeline workspace: Info / Split / Flow modes. The info side shows state,
 duration, checkpoint tree, step timings, file chips for `logs/*.log`, the merged log tail and the
-replay snapshot (`before`/`after` exchange). The flow side embeds the read-only graph with per-node
+replay snapshot (`before`/`after` exchange). The flow side renders the read-only graph with per-node
 run states; running nodes pulse and edges animate while the run is live. `run-detail-inspect` opens a
 right drawer with the agent-readable run explain (same Markdown style as pipeline Explain), not an
 inline toggle.

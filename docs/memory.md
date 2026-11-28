@@ -10,7 +10,7 @@ guesses. This is the store for it.
 | | |
 | --- | --- |
 | Service | [ai-memory](https://github.com/akitaonrails/ai-memory) 3.4.4, `akitaonrails/ai-memory` |
-| Container | **1** — `mt-memory` (embedded store, markdown wiki, no database container) |
+| Container | **1** — `mt-memory` (secrets store, markdown wiki, no database container) |
 | Port | `127.0.0.1:49375` — HTTP API, MCP at `/mcp`, browser at `/web`, health at `/healthz` |
 | Storage | `deploy/memory/data/` (bind mount), wiki as plain markdown under `data/wiki/` |
 | Cost of a write | zero LLM calls, zero API keys |

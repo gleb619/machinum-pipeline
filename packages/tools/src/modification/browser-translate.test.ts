@@ -431,7 +431,7 @@ describe('browserTranslate remote', () => {
 })
 
 describe('buildTranslatePage', () => {
-  it('escapes user text, embeds chunks, and keeps target language', () => {
+  it('escapes user text, includes chunks, and keeps target language', () => {
     const html = buildTranslatePage({
       text: 'before </pre><script>alert(1)</script> after',
       sourceLang: 'en',
@@ -447,7 +447,7 @@ describe('buildTranslatePage', () => {
     expect(html).toContain('\\u003c')
   })
 
-  it('escapes line separators in the embedded chunk JSON', () => {
+  it('escapes line separators in the inlined chunk JSON', () => {
     const html = buildTranslatePage({
       text: 'left\u2028middle\u2029right',
       sourceLang: 'en',
@@ -469,7 +469,7 @@ describe('buildTranslatePage', () => {
     expect(html).toContain('data-source-lang="auto"')
   })
 
-  it('embeds chunk metadata that reconstructs the original text', () => {
+  it('includes chunk metadata that reconstructs the original text', () => {
     const text = longParagraphs()
     const html = buildTranslatePage({ text, sourceLang: 'en', targetLang: 'es' })
     const marker = '<script id="mt-chunks" type="application/json">'

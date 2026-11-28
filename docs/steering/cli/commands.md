@@ -137,11 +137,11 @@ pipeline's `id` differs from the recorded run.
 
 - `serveCommand()` lazy-imports `@mt/webui/standalone` and calls `startBackend()` (plain h3 on `node:http`; no Nitro
   at runtime). SIGINT/SIGTERM close the server. UI dir: `$MT_UI_DIR` > `<pkg>/dist/ui` > `packages/components/dist`;
-  in the Bun binary the UI is embedded (`globalThis.__MT_UI__`).
+  in the Bun binary the UI is bundled (`globalThis.__MT_UI__`).
 - `detachServe()` re-spawns `process.execPath` (the binary itself when compiled) in the foreground mode, detached
 - `parseArgs()` handles `--port`, `--host`, `--token-ref`, `--no-router`, `--detach`
 - `--token-ref <ENV_OR_REF>` is the only token input (there is **no** plaintext `--token`): a bare value names an
-  environment variable, `env:NAME` does the same explicitly, and `vlt:` / `keepass:` / `embed:` refs resolve
+  environment variable, `env:NAME` does the same explicitly, and `vlt:` / `keepass:` / `secrets:` refs resolve
   through `@mt/core`. The foreground path resolves it with `resolveServeTokenRef()` and passes the token to
   `startBackend`; `--detach` forwards the **ref** in argv, never the resolved secret (process lists are public).
   With no flag, `startBackend` falls back to `MT_SERVE_TOKEN` then `mt.json -> serve.tokenRef`; a non-loopback
@@ -153,7 +153,7 @@ pipeline's `id` differs from the recorded run.
 
 1. `resolveRemoteConfig(root, overrides)` reads `mt.json -> remote` (`url`, `tokenRef`, `projectId`,
    `sync.include/exclude/maxFileBytes/mode`) and resolves the token through the core vault
-   (`env:NAME`, `vlt:`, `keepass:`, `embed:`; never prints it). A bare `tokenRef` names an env var,
+   (`env:NAME`, `vlt:`, `keepass:`, `secrets:`; never prints it). A bare `tokenRef` names an env var,
    while the `MT_SERVE_TOKEN` fallback is the token itself unless it is an `env:`/vault ref.
    `remote.sync.mode: "git"` is rejected.
 2. `assertRemoteCompatible()` calls `GET /api/health` and refuses an `mt` major.minor mismatch
@@ -215,21 +215,21 @@ loaded lazily so the CLI starts without it.
 
 ### `src/commands/vault.ts`
 
-`mt vault` — `list` / `show` / `add` / `rm` / `path` / `init` over the `@mt/core` vault. Plaintext keys are never written: `add` moves `--api-key(s)` into the embedded store (`embed:<name>`), embed commands never prompt (default password fallback + warning). Writes go
+`mt vault` — `list` / `show` / `add` / `rm` / `path` / `init` over the `@mt/core` vault. Plaintext keys are never written: `add` moves `--api-key(s)` into the secrets store (`secrets:<name>`), secrets commands never prompt (default password fallback + warning). Writes go
 through `saveVault` (atomic, mode 0600). Secrets are masked in every output unless `--reveal` is
 given. `--user` targets `~/.mt/vault.json`, otherwise `<project>/.mt/vault.json`; `MT_VAULT` wins
 over both. `list`/`show` and the file-editing flows load with `resolveRefs: false` so stored
-`vlt:` / `keepass:` / `embed:` refs display and round-trip unchanged. `vlt-install` runs `installVlt()`
+`vlt:` / `keepass:` / `secrets:` refs display and round-trip unchanged. `vlt-install` runs `installVlt()`
 (prints path + version); `vlt-status` prints binary location, version and session state (probes
 `vlt find`, never prints secrets). `keepass-init` / `keepass-add` / `keepass-list` /
 `keepass-status` manage the KeePass backend (`--path`, `--key-file`, `--secret`, `--username`,
 `--group`); the master password comes from `MT_KEEPASS_PASSWORD` / `_FILE` or a hidden TTY prompt,
-and no secret is ever printed. `embed-init` / `embed-add` / `embed-list` / `embed-status` manage
-the embedded encrypted store (`--path`, `--secret`, `--username`, `--notes`, `--force`); the master
-password comes from `MT_EMBED_PASSWORD` / `_FILE` or a hidden TTY prompt. `embed-add --kid <kid>`
-seals under a chosen encryption key. `embed-rekey` changes the master password (new one via
-`--new-password-file`, `MT_EMBED_NEW_PASSWORD(_FILE)` or a confirmed hidden prompt); `embed-rotate <name>`
-replaces a secret value (`--value-file`, stdin or hidden prompt); `embed-keyring
+and no secret is ever printed. `secrets-init` / `secrets-add` / `secrets-list` / `secrets-status` manage
+the encrypted secrets store (`--path`, `--secret`, `--username`, `--notes`, `--force`); the master
+password comes from `MT_SECRETS_PASSWORD` / `_FILE` or a hidden TTY prompt. `secrets-add --kid <kid>`
+seals under a chosen encryption key. `secrets-rekey` changes the master password (new one via
+`--new-password-file`, `MT_SECRETS_NEW_PASSWORD(_FILE)` or a confirmed hidden prompt); `secrets-rotate <name>`
+replaces a secret value (`--value-file`, stdin or hidden prompt); `secrets-keyring
 generate|add|list|use|retire|rm|rotate` manages the encryption keys (`--kid`, `--enc-key-file`,
 `--note`, `--no-activate`, `--reencrypt`, `--force`). Passwords, secret values and encryption keys are
 never accepted as CLI argument values and never printed. The router reads those same files as upstream key sources
@@ -241,12 +241,12 @@ never accepted as CLI argument values and never printed. The router reads those 
 
 ### `src/commands/master-key.ts`
 
-`mt vault master-key generate [--user] [--path <file>] [--force] [--rekey]` / `status` / `show-path`, and `ensureProjectMasterKey()` used by `mt init`. Generate writes via core `writeMasterKeyFile` (0600, atomic); refuses to overwrite a key file without `--force`, refuses when an embed store exists unless `--rekey` (re-wraps via `rekeyEmbedStore`, key file rolled back on failure; refused when the password comes from `MT_EMBED_PASSWORD(_FILE)`) or `--force`. The key is never printed or taken as an argument. `mt init` creates `.mt/master.key` (skip: `--no-master-key`; auto-skip when a key is configured or an embed store exists), gitignored via `.mt/master.key` and `*.key`.
+`mt vault master-key generate [--user] [--path <file>] [--force] [--rekey]` / `status` / `show-path`, and `ensureProjectMasterKey()` used by `mt init`. Generate writes via core `writeMasterKeyFile` (0600, atomic); refuses to overwrite a key file without `--force`, refuses when a secrets store exists unless `--rekey` (re-wraps via `rekeySecretStore`, key file rolled back on failure; refused when the password comes from `MT_SECRETS_PASSWORD(_FILE)`) or `--force`. The key is never printed or taken as an argument. `mt init` creates `.mt/master.key` (skip: `--no-master-key`; auto-skip when a key is configured or a secrets store exists), gitignored via `.mt/master.key` and `*.key`.
 
 ### `src/utils/gitignore.ts`
 
 `ensureIgnorePatterns()` — appends the missing ignore lines (`.mt/`, `vault.json`, `*.vault.json`,
-`.mt/vault*`, `*.kdbx`, `*.embed.json`, `.mt/master.key`, `*.key`) to `.gitignore`; idempotent, never duplicates a line.
+`.mt/vault*`, `*.kdbx`, `*.secrets.json`, `.mt/master.key`, `*.key`) to `.gitignore`; idempotent, never duplicates a line.
 
 ### `src/utils/args.ts`
 

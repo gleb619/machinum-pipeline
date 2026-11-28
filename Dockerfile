@@ -73,8 +73,8 @@ COPY --from=bin /out/mt /usr/local/bin/mt
 COPY docker/entrypoint.sh /usr/local/bin/mt-entrypoint
 RUN chmod 0755 /usr/local/bin/mt-entrypoint
 
-# MT_HOME holds master.key, the embedded secret store and the user vault. NEVER bake a key in:
-# mount a volume (or MT_EMBED_PASSWORD_FILE as a secret); the entrypoint generates a key on first run.
+# MT_HOME holds master.key, the secrets store and the user vault. NEVER bake a key in:
+# mount a volume (or MT_SECRETS_PASSWORD_FILE as a secret); the entrypoint generates a key on first run.
 ENV MT_HOME=/home/mt/.mt
 USER 1000:1000
 WORKDIR /work

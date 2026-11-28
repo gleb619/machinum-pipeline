@@ -29,7 +29,7 @@ export interface MtConfig {
     port?: number
   }
   serve?: {
-    /** Secret reference (`env:NAME`, `vlt:`, `keepass:`, `embed:`) for the admin API bearer token. */
+    /** Secret reference (`env:NAME`, `vlt:`, `keepass:`, `secrets:`) for the admin API bearer token. */
     tokenRef?: string
   }
   remote?: RemoteConfig
@@ -86,7 +86,7 @@ export interface SlotBindingConfig {
 /** `mt.json -> remote`: default sync peer for `mt remote sync` and future remote runs. */
 export interface RemoteConfig {
   url?: string
-  /** `env:NAME`, `vlt:`, `keepass:` or `embed:` reference to the bearer token. */
+  /** `env:NAME`, `vlt:`, `keepass:` or `secrets:` reference to the bearer token. */
   tokenRef?: string
   /** Stable mirror id; defaults to `<project-slug>-<root-hash8>`. */
   projectId?: string

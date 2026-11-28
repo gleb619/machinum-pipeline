@@ -11,7 +11,7 @@ import { resolveHmrConfig, stripViteClientScript } from './src/lib/vite-hmr-conf
  * against that exact pathname, so the gateway can forward the WS path
  * unchanged. `base` stays `/`: the gateway prefixes root-absolute module URLs
  * on the fly, which keeps `http://127.0.0.1:7820/` and production builds
- * (embedded in the Bun binary under `/assets`) untouched.
+ * (bundled in the Bun binary under `/assets`) untouched.
  *
  * `MT_UI_HMR=off` disables HMR entirely; `MT_UI_HMR_CLIENT_PORT` /
  * `MT_UI_HMR_PROTOCOL` point the client at a public tunnel endpoint. Tunnels

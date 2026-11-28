@@ -6,16 +6,16 @@
 
 `apiKey` / `apiKeys[]` values must be secret references (plaintext is rejected). Resolution happens
 **in memory only** — the vault file keeps the original refs and `saveVault` never persists resolved
-values. The embedded store is the default backend; `mt init` generates its master key (see
+values. The secrets store is the default backend; `mt init` generates its master key (see
 [Master key](../installation/setup.md#master-key-every-new-installation)).
 
 | Ref | Backend | Code | Config |
 |---|---|---|---|
-| `embed:<name>` | Embedded encrypted store (scrypt + AES-256-GCM, pure `node:crypto`) | `packages/core/src/secrets.ts` | `MT_EMBED_PATH`, `MT_EMBED_PASSWORD` |
+| `secrets:<name>` | Encrypted secrets store (scrypt + AES-256-GCM, pure `node:crypto`) | `packages/core/src/secrets.ts` | `MT_SECRETS_PATH`, `MT_SECRETS_PASSWORD` |
 | `vlt:<name>` | [vlt](https://github.com/ladzaretti/vlt-cli) CLI | `packages/plugins/src/vlt.ts` | `MT_VLT`, vlt's own session (`vlt login`) |
 | `keepass:<title\|uuid>` | KeePass `.kdbx` (kdbxweb + WASM Argon2) | `packages/plugins/src/keepass.ts` | `MT_KEEPASS_PATH`, `MT_KEEPASS_PASSWORD`, `MT_KEEPASS_KEY_FILE` |
 
-`embed:` is built into `@mt/core`. The other two are optional backends in the separate
+`secrets:` is built into `@mt/core`. The other two are optional backends in the separate
 `@mt/plugins` package (`kdbxweb`/`hash-wasm` stay out of the engine) and are plugged into core's
 resolver registry when that package is imported. Every mt entry point — the `mt` CLI, `mt serve`,
 the MCP server and the single-file binary — imports it, so refs just resolve. Only a program that
@@ -48,7 +48,7 @@ used, naming the entry and the ref.
 ### KeePass
 
 `packages/plugins/src/keepass.ts` reads `.kdbx` files directly (no external binary, no native
-addon): `kdbxweb` parses the database, `hash-wasm` supplies Argon2 (WASM embedded as base64, so
+addon): `kdbxweb` parses the database, `hash-wasm` supplies Argon2 (WASM inlined as base64, so
 the standalone `mt` binary stays self-contained). `keepass://<title>` is accepted as an alias of
 `keepass:<title>`.
 
@@ -80,67 +80,69 @@ the standalone `mt` binary stays self-contained). `keepass://<title>` is accepte
   keeps serving the previous result until it completes; `startRouter()` awaits the first load.
   Database mtime is part of the hot-reload signature.
 
-### Embedded store (embed)
+### Secrets store
 
 `packages/core/src/secrets.ts` (implementation in `packages/core/src/secrets/`) reads a small JSON
 file encrypted with AES-256-GCM — no dependency,
-no native addon, no external binary; `node:crypto` only. `embed://<name>` is accepted as an alias of
-`embed:<name>`.
+no native addon, no external binary; `node:crypto` only. `secrets://<name>` is accepted as an alias of
+`secrets:<name>`.
 
 - **Terminology**: *master password* unlocks the store; *encryption key* (`kid`) is the 256-bit cipher
   key that seals secrets; *secret* is the stored value (API key, token).
-- **Format v2 (keyring, envelope encryption)**: the file holds
-  `{ version: 2, kdf: "scrypt", n, r, p, salt, iv, tag, ciphertext, secrets }`. `ciphertext` is the
+- **Format v3 (keyring, envelope encryption)**: the file holds
+  `{ version: 3, kdf: "scrypt", n, r, p, salt, iv, tag, ciphertext, secrets }`. `ciphertext` is the
   keyring - `{ "keys": { "<kid>": { "key": <base64 32 bytes>, "createdAt", "status": "active"|"retired",
   "note"? } } }` - sealed under `scryptSync(masterPassword, salt, 32, { N: 16384, r: 8, p: 1,
-  maxmem: 64MiB })` with AES-256-GCM, a random 12-byte IV and AAD `mt-embed-v2-keyring`.
+  maxmem: 64MiB })` with AES-256-GCM, a random 12-byte IV and AAD `mt-secrets-v3-keyring`.
   `secrets` maps `<name>` to `{ kid, iv, tag, ciphertext, createdAt, rotatedAt? }`; each secret's
   ciphertext is `{ secret, username?, url?, notes? }` sealed with the encryption key `kid`, its own
-  random IV and AAD `mt-embed-v2-secret:<kid>:<name>` (so entries cannot be swapped between names
+  random IV and AAD `mt-secrets-v3-secret:<kid>:<name>` (so entries cannot be swapped between names
   or keys). Entry names, `kid`s and timestamps are plaintext; values, usernames, URLs, notes and key
   material are not. KDF parameters are validated against the fixed values before deriving a key.
   Writes are atomic (temp-then-rename), mode 0600, fresh keyring salt/IV per write. Exactly one key
-  is `active`; a new store gets a generated key `k1`. v1 stores are not supported (re-create).
+  is `active`; a new store gets a generated key `k1`. v1 stores are not supported (re-create); v2
+  stores are refused too - the rename changed the AAD strings, so run `mt vault secrets-init` and add
+  their secrets again.
 - **Threat model**: the keyring limits the blast radius of a single leaked encryption key and lets you
-  rotate or retire keys (`embed-keyring rotate --reencrypt`). It does NOT protect a store opened with
+  rotate or retire keys (`secrets-keyring rotate --reencrypt`). It does NOT protect a store opened with
   the public built-in default password: anyone with the file can unlock the keyring. Set a private
-  master password (`embed-rekey`) first. `embed-rekey` re-wraps the keyring under the new password; if
+  master password (`secrets-rekey`) first. `secrets-rekey` re-wraps the keyring under the new password; if
   the file was ever exposed under the default password, also run
-  `embed-keyring rotate --reencrypt` and remove the old key to replace the key material itself.
-- **Config**: `MT_EMBED_PATH` (default `$MT_HOME|~/.mt/secrets.embed.json`, outside any repo and
-  covered by the `*.embed.json` ignore pattern), `MT_EMBED_PASSWORD` or `MT_EMBED_PASSWORD_FILE`
+  `secrets-keyring rotate --reencrypt` and remove the old key to replace the key material itself.
+- **Config**: `MT_SECRETS_PATH` (default `$MT_HOME|~/.mt/secrets.json`, outside any repo and
+  covered by the `*.secrets.json` ignore pattern), `MT_SECRETS_PASSWORD` or `MT_SECRETS_PASSWORD_FILE`
   (one trailing newline stripped). An explicitly empty password is an error. The core resolver
   never prompts.
-- **Master key resolution order** (first hit wins): `MT_EMBED_PASSWORD` > `MT_EMBED_PASSWORD_FILE` >
+- **Master key resolution order** (first hit wins): `MT_SECRETS_PASSWORD` > `MT_SECRETS_PASSWORD_FILE` >
   project `<root>/.mt/master.key` > user `$MT_HOME|~/.mt/master.key` > built-in default (warns).
   `<root>` is `MT_PROJECT_ROOT`, else the project passed to `loadVault`, else the cwd. A key file
   holds one line (random 256-bit, base64url or hex) used as the master password string; a file
   readable by group/others only produces a warning. `mt init` generates the project key;
   `mt vault master-key generate [--user] [--rekey]` does it for existing installs. The router
-  (`packages/router/server/utils/embed.ts`) uses the same order.
+  (`packages/router/server/utils/secrets.ts`) uses the same order.
 - **Built-in default password (fallback only)**: when no env password and no master key file is
-  found, the public `DEFAULT_EMBED_PASSWORD` is used so an unconfigured, pre-existing setup keeps
+  found, the public `DEFAULT_SECRET_PASSWORD` is used so an unconfigured, pre-existing setup keeps
   working. That password is public: the store is only **obfuscated, not protected**. The first use
   per process emits `console.warn` suggesting `mt vault master-key generate --rekey`. New
   installations should not rely on it: `mt init` creates a private master key. A store sealed under
   the default cannot be opened once another source takes over - run
-  `mt vault master-key generate --rekey` (or `mt vault embed-rekey`) first.
+  `mt vault master-key generate --rekey` (or `mt vault secrets-rekey`) first.
 - **Provisioning**:
 
   ```bash
-  mt vault add or --provider openrouter --api-key "$OPENROUTER_KEY"   # -> embed:or in the vault
+  mt vault add or --provider openrouter --api-key "$OPENROUTER_KEY"   # -> secrets:or in the vault
   # or explicitly:
-  export MT_EMBED_PASSWORD='…'               # protects the store; set before the first add
-  mt vault embed-add OpenRouter-Key --secret "$OPENROUTER_KEY"
-  mt vault add or --provider openrouter --api-key embed:OpenRouter-Key
+  export MT_SECRETS_PASSWORD='…'               # protects the store; set before the first add
+  mt vault secrets-add OpenRouter-Key --secret "$OPENROUTER_KEY"
+  mt vault add or --provider openrouter --api-key secrets:OpenRouter-Key
   ```
 
 - **Caching**: the decrypted store is memoized per process by path + mtime + size + a SHA-256
   fingerprint of the password; concurrent loads share one promise and failed loads are not cached.
   The cache is cleared after writes.
-- **Opt-out**: `MT_EMBED=false` disables resolution entirely (refs pass through as-is).
+- **Opt-out**: `MT_SECRETS=false` disables resolution entirely (refs pass through as-is).
 - **Errors are sanitized**: a wrong password, tampered ciphertext or malformed JSON produces one
   error naming the path only — never the master password or a secret value.
-- **Router**: `packages/router/server/utils/embed.ts` is a standalone **sync** duplicate
-  (readFileSync/statSync/scryptSync), so `embed:` refs resolve directly in the sync hot-reload
+- **Router**: `packages/router/server/utils/secrets.ts` is a standalone **sync** duplicate
+  (readFileSync/statSync/scryptSync), so `secrets:` refs resolve directly in the sync hot-reload
   reader — no background refresh needed. Store mtime is part of the hot-reload signature.

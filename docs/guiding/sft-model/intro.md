@@ -68,7 +68,7 @@ the other):
 | Weights on disk | **5–9.5 GB** (Q4_K_M … Q8_0) | text-only Q4 lands near 5 GB; Q6/Q8 stay inside the band |
 | Native context | **≥32 K required, 128 K a bonus** | whole-chapter calls; chunk mode covers the rest, and long context is a serving comfort, not a correctness need (§15.2) |
 | Modalities | text only | images deferred — no `mmproj`, no image token budget |
-| Tokenizer/Chat template | untouched from the base model | prompts embed literal tags and markers |
+| Tokenizer/Chat template | untouched from the base model | prompts carry literal tags and markers |
 
 ### 2.1 Candidates — re-ranked 2026-11-08 (no Llama; newest Qwen/Gemma; 128 K demoted)
 

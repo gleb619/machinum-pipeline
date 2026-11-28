@@ -4,7 +4,7 @@ import type { ReadJsonOptions } from './types.js'
 /**
  * Guarded JSON reads — one error shape for every file kind.
  *
- * `label` names the kind of file in the error message ("vault", "embedded store").
+ * `label` names the kind of file in the error message ("vault", "secrets store").
  * Parser errors are never echoed: they can quote the file content, which may hold secrets.
  */
 

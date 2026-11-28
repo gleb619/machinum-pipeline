@@ -1,5 +1,5 @@
 import type { MasterKeySource } from '../secrets.js'
-export interface RotateEmbedKeysOptions extends EmbedKeyringOptions {
+export interface RotateSecretKeysOptions extends SecretKeyringOptions {
   /** New key id (default: next free `k<N>`). */
   kid?: string
   note?: string
@@ -7,17 +7,17 @@ export interface RotateEmbedKeysOptions extends EmbedKeyringOptions {
   reencrypt?: boolean
 }
 
-export interface AddEmbedKeyOptions extends EmbedKeyringOptions {
+export interface AddSecretKeyOptions extends SecretKeyringOptions {
   /** Key id (required). */
   kid: string
-  /** Supplied encryption key text (see {@link parseSuppliedEmbedKey}). */
+  /** Supplied encryption key text (see {@link parseSuppliedSecretKey}). */
   key: string
   note?: string
   /** default true */
   activate?: boolean
 }
 
-export interface GenerateEmbedKeyOptions extends EmbedKeyringOptions {
+export interface GenerateSecretKeyOptions extends SecretKeyringOptions {
   /** Key id (default: next free `k<N>`). */
   kid?: string
   note?: string
@@ -25,15 +25,15 @@ export interface GenerateEmbedKeyOptions extends EmbedKeyringOptions {
   activate?: boolean
 }
 
-export interface EmbedKeyringOptions {
-  /** Store path; defaults to {@link defaultEmbedPath}. */
+export interface SecretKeyringOptions {
+  /** Store path; defaults to {@link defaultSecretStorePath}. */
   path?: string
   /** Master password; defaults to the environment. */
   password?: string
 }
 
-export interface RekeyEmbedOptions {
-  /** Store path; defaults to {@link defaultEmbedPath}. */
+export interface RekeySecretStoreOptions {
+  /** Store path; defaults to {@link defaultSecretStorePath}. */
   path?: string
   /** Current master password; defaults to the resolution order (or the built-in default). */
   currentPassword?: string
@@ -41,8 +41,8 @@ export interface RekeyEmbedOptions {
   newPassword: string
 }
 
-export interface RotateEmbedSecretOptions {
-  /** Store path; defaults to {@link defaultEmbedPath}. */
+export interface RotateSecretOptions {
+  /** Store path; defaults to {@link defaultSecretStorePath}. */
   path?: string
   /** Master password; defaults to the environment. */
   password?: string
@@ -68,8 +68,8 @@ export interface MasterKeyPaths {
   user: string
 }
 
-export interface SetEmbedSecretOptions {
-  /** Store path; defaults to {@link defaultEmbedPath}. */
+export interface SetSecretOptions {
+  /** Store path; defaults to {@link defaultSecretStorePath}. */
   path?: string
   /** Master password; defaults to the environment. */
   password?: string
@@ -79,7 +79,7 @@ export interface SetEmbedSecretOptions {
   kid?: string
 }
 
-export interface SetEmbedSecretInput {
+export interface SetSecretInput {
   name: string
   secret: string
   username?: string
@@ -87,15 +87,15 @@ export interface SetEmbedSecretInput {
   notes?: string
 }
 
-export interface CreateEmbedOptions {
-  /** Store path; defaults to {@link defaultEmbedPath}. */
+export interface CreateSecretStoreOptions {
+  /** Store path; defaults to {@link defaultSecretStorePath}. */
   path?: string
   /** Master password; defaults to the environment. */
   password?: string
 }
 
 /** Encryption key metadata (never the key material). */
-export interface EmbedKeyInfo {
+export interface SecretKeyInfo {
   kid: string
   status: 'active' | 'retired'
   createdAt: string
@@ -105,7 +105,7 @@ export interface EmbedKeyInfo {
 }
 
 /** Entry metadata without the secret value (safe for list/status output). */
-export interface EmbedEntryInfo {
+export interface SecretEntryInfo {
   name: string
   /** Encryption key id this secret is sealed with. */
   kid: string
@@ -118,7 +118,7 @@ export interface EmbedEntryInfo {
   notes?: string
 }
 
-export interface EmbedSecret {
+export interface SecretEntry {
   name: string
   secret: string
   /** Encryption key id this secret is sealed with. */

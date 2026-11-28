@@ -25,22 +25,22 @@ What to mount:
 | Mount | Why |
 |---|---|
 | `$PWD` -> `/work` | project: `mt.json`, `pipelines/`, `.mt/` run state |
-| `~/.mt` -> `/home/mt/.mt` | `master.key`, embedded secret store (`secrets.embed.json`), user vault. Without it every `--rm` container forgets its key and its secrets |
+| `~/.mt` -> `/home/mt/.mt` | `master.key`, secrets store (`secrets.json`), user vault. Without it every `--rm` container forgets its key and its secrets |
 
 Env passed by the wrapper: `OPENROUTER_API_KEYS`, `MT_OLLAMA_URL`, `MT_ROUTER_URL`, `MT_LOG_LEVEL`, `MT_DEBUG`,
-`MT_EMBED_PASSWORD`. Extra flags: `MT_DOCKER_ARGS="-p 3000:3000"` (for `mt serve`), `MT_IMAGE` overrides the image.
+`MT_SECRETS_PASSWORD`. Extra flags: `MT_DOCKER_ARGS="-p 3000:3000"` (for `mt serve`), `MT_IMAGE` overrides the image.
 `localhost` inside the container is the container: point `MT_OLLAMA_URL` at the host/GPU address.
 
 **Master key in Docker.** Never bake a key into an image or commit it.
 
 - *First run (default):* the entrypoint (`mt-entrypoint`) generates `/home/mt/.mt/master.key` (mode 0600) when no key
-  source exists (no `MT_EMBED_PASSWORD(_FILE)`, no `$MT_HOME/master.key`, no `<project>/.mt/master.key`). It prints
+  source exists (no `MT_SECRETS_PASSWORD(_FILE)`, no `$MT_HOME/master.key`, no `<project>/.mt/master.key`). It prints
   only the path. It skips `--help`, `--version`, `skill`, `init` and `vault master-key ...`, and `MT_NO_AUTO_KEY=1` disables it.
   This only helps if `/home/mt/.mt` **persists** (host dir or named volume `-v mt-home:/home/mt/.mt`).
 - *CI / orchestrators:* mount a secret and point at it, no key file is created:
-  `docker run -v ./mt_master_key:/run/secrets/mt_master_key:ro -e MT_EMBED_PASSWORD_FILE=/run/secrets/mt_master_key ...`
+  `docker run -v ./mt_master_key:/run/secrets/mt_master_key:ro -e MT_SECRETS_PASSWORD_FILE=/run/secrets/mt_master_key ...`
   (compose: `secrets:` + the same env var; GitHub Actions: write the secret to a file, never echo it).
-- *Back it up:* lose `master.key` (or the secret) and `embed:` secrets are gone. `docker run --rm -v ~/.mt:/home/mt/.mt ... vault master-key status` shows the active source without printing the key.
+- *Back it up:* lose `master.key` (or the secret) and `secrets:` secrets are gone. `docker run --rm -v ~/.mt:/home/mt/.mt ... vault master-key status` shows the active source without printing the key.
 
 Build the image yourself:
 
@@ -90,7 +90,7 @@ The single-binary production image is still available under the `prod` profile:
 docker compose --profile prod up -d mt-prod     # http://127.0.0.1:7822
 ```
 
-The production binary serves the embedded UI from `/` and is **not** mounted behind `/mt`
+The production binary serves the bundled UI from `/` and is **not** mounted behind `/mt`
 (`mt serve` has no path-prefix support); use it directly on its own port. Port `7821` belongs to the
 tunnelstack gateway, so the profile defaults to `7822` (`MT_PROD_PORT` overrides).
 
@@ -137,7 +137,7 @@ ollama tools.
 | `GLIBC_2.x not found` | ancient distro / Alpine | use the musl target |
 | `install.sh`: could not determine the latest release | no release published / rate limited | `--version <v>` or `--from-source` |
 | `docker pull` denied | ghcr package still private | make it public in package settings, or `docker login ghcr.io` |
-| secrets vanish between `docker run`s | `~/.mt` not mounted | mount a volume/dir at `/home/mt/.mt` or use `MT_EMBED_PASSWORD_FILE` |
+| secrets vanish between `docker run`s | `~/.mt` not mounted | mount a volume/dir at `/home/mt/.mt` or use `MT_SECRETS_PASSWORD_FILE` |
 | `mt serve` port busy | default port taken | `mt serve --port <p>` |
 | `mt serve` refuses a non-loopback host | no bearer token | set `MT_SERVE_TOKEN`, `--token-ref <ENV_OR_REF>`, or bind `127.0.0.1` |
 | `401 {"error":"Unauthorized"}` from `mt serve` | missing/wrong bearer token | add `Authorization: Bearer <secret>` (health is open) |

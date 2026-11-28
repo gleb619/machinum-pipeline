@@ -87,7 +87,7 @@ rm -rf chapters .mt/runs
 run run ./pipelines/legacy.ts >/dev/null
 test "$(ls chapters/en/*.md | wc -l)" -ge 2
 
-echo "6/17 pipeline with relative .ts helper + package from its own node_modules + embedded zod fallback"
+echo "6/17 pipeline with relative .ts helper + package from its own node_modules + bundled zod fallback"
 mkdir -p lib node_modules/smoke-dep
 echo 'export const helper = (s: string): string => `helper:${s}`' > lib/helper.ts
 echo '{"name":"smoke-dep","version":"1.0.0","type":"module","main":"index.js"}' > node_modules/smoke-dep/package.json
@@ -110,7 +110,7 @@ rm -rf .mt/runs
 run run ./pipelines/third.ts >/dev/null
 test "$(cat proof.txt)" = "helper:a|dep:b|c"
 
-echo "7/17 the project's own zod wins over the embedded one (per-import resolution)"
+echo "7/17 the project's own zod wins over the bundled one (per-import resolution)"
 mkdir -p node_modules/zod
 echo '{"name":"zod","version":"3.0.0","type":"module","main":"index.js"}' > node_modules/zod/package.json
 cat > node_modules/zod/index.js <<'JS'

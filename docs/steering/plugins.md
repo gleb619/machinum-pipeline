@@ -4,7 +4,7 @@
 
 Path: `packages/plugins/`
 
-Optional vault secret backends. `@mt/core` owns the vault file, the `embed:` backend and the
+Optional vault secret backends. `@mt/core` owns the vault file, the `secrets:` backend and the
 resolver registry; this package owns the two external backends and registers them through
 `registerSecretResolver()` from `@mt/core` as an **import side effect**
 (`packages/plugins/src/index.ts`). Nothing here is imported by `core/` — the dependency points one

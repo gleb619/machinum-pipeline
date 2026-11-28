@@ -6,7 +6,7 @@
  * subdirectory (`better-sqlite3` -> `lib/index.js`) is reported as "Cannot find package", even when
  * the project installed it. The loader works around that by resolving the pipeline's bare
  * specifiers itself — per importer, so the project's own copy of a library wins over the copy
- * embedded in the binary — and rewriting them to absolute paths before the module is loaded.
+ * bundled in the binary— and rewriting them to absolute paths before the module is loaded.
  *
  * Only the specifiers that need it are rewritten: a pipeline that imports nothing but `mt` and
  * relative files is loaded unchanged, so `import.meta.url`, relative imports and the derived
@@ -30,8 +30,8 @@ const BINARY_SPECIFIERS = new Set([
   '@mt/filters',
 ])
 
-/** Libraries embedded in the binary: the project's own copy wins when it has one. */
-const EMBEDDED_FALLBACKS = new Set(['zod'])
+/** Libraries bundled in the binary: the project's own copy wins when it has one. */
+const BUNDLED_FALLBACKS = new Set(['zod'])
 
 /** `import x from '...'`, `import '...'`, `export ... from '...'`, `import('...')`. */
 const IMPORT_PATTERN = /(\bfrom\s*|\bimport\s*|\bimport\s*\(\s*)(['"])([^'"\n]+)\2/g
@@ -62,7 +62,7 @@ export function rewriteSpecifiers(source: string, dir: string): string {
     const resolved = resolvePackage(spec, dir)
     if (!resolved) return match
     const needsRewrite =
-      EMBEDDED_FALLBACKS.has(spec) || !isRuntimeVisible(resolved.pkgDir, resolved.entry)
+      BUNDLED_FALLBACKS.has(spec) || !isRuntimeVisible(resolved.pkgDir, resolved.entry)
     if (!needsRewrite) return match
     return `${keyword}${quote}${resolved.entry}${quote}`
   })

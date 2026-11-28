@@ -7,7 +7,7 @@ import { EDITOR_TEXT } from './editor-text'
  *
  * It mirrors the status bar's 24 px height so the chrome keeps one spacing language. The footer is
  * presentational: `EditorPane` owns the source/saved state and runs the Monaco commands, and the
- * workspace header renders this component (`embedded`) instead of the bottom of the editor pane.
+ * workspace header renders this component (`inline`) instead of the bottom of the editor pane.
  *
  * Run/Replay used to live here, disabled until the caret mapped to a graph step; the pane now
  * shows them as VS-Code-like CodeLens rows on each step line (`buildEditorLenses`), so the footer
@@ -31,7 +31,7 @@ const props = withDefaults(
      * Rendered inside the workspace header row: no own border/background, fills the free space and
      * may shrink instead of pushing the header controls out of view.
      */
-    embedded?: boolean
+    inline?: boolean
   }>(),
   {
     dirty: false,
@@ -41,13 +41,13 @@ const props = withDefaults(
     error: '',
     hasStep: false,
     hints: true,
-    embedded: false,
+    inline: false,
   },
 )
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const rootClass = computed(() =>
-  props.embedded
+  props.inline
     ? 'h-6 min-w-0 flex-1 flex items-center gap-1 px-1 text-[11px] text-gray-600'
     : 'h-6 shrink-0 flex items-center gap-1 border-t border-gray-300 bg-gray-100 px-2 text-[11px] text-gray-600',
 )

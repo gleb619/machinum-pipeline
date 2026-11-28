@@ -16,8 +16,8 @@ function errored(): string[] {
   return vi.mocked(console.error).mock.calls.map((call) => String(call[0]))
 }
 
-async function getEmbedSecret(name: string): Promise<{ secret: string }> {
-  const { getEmbedSecret: get } = await import('@mt/core')
+async function getSecret(name: string): Promise<{ secret: string }> {
+  const { getSecret: get } = await import('@mt/core')
   return get(name)
 }
 
@@ -28,7 +28,7 @@ describe('vault command', () => {
   let originalHome: string | undefined
   let originalMtHome: string | undefined
   let originalVault: string | undefined
-  let originalEmbed: { path?: string; password?: string; file?: string }
+  let originalSecrets: { path?: string; password?: string; file?: string }
 
   const projectVault = (): string => join(testDir, '.mt', 'vault.json')
   const userVault = (): string => join(home, '.mt', 'vault.json')
@@ -49,14 +49,14 @@ describe('vault command', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    originalEmbed = {
-      path: process.env.MT_EMBED_PATH,
-      password: process.env.MT_EMBED_PASSWORD,
-      file: process.env.MT_EMBED_PASSWORD_FILE,
+    originalSecrets = {
+      path: process.env.MT_SECRETS_PATH,
+      password: process.env.MT_SECRETS_PASSWORD,
+      file: process.env.MT_SECRETS_PASSWORD_FILE,
     }
-    process.env.MT_EMBED_PATH = join(testDir, 'store.embed.json')
-    process.env.MT_EMBED_PASSWORD = 'cli-vault-test-master'
-    Reflect.deleteProperty(process.env, 'MT_EMBED_PASSWORD_FILE')
+    process.env.MT_SECRETS_PATH = join(testDir, 'store.secrets.json')
+    process.env.MT_SECRETS_PASSWORD = 'cli-vault-test-master'
+    Reflect.deleteProperty(process.env, 'MT_SECRETS_PASSWORD_FILE')
     vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
       throw new Error(`EXIT ${code}`)
     })
@@ -71,9 +71,9 @@ describe('vault command', () => {
     if (originalVault === undefined) Reflect.deleteProperty(process.env, 'MT_VAULT')
     else process.env.MT_VAULT = originalVault
     for (const [key, value] of [
-      ['MT_EMBED_PATH', originalEmbed.path],
-      ['MT_EMBED_PASSWORD', originalEmbed.password],
-      ['MT_EMBED_PASSWORD_FILE', originalEmbed.file],
+      ['MT_SECRETS_PATH', originalSecrets.path],
+      ['MT_SECRETS_PASSWORD', originalSecrets.password],
+      ['MT_SECRETS_PASSWORD_FILE', originalSecrets.file],
     ] as const) {
       if (value === undefined) Reflect.deleteProperty(process.env, key)
       else process.env[key] = value
@@ -92,7 +92,7 @@ describe('vault command', () => {
           legacy: {
             provider: 'openrouter',
             apiKey: SECRET,
-            apiKeys: ['pool-key-1', 'embed:ref-kept'],
+            apiKeys: ['pool-key-1', 'secrets:ref-kept'],
           },
           ollama: { provider: 'ollama' },
         },
@@ -206,38 +206,38 @@ describe('vault command', () => {
     expect(logged().join('\n')).toContain('Vault is empty')
   })
 
-  it('show prints the embed ref, never the secret', async () => {
+  it('show prints the secrets ref, never the secret', async () => {
     await vaultCommand(['add', 'local', '--provider', 'openrouter', '--api-key', SECRET])
 
     await vaultCommand(['show', 'local'])
     await vaultCommand(['show', 'local', '--reveal'])
 
     const output = logged().join('\n')
-    expect(output).toContain('embed:local')
+    expect(output).toContain('secrets:local')
     expect(output).not.toContain(SECRET)
     expect(output).not.toContain('SUPERSECRET')
   })
 
-  it('add moves a plaintext --api-key into the embed store and writes only the ref', async () => {
+  it('add moves a plaintext --api-key into the secrets store and writes only the ref', async () => {
     await vaultCommand(['add', 'local', '--provider', 'openrouter', '--api-key', SECRET])
 
     const raw = await readFile(projectVault(), 'utf-8')
     expect(raw).not.toContain(SECRET)
-    expect(JSON.parse(raw).entries.local.apiKey).toBe('embed:local')
-    expect((await stat(process.env.MT_EMBED_PATH as string)).mode & 0o777).toBe(0o600)
-    expect((await getEmbedSecret('local')).secret).toBe(SECRET)
+    expect(JSON.parse(raw).entries.local.apiKey).toBe('secrets:local')
+    expect((await stat(process.env.MT_SECRETS_PATH as string)).mode & 0o777).toBe(0o600)
+    expect((await getSecret('local')).secret).toBe(SECRET)
     expect(logged().join('\n')).not.toContain(SECRET)
   })
 
-  it('add moves an --api-keys pool into numbered embed entries', async () => {
+  it('add moves an --api-keys pool into numbered secrets entries', async () => {
     await vaultCommand(['add', 'pool', '--provider', 'openrouter', '--api-keys', `${SECRET},k2-xx`])
 
     const stored = JSON.parse(await readFile(projectVault(), 'utf-8'))
-    expect(stored.entries.pool.apiKeys).toEqual(['embed:pool-1', 'embed:pool-2'])
-    expect((await getEmbedSecret('pool-2')).secret).toBe('k2-xx')
+    expect(stored.entries.pool.apiKeys).toEqual(['secrets:pool-1', 'secrets:pool-2'])
+    expect((await getSecret('pool-2')).secret).toBe('k2-xx')
   })
 
-  it('add refuses to clobber a different embedded secret without --force', async () => {
+  it('add refuses to clobber a different stored secret without --force', async () => {
     await vaultCommand(['add', 'local', '--provider', 'openrouter', '--api-key', SECRET])
     await vaultCommand(['rm', 'local'])
     await expect(
@@ -246,7 +246,7 @@ describe('vault command', () => {
     const err = errored().join('\n')
     expect(err).toContain('use --force')
     expect(err).not.toContain('other-key-value')
-    expect((await getEmbedSecret('local')).secret).toBe(SECRET)
+    expect((await getSecret('local')).secret).toBe(SECRET)
   })
 
   it('list rejects a vault file holding a plaintext key, without printing it', async () => {

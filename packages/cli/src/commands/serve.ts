@@ -10,7 +10,7 @@ interface ServeOptions {
   host: string
   detach: boolean
   router: boolean
-  /** Environment variable name or secret ref (`env:`, `vlt:`, `keepass:`, `embed:`), never plaintext. */
+  /** Environment variable name or secret ref (`env:`, `vlt:`, `keepass:`, `secrets:`), never plaintext. */
   tokenRef?: string
 }
 
@@ -112,6 +112,6 @@ annotate(
   serveCommand,
   useCase('UC026', {
     name: 'Start backend in-process',
-    description: 'Run the CLI with the backend embedded for the live UI.',
+    description: 'Run the CLI with the backend bundled for the live UI.',
   }),
 )

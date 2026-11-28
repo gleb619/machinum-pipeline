@@ -73,8 +73,8 @@ export { resolveServeTokenRef } from './utils/serve-auth.js'
  * and inside the Bun single-file binary (Bun implements `node:http`), without nitropack.
  */
 
-/** Embedded UI: URL path -> file path (set by the Bun binary build as `globalThis.__MT_UI__`). */
-export type EmbeddedUi = Record<string, string>
+/** Bundled UI: URL path -> file path (set by the Bun binary build as `globalThis.__MT_UI__`). */
+export type BundledUi = Record<string, string>
 
 /** Mount point supplied by `startBackend`; lets `createBackendApp` register its h3 app. */
 export interface BackendMount {
@@ -86,8 +86,8 @@ export interface StartBackendOptions {
   host?: string
   /** Directory with the built admin UI (vite `dist`). Ignored when `ui` is given. */
   uiDir?: string
-  /** Embedded UI map (single-file binary). Defaults to `globalThis.__MT_UI__`. */
-  ui?: EmbeddedUi
+  /** Bundled UI map (single-file binary). Defaults to `globalThis.__MT_UI__`. */
+  ui?: BundledUi
   /** Mount the router API on the same port (default: true). */
   router?: boolean
   /** Bearer token for `/api/*`; resolved from CLI/env/config when omitted. Never logged. */
@@ -123,7 +123,7 @@ const MIME: Record<string, string> = {
 
 type UiLookup = (urlPath: string) => string | undefined
 
-function embeddedLookup(ui: EmbeddedUi): UiLookup {
+function bundledLookup(ui: BundledUi): UiLookup {
   return (p) => ui[p]
 }
 
@@ -196,7 +196,7 @@ export function createBackendApp(
       context.mtProjectRoot = projectRoot
     }),
   )
-  // Before any route: one guard covers the admin API and the embedded router on the same port.
+  // Before any route: one guard covers the admin API and the built-in router on the same port.
   if (options.token) app.use(serveAuthHandler(options.token))
   const adminRouter = createRouter()
   adminRouter.use('/api/health', createHealthRoute({ token: options.token }))
@@ -244,10 +244,10 @@ export function createBackendApp(
     app.use({ match: (path) => isRouterApiPath(path), handler: routerApp.handler })
   }
 
-  const embedded = options.ui ?? (globalThis as { __MT_UI__?: EmbeddedUi }).__MT_UI__
+  const bundled = options.ui ?? (globalThis as { __MT_UI__?: BundledUi }).__MT_UI__
   if (options.uiDir && !options.ui) app.use(uiHandler(dirLookup(options.uiDir)))
-  else if (embedded && Object.keys(embedded).length > 0) {
-    app.use(uiHandler(embeddedLookup(embedded)))
+  else if (bundled && Object.keys(bundled).length > 0) {
+    app.use(uiHandler(bundledLookup(bundled)))
   }
   options.mount?.addRoute('*', toNodeListener(app))
   return app

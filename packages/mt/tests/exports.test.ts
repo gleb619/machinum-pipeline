@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { registerEmbeddedModules } from '../src/embed.js'
+import { registerBundledModules } from '../src/bundle.js'
 import * as filters from '../src/filters.js'
 import * as root from '../src/index.js'
 import * as plugins from '../src/plugins.js'
@@ -68,8 +68,8 @@ describe('mt umbrella exports', () => {
     expect(root.registry.hasSource('ephemeral')).toBe(true)
   })
 
-  it('embedded-module registration is a no-op outside Bun', () => {
-    expect(registerEmbeddedModules()).toBe(
+  it('bundled-module registration is a no-op outside Bun', () => {
+    expect(registerBundledModules()).toBe(
       typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined',
     )
   })

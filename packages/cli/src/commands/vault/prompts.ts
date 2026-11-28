@@ -115,10 +115,13 @@ export async function resolveNewPassword(
   let password: string | undefined
   if (options.newPasswordFile) {
     password = await readSecretFile(options.newPasswordFile, 'new password file')
-  } else if (env.MT_EMBED_NEW_PASSWORD !== undefined) {
-    password = env.MT_EMBED_NEW_PASSWORD
-  } else if (env.MT_EMBED_NEW_PASSWORD_FILE) {
-    password = await readSecretFile(env.MT_EMBED_NEW_PASSWORD_FILE, 'MT_EMBED_NEW_PASSWORD_FILE')
+  } else if (env.MT_SECRETS_NEW_PASSWORD !== undefined) {
+    password = env.MT_SECRETS_NEW_PASSWORD
+  } else if (env.MT_SECRETS_NEW_PASSWORD_FILE) {
+    password = await readSecretFile(
+      env.MT_SECRETS_NEW_PASSWORD_FILE,
+      'MT_SECRETS_NEW_PASSWORD_FILE',
+    )
   } else if (process.stdin.isTTY) {
     const first = await askSecret('New master password')
     if (!first) fail('New master password must be non-empty')
@@ -127,7 +130,7 @@ export async function resolveNewPassword(
     password = first
   } else {
     fail(
-      'Missing new master password: pass --new-password-file, set MT_EMBED_NEW_PASSWORD(_FILE), or run on a TTY',
+      'Missing new master password: pass --new-password-file, set MT_SECRETS_NEW_PASSWORD(_FILE), or run on a TTY',
     )
   }
   if (!password) fail('New master password must be non-empty')

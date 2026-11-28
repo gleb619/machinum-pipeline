@@ -139,7 +139,7 @@ bun packages/mt/scripts/build-bin.ts --target bun-linux-arm64   # cross build ->
 | `MT_ROUTER_HOST` | `localhost` | Router bind host; a non-loopback host requires `MT_ROUTER_TOKEN` ([router.md](router.md)) |
 | `MT_ROUTER_TOKEN` | — | Bearer token for the router `/api/*` routes (except `GET /api/health`); also the only credential of the tools provider `router` |
 | `MT_ROUTER_VAULT` | `true` | Load router upstreams/keys from the vault file(s); `false` disables ([router.md](router.md)) |
-| `MT_SERVE_TOKEN` | — | Bearer token for `mt serve` `/api/*` routes (except `GET /api/health`); a non-loopback `--host` requires it. Plaintext or a secret ref (`env:`/`vlt:`/`keepass:`/`embed:`); `mt.json -> serve.tokenRef` is the ref-only fallback ([webui.md](webui.md#auth-t202)) |
+| `MT_SERVE_TOKEN` | — | Bearer token for `mt serve` `/api/*` routes (except `GET /api/health`); a non-loopback `--host` requires it. Plaintext or a secret ref (`env:`/`vlt:`/`keepass:`/`secrets:`); `mt.json -> serve.tokenRef` is the ref-only fallback ([webui.md](webui.md#auth-t202)) |
 | `MT_LIVE_WATCH_MS` | `1000` | Live feed (`/api/live/*`): run-snapshot ticker cadence per serve root; publishes topic `runs` only on change ([live.md](webui/live.md)) |
 | `MT_LIVE_SSE_HEARTBEAT_MS` | `15000` | Live feed: SSE heartbeat-comment interval on `GET /api/live/events`, keeps buffering/idle proxy tiers from closing the stream ([live.md](webui/live.md)) |
 | `MT_LIVE_POLL_WAIT_MS` | `25000` | Live feed: longest `GET /api/live/poll?wait=` may hold a request open; also the ceiling of a client's `wait` ([live.md](webui/live.md)) |
@@ -210,10 +210,10 @@ bun packages/mt/scripts/build-bin.ts --target bun-linux-arm64   # cross build ->
 | `MT_KEEPASS_PASSWORD` | — | KeePass master password (CI; interactive commands prompt instead) |
 | `MT_KEEPASS_PASSWORD_FILE` | — | File containing the master password (one trailing newline stripped) |
 | `MT_KEEPASS_KEY_FILE` | — | Optional KeePass key file |
-| `MT_EMBED` | `true` | Vault `embed:<name>` secret refs: `false` disables resolution entirely ([vault.md](../guiding/vault.md)) |
-| `MT_EMBED_PATH` | `$MT_HOME\|~/.mt/secrets.embed.json` | Embedded encrypted store path ([vault.md](../guiding/vault.md)) |
-| `MT_EMBED_PASSWORD` | — | Embedded store master password (CI; interactive commands prompt instead) |
-| `MT_EMBED_PASSWORD_FILE` | — | File containing the master password (one trailing newline stripped) |
+| `MT_SECRETS` | `true` | Vault `secrets:<name>` secret refs: `false` disables resolution entirely ([vault.md](../guiding/vault.md)) |
+| `MT_SECRETS_PATH` | `$MT_HOME\|~/.mt/secrets.json` | Encrypted secrets store path ([vault.md](../guiding/vault.md)) |
+| `MT_SECRETS_PASSWORD` | — | Secrets store master password (CI; interactive commands prompt instead) |
+| `MT_SECRETS_PASSWORD_FILE` | — | File containing the master password (one trailing newline stripped) |
 
 LLM precedence tables: [tools.md](tools/llm-toolkit.md#llm-toolkit). Secrets loaded from `.env` via `mt.json → secrets.envFile`.
 

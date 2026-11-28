@@ -4,8 +4,8 @@
 
 ## What you install
 
-One artifact: the **Bun single-file binary** `mt` (`packages/mt/dist/bin/mt`, ~97 MB). It embeds the
-Bun runtime, the CLI, all `@mt/*` packages, and the admin UI with the embedded router gateway
+One artifact: the **Bun single-file binary** `mt` (`packages/mt/dist/bin/mt`, ~97 MB). It bundles the
+Bun runtime, the CLI, all `@mt/*` packages, and the admin UI with the built-in router gateway
 (the router itself is API-only — its panels live in the admin UI) — **no Node, no
 `node_modules`, no `dist/` on the target machine**.
 
@@ -17,7 +17,7 @@ mt ls runs       # list runs
 mt info          # effective config (secrets masked) + .mt state
 mt inspect <id>  # run details
 mt tool <name>   # invoke a tool standalone (JSON on stdin/stdout)
-mt serve         # admin backend (h3 + bun:sqlite + embedded UI)
+mt serve         # admin backend (h3 + bun:sqlite + bundled UI)
 mt router        # LLM proxy (OpenRouter pool, budgets)
 mt vault <sub>   # vault: list|show|add|rm|path|init|vlt-install|vlt-status
 mt skill         # print/install the agent skill (SKILL.md)
@@ -60,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/gleb619/machinum-pipeline/main/docs
 | `--version <v>` | release to install (default: latest GitHub release; fails with a hint if none is published) |
 | `--prefix <dir>` / `MT_INSTALL_DIR` | install into `<dir>/bin` (default `~/.local/bin`) |
 | `--name <n>` | command name; use `--name mt-cli` to dodge Linux's `/usr/bin/mt` (the script warns on collision) |
-| `--user-master-key` | run `mt vault master-key generate --user`, unless `MT_EMBED_PASSWORD(_FILE)` or `~/.mt/master.key` exists |
+| `--user-master-key` | run `mt vault master-key generate --user`, unless `MT_SECRETS_PASSWORD(_FILE)` or `~/.mt/master.key` exists |
 | `--force`, `--yes`, `--dry-run` | reinstall same version / no prompt / show plan only |
 | `--uninstall` | remove the command only (`~/.mt`, vault and `master.key` are never touched) |
 
@@ -126,14 +126,14 @@ mt serve --host 0.0.0.0 --port 7777
 
 # or name an env var / vault ref (never put plaintext in the flag)
 mt serve --host 0.0.0.0 --token-ref MY_SERVE_TOKEN
-mt serve --host 0.0.0.0 --token-ref embed:serve-token
+mt serve --host 0.0.0.0 --token-ref secrets:serve-token
 
 curl -H "Authorization: Bearer $MT_SERVE_TOKEN" http://host:7777/api/runs
 ```
 
-`mt.json` may hold a ref only: `{ "serve": { "tokenRef": "embed:serve-token" } }`. There is no
+`mt.json` may hold a ref only: `{ "serve": { "tokenRef": "secrets:serve-token" } }`. There is no
 plaintext `--token` flag (shell history / `ps` leak). Keep the secret in `.env` (gitignored),
-the embedded/vlt/KeePass vault, or an orchestrator secret. Prefer an SSH tunnel
+the secrets/vlt/KeePass vault, or an orchestrator secret. Prefer an SSH tunnel
 (`ssh -L 7777:127.0.0.1:7777 host`) or a TLS reverse proxy instead of exposing plain HTTP;
 `mt serve` does not terminate TLS itself. Detached mode forwards `--token-ref` (never the resolved
 secret) to the child process.
@@ -149,7 +149,7 @@ without rsync/git. Both ends must run the same `mt` major.minor and have sync pr
 {
   "remote": {
     "url": "http://gpu-box:7777",
-    "tokenRef": "env:MT_SERVE_TOKEN",       // or vlt:/keepass:/embed:
+    "tokenRef": "env:MT_SERVE_TOKEN",       // or vlt:/keepass:/secrets:
     "projectId": "my-book",                    // optional; default <slug>-<root-hash8>
     "sync": {
       "include": ["pipelines/**", "chapters/**"], // optional: replaces the default source scope
@@ -174,7 +174,7 @@ mt remote sync --pull --force                 # overwrite a both-changed local f
 
 - `--url` / `--token-ref` override `mt.json`; the token is resolved from an env var or vault ref,
   never printed or stored in argv by the tool.
-- `.env*`, vault/KeePass/embed stores, `.git/`, `node_modules/`, `dist/` and `.mt/` are excluded on
+- `.env*`, vault/KeePass/secrets stores, `.git/`, `node_modules/`, `dist/` and `.mt/` are excluded on
   both ends. Secrets for the remote come from the remote's own vault/env.
 - Writes are atomic; per-file default 20 MB, per-request 64 MB, per-project 500 MB. Delta is by
   SHA-256; re-running after a crash resumes from the new manifest.

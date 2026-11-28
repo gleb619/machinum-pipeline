@@ -84,7 +84,7 @@ engine is left open (the caller owns it).
 `BrowserTranslateServerOptions`: `host` (default `127.0.0.1`), `port` (default `8787`), `token` (default
 `MT_BROWSER_TRANSLATE_TOKEN`), `chromePath`, `headless`, `timeoutMs`, `concurrency` (default `4`),
 `queueLimit` (default `32`), `cacheEntries` (default `1000`; `0` disables), `cacheMaxBytes` (default
-64 MiB; `0` disables), `engine` (test/embedding injection), `log`.
+64 MiB; `0` disables), `engine` (test/vector injection), `log`.
 
 | Endpoint | Auth | Behaviour |
 |---|---|---|
@@ -107,7 +107,7 @@ Bun binary); the worker host needs Node, `playwright-core`, and Chrome. Flags: `
 `--token-file`, `--chrome-path`, `--headless` / `--headed`, `--concurrency`, `--queue-limit`,
 `--cache-entries`, `--cache-max-bytes`, `--help`, `--version`. A token comes from
 `MT_BROWSER_TRANSLATE_TOKEN` or `--token-file`; `--token` exists but real tokens must never appear in shell
-history. The CLI logs only startup by default; per-request failures are not logged unless an embedder wires
+history. The CLI logs only startup by default; per-request failures are not logged unless a host wires
 `log`. It handles `SIGINT` / `SIGTERM` with a graceful `close()`.
 
 **Cost and transport choice.**

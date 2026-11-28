@@ -66,7 +66,7 @@ const json = ref(DEFAULT_INPUT)
 const editor = ref<InstanceType<typeof JsonInputEditor> | null>(null)
 /**
  * `form` collects the input, `waiting` holds the drawer open while the graph invokes the tool,
- * `result` shows the summary plus the embedded `ToolRunView`.
+ * `result` shows the summary plus the inline `ToolRunView`.
  */
 const phase = ref<Phase>('form')
 /** Exchange the submitted form expands to, so phase 2 can show what the tool consumed. */

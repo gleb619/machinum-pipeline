@@ -105,7 +105,7 @@ const emit = defineEmits<{
   /** Tool-node Run: invoke one tool standalone (`mt tool` path), never the whole pipeline. */
   'run-tool': [payload: { pipelineName?: string; toolName: string; json?: string }]
   'open-tool-run': [toolRunId: string]
-  /** Clipboard acknowledgement from the drawer's embedded `ToolRunView`. */
+  /** Clipboard acknowledgement from the drawer's inline `ToolRunView`. */
   toast: [message: string]
   'replay-pipeline': [payload: { pipelineName?: string; stopAfter?: { stepIndex: number } }]
   /** Explain drawer scoped to the selected step (never calls the API itself). */

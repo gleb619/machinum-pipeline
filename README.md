@@ -36,7 +36,7 @@ and watch it live.
 | `@mt/cli` | The `mt` command-line tool |
 | `@mt/tools` | Ready-made book-processing tools (validator, splitter, translator…) |
 | `@mt/waypoint` | Built-in sources & targets (files, HTTP, git worktrees) |
-| `@mt/plugins` | Optional vault secret backends (`vlt:`, `keepass:`); `embed:` is built into core |
+| `@mt/plugins` | Optional vault secret backends (`vlt:`, `keepass:`); `secrets:` is built into core |
 | `@mt/router` | Optional OpenRouter proxy with API-key pooling and cost tracking |
 | `@mt/webui` + `@mt/components` | Admin web UI with live run monitoring |
 | `@mt/mcp` | MCP server — let AI agents drive pipelines |

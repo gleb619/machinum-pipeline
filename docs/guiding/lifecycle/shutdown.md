@@ -38,7 +38,7 @@ sequenceDiagram
   participant CLI as mt (index.ts / run.ts)
   participant Core as @mt/core
   participant Cfg as mt.json (+imports) / .env
-  participant V as Vault (files + vlt/keepass/embed)
+  participant V as Vault (files + vlt/keepass/secrets)
   participant Hook as lifecycle hook Runners
   participant R as Runner
   participant FS as .mt/
@@ -83,7 +83,7 @@ sequenceDiagram
 
 - **Pipeline import runs before context exists** in `mt run` (§3). In `mt resume` the order is reversed
   (`loadGlobalContext` first), so top-level behavior can differ between the two commands.
-- **Vault refs are resolved eagerly** at context load: a broken `keepass:`/`vlt:`/`embed:` entry fails
+- **Vault refs are resolved eagerly** at context load: a broken `keepass:`/`vlt:`/`secrets:` entry fails
   *every* command that builds a GlobalContext, even if the pipeline never touches the vault.
 - **`mt.json` is re-read** for each lifecycle hook (`readMtConfig` inside `resolveLifecycleScript`), so
   edits between phases are picked up by hooks but not by the already-built `GlobalContext`.

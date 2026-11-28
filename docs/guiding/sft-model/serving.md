@@ -187,7 +187,7 @@ conclusion holds — DPO does not fit 16 GB at 8 K context; it fits only with a 
   (≈ full FT in low-data regimes) is GPT-2-era and about style/context steering; it cannot be
   merged into weights, so it costs permanent inference overhead. One 1–2 day A/B against
   QLoRA on identical data, otherwise skip.
-- **If you extend the tokenizer, train `embed_tokens` and `lm_head`.** With an unchanged
+- **If you extend the tokenizer, train the token-vector matrix and `lm_head`.** With an unchanged
   tokenizer (the plan here) leave both alone.
 
 ### 14.7 Sources for this section

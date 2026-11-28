@@ -1,8 +1,8 @@
 import { readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { embedSignature, isEmbedRef, resolveEmbedValue } from './embed.js'
 import { isKeepassRef, keepassSignature, resolveKeepassValue } from './keepass.js'
+import { isStoreRef, resolveSecretValue, secretsSignature } from './secrets.js'
 import { VLT_REF_PREFIX, resolveVltValueSync } from './vlt.js'
 
 /**
@@ -54,10 +54,10 @@ export function vaultSignature(paths: string[]): string {
         return 'missing'
       }
     })
-    .join('|')}|kp:${keepassSignature()}|emb:${embedSignature()}`
+    .join('|')}|kp:${keepassSignature()}|emb:${secretsSignature()}`
 }
 
-const SECRET_REF_PREFIXES = ['vlt:', 'keepass:', 'embed:']
+const SECRET_REF_PREFIXES = ['vlt:', 'keepass:', 'secrets:']
 
 /** Key values must be secret refs; plaintext is rejected (same rule as core). */
 function isSecretRef(value: string): boolean {
@@ -130,7 +130,7 @@ function parseEntry(name: string, value: unknown, path: string): VaultEntry {
   })
   if (plain.length > 0) {
     fail(
-      `plaintext ${plain.join(', ')} is not allowed (value not shown). Use "embed:<name>" (or "vlt:<name>" / "keepass:<title>") refs`,
+      `plaintext ${plain.join(', ')} is not allowed (value not shown). Use "secrets:<name>" (or "vlt:<name>" / "keepass:<title>") refs`,
     )
   }
   const models = list('models')
@@ -175,20 +175,20 @@ function resolveVltEntry(entry: VaultEntry): VaultEntry {
   return entry
 }
 
-/** `embed:` refs resolve synchronously (scrypt + AES-GCM in `node:crypto`). */
-function resolveEmbedEntry(entry: VaultEntry): VaultEntry {
-  if (entry.apiKey !== undefined && isEmbedRef(entry.apiKey)) {
-    entry.apiKey = resolveEmbedValue(entry.apiKey)
+/** `secrets:` refs resolve synchronously (scrypt + AES-GCM in `node:crypto`). */
+function resolveSecretEntry(entry: VaultEntry): VaultEntry {
+  if (entry.apiKey !== undefined && isStoreRef(entry.apiKey)) {
+    entry.apiKey = resolveSecretValue(entry.apiKey)
   }
   if (entry.apiKeys !== undefined) {
-    entry.apiKeys = entry.apiKeys.map((key) => (isEmbedRef(key) ? resolveEmbedValue(key) : key))
+    entry.apiKeys = entry.apiKeys.map((key) => (isStoreRef(key) ? resolveSecretValue(key) : key))
   }
   return entry
 }
 
 /**
  * Reads and merges all vault files (project overrides user, whole entry). Missing files = empty.
- * `vlt:` and `embed:` refs are resolved synchronously; `keepass:` refs are left untouched — use
+ * `vlt:` and `secrets:` refs are resolved synchronously; `keepass:` refs are left untouched — use
  * {@link readVaultEntriesAsync} when they must be resolved.
  */
 export function readVaultEntries(paths: string[]): Record<string, VaultEntry> {
@@ -196,7 +196,7 @@ export function readVaultEntries(paths: string[]): Record<string, VaultEntry> {
   for (const [name, entry] of Object.entries(merged)) {
     try {
       resolveVltEntry(entry)
-      resolveEmbedEntry(entry)
+      resolveSecretEntry(entry)
     } catch (err) {
       throw new Error(`Vault entry "${name}": ${err instanceof Error ? err.message : String(err)}`)
     }
@@ -206,7 +206,7 @@ export function readVaultEntries(paths: string[]): Record<string, VaultEntry> {
 
 /**
  * Same as {@link readVaultEntries}, but also resolves `keepass:` refs. Async because
- * kdbxweb decrypts through WebCrypto; the database is memoized per process. `embed:`
+ * kdbxweb decrypts through WebCrypto; the database is memoized per process. `secrets:`
  * refs resolve synchronously here as well.
  */
 export async function readVaultEntriesAsync(paths: string[]): Promise<Record<string, VaultEntry>> {
@@ -214,7 +214,7 @@ export async function readVaultEntriesAsync(paths: string[]): Promise<Record<str
   for (const [name, entry] of Object.entries(merged)) {
     try {
       resolveVltEntry(entry)
-      resolveEmbedEntry(entry)
+      resolveSecretEntry(entry)
       if (entry.apiKey !== undefined && isKeepassRef(entry.apiKey)) {
         entry.apiKey = await resolveKeepassValue(entry.apiKey)
       }

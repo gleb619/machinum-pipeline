@@ -42,10 +42,10 @@ function isSecretName(name: string): boolean {
     lower === 'vault.json' ||
     lower.endsWith('.vault.json') ||
     lower.endsWith('.kdbx') ||
-    lower.endsWith('.embed.json') ||
+    lower.endsWith('.secrets.json') ||
     lower.endsWith('.key') ||
     lower.endsWith('.pem') ||
-    lower === 'secrets.embed.json'
+    lower === 'secrets.json'
   )
 }
 

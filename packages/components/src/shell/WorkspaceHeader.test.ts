@@ -144,7 +144,7 @@ describe('WorkspaceHeader editor footer', () => {
     const header = wrapper.get('[data-testid="workspace-header"]')
     const footer = header.get('[data-testid="editor-footer"]')
     expect(footer.element.tagName).toBe('FOOTER')
-    // Embedded variant: no own border/background, fills the free header space.
+    // Bundled variant: no own border/background, fills the free header space.
     expect(footer.classes()).not.toContain('border-t')
     expect(footer.classes()).not.toContain('bg-gray-100')
     expect(footer.classes()).toContain('flex-1')

@@ -61,7 +61,7 @@ mt-browser-translate \
   --token-file ~/.config/mt/browser-translate.token
 ```
 
-The worker logs only startup by default; per-request failures are not logged unless the embedding code
+The worker logs only startup by default; per-request failures are not logged unless the calling code
 wires `log`. It shuts down gracefully on `SIGINT` / `SIGTERM`.
 
 | Flag | Default | Purpose |

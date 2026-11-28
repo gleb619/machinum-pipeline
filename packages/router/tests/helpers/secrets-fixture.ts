@@ -1,6 +1,6 @@
 import { createCipheriv, randomBytes, scryptSync } from 'node:crypto'
 
-const KEYRING_AAD = Buffer.from('mt-embed-v2-keyring', 'ascii')
+const KEYRING_AAD = Buffer.from('mt-secrets-v3-keyring', 'ascii')
 
 function seal(key: Buffer, plaintext: string, aad: Buffer) {
   const iv = randomBytes(12)
@@ -15,7 +15,7 @@ function seal(key: Buffer, plaintext: string, aad: Buffer) {
 }
 
 /**
- * Fixture writer mirroring store format v2 (router tests must not import `@mt/*`): one random
+ * Fixture writer mirroring store format v3 (router tests must not import `@mt/*`): one random
  * encryption key per distinct `kid` (default `k1`), each secret sealed under its own key.
  */
 export function encryptFixture(
@@ -42,7 +42,7 @@ export function encryptFixture(
   const secrets = Object.fromEntries(
     Object.entries(entries).map(([name, entry]) => {
       const kid = entry.kid ?? 'k1'
-      const aad = Buffer.from(`mt-embed-v2-secret:${kid}:${name}`, 'utf-8')
+      const aad = Buffer.from(`mt-secrets-v3-secret:${kid}:${name}`, 'utf-8')
       const key = keys[kid] as Buffer
       return [
         name,
@@ -55,7 +55,7 @@ export function encryptFixture(
     }),
   )
   return JSON.stringify({
-    version: 2,
+    version: 3,
     kdf: 'scrypt',
     n: 16384,
     r: 8,

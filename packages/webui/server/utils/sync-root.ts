@@ -12,7 +12,7 @@ export interface MirrorRoots {
 }
 
 /**
- * Project root captured by `startBackend` (tests/embedded) or the process defaults, with an
+ * Project root captured by `startBackend` (tests/bundled) or the process defaults, with an
  * optional sibling selection through the `x-mt-project` header.
  *
  * The header is only honoured for a safe project id that names a real sibling project (a

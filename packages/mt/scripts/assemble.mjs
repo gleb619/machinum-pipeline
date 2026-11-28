@@ -57,7 +57,7 @@ try {
   console.warn('mt: packages/components/dist missing; admin UI not included (run pnpm build)')
 }
 
-// Only import/export-from contexts, so plain string literals (e.g. embed.ts keys) stay intact.
+// Only import/export-from contexts, so plain string literals (e.g. secrets.ts keys) stay intact.
 const re =
   /\b(from\s*|import\s*\(\s*|import\s+)(['"])@mt\/(common|core|tools|waypoint|filters|plugins|webui|router|mcp|integrations|cli)(\/[^'"]*)?\2/g
 // The generated skill text is documentation prose: an `import '@mt/…'` inside it is advice for the

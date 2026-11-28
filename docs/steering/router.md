@@ -19,7 +19,7 @@ OpenAI-compatible upstreams (Ollama, vLLM, …). Runs on a configurable port (de
   beyond loopback — a bearer token
 - Supports mock mode for deterministic tests
 - **API-only** — no UI. Cost/pool/log data is exposed as endpoints (`/api/dashboard`,
-  `/api/pool`, `/api/logs`) consumed by the admin UI, which embeds the router (T197)
+  `/api/pool`, `/api/logs`) consumed by the admin UI, which mounts the router (T197)
 
 ## Gateway Topology
 
@@ -58,7 +58,7 @@ packages/router/server/routes/api/
 ├── dashboard.ts            # GET /api/dashboard — cost + pool stats for UI
 ├── pool.ts                 # GET /api/pool — pool status
 ├── models.ts               # GET /api/models — OpenAI-style list of routable model ids
-├── health.ts               # GET /api/health (+ /api/router/health when embedded)
+├── health.ts               # GET /api/health (+ /api/router/health when built in)
 └── logs.ts                 # GET /api/logs — recent request logs
 ```
 
@@ -112,21 +112,21 @@ reader and hot-reload poll are sync): it resolves `vlt:<name>` refs in `apiKey`/
 `vlt show <name> --stdout`, memoized per secret name so the ≤2s poll never forks `vlt` repeatedly;
 a failed `vlt show` clears the memo entry so the next reload re-resolves. A resolution failure
 turns the reload into the standard broken-file path (previous entries kept). `redact.ts` scrubs
-resolved values plus `vlt:`, `keepass:` and `embed:` ref strings. Keep both copies in sync.
+resolved values plus `vlt:`, `keepass:` and `secrets:` ref strings. Keep both copies in sync.
 
 `server/utils/keepass.ts` is the standalone KeePass backend (`kdbxweb` + `hash-wasm` Argon2; the
 async original is `packages/plugins/src/keepass.ts`). The router resolves all three ref kinds with
 its own copies and never through the core secret-resolver registry — it has zero `@mt/*` deps.
 `keepass:<title|uuid>` refs need an async WebCrypto load, so `vault-reader.ts` exposes
-`readVaultEntriesAsync()` (vlt + keepass + embed) and `vaultHasKeepassRefs()`; `vault-upstreams.ts` keeps
+`readVaultEntriesAsync()` (vlt + keepass + secrets) and `vaultHasKeepassRefs()`; `vault-upstreams.ts` keeps
 `getVaultUpstreams()` sync and, when a changed vault holds keepass refs, starts
 `refreshVaultUpstreams()` in the background and serves the previous result until it completes.
 `startRouter()` awaits the first refresh. The hot-reload signature includes the database
 mtime/size. Errors name path/entry only; a failed load keeps the previous entries.
 
-`server/utils/embed.ts` is the standalone embedded encrypted store backend (deliberate sync
+`server/utils/secrets.ts` is the standalone encrypted secrets store backend (deliberate sync
 duplicate of `packages/core/src/secrets.ts`: `readFileSync`/`statSync` + `scryptSync`/
-`createDecipheriv`). `embed:<name>` refs resolve synchronously in both the sync reader and
+`createDecipheriv`). `secrets:<name>` refs resolve synchronously in both the sync reader and
 `readVaultEntriesAsync()`; the store mtime is part of the hot-reload signature, so edits are
 picked up by the regular ≤2s poll with no background refresh.
 
@@ -218,9 +218,9 @@ valid configuration — no build-time injected config.
 - On 402: removes key permanently from pool
 - Appends cost data via `cost-tracker`
 
-## Embedding in `mt serve` (T197)
+## Router in `mt serve` (T197)
 
-The router is API-only and embeddable. `@mt/router` exports `createRouterApp()` — the h3
+The router is API-only and mountable. `@mt/router` exports `createRouterApp()` — the h3
 router holding all `/api/*` routes plus the auth and rate-limit middleware — and the backend
 (`createBackendApp()`) mounts it on the same port as the admin UI. No separate router
 process needed: point `MT_ROUTER_URL` at the `mt serve` port and OpenAI clients work
@@ -228,8 +228,8 @@ unchanged.
 
 - Router is **on by default** in `mt serve`; `--no-router` opts out
 - `/api/health` belongs to the backend; the router's own health+vault info lives at
-  `/api/pool` (and `/api/router/health` when embedded)
-- Token auth and the bind guard still gate the router routes in embedded mode; the
+  `/api/pool` (and `/api/router/health` when built in)
+- Token auth and the bind guard still gate the router routes in built-in mode; the
   middleware is scoped to the mounted router routes, never the admin API
 - `mt router` keeps running standalone (API-only) for a dedicated gateway port
 - The arch test `packages/router/tests/layers.arch.test.ts` still pins zero `@mt/*`
@@ -253,9 +253,9 @@ URL, query, hash, or logs.
 | `MT_KEEPASS_PATH` | `$MT_HOME\|~/.mt/secrets.kdbx` | KeePass database for `keepass:` refs |
 | `MT_KEEPASS_PASSWORD` / `_FILE` | — | Master password (or file containing it) |
 | `MT_KEEPASS_KEY_FILE` | — | Optional KeePass key file |
-| `MT_EMBED` | `true` | `false` disables `embed:` ref resolution |
-| `MT_EMBED_PATH` | `$MT_HOME\|~/.mt/secrets.embed.json` | Embedded encrypted store for `embed:` refs |
-| `MT_EMBED_PASSWORD` / `_FILE` | — | Store master password (or file containing it) |
+| `MT_SECRETS` | `true` | `false` disables `secrets:` ref resolution |
+| `MT_SECRETS_PATH` | `$MT_HOME\|~/.mt/secrets.json` | Encrypted secrets store for `secrets:` refs |
+| `MT_SECRETS_PASSWORD` / `_FILE` | — | Store master password (or file containing it) |
 | `MT_ROUTER_HOST` | `localhost` | Bind host; non-loopback requires `MT_ROUTER_TOKEN` |
 | `MT_ROUTER_TOKEN` | — | Bearer token required on `/api/*` (except `GET /api/health`); also read by tools provider `router` |
 | `MT_ROUTER_VAULT` | `true` | `false` disables vault loading |

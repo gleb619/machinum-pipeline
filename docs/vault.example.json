@@ -1,5 +1,5 @@
 {
-  "_comment": "Example vault: keys are refs only (embed:/vlt:/keepass:), never plaintext. Manage real vaults with `mt vault add` — see docs/guiding/vault.md.",
+  "_comment": "Example vault: keys are refs only (secrets:/vlt:/keepass:), never plaintext. Manage real vaults with `mt vault add` — see docs/guiding/vault.md.",
   "version": 1,
   "entries": {
     "local-ollama": {
@@ -12,10 +12,10 @@
     "my-openrouter": {
       "provider": "openrouter",
       "baseUrl": "https://openrouter.ai/api/v1",
-      "apiKeys": ["embed:my-openrouter-1", "embed:my-openrouter-2"],
+      "apiKeys": ["secrets:my-openrouter-1", "secrets:my-openrouter-2"],
       "headers": { "X-Title": "example-project" },
       "defaultModel": "openai/gpt-4o-mini",
-      "notes": "Fake example: key pool, secrets live in the embedded store"
+      "notes": "Fake example: key pool, secrets live in the secrets store"
     },
     "keepass-openrouter": {
       "provider": "openrouter",
@@ -23,11 +23,11 @@
       "apiKey": "keepass:EXAMPLE-OpenRouter-Key",
       "notes": "Fake example: key lives in a KeePass entry (see docs/guiding/vault.md)"
     },
-    "embed-openrouter": {
+    "secrets-openrouter": {
       "provider": "openrouter",
       "baseUrl": "https://openrouter.ai/api/v1",
-      "apiKey": "embed:EXAMPLE-OpenRouter-Key",
-      "notes": "Fake example: key lives in the embedded encrypted store (see docs/guiding/vault.md)"
+      "apiKey": "secrets:EXAMPLE-OpenRouter-Key",
+      "notes": "Fake example: key lives in the encrypted secrets store (see docs/guiding/vault.md)"
     }
   }
 }

@@ -125,7 +125,7 @@ Commands:
   tool <name>            Invoke a tool standalone [--pipeline <file>] (JSON envelope on stdin/stdout)
   tools <list|call>      Tool catalogue (list) or single-tool invocation (call) [--json]
   worker [opts]           Run a pull worker for a main mt serve (--main <url> [--token-ref] [--tag])
-  serve [opts]            Start admin backend + embedded router (--no-router, --token-ref, -d|--detach)
+  serve [opts]            Start admin backend + built-in router (--no-router, --token-ref, -d|--detach)
   router [opts]          Start LLM router proxy (--help)
   vault <sub>            Manage the vault: list|show|add|rm|path|init|vlt-install|vlt-status (--help)
   skill [opts]           Print/install the agent skill (SKILL.md): --out|--install|--target|--path (--help)

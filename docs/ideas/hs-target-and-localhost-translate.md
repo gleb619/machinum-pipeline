@@ -3,7 +3,7 @@
 Status: section 1b **Implemented 2026-11-04** (T200 — `http://` / `https://` target, `hs://` stays
 source-only); the rest is idea only. Captured 2026-11-03. Context refreshed 2026-11-03 (evening)
 against the tree after the `@mt/backend`→`@mt/webui` / `@mt/frontend`→`@mt/components` renames and
-the T197 router-embedding work. **Decision: `hs://` stays source-only; `http://` / `https://` become a target too** (client role,
+the T197 built-in-router work. **Decision: `hs://` stays source-only; `http://` / `https://` become a target too** (client role,
 `?method=` selects the verb), alongside remote execution via `mt serve` (section 1). No `replyTo`
 correlation protocol. WT003 goes `✓ —` → `✓ ✓` for `http`; `hs` remains `✓ —`. The translate worker is
 an in-repo tool (see Cost note).
@@ -47,11 +47,11 @@ mt run p.ts --remote URL
   be pre-copied by hand (rsync/git) and only a project-relative path is accepted.
 - Admin API auth landed in T202: `MT_SERVE_TOKEN` (or `mt.json -> serve.tokenRef`) enables
   `Authorization: Bearer` on `/api/*`, and a non-loopback bind without a token refuses to start.
-  The token resolver accepts `env:` / `vlt:` / `keepass:` / `embed:` refs; health and static UI stay open.
+  The token resolver accepts `env:` / `vlt:` / `keepass:` / `secrets:` refs; health and static UI stay open.
 
 ### Gaps to design
 
-- **Auth** — done (T202): bearer token on the admin API (`MT_SERVE_TOKEN`, vault/`embed:` ref,
+- **Auth** — done (T202): bearer token on the admin API (`MT_SERVE_TOKEN`, vault/`secrets:` ref,
   constant-time SHA-256 compare, mandatory when `--host` is non-loopback). TLS still terminates via
   reverse proxy / SSH tunnel (`ssh -L 7777:localhost:7777 remote`); follow-ups (T203-T205) build on it.
 - **Sync**: built-in `mt` project sync between two `mt` servers, see 1a. Replaces manual upload; start
@@ -59,8 +59,8 @@ mt run p.ts --remote URL
   `resolveInsideRoot`).
 - **Code execution trust**: uploading a pipeline = remote arbitrary code execution as the serve user.
   Acceptable only for the user's own machines behind the token; never expose publicly. Document it.
-- **Secrets**: do not ship `.env`/vault. Remote uses its **own** vault/embed store (`mt.json →
-  secrets`, `vlt:`/`keepass:`/`embed:` refs resolve remotely); bundle carries refs only.
+- **Secrets**: do not ship `.env`/vault. Remote uses its **own** vault/secrets store (`mt.json →
+  secrets`, `vlt:`/`keepass:`/`secrets:` refs resolve remotely); bundle carries refs only.
 - **Results back**: new `GET /api/runs/:id/artifacts` (tar/zip stream) or per-file
   `GET /api/runs/:id/files/*`; CLI materialises targets locally. Alternatively write targets remotely and
   let the user pull — but the stated goal is results land locally.
@@ -142,7 +142,7 @@ Original design:
 - **Scope** (`mt.json → remote.sync`): `include` / `exclude` globs. Defaults: include pipelines, local
   modules they import, `mt.json`, input files declared by `.from(...)`; exclude `.mt/`, `node_modules/`,
   `.env`, vault files, `.git/`. Secrets never travel; the remote uses its own vault (`vlt:`/`keepass:`/
-  `embed:` refs resolve there).
+  `secrets:` refs resolve there).
 - **Directions**: `push` (local → remote) before the run; `pull` (remote → local) of target outputs and
   `.mt/runs/<id>/` after (or incrementally while running, so partial results appear locally).
   Pull scope is only what the run's targets wrote, never the whole mirror.
@@ -233,7 +233,7 @@ process (and cross-process through the worker/serve parent):
 
 - `hs://` keeps its job: long-lived ingest endpoint inside a pipeline (WT003,
   `docs/steering/waypoint.md`); the `http://` target (1b) can feed another process's `hs://` source.
-- T197 (router embedded in `mt serve`) means one remote port already serves admin API + router API.
+- T197 (router built into `mt serve`) means one remote port already serves admin API + router API.
 - Generalises the old `mt-browser-translate` worker: instead of one purpose-built server, any tool chain
   that needs a remote toolchain runs via `--remote`. The standalone `browser-translate-server` stays
   for the narrow "just translate text" case.

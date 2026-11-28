@@ -65,16 +65,16 @@ describe('router stays standalone (architectural)', () => {
     expect(pkg.files).not.toContain('public')
   })
 
-  it('server sources contain no dashboard or embedded UI wiring', async () => {
+  it('server sources contain no dashboard or bundled UI wiring', async () => {
     for (const file of await collectFiles(srcDir)) {
       const source = await readFile(file, 'utf8')
       expect(source, relative(pkgDir, file)).not.toMatch(
-        /dashboardDir|EmbeddedDashboard|__MT_ROUTER_UI__|dashboardHandler/,
+        /dashboardDir|BundledDashboard|__MT_ROUTER_UI__|dashboardHandler/,
       )
     }
   })
 
-  it('exports the embeddable createRouterApp builder', async () => {
+  it('exports the in-process createRouterApp builder', async () => {
     const source = await readFile(join(srcDir, 'standalone.ts'), 'utf8')
     expect(source).toContain('export function createRouterApp')
   })

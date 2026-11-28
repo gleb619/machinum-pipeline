@@ -1,7 +1,7 @@
 /**
- * Embedded encrypted store backend for vault secrets.
+ * Encrypted secrets store backend for vault secrets.
  *
- * A vault `apiKey` / `apiKeys[]` value of the form `embed:<name>` is a reference into a
+ * A vault `apiKey` / `apiKeys[]` value of the form `secrets:<name>` is a reference into a
  * small JSON file encrypted with AES-256-GCM, resolved in memory at load time. The vault
  * file on disk keeps the reference; resolved values are never written back.
  *
@@ -9,39 +9,43 @@
  * export surface.
  */
 export {
-  DEFAULT_EMBED_PASSWORD,
-  DEFAULT_EMBED_WARNING,
-  EMBED_REF_PREFIX,
-  defaultEmbedPath,
-  embedCredentialsConfigured,
-  embedDisabled,
+  DEFAULT_SECRET_PASSWORD,
+  DEFAULT_SECRET_WARNING,
+  SECRET_REF_PREFIX,
+  defaultSecretStorePath,
+  secretsCredentialsConfigured,
+  secretsDisabled,
   generateMasterKey,
-  isEmbedRef,
+  isStoreRef,
   masterKeyFileTooOpen,
   masterKeyPaths,
   masterKeyStatus,
-  resetEmbedDefaultWarning,
+  resetSecretDefaultWarning,
   resetMasterKeyWarnings,
   resolveMasterKey,
   writeMasterKeyFile,
 } from './secrets/paths.js'
 export type { MasterKeySource } from './secrets/paths.js'
-export { EmbedStoreMissingError, createEmbedStore, resetEmbedCache } from './secrets/store.js'
 export {
-  getEmbedSecret,
-  listEmbedEntries,
-  rekeyEmbedStore,
-  resolveEmbedValue,
-  rotateEmbedSecret,
-  setEmbedSecret,
+  SecretStoreMissingError,
+  createSecretStore,
+  resetSecretStoreCache,
+} from './secrets/store.js'
+export {
+  getSecret,
+  listSecretEntries,
+  rekeySecretStore,
+  resolveSecretValue,
+  rotateSecret,
+  setSecret,
 } from './secrets/entries.js'
 export {
-  addEmbedKey,
-  generateEmbedKey,
-  listEmbedKeys,
-  parseSuppliedEmbedKey,
-  removeEmbedKey,
-  retireEmbedKey,
-  rotateEmbedKeys,
-  useEmbedKey,
+  addSecretKey,
+  generateSecretKey,
+  listSecretKeys,
+  parseSuppliedSecretKey,
+  removeSecretKey,
+  retireSecretKey,
+  rotateSecretKeys,
+  useSecretKey,
 } from './secrets/keyring.js'

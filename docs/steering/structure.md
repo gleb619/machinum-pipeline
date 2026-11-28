@@ -89,7 +89,7 @@ Build: `tsc` (src → `dist/*.js`) then `scripts/assemble.mjs` copies built
 `@mt/{common,core,tools,waypoint,filters,plugins,webui,router,mcp,cli}`
 into `dist/<name>/` and rewrites `@mt/*` specifiers to relative paths, so `npm pack` yields a standalone
 tarball (third-party deps listed in `dependencies`; `better-sqlite3` is optional; `mt serve` also uses `h3`; admin UI copied to `dist/ui`).
-Binary: `scripts/build-bin.ts` (Bun.build `compile`) → `dist/bin/mt` or `dist/bin/mt-<os>-<arch>` with `--target` (excluded from the tarball). Embeds `dist/ui` (admin UI) and includes `mt serve`.
+Binary: `scripts/build-bin.ts` (Bun.build `compile`) → `dist/bin/mt` or `dist/bin/mt-<os>-<arch>` with `--target` (excluded from the tarball). Bundles `dist/ui` (admin UI) and includes `mt serve`.
 Details: [plan](../plans/bun-binary-and-mt-package.md).
 
 ## @mt/cli — Source Layout
@@ -105,7 +105,7 @@ packages/cli/src/
 │   ├── list.ts       # mt ls runs
 │   ├── inspect.ts    # mt inspect <runId>
 │   ├── info.ts       # barrel over info/ (args, collect, runs, size, render, util, command) — mt info
-│   ├── vault.ts      # barrel over vault/ (args, prompts, entries, embed, keepass, vlt, command) — mt vault
+│   ├── vault.ts      # barrel over vault/ (args, prompts, entries, secrets, keepass, vlt, command) — mt vault
 │   ├── worker.ts     # barrel over worker/ (args, signals, child, run, command) — mt worker
 │   ├── tool.ts       # mt tool <name>
 │   ├── mcp.ts        # mt mcp (lazy-imports @mt/mcp/server)
@@ -219,12 +219,12 @@ my-book-project/
 - `core/` has zero external runtime dependencies beyond TypeScript stdlib (sole exception: `better-sqlite3` for the metrics store — lazily loaded, optional at runtime; see [core.md](steering/core/engine.md#metricsts--metrics-storets--run-metrics-sqlite-wal)). `@mt/integrations` depends on `core/`, never the reverse; it also has zero vendor SDKs (plain `fetch` + Node stdlib). The CLI imports it for its registration side effect only.
 - `cli/` imports from `core/`, `waypoint/`, `filters/` and `plugins/` only — never the reverse (sole exceptions: `mt serve` imports `@mt/webui/standalone` and `mt mcp` imports `@mt/mcp/server`, both lazily, so the CLI starts without h3/SQLite)
 - `tui/` is HTTP-only — it talks to `mt serve` over `/api/*` and imports no `@mt/*` package (see [tui.md](tui.md) and [layout.md](layout.md))
-- `router/` is standalone — zero `@mt/*` imports and zero `@mt/*` deps in its `package.json` (enforced by `packages/router/tests/layers.arch.test.ts`); the OpenRouter key pool is therefore a deliberate copy of `packages/tools/src/core/openrouter-pool.ts`, kept in sync by hand. The one allowed cross-package direction is `webui/ → router/`: `mt serve` mounts the router API on its port via the `@mt/router` embeddable builder (T197); the router imports nothing back
+- `router/` is standalone — zero `@mt/*` imports and zero `@mt/*` deps in its `package.json` (enforced by `packages/router/tests/layers.arch.test.ts`); the OpenRouter key pool is therefore a deliberate copy of `packages/tools/src/core/openrouter-pool.ts`, kept in sync by hand. The one allowed cross-package direction is `webui/ → router/`: `mt serve` mounts the router API on its port via the `@mt/router` mountable builder (T197); the router imports nothing back
 - `waypoint/` sources/targets register themselves via URI registry side-effects
 - `plugins/` owns the optional vault secret backends (`vlt:`, `keepass:`) and imports `core/` only;
   it registers them through `registerSecretResolver()` as an import side effect, so every process
   that loads a vault (`cli/`, `mcp/`, `webui/`, `mt`) imports `@mt/plugins` at its entry point.
-  `core/` keeps the vault file, the `embed:` backend and the registry and never imports `plugins/`
+  `core/` keeps the vault file, the `secrets:` backend and the registry and never imports `plugins/`
   (see [plugins.md](plugins.md))
 - `tools/` owns every reusable Tool implementation (`defineTool`); `waypoint/` owns every Source/Target/URI
   scheme (`defineSource`/`defineTarget`/`defineWaypoint`/`registerSource`/`registerTarget`); `core/` only defines

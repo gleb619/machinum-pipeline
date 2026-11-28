@@ -42,7 +42,7 @@ describe('skill command', () => {
     await rm(testDir, { recursive: true, force: true })
   })
 
-  it('embedded copy matches docs/SKILL.md (drift guard)', async () => {
+  it('bundled copy matches docs/SKILL.md (drift guard)', async () => {
     const doc = await readFile(skillDoc, 'utf-8')
     expect(SKILL_MD).toBe(doc)
     expect(SKILL_VERSION).toBe(/skill-version:\s*([^\s|]+)/.exec(doc)?.[1])

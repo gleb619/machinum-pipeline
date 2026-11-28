@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { isSecretRef, readMtConfig, resolveEmbedValue } from '@mt/core'
+import { isSecretRef, readMtConfig, resolveSecretValue } from '@mt/core'
 import { resolveKeepassValue, resolveVltValue } from '@mt/plugins'
 
 type Env = Record<string, string | undefined>
@@ -55,7 +55,7 @@ async function resolveSecretRef(ref: string, env: Env): Promise<string> {
   let value = ref
   value = await resolveVltValue(value, env)
   value = await resolveKeepassValue(value, env)
-  return resolveEmbedValue(value, env)
+  return resolveSecretValue(value, env)
 }
 
 /** Resolve an explicit `env:NAME`, secret ref, or plaintext token (explicit/env only). */
@@ -67,7 +67,7 @@ async function resolveTokenValue(value: string, env: Env): Promise<string> {
 
 /**
  * Resolve `--token-ref <ENV_OR_REF>`: a bare name names an environment variable,
- * `env:NAME` does the same explicitly, and `vlt:` / `keepass:` / `embed:` refs are
+ * `env:NAME` does the same explicitly, and `vlt:` / `keepass:` / `secrets:` refs are
  * resolved through the core vault machinery. Plaintext is deliberately not accepted.
  */
 export async function resolveServeTokenRef(ref: string, env: Env = process.env): Promise<string> {
@@ -109,6 +109,6 @@ export async function resolveServeToken(
   if (!ref) return undefined
   if (ref.startsWith('env:') || isSecretRef(ref)) return resolveTokenValue(ref, env)
   throw new Error(
-    'Invalid mt.json serve.tokenRef: expected a secret reference (env:NAME, vlt:NAME, keepass:TITLE or embed:NAME), not plaintext.',
+    'Invalid mt.json serve.tokenRef: expected a secret reference (env:NAME, vlt:NAME, keepass:TITLE or secrets:NAME), not plaintext.',
   )
 }

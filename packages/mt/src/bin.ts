@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import { main } from '@mt/cli'
 import { setPipelineModuleLoader } from '@mt/core'
-import { registerEmbeddedModules } from './embed.js'
+import { registerBundledModules } from './bundle.js'
 import { importPipelineModule } from './pipeline-loader.js'
 
-registerEmbeddedModules()
+registerBundledModules()
 // Pipelines are loaded with per-importer resolution: the project's own copy of a library wins
-// over the copy embedded in the binary.
+// over the copy bundled in the binary.
 setPipelineModuleLoader(importPipelineModule)
 
 main().catch((err: unknown) => {

@@ -60,7 +60,7 @@ Fixed names, fixed order. Same labels in both skins.
 |---|---|---|---|
 | 1 | **Pipelines** | list of discovered pipelines | shipped |
 | 2 | **Runs** | list of all runs + state | shipped |
-| 3 | **Router** | cost totals, pool status, recent calls (same-origin embedded router) | shipped |
+| 3 | **Router** | cost totals, pool status, recent calls (same-origin built-in router) | shipped |
 | 4 | **Run detail** | one run: metadata, steps, live events (§10.10) | planned |
 | 5 | **Workers** | registered `mt worker` peers: name, tags, online/lost, mirrored runs | shipped (web), TUI planned |
 

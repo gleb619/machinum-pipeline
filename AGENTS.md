@@ -124,7 +124,7 @@ conventional commits. Tests co-located `*.test.ts`, `describe`/`it`. Full: steer
   `router/` zero `@mt/*` deps; `tui/` HTTP-only; extensions via HTTP/MCP. See steering/structure.md.
 - **Package ownership** - reusable Tool implementations live only in `packages/tools/src`; Source/Target/URI-scheme
   implementations live only in `packages/waypoint/src`; external vault secret backends (`vlt:`, `keepass:`) live
-  only in `packages/plugins/src` (`core` keeps the vault file, the `embed:` backend and the resolver registry).
+  only in `packages/plugins/src` (`core` keeps the vault file, the `secrets:` backend and the resolver registry).
   `packages/core` defines the primitives. Do not add a new
   package for pipeline glue or a tool collection. Samples may keep tiny one-off glue; reusable code is promoted to
   the owning package with tests and docs. Enforced by `pnpm lint:ownership`.
@@ -172,5 +172,5 @@ from `@mt/core`:
 `OPENROUTER_API_KEYS` (comma pool), `MT_ROUTER_URL` (default `http://localhost:7777`), `MT_LOG_LEVEL`, `MT_DEBUG`.
 Secrets from `.env` via `mt.json → secrets.envFile`. Vault `apiKey`/`apiKeys[]` refs: `vlt:<name>` (`MT_VLT=false`
 off), `keepass:<title|uuid>` (`MT_KEEPASS_PATH`, `MT_KEEPASS_PASSWORD`/`_FILE`, `MT_KEEPASS_KEY_FILE`;
-`MT_KEEPASS=false` off), `embed:<name>` (`MT_EMBED_PATH`, `MT_EMBED_PASSWORD`/`_FILE`; `MT_EMBED=false` off).
+`MT_KEEPASS=false` off), `secrets:<name>` (`MT_SECRETS_PATH`, `MT_SECRETS_PASSWORD`/`_FILE`; `MT_SECRETS=false` off).
 Full table: steering/tech.md.

@@ -6,16 +6,16 @@ import type { Vault } from '@mt/core'
 export const USAGE = `Usage: mt vault <subcommand> [options]
 
 Manage the vault: gitignored store of LLM endpoint data (URLs, key refs, headers).
-Keys are never stored in plaintext: vault files hold only embed:<name>, vlt:<name> or
-keepass:<title> refs. The embedded store is the default backend and works without setup
-(built-in default password, obfuscation only; set MT_EMBED_PASSWORD to protect it).
+Keys are never stored in plaintext: vault files hold only secrets:<name>, vlt:<name> or
+keepass:<title> refs. The secrets store is the default backend and works without setup
+(built-in default password, obfuscation only; set MT_SECRETS_PASSWORD to protect it).
 
 Subcommands:
   list                  List entries (provider, base URL, model count)
   show <name>           Show one entry (secrets masked)
   add <name>            Add an entry (flags, or prompts when a TTY is attached);
-                        a plaintext --api-key/--api-keys goes into the embedded store,
-                        only the embed:<name> ref is written to the vault file
+                        a plaintext --api-key/--api-keys goes into the secrets store,
+                        only the secrets:<name> ref is written to the vault file
   rm <name>             Remove an entry
   path                  Print the resolved vault paths and whether they exist
   init                  Create an empty vault file
@@ -25,23 +25,23 @@ Subcommands:
   keepass-add <title>   Add or update an entry in the KeePass database
   keepass-list          List KeePass entry titles (no secrets)
   keepass-status        KeePass database path and whether it can be unlocked
-  embed-init            Create an empty embedded encrypted secrets store
-  embed-add <name>      Add or update a secret in the embedded store
-  embed-list            List embedded store entry names (no secrets)
-  embed-status          Embedded store path and whether it can be unlocked
-  embed-rekey           Change the store MASTER PASSWORD (default -> custom, or custom -> custom).
-                        Current: MT_EMBED_PASSWORD(_FILE) or the built-in default; new:
-                        --new-password-file, $MT_EMBED_NEW_PASSWORD(_FILE) or hidden prompt
-  master-key <action>   Master key file that seals the embedded store (random 256-bit):
+  secrets-init          Create an empty encrypted secrets store
+  secrets-add <name>    Add or update a secret in the secrets store
+  secrets-list          List secrets store entry names (no secrets)
+  secrets-status        Secrets store path and whether it can be unlocked
+  secrets-rekey         Change the store MASTER PASSWORD (default -> custom, or custom -> custom).
+                        Current: MT_SECRETS_PASSWORD(_FILE) or the built-in default; new:
+                        --new-password-file, $MT_SECRETS_NEW_PASSWORD(_FILE) or hidden prompt
+  master-key <action>   Master key file that seals the secrets store (random 256-bit):
       generate [--user] [--path <file>] [--force] [--rekey]
                         create <project>/.mt/master.key (or ~/.mt/master.key with --user);
                         refuses to overwrite; --rekey re-wraps an existing store under it
       status            active source (env / env-file / project / user / default); never the key
       show-path         project and user key file locations
-  embed-rotate <name>   Replace the VALUE of an existing embedded secret under the active
-                        encryption key, keeping its embed:<name> ref (value: --value-file,
+  secrets-rotate <name> Replace the VALUE of an existing stored secret under the active
+                        encryption key, keeping its secrets:<name> ref (value: --value-file,
                         stdin or hidden prompt)
-  embed-keyring <action>  Manage the ENCRYPTION keys (kid) that seal secrets in the store:
+  secrets-keyring <action>  Manage the ENCRYPTION keys (kid) that seal secrets in the store:
       generate [--kid <kid>] [--note <text>] [--no-activate]   random 256-bit key
       add --kid <kid> [--enc-key-file <file>] [--note <text>] [--no-activate]
                         supplied key (64 hex chars, 32-byte base64, or a >=12 char
@@ -61,23 +61,23 @@ Options:
   --models <a,b>        Available models
   --default-model <m>   Default model
   --notes <text>        Free-form note
-  --secret <value>      Secret value for keepass-add / embed-add (never logged)
-  --username <name>     User name for keepass-add / embed-add
+  --secret <value>      Secret value for keepass-add / secrets-add (never logged)
+  --username <name>     User name for keepass-add / secrets-add
   --group <path>        KeePass group for keepass-add (e.g. LLM/API)
-  --path <file>         KeePass / embedded store path (--path or $MT_KEEPASS_PATH / $MT_EMBED_PATH)
+  --path <file>         KeePass / secrets store path (--path or $MT_KEEPASS_PATH / $MT_SECRETS_PATH)
   --key-file <file>     KeePass key file
   --user                Use the user vault (~/.mt/vault.json) instead of the project one
   --reveal              Print secret values unmasked
-  --new-password-file <file>  New master password for embed-rekey (never a CLI value)
-  --value-file <file>   New secret value for embed-rotate (never a CLI value)
-  --enc-key-file <file> Supplied encryption key for embed-keyring add (never a CLI value)
-  --kid <kid>           Encryption key id: embed-add stores the secret under it
-                        (default: active key); embed-keyring uses it as the key id
-  --note <text>         Note for embed-keyring generate / add (same as --notes)
-  --no-activate         embed-keyring generate / add: keep the current active key
-  --rekey               master-key generate: re-wrap the existing embedded store under the new key
-  --reencrypt           embed-keyring rotate: re-seal all secrets under the new key
-  --force               Overwrite an existing entry / embedded secret
+  --new-password-file <file>  New master password for secrets-rekey (never a CLI value)
+  --value-file <file>   New secret value for secrets-rotate (never a CLI value)
+  --enc-key-file <file> Supplied encryption key for secrets-keyring add (never a CLI value)
+  --kid <kid>           Encryption key id: secrets-add stores the secret under it
+                        (default: active key); secrets-keyring uses it as the key id
+  --note <text>         Note for secrets-keyring generate / add (same as --notes)
+  --no-activate         secrets-keyring generate / add: keep the current active key
+  --rekey               master-key generate: re-wrap the existing secrets store under the new key
+  --reencrypt           secrets-keyring rotate: re-seal all secrets under the new key
+  --force               Overwrite an existing entry / stored secret
   -h, --help            Show this help
 `
 

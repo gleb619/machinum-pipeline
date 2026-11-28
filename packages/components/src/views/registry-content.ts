@@ -62,7 +62,7 @@ export const REGISTRY_STUBS: Record<RegistryName, RegistryStub> = {
     taskId: 'T379',
     summary: 'Read-only secret inventory: backends, key names and presence.',
     bullets: [
-      'Registered backends: vlt:, keepass: and embed:.',
+      'Registered backends: vlt:, keepass: and secrets:.',
       'Key names only; values stay masked.',
       'Presence check without reading secrets.',
     ],

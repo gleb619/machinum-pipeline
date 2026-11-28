@@ -166,19 +166,19 @@ flowchart TD
   F3 --> M["Object.assign entries:<br/>project overrides user by entry name"]
   M --> C{"plaintext apiKey / apiKeys?"}
   F1 --> C
-  C -- yes --> ERR["throw: names entry + field, never the value<br/>(use embed: / vlt: / keepass:)"]
+  C -- yes --> ERR["throw: names entry + field, never the value<br/>(use secrets: / vlt: / keepass:)"]
   C -- no --> R[resolveSecretRefs: for each entry apiKey / apiKeys]
   R --> V{value prefix?}
   V -- "vlt:name" --> V1[vlt CLI - MT_VLT]
   V -- "keepass:title|uuid" --> V2[KeePass .kdbx - MT_KEEPASS_*]
-  V -- "embed:name" --> V3["embedded store (default backend):<br/>master password (MT_EMBED_PASSWORD*, else built-in default + one-time warning)<br/>→ scrypt unlock → keyring → decrypt secret with its own kid"]
+  V -- "secrets:name" --> V3["secrets store (default backend):<br/>master password (MT_SECRETS_PASSWORD*, else built-in default + one-time warning)<br/>→ scrypt unlock → keyring → decrypt secret with its own kid"]
   V1 & V2 & V3 --> OUT[in-memory Vault, resolved secrets never written back]
 ```
 
 - **Plaintext keys are rejected**, not passed through: any `apiKey`/`apiKeys[i]` without a `vlt:`,
-  `keepass:` or `embed:` prefix fails the load (and `mt vault add` / `saveVault`).
-- `embed:` is the zero-config default: with no `MT_EMBED_PASSWORD(_FILE)` the built-in public
-  password is used and a one-time warning says the store is only obfuscated (fix: `mt vault embed-rekey`).
+  `keepass:` or `secrets:` prefix fails the load (and `mt vault add` / `saveVault`).
+- `secrets:` is the zero-config default: with no `MT_SECRETS_PASSWORD(_FILE)` the built-in public
+  password is used and a one-time warning says the store is only obfuscated (fix: `mt vault secrets-rekey`).
   Each secret is AES-256-GCM encrypted under its own encryption key (`kid`) from the store's keyring.
 - Missing vault file is fine (empty vault). A failing ref throws
   `Vault entry "<name>": …` — **names the entry, never the secret value**.

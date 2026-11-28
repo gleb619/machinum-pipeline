@@ -45,13 +45,13 @@ describe('POST /api/runs/start logLevel', () => {
   const debugLines: string[] = []
 
   beforeAll(async () => {
-    for (const key of ['MT_VAULT', 'MT_EMBED_PATH', 'MT_EMBED_PASSWORD', 'MT_HOME']) {
+    for (const key of ['MT_VAULT', 'MT_SECRETS_PATH', 'MT_SECRETS_PASSWORD', 'MT_HOME']) {
       saved[key] = process.env[key]
     }
     dir = await mkdtemp(join(dirname(fileURLToPath(import.meta.url)), 'start-log-level.ignore.'))
     process.env.MT_VAULT = join(dir, 'vault.json')
-    process.env.MT_EMBED_PATH = join(dir, 'secrets.embed.json')
-    process.env.MT_EMBED_PASSWORD = 'test-master'
+    process.env.MT_SECRETS_PATH = join(dir, 'secrets.json')
+    process.env.MT_SECRETS_PASSWORD = 'test-master'
     process.env.MT_HOME = join(dir, 'home')
 
     await writeFile(join(dir, 'mt.json'), JSON.stringify({ project: { name: 'log-fixture' } }))

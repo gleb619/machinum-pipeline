@@ -109,8 +109,8 @@ describe('EditorFooter', () => {
     expect(offToggle.classes()).not.toContain('bg-gray-200')
   })
 
-  it('drops its own chrome and fills the row when embedded in the workspace header', () => {
-    const wrapper = mount(EditorFooter, { props: { embedded: true } })
+  it('drops its own chrome and fills the row when inlined in the workspace header', () => {
+    const wrapper = mount(EditorFooter, { props: { inline: true } })
     const footer = wrapper.get('[data-testid="editor-footer"]')
     expect(footer.classes()).toContain('h-6')
     expect(footer.classes()).toContain('flex-1')

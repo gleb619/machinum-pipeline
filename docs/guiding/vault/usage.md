@@ -8,7 +8,7 @@ See [vault.example.json](../../vault.example.json) (fake values). `{ "version": 
 `VaultEntry`: `provider` (`ollama|openrouter|openai|anthropic|custom|router`), optional `baseUrl`,
 `apiKey`, `apiKeys[]`, `headers{}`, `models[]`, `defaultModel`, `notes`. Entry names contain no `/`.
 
-**No plaintext keys.** `apiKey` / `apiKeys[]` must be refs (`embed:<name>`, `vlt:<name>`, `keepass:<title>`).
+**No plaintext keys.** `apiKey` / `apiKeys[]` must be refs (`secrets:<name>`, `vlt:<name>`, `keepass:<title>`).
 A plaintext value is rejected at load, at `saveVault`/`addEntry` and by the router reader, with an error naming
 the entry (never the value).
 
@@ -21,7 +21,7 @@ the entry (never the value).
 | `mt vault list` | One line per entry: name, provider, base URL, model count |
 | `mt vault show <name>` | The entry as JSON — secrets masked |
 | `mt vault show <name> --reveal` | The entry as JSON — secrets unmasked |
-| `mt vault add <name> [flags]` | Adds an entry to the project vault. A plaintext `--api-key` / `--api-keys` (flag or hidden prompt) is stored in the embedded store as `embed:<name>` (`<name>-1`, `<name>-2`, … for a pool); only the ref is written to the vault file. An existing different embedded secret needs `--force` |
+| `mt vault add <name> [flags]` | Adds an entry to the project vault. A plaintext `--api-key` / `--api-keys` (flag or hidden prompt) is stored in the secrets store as `secrets:<name>` (`<name>-1`, `<name>-2`, … for a pool); only the ref is written to the vault file. An existing different stored secret needs `--force` |
 | `mt vault rm <name>` | Removes the entry (project vault first, then the user vault) |
 | `mt vault path` | The resolved vault paths and whether they exist |
 | `mt vault init` | Creates an empty `{ "version": 1, "entries": {} }` vault file |
@@ -31,22 +31,22 @@ the entry (never the value).
 | `mt vault keepass-add <title>` | Adds or updates a KeePass entry (`--secret`, `--username`, `--group`) |
 | `mt vault keepass-list` | Entry titles, group paths and UUIDs — never passwords |
 | `mt vault keepass-status` | Database path, existence, credential config and unlock state |
-| `mt vault embed-init` / `embed-add <name>` / `embed-list` / `embed-status` | Embedded store management; master key resolution and the default-password fallback: see below |
+| `mt vault secrets-init` / `secrets-add <name>` / `secrets-list` / `secrets-status` | Secrets store management; master key resolution and the default-password fallback: see below |
 | `mt vault master-key generate [--user] [--path <file>] [--force] [--rekey]` | Creates a random 256-bit master key file (mode 0600, atomic): project `.mt/master.key`, or `~/.mt/master.key` with `--user`. Never overwrites an existing file without `--force`; refuses when a store exists unless `--rekey` (re-wraps the store under the new key, rolled back on failure) or `--force` (store becomes unreadable). Never prints the key |
 | `mt vault master-key status` / `show-path` | Active source (`env` / `env-file` / `project` / `user` / `default`), path, file mode; both candidate locations. Never prints the key |
-| `mt vault embed-init` | Creates an empty embedded encrypted store (mode 0600) at `--path`/`MT_EMBED_PATH` |
-| `mt vault embed-add <name>` | Adds or updates an embedded-store secret (`--secret`, `--username`, `--notes`, `--force`) |
-| `mt vault embed-list` | Entry names and usernames — never secrets |
-| `mt vault embed-status` | Store path, existence, credential config, unlock state, encryption key count and active `kid` |
-| `mt vault embed-rekey` | Changes the **master password** (default -> custom, or custom -> custom). Current password: `MT_EMBED_PASSWORD(_FILE)` or the built-in default. New password: `--new-password-file <file>`, `MT_EMBED_NEW_PASSWORD` / `MT_EMBED_NEW_PASSWORD_FILE`, or a hidden TTY prompt with confirmation - never a CLI value. Wrong current password changes nothing; new == current is refused |
-| `mt vault embed-rotate <name>` | Replaces the **value** of an existing secret and re-seals it under the active encryption key; the `embed:<name>` ref stays valid. Value: `--value-file <file>`, stdin or hidden prompt - never a CLI value. Missing name: error pointing at `mt vault add`/`embed-add`. Stamps `rotatedAt` |
-| `mt vault embed-keyring generate [--kid <kid>] [--note <t>] [--no-activate]` | Generates a random 256-bit **encryption key** and makes it active (unless `--no-activate`) |
-| `mt vault embed-keyring add --kid <kid> [--enc-key-file <file>]` | Adds a supplied encryption key (file, stdin or hidden prompt). Accepted: 64 hex chars, base64 of exactly 32 bytes, or a passphrase of at least 12 chars stretched with scrypt (salt `mt-embed-v2-supplied-key:<kid>`); anything shorter is rejected |
-| `mt vault embed-keyring list` | `kid`, status (`active`/`retired`), created, note, secret count - never key material |
-| `mt vault embed-keyring use <kid>` / `retire <kid>` | `use`: active key for NEW secrets (previous active becomes retired). `retire`: still decrypts, never used for new secrets; the active key cannot be retired |
-| `mt vault embed-keyring rm <kid> [--force]` | Removes a key; refused while any secret still uses it unless `--force` (those secrets then become undecryptable); the active key is never removed |
-| `mt vault embed-keyring rotate [--kid <kid>] [--reencrypt]` | Generates and activates a new key; `--reencrypt` re-seals every secret under it, otherwise old secrets stay readable under their old `kid` |
-| `mt vault embed-add <name> --kid <kid>` | Stores the secret under a chosen encryption key (default: the active one) |
+| `mt vault secrets-init` | Creates an empty encrypted secrets store (mode 0600) at `--path`/`MT_SECRETS_PATH` |
+| `mt vault secrets-add <name>` | Adds or updates a secrets-store secret (`--secret`, `--username`, `--notes`, `--force`) |
+| `mt vault secrets-list` | Entry names and usernames — never secrets |
+| `mt vault secrets-status` | Store path, existence, credential config, unlock state, encryption key count and active `kid` |
+| `mt vault secrets-rekey` | Changes the **master password** (default -> custom, or custom -> custom). Current password: `MT_SECRETS_PASSWORD(_FILE)` or the built-in default. New password: `--new-password-file <file>`, `MT_SECRETS_NEW_PASSWORD` / `MT_SECRETS_NEW_PASSWORD_FILE`, or a hidden TTY prompt with confirmation - never a CLI value. Wrong current password changes nothing; new == current is refused |
+| `mt vault secrets-rotate <name>` | Replaces the **value** of an existing secret and re-seals it under the active encryption key; the `secrets:<name>` ref stays valid. Value: `--value-file <file>`, stdin or hidden prompt - never a CLI value. Missing name: error pointing at `mt vault add`/`secrets-add`. Stamps `rotatedAt` |
+| `mt vault secrets-keyring generate [--kid <kid>] [--note <t>] [--no-activate]` | Generates a random 256-bit **encryption key** and makes it active (unless `--no-activate`) |
+| `mt vault secrets-keyring add --kid <kid> [--enc-key-file <file>]` | Adds a supplied encryption key (file, stdin or hidden prompt). Accepted: 64 hex chars, base64 of exactly 32 bytes, or a passphrase of at least 12 chars stretched with scrypt (salt `mt-secrets-v3-supplied-key:<kid>`); anything shorter is rejected |
+| `mt vault secrets-keyring list` | `kid`, status (`active`/`retired`), created, note, secret count - never key material |
+| `mt vault secrets-keyring use <kid>` / `retire <kid>` | `use`: active key for NEW secrets (previous active becomes retired). `retire`: still decrypts, never used for new secrets; the active key cannot be retired |
+| `mt vault secrets-keyring rm <kid> [--force]` | Removes a key; refused while any secret still uses it unless `--force` (those secrets then become undecryptable); the active key is never removed |
+| `mt vault secrets-keyring rotate [--kid <kid>] [--reencrypt]` | Generates and activates a new key; `--reencrypt` re-seals every secret under it, otherwise old secrets stay readable under their old `kid` |
+| `mt vault secrets-add <name> --kid <kid>` | Stores the secret under a chosen encryption key (default: the active one) |
 
 `add` flags: `--provider` (`ollama|openrouter|openai|anthropic|custom|router`), `--base-url`,
 `--api-key`, `--api-keys k1,k2`, `--models a,b`, `--default-model`, `--notes`. Missing flags are
@@ -59,17 +59,17 @@ never logged), `--username <name>`, `--group <path>`. The master password is rea
 `MT_KEEPASS_PASSWORD` / `MT_KEEPASS_PASSWORD_FILE`; `keepass-init` / `keepass-add` / `keepass-list`
 prompt for it with hidden input when a TTY is attached and no credential is configured.
 
-Embedded-store flags: `--path <file>` (store), `--secret <value>` (never logged), `--username <name>`,
+Secrets-store flags: `--path <file>` (store), `--secret <value>` (never logged), `--username <name>`,
 `--notes <text>`, `--force` (overwrite an existing entry). The master password is read from
-`MT_EMBED_PASSWORD` / `MT_EMBED_PASSWORD_FILE`; `embed-init` / `embed-add` / `embed-list` prompt for
+`MT_SECRETS_PASSWORD` / `MT_SECRETS_PASSWORD_FILE`; `secrets-init` / `secrets-add` / `secrets-list` prompt for
 it with hidden input when a TTY is attached and no credential is configured.
 
 Secrets are masked in every output (`sk-…1234`) unless `--reveal` is given. Vault-entry writes go
-through `saveVault`: atomic (temp-then-rename), file mode 0600. KeePass and embedded stores use their
+through `saveVault`: atomic (temp-then-rename), file mode 0600. KeePass and secrets stores use their
 own atomic 0600 writers.
 
 `mt vault init` and `mt init` both keep `.gitignore` covered — `.mt/`, `vault.json`, `*.vault.json`,
-`.mt/vault*`, `*.kdbx` and `*.embed.json` are appended only when missing, so running either twice
+`.mt/vault*`, `*.kdbx` and `*.secrets.json` are appended only when missing, so running either twice
 changes nothing.
 
 ## Precedence
