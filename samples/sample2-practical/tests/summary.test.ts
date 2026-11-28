@@ -1,4 +1,4 @@
-import { readFile, readdir, rm } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getVariable } from '@mt/core'
 import type { ToolContext } from '@mt/core'
@@ -14,21 +14,12 @@ const CHAPTER_COUNT = 21
 let hasFailure = false
 const summaries = new Map<number, string>()
 
-async function cleanSummaries(): Promise<void> {
-  const names = await readdir(SCHEMA_DIR).catch(() => [] as string[])
-  await Promise.all(
-    names
-      .filter((name) => /^chapter\d+\.summary\.md$/.test(name))
-      .map((name) => rm(join(SCHEMA_DIR, name), { force: true })),
-  )
-}
-
 function words(text: string): number {
   return text.split(/\s+/).filter(Boolean).length
 }
 
 beforeAll(async () => {
-  await cleanSummaries()
+  await clean(SCHEMA_DIR)
   await clean(join(SAMPLE_DIR, '.mt'))
   run('03-preparation.ts', { pipeline: 'summary', timeout: 240_000 })
   const files = (await readdir(SCHEMA_DIR)).filter((file) => /^chapter\d+\.summary\.md$/.test(file))
@@ -43,7 +34,7 @@ afterEach(({ task }) => {
 })
 
 afterAll(async () => {
-  if (!hasFailure) await cleanSummaries()
+  if (!hasFailure) await clean(SCHEMA_DIR)
 })
 
 describe('summary', () => {

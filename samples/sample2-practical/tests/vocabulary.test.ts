@@ -64,7 +64,7 @@ function byTerm(terms: readonly VocabTerm[]): Map<string, VocabTerm> {
 }
 
 beforeAll(async () => {
-  await clean(VOCAB_FILE, join(SAMPLE_DIR, '.mt'))
+  await clean(VOCAB_FILE, SCHEMA_DIR, join(SAMPLE_DIR, '.mt'))
   ruBefore = await tree(join(CHAPTERS, 'ru'))
   splitBefore = await tree(join(CHAPTERS, 'split'))
   output = run('03-preparation.ts', { pipeline: 'vocabulary', timeout: 180_000, env: NO_LLM_ENV })
@@ -77,7 +77,7 @@ afterEach(({ task }) => {
 })
 
 afterAll(async () => {
-  if (!hasFailure) await clean(VOCAB_FILE)
+  if (!hasFailure) await clean(VOCAB_FILE, SCHEMA_DIR)
 })
 
 describe('vocabulary', () => {

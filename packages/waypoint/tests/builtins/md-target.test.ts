@@ -284,3 +284,64 @@ describe('md target — chapter number validation', () => {
     expect(existsSync(dir) ? readdirSync(dir) : []).toEqual([])
   })
 })
+
+describe('md target — file mode sidecar lifecycle', () => {
+  let tempDir: string
+  let filePath: string
+  let ctx: TargetContext
+
+  beforeEach(() => {
+    tempDir = mkdtempSync(join(tmpdir(), 'md-sidecar-'))
+    filePath = join(tempDir, 'out.md')
+    ctx = {
+      run: {
+        runId: 'run-1',
+        global: { project: { name: 'test', root: tempDir }, settings: {} },
+      },
+    } as unknown as TargetContext
+  })
+
+  afterEach(() => {
+    rmSync(tempDir, { recursive: true, force: true })
+  })
+
+  const openFileTarget = async () => {
+    const uri: ParsedUri = { raw: `md://${filePath}`, host: filePath, path: filePath, query: {} }
+    const target = createMdTarget<string>(uri)
+    await target.open(ctx)
+    return target
+  }
+
+  it('removes the offsets sidecar on close after a checkpoint', async () => {
+    const target = await openFileTarget()
+    await target.write({ item: '# One', meta: {} }, ctx)
+    await target.checkpoint?.({ run: ctx.run })
+    await target.close(ctx)
+
+    expect(readdirSync(tempDir)).toEqual(['out.md'])
+  })
+
+  it('a checkpoint racing close never leaves an orphaned sidecar', async () => {
+    const target = await openFileTarget()
+    await target.write({ item: '# One', meta: {} }, ctx)
+    // The runner clamps cursors from a scheduled persist while close() commits: the
+    // checkpoint promise is deliberately not awaited before close, so its sidecar
+    // write interleaves with the unlink. close() must win.
+    const racing = target.checkpoint?.({ run: ctx.run })
+    await target.close(ctx)
+    await racing
+
+    expect(readdirSync(tempDir)).toEqual(['out.md'])
+  })
+
+  it('a checkpoint arriving after close started skips the sidecar write', async () => {
+    const target = await openFileTarget()
+    await target.write({ item: '# One', meta: {} }, ctx)
+    const closed = target.close(ctx)
+    const late = target.checkpoint?.({ run: ctx.run })
+    await closed
+    await late
+
+    expect(readdirSync(tempDir)).toEqual(['out.md'])
+  })
+})

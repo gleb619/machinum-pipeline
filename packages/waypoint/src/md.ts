@@ -235,6 +235,10 @@ export function createMdTarget<T>(uri: ParsedUri): Target<T> {
   /** Envelope boundaries produced by this session (appended to `baseOffsets`). */
   let newOffsets: number[] = []
   let sidecarPath = ''
+  /** True once `close()` starts — a racing checkpoint must not rewrite the sidecar. */
+  let closing = false
+  /** In-flight sidecar write, so `close()` can wait for it before unlinking. */
+  let sidecarWrite: Promise<void> | null = null
   /** Chapter file paths written by this session → the envelope id that wrote them. */
   const writtenChapters = new Map<string, string>()
   const seriesEnabled = uri.query.series === 'true' || uri.query.series === '1'
@@ -300,6 +304,8 @@ export function createMdTarget<T>(uri: ParsedUri): Target<T> {
     uri: uri.raw,
     async open(ctx: TargetContext): Promise<void> {
       autoIndex = 0
+      closing = false
+      sidecarWrite = null
       writtenFiles = 0
       committedEnvelopes = 0
       baseOffsets = []
@@ -421,20 +427,37 @@ export function createMdTarget<T>(uri: ParsedUri): Target<T> {
       }
     },
     async checkpoint(): Promise<number> {
-      if (isFileMode && staged && sidecarPath) {
-        await staged.sync()
-        await atomicWriteFile(
-          sidecarPath,
-          JSON.stringify({ offsets: [...baseOffsets, ...newOffsets] }),
-        )
+      // A scheduled persist can race target close: the runner clamps cursors while
+      // `close()` is mid-commit. The sidecar only matters for a *resumed* run, so a
+      // checkpoint arriving during close skips the write. One that started just before
+      // close is tracked in `sidecarWrite`, which close awaits before unlinking —
+      // otherwise the write's rename could land after the unlink and orphan the file.
+      if (isFileMode && staged && sidecarPath && !closing) {
+        const write = (async () => {
+          await staged?.sync()
+          await atomicWriteFile(
+            sidecarPath,
+            JSON.stringify({ offsets: [...baseOffsets, ...newOffsets] }),
+          )
+        })()
+        sidecarWrite = write
+        try {
+          await write
+        } finally {
+          if (sidecarWrite === write) sidecarWrite = null
+        }
       }
       return committedEnvelopes
     },
     async close(ctx: TargetContext): Promise<void> {
+      closing = true
       if (staged) {
         await staged.close()
         staged = null
       }
+      // A racing checkpoint reports its own error to the runner (the cursor is clamped);
+      // close only needs to not leave the unlink racing the write.
+      await sidecarWrite?.catch(() => {})
       if (isFileMode && sidecarPath) {
         await unlink(sidecarPath).catch(() => {})
       }

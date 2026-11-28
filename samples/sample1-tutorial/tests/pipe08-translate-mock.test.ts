@@ -64,9 +64,14 @@ async function cleanRu(): Promise<void> {
   )
 }
 
+const TRANSLATE_DIRS = ['plain', 'xml', 'properties', 'paragraphs', 'title'].map((mode) =>
+  join(CHAPTERS, `translate-${mode}`),
+)
+
 async function cleanup(): Promise<void> {
-  await cleanRu()
   await clean(
+    RU_DIR,
+    ...TRANSLATE_DIRS,
     TAGGED_DIR,
     SCHEMA_DIR,
     join(CHAPTERS, 'glossary.json'),

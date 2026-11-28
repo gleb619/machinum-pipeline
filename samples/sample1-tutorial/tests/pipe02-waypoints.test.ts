@@ -58,7 +58,8 @@ afterEach(({ task }) => {
 
 afterAll(async () => {
   if (child && child.exitCode === null) child.kill('SIGKILL')
-  if (!hasFailure) await clean(JSONL, join(SAMPLE_DIR, '.mt'))
+  if (!hasFailure)
+    await clean(JSONL, join(CHAPTERS, 'en'), join(CHAPTERS, 'ru'), join(SAMPLE_DIR, '.mt'))
 })
 
 describe('pipe02 waypoints (HTTP source, aliases, custom scheme)', () => {

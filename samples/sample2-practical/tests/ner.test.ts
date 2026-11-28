@@ -73,7 +73,7 @@ afterEach(({ task }) => {
 })
 
 afterAll(async () => {
-  if (!hasFailure) await cleanEntities()
+  if (!hasFailure) await clean(SCHEMA_DIR)
 })
 
 describe('entity kinds', () => {

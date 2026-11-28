@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 
 export const SAMPLE_DIR = resolve(import.meta.dirname, '..')
@@ -73,9 +73,30 @@ export async function writeJsonl(path: string, items: unknown[]): Promise<void> 
   await writeFile(path, `${items.map((item) => JSON.stringify({ item })).join('\n')}\n`, 'utf-8')
 }
 
+/**
+ * Empties a directory while keeping its tracked `.gitkeep`, so a test run never deletes a
+ * repository file. A directory without a `.gitkeep` (an output directory) is removed entirely.
+ */
+async function cleanPath(path: string): Promise<void> {
+  const stats = await lstat(path).catch(() => undefined)
+  if (!stats?.isDirectory()) {
+    await rm(path, { recursive: true, force: true })
+    return
+  }
+  let keepsGitkeep = false
+  for (const name of await readdir(path)) {
+    if (name === '.gitkeep') {
+      keepsGitkeep = true
+      continue
+    }
+    await rm(join(path, name), { recursive: true, force: true })
+  }
+  if (!keepsGitkeep) await rm(path, { recursive: true, force: true })
+}
+
 /** Remove generated files/directories; missing paths are ignored. */
 export async function clean(...paths: string[]): Promise<void> {
-  await Promise.all(paths.map((path) => rm(path, { recursive: true, force: true })))
+  await Promise.all(paths.map((path) => cleanPath(path)))
 }
 
 /** The JSON object of every structured log line (`... <message> {json}`). */

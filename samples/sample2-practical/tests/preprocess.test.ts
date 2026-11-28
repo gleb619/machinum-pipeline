@@ -71,6 +71,7 @@ async function cleanAll(): Promise<void> {
     SPLIT_DIR,
     CLEAN_DIR,
     REPORT_FILE,
+    SCHEMA_DIR,
     join(SAMPLE_DIR, '.mt'),
   )
 }

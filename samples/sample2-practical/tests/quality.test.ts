@@ -118,7 +118,7 @@ async function buildDirtyFixture(): Promise<{ book: string; out: string }> {
 }
 
 beforeAll(async () => {
-  await clean(QUALITY_FILE, STATS_FILE, MAP_FILE, SPLIT_DIR, join(SAMPLE_DIR, '.mt'))
+  await clean(QUALITY_FILE, STATS_FILE, MAP_FILE, SPLIT_DIR, SCHEMA_DIR, join(SAMPLE_DIR, '.mt'))
   run('01-normalization.ts', { pipeline: 'stats', timeout: 120_000 })
   run('01-normalization.ts', { pipeline: 'split', timeout: 120_000 })
   run('03-preparation.ts', { pipeline: 'quality', timeout: 120_000 })
@@ -133,7 +133,7 @@ afterEach(({ task }) => {
 afterAll(async () => {
   if (dirtyRoot) await rm(dirtyRoot, { recursive: true, force: true })
   if (!hasFailure) {
-    await clean(QUALITY_FILE, STATS_FILE, MAP_FILE, SPLIT_DIR, join(SAMPLE_DIR, '.mt'))
+    await clean(QUALITY_FILE, STATS_FILE, MAP_FILE, SPLIT_DIR, SCHEMA_DIR, join(SAMPLE_DIR, '.mt'))
   }
 })
 
