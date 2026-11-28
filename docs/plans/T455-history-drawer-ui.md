@@ -13,7 +13,7 @@ badges already ship as the stub; this task fills the panels.
 ## Time
 
 Planned: 6h
-Estimated: -
+Estimated: 1h30m
 
 ## Spec
 
