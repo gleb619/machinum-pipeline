@@ -116,7 +116,6 @@ describe('ner', () => {
     for (const entity of artifact.entities) {
       expect(rank).toContain(entity.kind)
       expect(Array.isArray(entity.aliases)).toBe(true)
-      expect(typeof entity.description).toBe('string')
     }
     for (let index = 1; index < artifact.entities.length; index++) {
       const prev = artifact.entities[index - 1] as ProjectedEntity

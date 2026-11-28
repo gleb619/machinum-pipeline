@@ -96,7 +96,7 @@ describe('projectEntities', () => {
     ])
   })
 
-  it('keeps counts, chapters, first chapter, aliases and description', () => {
+  it('keeps counts, chapters, first chapter and aliases', () => {
     const projection = projectEntities(GLOSSARY, CHAPTERS)
     const arin = projection.entities.find((entity) => entity.id === 'arin')
     expect(arin).toMatchObject({
@@ -106,10 +106,7 @@ describe('projectEntities', () => {
       firstChapter: 1,
       count: 3,
       chapters: [1, 2],
-      description: '',
     })
-    const pelargic = projection.entities.find((entity) => entity.id === 'pelargic')
-    expect(pelargic?.description).toBe('A shipping company of the bay.')
   })
 
   it('orders chapters before projecting, so input order does not matter', () => {

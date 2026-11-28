@@ -24,6 +24,9 @@ const VERSION = 1
 /**
  * One projected entity. Named `ProjectedEntity` (not `NerEntity`) because the root barrel
  * already exports the text-level `NerEntity` of `named-entity-recognizer.ts`.
+ *
+ * Deliberately carries no `description`: the NER slot pins spelling only (name/kind/aliases),
+ * so under `enrich: { enabled: false }` a description would always be `''`.
  */
 export interface ProjectedEntity {
   id: string
@@ -33,7 +36,6 @@ export interface ProjectedEntity {
   firstChapter: number
   count: number
   chapters: number[]
-  description: string
 }
 
 export interface ChapterEntity {
@@ -132,7 +134,6 @@ export function projectEntities(
       firstChapter: seen[0] ?? term.firstChapter ?? 0,
       count,
       chapters: seen,
-      description: term.description ?? '',
     })
   }
   entities.sort(
