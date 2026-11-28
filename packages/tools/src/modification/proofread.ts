@@ -1,4 +1,4 @@
-import { category, defineTool, setVariable, tool, useCase } from '@mt/core'
+import { category, defineStage, defineTool, setVariable, tool, useCase, wrap } from '@mt/core'
 import type { Annotation, Envelope, Tool, ToolContext } from '@mt/core'
 
 import { loadBundledPrompt } from '../core/bundled-prompts.js'
@@ -12,7 +12,6 @@ import {
   resolveChunkBudget,
   toChunkRecord,
 } from '../core/chunk-processor.js'
-import { extractPropertiesEntries, extractXmlResultEntries } from '../core/prompt-blocks.js'
 import { renderPrompt } from '../normalization/schema/doc.js'
 import { attemptMeta, resolveLlmOptions, runPromptWithRetry } from '../normalization/schema/llm.js'
 import type {
@@ -23,6 +22,18 @@ import type {
 } from '../normalization/schema/llm.js'
 import { countTextTokens } from '../normalization/token-counter.js'
 import { resolveTunedNum } from '../resolve-constants.js'
+import type { ResultBlock } from './proofread-blocks.js'
+import {
+  buildResultsXml,
+  escapeProperties,
+  escapeXml,
+  parseProofreadAnswer,
+  parsePropertiesBlock,
+  parseResultBlocks,
+  proofreadParagraphs,
+  toResultMap,
+  wrapResults,
+} from './proofread-blocks.js'
 
 // ---------------------------------------------------------------------------
 // Bundled prompts
@@ -63,11 +74,6 @@ export interface ProofreadChunkOptions {
   chunkConcurrency?: number
 }
 
-interface ResultBlock {
-  id: number
-  text: string
-}
-
 /** The annotation block shared by the three proofreading tools. */
 function proofreadAnnotations(id: string, name: string, description: string): Annotation[] {
   return [
@@ -78,90 +84,8 @@ function proofreadAnnotations(id: string, name: string, description: string): An
 }
 
 // ---------------------------------------------------------------------------
-// Helpers and variant description
+// Variant description
 // ---------------------------------------------------------------------------
-
-function escapeXml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;')
-}
-
-function unescapeXml(text: string): string {
-  return text
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&')
-}
-
-/** Wraps `<result>` fragments into a `<results>` document. */
-function wrapResults(fragments: readonly string[]): string {
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<results>\n${fragments.join('\n')}\n</results>`
-}
-
-/** A `<results>` document of `<result>` blocks; `tag` is the payload element. */
-function buildResultsXml(
-  items: readonly string[],
-  firstId = 1,
-  tag: 'text' | 'proofread' = 'text',
-): string {
-  return wrapResults(
-    items.map(
-      (text, index) =>
-        `  <result>\n    <id>${firstId + index}</id>\n    <${tag}>${escapeXml(text)}</${tag}>\n  </result>`,
-    ),
-  )
-}
-
-function parseResultBlocks(xml: string, tag: 'text' | 'proofread'): ResultBlock[] {
-  // tolerant block extraction lives in the shared prompt-blocks module (same engine the
-  // translation reply parser uses); proofread only adds entity unescaping and the id sort.
-  return extractXmlResultEntries(xml, tag)
-    .map((e) => ({ id: e.key, text: unescapeXml(e.value).trimEnd() }))
-    .sort((a, b) => a.id - b.id)
-}
-
-/** The answer blocks of the XML flavours (`<proofread>` entries). */
-function parseProofreadAnswer(content: string): ResultBlock[] {
-  return parseResultBlocks(content, 'proofread')
-}
-
-function toResultMap(blocks: readonly ResultBlock[]): Map<number, string> {
-  const map = new Map<number, string>()
-  for (const block of blocks) {
-    map.set(block.id, block.text)
-  }
-  return map
-}
-
-/** The proofread value of every paragraph, falling back to the original text. */
-function proofreadParagraphs(
-  paragraphs: readonly string[],
-  proofread: Map<number, string>,
-): string[] {
-  return paragraphs.map((original, index) => {
-    const id = index + 1
-    return proofread.has(id) ? (proofread.get(id) ?? original) : original
-  })
-}
-
-function escapeProperties(text: string): string {
-  return text.replace(/\\\\/g, '\\\\\\\\').replace(/\n/g, '\\n').replace(/=/g, '\\=')
-}
-
-function parsePropertiesBlock(content: string): ResultBlock[] {
-  // shared tolerant `N=value` extraction (with the Java-properties value unescaping the
-  // proofread properties format uses); keys stay in document order.
-  return extractPropertiesEntries(content, { unescape: true }).map((e) => ({
-    id: e.key,
-    text: e.value,
-  }))
-}
 
 /**
  * One proofreading flavour: how the input is split, what is sent to the model, how the answer
@@ -327,12 +251,113 @@ async function proofreadGroupXmls(
 }
 
 // ---------------------------------------------------------------------------
+// Shared stage chain
+// ---------------------------------------------------------------------------
+
+/** Chain input: the flavour plus the options of the instance that received the envelope. */
+type ProofreadJob = {
+  env: Envelope<string>
+  variant: ProofreadVariant
+  options: ProofreadOptions & ProofreadChunkOptions
+  chunkMode: ProofreadChunkMode
+}
+/** Stage payload after `prepare`: the numbered blocks and the payload built from them. */
+type ProofreadPrepared = ProofreadJob & { blocks: ResultBlock[]; payload: string }
+/** After `plan`: budget and group XMLs, both null when chunking does not apply. */
+type ProofreadPlanned = ProofreadPrepared & {
+  budget: ChunkBudget | null
+  groupXmls: string[] | null
+}
+/** After `run`: what the pass produced and how many model calls it took. */
+type ProofreadDone = ProofreadPlanned & { run: ProofreadRun; meta: ProofreadMeta; chunks: number }
+
+/** The LLM plumbing of one pass, rebuilt from the chain payload and the current context. */
+function proofreadCall(s: ProofreadJob, ctx: ToolContext): ProofreadCall {
+  return { variant: s.variant, options: s.options, env: s.env, ctx }
+}
+
+/** Stage: flavour-specific split of the item into numbered blocks plus the model payload. */
+const proofreadPrepareStage = defineStage(
+  'prepare',
+  (s: ProofreadJob): ProofreadPrepared => ({ ...s, ...s.variant.prepare(s.env.item) }),
+)
+
+/** Stage: single call or one call per budget-sized group. */
+const proofreadPlanStage = defineStage(
+  'plan',
+  (s: ProofreadPrepared, ctx: ToolContext): ProofreadPlanned => {
+    // Chunking is off unless the flavour groups, the mode asks for it and the payload
+    // does not fit the budget on its own.
+    let budget: ChunkBudget | null = null
+    let groupXmls: string[] | null = null
+    if (s.variant.group && s.chunkMode !== 'shrink') {
+      const resolved = proofreadBudget(proofreadCall(s, ctx))
+      if (
+        resolved &&
+        !(s.chunkMode === 'auto' && countTextTokens(s.payload) <= resolved.inputBudget)
+      ) {
+        budget = resolved
+        groupXmls = s.variant.group(s.blocks, resolved)
+      }
+    }
+    return { ...s, budget, groupXmls }
+  },
+)
+
+/** Stage: the model work — one retrying prompt, or the chunk loop merged back by id. */
+const proofreadRunStage = defineStage(
+  'run',
+  async (s: ProofreadPlanned, ctx: ToolContext): Promise<ProofreadDone> => {
+    const call = proofreadCall(s, ctx)
+    if (s.groupXmls) {
+      const r = await proofreadGroupXmls(s.groupXmls, call)
+      return {
+        ...s,
+        run: { answer: '', merged: r.merged },
+        meta: r.meta,
+        chunks: s.groupXmls.length,
+      }
+    }
+    const expectedIds = s.blocks.map((block) => block.id)
+    const r = await runProofread(s.payload, expectedIds, call)
+    return { ...s, run: { answer: r.content }, meta: r.meta, chunks: 0 }
+  },
+)
+
+/** Stage: rebuild the item, publish the diagnostics meta and (when chunked) the chunk record. */
+const proofreadAssembleStage = defineStage('assemble', (s: ProofreadDone) => {
+  const next: Envelope<string> = {
+    ...s.env,
+    item: s.variant.wrap(s.blocks, s.run),
+    meta: { ...s.env.meta, [s.variant.metaKey]: s.meta },
+  }
+  if (s.chunks > 0 && s.budget && s.variant.chunksVariable) {
+    return setVariable(next, s.variant.chunksVariable, toChunkRecord(s.budget, s.chunks))
+  }
+  return next
+})
+
+/**
+ * The proofreading flow as an interceptable stage chain: `prepare` → `plan` → `run` →
+ * `assemble`. All three flavours share it, so an interceptor tells them apart through
+ * `input.variant.name`; `run` is where the retry loop and chunk concurrency become visible.
+ */
+export const proofreadVariantChain = wrap<ProofreadJob, Envelope<string>, ToolContext>(
+  'proofread',
+  proofreadPrepareStage,
+  proofreadPlanStage,
+  proofreadRunStage,
+  proofreadAssembleStage,
+)
+
+// ---------------------------------------------------------------------------
 // Shared factory
 // ---------------------------------------------------------------------------
 
 /**
  * Builds a proofreading tool from a flavour description: one call over the whole input
- * (`shrink`), or one call per budget-sized group (`chunk` / `auto`) merged back by id.
+ * (`shrink`), or one call per budget-sized group (`chunk` / `auto`) merged back by id. The
+ * invoke is the {@link proofreadVariantChain} stage chain.
  */
 function createProofreadVariantTool(
   variant: ProofreadVariant,
@@ -345,51 +370,8 @@ function createProofreadVariantTool(
     version: variant.version,
     description: variant.description,
     annotations: variant.annotations,
-    async invoke(env: Envelope<string>, ctx: ToolContext): Promise<Envelope<string>> {
-      const { blocks, payload } = variant.prepare(env.item)
-      const expectedIds = blocks.map((block) => block.id)
-      const call: ProofreadCall = { variant, options: proofOptions, env, ctx }
-
-      // Chunking is off unless the flavour groups, the mode asks for it and the payload
-      // does not fit the budget on its own.
-      let budget: ChunkBudget | null = null
-      let groupXmls: string[] | null = null
-      if (variant.group && chunkMode !== 'shrink') {
-        const resolved = proofreadBudget(call)
-        if (
-          resolved &&
-          !(chunkMode === 'auto' && countTextTokens(payload) <= resolved.inputBudget)
-        ) {
-          budget = resolved
-          groupXmls = variant.group(blocks, resolved)
-        }
-      }
-
-      const run: ProofreadRun = { answer: '' }
-      let meta: ProofreadMeta
-      let chunks = 0
-
-      if (groupXmls) {
-        const r = await proofreadGroupXmls(groupXmls, call)
-        run.merged = r.merged
-        meta = r.meta
-        chunks = groupXmls.length
-      } else {
-        const r = await runProofread(payload, expectedIds, call)
-        run.answer = r.content
-        meta = r.meta
-      }
-
-      const next: Envelope<string> = {
-        ...env,
-        item: variant.wrap(blocks, run),
-        meta: { ...env.meta, [variant.metaKey]: meta },
-      }
-      if (chunks > 0 && budget && variant.chunksVariable) {
-        return setVariable(next, variant.chunksVariable, toChunkRecord(budget, chunks))
-      }
-      return next
-    },
+    invoke: (env, ctx) =>
+      proofreadVariantChain({ env, variant, options: proofOptions, chunkMode }, ctx),
   })
 }
 
