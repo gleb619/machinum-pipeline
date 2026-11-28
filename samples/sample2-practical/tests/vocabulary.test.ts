@@ -9,8 +9,9 @@ import {
   type VocabKind,
   type VocabTerm,
   type VocabularyArtifact,
+  buildStatFreqReport,
+  foldVocabCounts,
 } from '@mt/tools'
-import { buildStatFreqReport } from '@mt/tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { CHAPTERS, SAMPLE_DIR, clean, run } from './helpers.js'
 
@@ -125,10 +126,7 @@ describe('vocabulary', () => {
         minWordLen: VOCAB_MIN_WORD_LEN,
         topK: 1_000_000,
       })
-      const counts = new Map<string, number>()
-      for (const word of report.words) counts.set(word.word, word.count)
-      for (const ngram of report.ngrams) counts.set(ngram.ngram, ngram.count)
-      return counts
+      return foldVocabCounts(report)
     })
 
     for (const term of artifact.terms) {
@@ -184,6 +182,15 @@ describe('vocabulary', () => {
       expect(terms.get(name)?.kind, name).toBe('proper')
       expect(terms.get(name)?.capRatio, name).toBeGreaterThanOrEqual(0.8)
     }
+  })
+
+  it('folds the possessives and drops the calendar and frequent words', () => {
+    const terms = byTerm(artifact.terms)
+    for (const noise of ['march', 'friday', 'answer', "cormac doyle's", "doyle's", "isn't"]) {
+      expect(terms.has(noise), noise).toBe(false)
+    }
+    expect(terms.get('cormac doyle')?.count).toBe(9)
+    expect(terms.get('doyle')?.count).toBe(18)
   })
 
   it('orders by kind, then count desc, then code point', () => {

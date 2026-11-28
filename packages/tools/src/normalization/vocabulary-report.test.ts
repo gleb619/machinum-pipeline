@@ -11,6 +11,7 @@ import {
   buildVocabulary,
   buildVocabularyReport,
   classifyTerm,
+  foldVocabCounts,
   stopwordSet,
   writeVocabulary,
 } from './vocabulary-report.js'
@@ -133,6 +134,58 @@ describe('buildVocabularyReport', () => {
     const ordered = buildVocabularyReport(book, CHAPTERS)
     const reversed = buildVocabularyReport(book, [...CHAPTERS].reverse())
     expect(reversed).toEqual(ordered)
+  })
+})
+
+describe('vocabulary folding', () => {
+  const FOLD_CHAPTERS: VocabChapter[] = [
+    {
+      n: 1,
+      text:
+        "Later Cormac Doyle kept the logbook. Doyle's logbook was heavy. " +
+        'On Friday the crew worked. On Friday it rained. The answer was short. ' +
+        "The answer was clear. The answer was plain. It isn't long. It isn't heavy.",
+    },
+    {
+      n: 2,
+      text: "Later Cormac Doyle read the logbook. Doyle's logbook stayed dry.",
+    },
+  ]
+
+  function foldReport() {
+    return buildStatFreqReport(
+      FOLD_CHAPTERS.map((chapter) => chapter.text),
+      { maxNgram: VOCAB_MAX_NGRAM, minWordLen: 3, topK: 100_000 },
+    )
+  }
+
+  it('merges the aliases of a term and leaves the contractions out', () => {
+    const counts = foldVocabCounts(foldReport())
+    expect(counts.get('doyle')).toBe(4)
+    expect(counts.get('cormac doyle')).toBe(2)
+    expect(counts.get('doyle logbook')).toBe(2)
+    expect(counts.has("doyle's")).toBe(false)
+    expect(counts.has("isn't")).toBe(false)
+  })
+
+  it('counts the possessive occurrences under their base term', () => {
+    const { artifact } = buildVocabularyReport(foldReport(), FOLD_CHAPTERS)
+    const terms = byTerm(artifact.terms)
+    // Two plain mentions and two possessive ones are one term of four.
+    expect(terms.get('doyle')).toMatchObject({ count: 4, df: 2, kind: 'proper' })
+    expect(terms.has("doyle's")).toBe(false)
+    expect(terms.has("cormac doyle's")).toBe(false)
+  })
+
+  it('drops the contractions, the calendar words and the frequent words', () => {
+    const { artifact, dropped } = buildVocabularyReport(foldReport(), FOLD_CHAPTERS)
+    const terms = byTerm(artifact.terms)
+    expect(terms.has("isn't")).toBe(false)
+    expect(terms.has('friday')).toBe(false)
+    expect(terms.has('answer')).toBe(false)
+    expect(dropped.contraction).toBeGreaterThan(0)
+    expect(dropped.calendar).toBeGreaterThan(0)
+    expect(dropped.frequent).toBeGreaterThan(0)
   })
 })
 

@@ -3,6 +3,7 @@ import type { Exchange } from '@mt/core'
 import { compactArrays } from '../core/json-format.js'
 import { appendMdOutput } from '../core/md-outputs.js'
 import { chapterNumberOf } from './glossary-extractor.js'
+import { CALENDAR_WORDS, FREQUENT_WORDS } from './glossary-lexicon.js'
 import {
   type StatFreqReport,
   buildStatFreqReport,
@@ -41,6 +42,10 @@ const PHRASE_MIN_DF = 2
 const NOISE_TOP_UNIGRAMS = 100
 /** Per-chapter lists must be complete: `df` counts chapters, not a truncated top-K. */
 const CHAPTER_TOP_K = 1_000_000
+/** A possessive ending: `doyle's` -> `doyle`. */
+const POSSESSIVE = /['’]s$/u
+/** Any apostrophe inside a token: a possessive (`doyle's`) or a contraction (`isn't`). */
+const APOSTROPHE = /['’]/u
 
 export type VocabKind = 'proper' | 'rare-repeat' | 'phrase'
 
@@ -85,6 +90,12 @@ export interface VocabChapter {
 export interface VocabularyDrops {
   stopword: number
   topUnigram: number
+  /** Contractions (`isn't`): a form of a function word, never a term of its own. */
+  contraction: number
+  /** Date words (`march`, `friday`): capitalised by the date, not a proper name. */
+  calendar: number
+  /** Frequent English words (`answer`): too common to be a recurring term. */
+  frequent: number
   unclassified: number
 }
 
@@ -132,6 +143,47 @@ function isStopEdge(token: string, stopwords: ReadonlySet<string>): boolean {
 /** Case-preserving unicode word token (same shape as the counter's, case kept). */
 const WORD_TOKEN = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu
 
+/**
+ * Folds a term to its canonical form: a possessive loses its ending (`cormac doyle's` ->
+ * `cormac doyle`), so the aliases of one term merge into a single entry.
+ *
+ * Returns `undefined` when the term holds a contraction (`isn't`): such a token is a form of a
+ * function word, not a term of its own. A contraction that ends in `'s` (`it's`) folds to its base
+ * (`it`), which the stopword rule drops anyway.
+ */
+function foldVocabTerm(term: string): string | undefined {
+  const folded: string[] = []
+  for (const token of term.split(' ')) {
+    if (!APOSTROPHE.test(token)) {
+      folded.push(token)
+      continue
+    }
+    if (!POSSESSIVE.test(token)) return undefined
+    const base = token.replace(POSSESSIVE, '')
+    if (base === '') return undefined
+    folded.push(base)
+  }
+  return folded.join(' ')
+}
+
+/**
+ * Folded term counts of a frequency report: the aliases of one term are merged into one entry
+ * and contractions are left out.
+ *
+ * The vocabulary stage counts with this map, so `cormac doyle` and `cormac doyle's` are one term.
+ */
+export function foldVocabCounts(report: StatFreqReport): Map<string, number> {
+  const counts = new Map<string, number>()
+  const add = (raw: string, count: number): void => {
+    const folded = foldVocabTerm(raw)
+    if (folded === undefined) return
+    counts.set(folded, (counts.get(folded) ?? 0) + count)
+  }
+  for (const word of report.words) add(word.word, word.count)
+  for (const ngram of report.ngrams) add(ngram.ngram, ngram.count)
+  return counts
+}
+
 interface CapTally {
   /** Mid-sentence occurrences with a capitalised first letter. */
   cap: number
@@ -143,6 +195,9 @@ interface CapTally {
  * One case-preserving pass over a chapter: for every candidate occurrence not at a sentence
  * start, count it and whether it is capitalised. Sentence-initial occurrences are excluded from
  * both sides — a sentence always starts with a capital, so they carry no proper-noun signal.
+ *
+ * The tokens are folded like the counts are, so a possessive occurrence counts for its base term;
+ * a contraction ends the n-gram window, because it never belongs to a term.
  */
 function tallyCapitalisation(
   text: string,
@@ -153,6 +208,7 @@ function tallyCapitalisation(
     const tokens = [...sentence.matchAll(WORD_TOKEN)]
       .map((match) => match[0])
       .filter((token) => token.length >= VOCAB_MIN_WORD_LEN)
+      .map((token) => foldVocabTerm(token))
 
     for (let i = 0; i < tokens.length; i++) {
       const first = tokens[i]
@@ -173,14 +229,6 @@ function tallyCapitalisation(
       }
     }
   }
-}
-
-/** Per-chapter term counts from the counter's own report (words + n-grams). */
-function termCounts(report: StatFreqReport): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const word of report.words) counts.set(word.word, word.count)
-  for (const ngram of report.ngrams) counts.set(ngram.ngram, ngram.count)
-  return counts
 }
 
 /** Kind of a candidate, or `undefined` when it is ordinary prose and must be dropped. */
@@ -204,6 +252,9 @@ export function classifyTerm(
  * `book` is the whole-book frequency report; `chapters` are the raw chapter texts. Counting is
  * delegated to `buildStatFreqReport` on both levels; only `capRatio` needs its own case-preserving
  * pass, because the counter lowercases its tokens.
+ *
+ * The terms are folded first (a possessive loses its ending), so the aliases of one term are one
+ * candidate and the counts of the chapters always add up to the count of the term.
  */
 export function buildVocabularyReport(
   book: StatFreqReport,
@@ -217,21 +268,37 @@ export function buildVocabularyReport(
   }
   const perChapter = ordered.map(({ n, text }) => ({
     n,
-    counts: termCounts(buildStatFreqReport([text], chapterOptions)),
+    counts: foldVocabCounts(buildStatFreqReport([text], chapterOptions)),
   }))
 
-  const candidates = new Map<string, number>()
-  for (const word of book.words) {
-    if (word.count >= VOCAB_MIN_COUNT) candidates.set(word.word, word.count)
+  const merged = new Map<string, number>()
+  let contractions = 0
+  const addCandidate = (raw: string, count: number): void => {
+    const folded = foldVocabTerm(raw)
+    if (folded === undefined) {
+      contractions += 1
+      return
+    }
+    merged.set(folded, (merged.get(folded) ?? 0) + count)
   }
-  for (const ngram of book.ngrams) {
-    if (ngram.count >= VOCAB_MIN_COUNT) candidates.set(ngram.ngram, ngram.count)
+  for (const word of book.words) addCandidate(word.word, word.count)
+  for (const ngram of book.ngrams) addCandidate(ngram.ngram, ngram.count)
+
+  // The threshold applies to the merged count: the aliases of one term clear it together.
+  const candidates = new Set<string>()
+  for (const [term, count] of merged) {
+    if (count >= VOCAB_MIN_COUNT) candidates.add(term)
   }
 
-  const topUnigrams = new Set(book.words.slice(0, NOISE_TOP_UNIGRAMS).map((entry) => entry.word))
+  const topUnigrams = new Set(
+    book.words
+      .slice(0, NOISE_TOP_UNIGRAMS)
+      .map((entry) => foldVocabTerm(entry.word)?.toLowerCase())
+      .filter((word): word is string => word !== undefined),
+  )
 
   const edges: string[] = []
-  for (const term of candidates.keys()) {
+  for (const term of candidates) {
     const tokens = term.split(' ')
     const first = tokens[0]
     const last = tokens.at(-1)
@@ -239,15 +306,21 @@ export function buildVocabularyReport(
     if (last !== undefined) edges.push(last, stem(last))
   }
   const stopwords = stopwordSet(edges)
-  const candidateSet = new Set(candidates.keys())
 
   const tally = new Map<string, CapTally>()
-  for (const { text } of ordered) tallyCapitalisation(text, candidateSet, tally)
+  for (const { text } of ordered) tallyCapitalisation(text, candidates, tally)
 
-  const dropped: VocabularyDrops = { stopword: 0, topUnigram: 0, unclassified: 0 }
+  const dropped: VocabularyDrops = {
+    stopword: 0,
+    topUnigram: 0,
+    contraction: contractions,
+    calendar: 0,
+    frequent: 0,
+    unclassified: 0,
+  }
   const terms: VocabTerm[] = []
 
-  for (const [term, count] of candidates) {
+  for (const term of candidates) {
     const n = termSize(term)
     const tokens = term.split(' ')
     const first = tokens[0] ?? term
@@ -261,14 +334,27 @@ export function buildVocabularyReport(
       dropped.topUnigram += 1
       continue
     }
+    if (tokens.some((token) => CALENDAR_WORDS.has(token))) {
+      dropped.calendar += 1
+      continue
+    }
 
     const present = perChapter.filter((row) => (row.counts.get(term) ?? 0) > 0)
     const df = present.length
+    const count = present.reduce((sum, row) => sum + (row.counts.get(term) ?? 0), 0)
+    if (count < VOCAB_MIN_COUNT) {
+      dropped.unclassified += 1
+      continue
+    }
     const cap = tally.get(term)
     const capRatio = cap && cap.mid > 0 ? round4(cap.cap / cap.mid) : 0
     const kind = classifyTerm(n, count, df, capRatio)
     if (kind === undefined) {
       dropped.unclassified += 1
+      continue
+    }
+    if (kind === 'rare-repeat' && FREQUENT_WORDS.has(term)) {
+      dropped.frequent += 1
       continue
     }
 
@@ -352,7 +438,9 @@ export const writeVocabulary = defineTool<unknown, unknown>({
       `vocab terms=${artifact.terms.length} phrases=${phrases} proper=${proper} unigrams=${unigrams}`,
     )
     ctx.run.logger.debug(
-      `vocab dropped stopword=${dropped.stopword} topUnigram=${dropped.topUnigram} unclassified=${dropped.unclassified}`,
+      `vocab dropped stopword=${dropped.stopword} topUnigram=${dropped.topUnigram} ` +
+        `contraction=${dropped.contraction} calendar=${dropped.calendar} ` +
+        `frequent=${dropped.frequent} unclassified=${dropped.unclassified}`,
     )
 
     return appendMdOutput(withItem(env, ''), {
