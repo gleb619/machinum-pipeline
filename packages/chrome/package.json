@@ -4,14 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc && cp manifest.json dist/",
+    "build": "tsc -p tsconfig.build.json && cp manifest.json dist/ && cp src/popup/popup.html dist/src/popup/",
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "pnpm run build && vitest run --config vitest.e2e.config.ts"
   },
   "devDependencies": {
     "@types/chrome": "^0.0.270",
     "@types/node": "^22.0.0",
+    "playwright-core": "^1.64.1",
     "typescript": "^5.6.0",
     "vitest": "^2.1.0"
   }

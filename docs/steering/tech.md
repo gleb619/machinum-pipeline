@@ -59,6 +59,10 @@ Run `pnpm lint` to check, `pnpm format` to auto-fix.
 - Architecture tests live in `tests/` inside each package (`.arch.test.ts` suffix)
 - Vitest never watches: scripts call `vitest run`, configs pin `watch: false` + `bail: 1`
   (first failure stops the run). Guarded by `scripts/vitest-run-mode.test.ts` (part of `pnpm test`)
+- Opt-in gates keep their own vitest config and stay out of `pnpm test`: `test:gpu` (real ollama) and
+  `test:chrome` (real Chrome, `packages/chrome/tests-e2e/`). The chrome suite skips **loudly** — it
+  prints every missing requirement (`MT_CHROME_PATH`, `playwright-core`, built `dist/`) instead of
+  passing silently
 
 ## Import Layer Rules (enforced)
 
@@ -106,6 +110,9 @@ pnpm typecheck:samples  # tsc for every `samples/*` module (pipelines, lib, scri
 pnpm test               # All tests (Vitest)
 pnpm test --filter=@mt/core          # Single package
 pnpm --filter=@mt/tools exec vitest run src/chapter-validator.ts  # Single file
+pnpm test:gpu         # GPU IT tests (real ollama at MT_OLLAMA_URL), never part of `pnpm test`
+pnpm test:chrome      # Chrome extension e2e (UC042/UC043): builds dist/, drives a real Chrome over
+                      #   CDP with Extensions.loadUnpacked; opt-in, loud skip when no browser
 pnpm dev --filter=@mt/core           # Watch mode
 pnpm ci:check           # wrkflw validate only (fast loop when editing workflows)
 pnpm ci:local           # pre-merge gate: lint (md + ts size gates) + typecheck + wrkflw guard (validate + Docker jobs)

@@ -28,6 +28,7 @@
     "ci:check": "bash scripts/wrkflw-guard.sh --quick",
     "ci:local": "pnpm lint && pnpm typecheck && bash scripts/wrkflw-guard.sh",
     "test:gpu": "pnpm --filter=@mt/tools run test:gpu",
+    "test:chrome": "pnpm --filter=@mt/chrome-extension run test:e2e",
     "clean": "turbo clean"
   },
   "devDependencies": {

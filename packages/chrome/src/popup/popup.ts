@@ -1,4 +1,7 @@
-import type { ScrapeRequest, UploadRequest } from '../messages'
+import type { ScrapeRequest, ScrapeResponse } from '../messages'
+import { findTargetTab } from '../tab-target.js'
+
+/** Popup page — loaded as a module (`<script type="module">`), so it may import. */
 
 const backendUrlInput = document.getElementById('backendUrl') as HTMLInputElement
 const runIdInput = document.getElementById('runId') as HTMLInputElement
@@ -23,9 +26,9 @@ async function saveSettings() {
   })
 }
 
-async function scrapePage(tabId: number): Promise<{ title: string; content: string; url: string }> {
+async function scrapePage(tabId: number): Promise<ScrapeResponse> {
   const response = await chrome.tabs.sendMessage(tabId, { type: 'scrape' } as ScrapeRequest)
-  return response
+  return response as ScrapeResponse
 }
 
 async function scrapeBtnClick() {
@@ -46,9 +49,9 @@ async function scrapeBtnClick() {
   setStatus('Scraping page...')
 
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+    const tab = await findTargetTab((info) => chrome.tabs.query(info))
     if (!tab?.id) {
-      setStatus('No active tab found', true)
+      setStatus('No web page tab found', true)
       return
     }
 

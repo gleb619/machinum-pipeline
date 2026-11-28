@@ -12,24 +12,43 @@ Manifest V3. Scrapes chapters from web editor tabs and auto-uploads them to a ru
 ```text
 packages/chrome/src/
 ├── background/
-│   └── background.ts   # Service worker: handles messages from popup/content, manages upload state
+│   └── background.ts   # Service worker: upload POST + typeContent routing, owns fetch
 ├── content/
-│   └── content.ts      # Content script: scrapePage() — DOM extraction of chapter text
+│   └── content.ts      # Content script: scrapePage() DOM extract + typeIntoEditor() (T198)
 ├── popup/
 │   └── popup.ts        # Popup UI: scrapeBtnClick, saveSettings/loadSettings, setStatus
+├── tab-target.ts       # resolveTargetTab()/findTargetTab() — which tab a scrape/read targets
 └── messages.ts         # Message type definitions (popup ↔ background ↔ content)
 ```
 
 ### Communication Flow
 
-1. User clicks "Scrape" in popup → `popup.ts` sends message to content script
-2. `content.ts` runs `scrapePage()` → extracts text → sends back to popup
-3. Popup forwards to `background.ts` which POSTs to `mt` backend API
-4. Status shown in popup via `setStatus()`
+1. User clicks "Scrape" in popup → `findTargetTab()` picks a real web tab (the popup opened as a
+   tab would otherwise be the "active" one and get scraped instead of the page)
+2. Popup asks that tab's `content.ts` → `scrapePage()` returns `{ title, content }`
+3. Popup POSTs the item to the backend; the `upload` message path routes the same payload through
+   `background.ts` (service worker owns `fetch`, so uploads survive the popup closing)
+4. `typeContent` (UC043): popup → background → content script writes the chapter into the editor
+   the user named by `selector`
+5. Status shown in popup via `setStatus()`
 
 ### `messages.ts`
 
 Typed message shapes for cross-context messaging. Always use these types — never raw `chrome.runtime.sendMessage` with untyped payloads.
+
+### Module Loading Contract
+
+Chrome loads each context with different rules, and the build must match them (`manifest.arch.test.ts`
+asserts all four):
+
+- `background.type: "module"` — the service worker imports `tab-target.js`, so it needs ESM.
+- Popup page: `<script type="module" src="popup.js">` — same reason.
+- Content scripts are **classic scripts**: `content.ts` may not contain a top-level `import` or
+  `export`, not even `import type` (TypeScript then marks the file a module and appends
+  `export {};`, and injection fails with `Unexpected token 'export'`). Message shapes arrive as
+  `type X = import('../messages.js').X` aliases instead.
+- `chrome.scripting.executeScript` is promise-based in MV3; the callback form silently never
+  reaches `sendResponse`.
 
 ### Key Constraints
 
@@ -41,18 +60,40 @@ Typed message shapes for cross-context messaging. Always use these types — nev
   The popup lets the user change the URL; `host_permissions` covers `http://localhost/*` and
   `http://127.0.0.1/*` (a portless Chrome match pattern covers every port), so a custom
   `mt serve --port <p>` works without touching the manifest.
+- `typeContent` reports the editor it hit: `value` (input/textarea, `.value` + synthetic
+  `input`/`change`), `contenteditable` (`execCommand('insertText')` over a selected host, which
+  emits a **trusted** `input` event — T198), or `none` (selector missing or not an editable:
+  never a silent success).
 - Does **not** import from any `@mt/*` package (browser environment)
 
 ### Tests
 
 ```text
-packages/chrome/tests/
-└── manifest.arch.test.ts   # Validates manifest.json shape and required permissions
+packages/chrome/tests/                    # unit + static arch, part of `pnpm test`
+├── manifest.arch.test.ts                 # manifest shape, permissions, module loading contract
+└── tab-target.test.ts                    # pure target-tab resolution, no chrome.* calls
+
+packages/chrome/tests-e2e/                # real Chrome, opt-in only (`pnpm test:chrome`)
+├── scrape-upload.e2e.test.ts             # UC042 scrape POST + UC043 upload/typeContent
+├── fixture-server.ts                     # chapter page + recording stub backend (loopback)
+└── extension-browser.ts                  # launches Chrome, loads dist/ unpacked
 ```
+
+`vitest.config.ts` only includes `tests/**`, so the default `pnpm test` never opens a browser.
+`pnpm test:chrome` (= `pnpm --filter=@mt/chrome-extension run test:e2e`) builds first and runs
+`vitest.e2e.config.ts`. Without a browser the suite prints `[chrome-e2e] SKIPPED — …` plus the
+reason (`MT_CHROME_PATH`, missing `playwright-core`, missing `dist/manifest.json`) and skips — loud,
+never silent. Chrome comes from `MT_CHROME_PATH` or the system install: this host has no Playwright
+browser builds, only `playwright-core`, so `--load-extension` does not work (Chromium's default args
+disable extensions) and the harness instead connects over CDP and calls
+`Extensions.loadUnpacked({ path })` on the `dist/` build.
 
 ### Build
 
-Uses `packages/chrome/vitest.config.ts` for tests only. Extension is loaded unpacked from `packages/chrome/` during development; no dedicated build step.
+`tsc -p tsconfig.build.json` → `dist/`, then `manifest.json` and `src/popup/popup.html` are copied
+so `dist/` is a complete unpacked extension — that is the directory to load in `chrome://extensions`
+(developer mode) and the one the e2e harness loads. `tsconfig.json` (typecheck) additionally covers
+`tests/` and `tests-e2e/`.
 
 ---
 

@@ -49,6 +49,7 @@ Everything under `.mt/`: `runs/<id>/{state.json, context.json, events.jsonl, run
 pnpm build        # turbo
 pnpm test         # turbo test + sample integration suites (sample1-tutorial, sample2-practical)
 pnpm test:gpu     # GPU-gated IT (real ollama + keyless router)
+pnpm test:chrome  # Chrome extension e2e (real Chrome; skips loudly with no browser)
 pnpm lint / format / typecheck   # biome + tsc
 NODE_OPTIONS='--import tsx' npx mt explain ./pipeline.ts   # inspect declared flow, no execution
 NODE_OPTIONS='--import tsx' npx mt run ./pipeline.ts       # run a pipeline

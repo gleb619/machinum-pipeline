@@ -25,6 +25,7 @@ function patternCovers(pattern: string, url: string): boolean {
   if (!patternParts || !urlParts) return false
   const [, patternScheme, patternHost, patternPath] = patternParts
   const [, urlScheme, urlHost, urlPath] = urlParts
+  if (!patternPath || !urlPath) return false
   if (patternScheme !== urlScheme) return false
   if (patternHost !== urlHost) return false
   return urlPath.startsWith(patternPath.replace(/\*$/, ''))
@@ -129,5 +130,49 @@ describe('UC-42,43 - Chrome Extension (architectural)', () => {
     const content = await readFile(join(__dirname, '../src/messages.ts'), 'utf-8')
     const interfaceMatches = content.match(/export interface/g) || []
     expect(interfaceMatches.length).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('UC-42,43 - Chrome Extension (module loading contract)', () => {
+  it('service worker is declared as an ES module', async () => {
+    const raw = await readFile(join(__dirname, '../manifest.json'), 'utf-8')
+    const manifest = JSON.parse(raw)
+
+    // background.ts imports ../tab-target.js, which only resolves under "type": "module".
+    expect(manifest.background.type).toBe('module')
+  })
+
+  it('popup loads popup.js as an ES module', async () => {
+    const popup = await readFile(join(__dirname, '../src/popup/popup.html'), 'utf-8')
+    expect(popup).toMatch(/<script\s+type="module"\s+src="popup\.js">/)
+  })
+
+  it('content script is a classic script (no module-level import/export)', async () => {
+    const content = await readFile(join(__dirname, '../src/content/content.ts'), 'utf-8')
+
+    // Chrome injects content scripts as classic scripts: a single top-level `import` or
+    // `export` makes tsc emit one, and the injection then fails with
+    // "Unexpected token 'export'". `import('../messages.js')` type aliases are safe.
+    const moduleSyntax = content.split('\n').filter((line) => /^(import|export)[\s{*]/.test(line))
+    expect(moduleSyntax).toEqual([])
+  })
+
+  it('build ships the popup page beside the popup script', async () => {
+    const pkg = JSON.parse(await readFile(join(__dirname, '../package.json'), 'utf-8'))
+
+    // dist/ is the unpacked extension Chrome loads, so every file the manifest or the
+    // popup references has to be copied out of src/ by the build.
+    expect(pkg.scripts.build).toContain('cp src/popup/popup.html dist/src/popup/')
+  })
+
+  it('browser suite stays out of the default test run', async () => {
+    const unit = await readFile(join(__dirname, '../vitest.config.ts'), 'utf-8')
+    const e2e = await readFile(join(__dirname, '../vitest.e2e.config.ts'), 'utf-8')
+    const pkg = JSON.parse(await readFile(join(__dirname, '../package.json'), 'utf-8'))
+
+    expect(unit).toMatch(/include:\s*\['tests\/\*\*\/\*\.test\.ts'\]/)
+    expect(e2e).toMatch(/include:\s*\['tests-e2e\/\*\*\/\*\.e2e\.test\.ts'\]/)
+    expect(pkg.scripts.test).toBe('vitest run')
+    expect(pkg.scripts['test:e2e']).toContain('vitest.e2e.config.ts')
   })
 })

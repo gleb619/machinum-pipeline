@@ -7,5 +7,5 @@
     "moduleResolution": "bundler",
     "module": "ESNext"
   },
-  "include": ["src/**/*.ts", "manifest.json"]
+  "include": ["src/**/*.ts", "tests/**/*.ts", "tests-e2e/**/*.ts", "manifest.json"]
 }
