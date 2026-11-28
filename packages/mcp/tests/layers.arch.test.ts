@@ -31,9 +31,12 @@ async function mtImports(): Promise<string[]> {
   return specifiers
 }
 
+/** `@mt/*` packages the MCP server is allowed to import. */
+const ALLOWED = new Set(['@mt/core', '@mt/plugins'])
+
 describe('MCP import layers (architectural)', () => {
-  it('imports only @mt/core', async () => {
-    const offenders = (await mtImports()).filter((specifier) => specifier !== '@mt/core')
+  it('imports only @mt/core and the @mt/plugins secret backends', async () => {
+    const offenders = (await mtImports()).filter((specifier) => !ALLOWED.has(specifier))
     expect(offenders).toEqual([])
   })
 })

@@ -3,7 +3,7 @@ name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
 <!-- skill-version: 1.51.0 | 2026-11-28 -->
-<!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters}.md -->
+<!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins}.md -->
 
 # mt (machinum-pipeline) for coding agents
 
@@ -291,21 +291,13 @@ const myTool = defineTool({
   ],
 })
 
-annotate(
-  myWaypointFactory,
-  waypoint('WT900', { refs: ['UC900'], meta: { schemes: ['mine'], direction: 'source' } }),
-  useCase('UC900'),
-  category(['storage']),
-)
+annotate(myWaypointFactory, waypoint('WT900', { meta: { schemes: ['mine'], direction: 'source' } }))
 
 annotationsOf(myTool)            // annotations on one value
 listAnnotations('useCase')       // process-wide registry, optionally filtered by kind
 ```text
 
 - `annotate(target, ...annotations)` returns the same value; at most one annotation per kind.
-- Built-in tools carry `tool()` + `useCase()` + `category()`; built-in waypoint factories carry the
-  same triple with `WAYPOINT_CATEGORIES` names (`storage`, `transport`, `buffer`, `generator`,
-  `events`, `sink`, `workspace`).
 - `tool(id, spec?)`, `waypoint(id, spec?)`, `useCase(id, spec?)`, `filter(id, spec?)` validate the ID
   (`^PREFIX\d{3,}$`) and freeze the record. `category([...], spec?)` takes a non-empty list of lowercase
   kebab-case names (deduped, frozen) and has no `id`. `spec` accepts `name`, `description`, `refs` and
@@ -553,13 +545,16 @@ Hard rules:
 4. Never commit `.mt/`, `vault.json`, `*.vault.json`, `*.kdbx`, `*.embed.json`, `*.key`. `mt init` and
    `mt vault init` add these to `.gitignore`; verify with `git check-ignore -v .mt/master.key`.
 
-Backends:
+Backends (`packages/core/src/secrets.ts` for `embed:`; `packages/plugins/src/` for `vlt:` /
+`keepass:`, plugged into core's resolver registry by `import '@mt/plugins'` — done by the `mt` CLI,
+`mt serve`, the MCP server and the binary, so refs resolve everywhere; a program using `@mt/core`
+directly must import it itself, or the ref stays raw and the run fails when the key is used):
 
 | Ref | Backend | Config |
 |---|---|---|
 | `embed:<name>` | built-in AES-256-GCM store (default) | `MT_EMBED_PATH`, `MT_EMBED_PASSWORD(_FILE)` or master key file |
-| `vlt:<name>` | external `vlt` CLI | `MT_VLT=false` disables |
-| `keepass:<title\|uuid>` | KeePass `.kdbx` | `MT_KEEPASS_PATH`, `MT_KEEPASS_PASSWORD(_FILE)`, `MT_KEEPASS_KEY_FILE`; `MT_KEEPASS=false` disables |
+| `vlt:<name>` | external `vlt` CLI (`@mt/plugins`) | `MT_VLT=false` disables |
+| `keepass:<title\|uuid>` | KeePass `.kdbx` (`@mt/plugins`) | `MT_KEEPASS_PATH`, `MT_KEEPASS_PASSWORD(_FILE)`, `MT_KEEPASS_KEY_FILE`; `MT_KEEPASS=false` disables |
 
 Master key resolution (first hit wins): `MT_EMBED_PASSWORD` > `MT_EMBED_PASSWORD_FILE` >
 `<project>/.mt/master.key` > `~/.mt/master.key` > public built-in default (only obfuscates, warns).
@@ -759,6 +754,7 @@ const off = subscribeEvent('chapterReady', (event) => log.info('got', event))
 | `pipelineId mismatch` on resume | pipeline `id` changed | restore the id, or start a new run |
 | resume says no pipeline file | run predates recorded `pipelineFile` | `mt resume <id> <pipeline.ts>` |
 | `apiKey ... plaintext` rejected | raw key in vault | `mt vault add --api-key` (moves it to `embed:`) or use a ref |
+| `has unresolved secret ref "vlt:…" / "keepass:…"` on use | the process never imported `@mt/plugins`, or `MT_VLT`/`MT_KEEPASS=false` disabled the backend | in a bare `@mt/core` library process add `import '@mt/plugins'` (or `mt/plugins`); the `mt` CLI/serve/mcp/binary register it already |
 | warning about built-in default password | no master key | `mt vault master-key generate --rekey` |
 | cannot decrypt embedded secret | wrong/lost master key or removed `kid` | restore `master.key` / `MT_EMBED_PASSWORD`; check `mt vault embed-status` |
 | `vlt` session expired | vlt locked | `vlt login`, retry |

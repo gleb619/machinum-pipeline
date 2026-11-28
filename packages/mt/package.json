@@ -25,6 +25,10 @@
       "types": "./dist/filters.d.ts",
       "import": "./dist/filters.js"
     },
+    "./plugins": {
+      "types": "./dist/plugins.d.ts",
+      "import": "./dist/plugins.js"
+    },
     "./package.json": "./package.json"
   },
   "main": "./dist/index.js",

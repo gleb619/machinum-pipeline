@@ -9,11 +9,19 @@
 values. The embedded store is the default backend; `mt init` generates its master key (see
 [Master key](../installation/setup.md#master-key-every-new-installation)).
 
-| Ref | Backend | Config |
-|---|---|---|
-| `vlt:<name>` | [vlt](https://github.com/ladzaretti/vlt-cli) CLI | `MT_VLT`, vlt's own session (`vlt login`) |
-| `keepass:<title\|uuid>` | KeePass `.kdbx` (kdbxweb + WASM Argon2) | `MT_KEEPASS_PATH`, `MT_KEEPASS_PASSWORD`, `MT_KEEPASS_KEY_FILE` |
-| `embed:<name>` | Embedded encrypted store (scrypt + AES-256-GCM, pure `node:crypto`) | `MT_EMBED_PATH`, `MT_EMBED_PASSWORD` |
+| Ref | Backend | Code | Config |
+|---|---|---|---|
+| `embed:<name>` | Embedded encrypted store (scrypt + AES-256-GCM, pure `node:crypto`) | `packages/core/src/secrets.ts` | `MT_EMBED_PATH`, `MT_EMBED_PASSWORD` |
+| `vlt:<name>` | [vlt](https://github.com/ladzaretti/vlt-cli) CLI | `packages/plugins/src/vlt.ts` | `MT_VLT`, vlt's own session (`vlt login`) |
+| `keepass:<title\|uuid>` | KeePass `.kdbx` (kdbxweb + WASM Argon2) | `packages/plugins/src/keepass.ts` | `MT_KEEPASS_PATH`, `MT_KEEPASS_PASSWORD`, `MT_KEEPASS_KEY_FILE` |
+
+`embed:` is built into `@mt/core`. The other two are optional backends in the separate
+`@mt/plugins` package (`kdbxweb`/`hash-wasm` stay out of the engine) and are plugged into core's
+resolver registry when that package is imported. Every mt entry point — the `mt` CLI, `mt serve`,
+the MCP server and the single-file binary — imports it, so refs just resolve. Only a program that
+uses `@mt/core` directly has to opt in: add `import '@mt/plugins'` once at its entry. An unregistered
+ref is never an error at load time: it stays as written and the run fails when the key is actually
+used, naming the entry and the ref.
 
 ### vlt
 
@@ -39,7 +47,7 @@ values. The embedded store is the default backend; `mt init` generates its maste
 
 ### KeePass
 
-`packages/core/src/keepass.ts` reads `.kdbx` files directly (no external binary, no native
+`packages/plugins/src/keepass.ts` reads `.kdbx` files directly (no external binary, no native
 addon): `kdbxweb` parses the database, `hash-wasm` supplies Argon2 (WASM embedded as base64, so
 the standalone `mt` binary stays self-contained). `keepass://<title>` is accepted as an alias of
 `keepass:<title>`.
@@ -74,7 +82,8 @@ the standalone `mt` binary stays self-contained). `keepass://<title>` is accepte
 
 ### Embedded store (embed)
 
-`packages/core/src/embed.ts` reads a small JSON file encrypted with AES-256-GCM — no dependency,
+`packages/core/src/secrets.ts` (implementation in `packages/core/src/secrets/`) reads a small JSON
+file encrypted with AES-256-GCM — no dependency,
 no native addon, no external binary; `node:crypto` only. `embed://<name>` is accepted as an alias of
 `embed:<name>`.
 

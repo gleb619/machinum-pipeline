@@ -44,30 +44,18 @@ When `tool.cacheable === true`, output is memoised by `hash(toolName + version +
 `loadVault` (rejects plaintext `apiKey`/`apiKeys[]`), `isSecretRef`/`findPlaintextKeys`, `maskVault` (refs stay visible), `parseVaultRef`/`resolveVaultRef` (`vault://entry/model`, `@vault/entry/model`), atomic 0600 `saveVault`.
 `loadGlobalContext` attaches it as non-enumerable `GlobalContext.vault` - never serialized. Details: [../guiding/vault.md](../../guiding/vault.md).
 
-### `vlt.ts` — vlt secret backend
+### Secret-ref resolver registry
 
-Vault `apiKey`/`apiKeys[]` values of the form `vlt:<name>` are refs into
-[vlt](https://github.com/ladzaretti/vlt-cli), resolved in memory at `loadVault` time
-(never written back). `findVlt()` locates the binary (PATH, then `$MT_HOME|~/.mt/bin`,
-memoized), `getVltSecret()` shells out via `execFile` (arg array, sanitized errors —
-process output never leaks), `installVlt()` downloads the latest Linux release
-(tar.gz/zip, stdlib-only extraction) into `~/.mt/bin`, `resolveVltValue()` passes
-non-refs through, auto-installs once on a missing binary, and honors `MT_VLT=false`.
+`embed:` is built in; the `vlt:` / `keepass:` backends live in
+[`@mt/plugins`](../plugins.md) and reach core through this registry only:
+`registerSecretResolver(prefix, resolver)` (the prefix must match `<name>:`, and a later
+registration replaces the earlier one), `registeredSecretPrefixes()` for diagnostics,
+`resetSecretResolvers()` for tests. `loadVault` resolves a ref by its leading prefix; an
+unregistered prefix passes through untouched, so a process that never imported `@mt/plugins`
+keeps the raw ref and fails later in `resolveVaultRef()` instead of sending a ref string as an
+API key.
 
-### `keepass.ts` — KeePass secret backend
-
-Vault `apiKey`/`apiKeys[]` values of the form `keepass:<title|uuid>` (or
-`keepass://…`) are refs into a `.kdbx` database. `kdbxweb` parses the file and
-`hash-wasm` supplies Argon2 (WASM embedded in JS; no native addon or external
-binary). `getKeepassSecret()` matches UUID, then `Group/Title` path, then title;
-`listKeepassEntries()` returns metadata without passwords. The database is
-memoized per process by path + mtime + size + credential fingerprint.
-`createKeepassDatabase()` / `addKeepassSecret()` provision databases atomically
-(mode 0600); `resolveKeepassValue()` honors `MT_KEEPASS=false`. Config:
-`MT_KEEPASS_PATH` (default `$MT_HOME|~/.mt/secrets.kdbx`), `MT_KEEPASS_PASSWORD` /
-`MT_KEEPASS_PASSWORD_FILE`, `MT_KEEPASS_KEY_FILE`. Errors name the path/entry only.
-
-### `embed.ts` — embedded store secret backend
+### `secrets.ts` — embedded store secret backend (built in)
 
 Vault `apiKey`/`apiKeys[]` values of the form `embed:<name>` (or `embed://…`) are refs into a
 small JSON file encrypted with AES-256-GCM (scrypt KDF, AAD `mt-embed-v1`) — pure `node:crypto`,
@@ -90,7 +78,7 @@ master password / encryption key (`kid`) / secret. Config:
 
 Master password resolution (`resolveMasterKey`): `MT_EMBED_PASSWORD` > `MT_EMBED_PASSWORD_FILE` > project `<MT_PROJECT_ROOT|cwd>/.mt/master.key` > user `$MT_HOME|~/.mt/master.key` > `DEFAULT_EMBED_PASSWORD` plus a one-time `console.warn` (obfuscation only; suggests `mt vault master-key generate`). `loadVault` sets `MT_PROJECT_ROOT` to its `projectRoot`. Key files: `generateMasterKey()` (256-bit base64url), `writeMasterKeyFile(path,{force,key})` (atomic, 0600, refuses overwrite without `force`), `masterKeyStatus()`, `masterKeyPaths()`, `masterKeyFileTooOpen()` (warn, never fail). The router duplicate (`packages/router/server/utils/embed.ts`) must keep the same order. The embedded store is the default backend, and `setEmbedSecret` creates the store on first use.
 
-`loadVault` resolves all three ref kinds (`resolveRefs: false` keeps stored refs for
+`loadVault` resolves every registered ref kind (`resolveRefs: false` keeps stored refs for
 editing); details: [../guiding/vault.md](../../guiding/vault.md).
 
 A vault ref is also a config value: `settings.llm.use` in `mt.json` and env `MT_LLM_USE` expand into

@@ -12,8 +12,9 @@ machinum-pipeline/
 │   ├── tools/       @mt/tools   — chapter processing tools (validator, splitter, translator, …)
 │   ├── waypoint/    @mt/waypoint — Source/Target implementations; URI scheme registrations (side-effects)
 │   ├── filters/     @mt/filters  — builtin `filter://` implementations; registration side-effect
+│   ├── plugins/     @mt/plugins  — optional vault secret backends (`vlt:`, `keepass:`); registration side-effect
 │   ├── common/      @mt/common   — pure helpers shared by @mt/filters and @mt/tools
-│   ├── mt/          mt          — publishable umbrella: `import … from 'mt'`, `mt/tools`, `mt/waypoint`, `mt/filters`; bin `mt`; Bun binary build
+│   ├── mt/          mt          — publishable umbrella: `import … from 'mt'`, `mt/tools`, `mt/waypoint`, `mt/filters`, `mt/plugins`; bin `mt`; Bun binary build
 │   ├── router/      @mt/router  — standalone Nuxt: OpenRouter proxy, key pool, cost tracking
 │   ├── webui/       @mt/webui   — admin API (h3), SSE, SQLite indicator; Nitro for dev
 │   ├── components/  @mt/components — Vue 3 + Tailwind admin UI (bundled into webui; also built as a VS Code webview bundle — [layout.md](layout.md) §11)
@@ -75,13 +76,15 @@ Leaf package that aggregates the workspace; nothing imports it. Name `mt` is the
 
 | Entry | Re-exports |
 |---|---|
-| `mt` | `@mt/core` (DSL, types, Runner) + side-effect registration of `@mt/waypoint` URI schemes and `@mt/filters` builtins |
+| `mt` | `@mt/core` (DSL, types, Runner) + side-effect registration of `@mt/waypoint` URI schemes, `@mt/filters` builtins and the `@mt/plugins` secret backends |
 | `mt/tools` | `@mt/tools` |
 | `mt/waypoint` | `@mt/waypoint` |
 | `mt/filters` | `@mt/filters` |
+| `mt/plugins` | `@mt/plugins` |
 | bin `mt` | `@mt/cli` `main()` (`dist/bin.js`) |
 
-Build: `tsc` (src → `dist/*.js`) then `scripts/assemble.mjs` copies built `@mt/{common,filters,core,tools,waypoint,cli}`
+Build: `tsc` (src → `dist/*.js`) then `scripts/assemble.mjs` copies built
+`@mt/{common,core,tools,waypoint,filters,plugins,webui,router,mcp,cli}`
 into `dist/<name>/` and rewrites `@mt/*` specifiers to relative paths, so `npm pack` yields a standalone
 tarball (third-party deps listed in `dependencies`; `better-sqlite3` is optional; `mt serve` also uses `h3`; admin UI copied to `dist/ui`).
 Binary: `scripts/build-bin.ts` (Bun.build `compile`) → `dist/bin/mt` or `dist/bin/mt-<os>-<arch>` with `--target` (excluded from the tarball). Embeds `dist/ui` (admin UI) and includes `mt serve`.
@@ -209,10 +212,15 @@ my-book-project/
 ## Key Architecture Rules
 
 - `core/` has zero external runtime dependencies beyond TypeScript stdlib (sole exception: `better-sqlite3` for the metrics store — lazily loaded, optional at runtime; see [core.md](steering/core/engine.md#metricsts--metrics-storets--run-metrics-sqlite-wal))
-- `cli/` imports from `core/`, `waypoint/` and `filters/` only — never the reverse (sole exceptions: `mt serve` imports `@mt/webui/standalone` and `mt mcp` imports `@mt/mcp/server`, both lazily, so the CLI starts without h3/SQLite)
+- `cli/` imports from `core/`, `waypoint/`, `filters/` and `plugins/` only — never the reverse (sole exceptions: `mt serve` imports `@mt/webui/standalone` and `mt mcp` imports `@mt/mcp/server`, both lazily, so the CLI starts without h3/SQLite)
 - `tui/` is HTTP-only — it talks to `mt serve` over `/api/*` and imports no `@mt/*` package (see [tui.md](tui.md) and [layout.md](layout.md))
 - `router/` is standalone — zero `@mt/*` imports and zero `@mt/*` deps in its `package.json` (enforced by `packages/router/tests/layers.arch.test.ts`); the OpenRouter key pool is therefore a deliberate copy of `packages/tools/src/core/openrouter-pool.ts`, kept in sync by hand. The one allowed cross-package direction is `webui/ → router/`: `mt serve` mounts the router API on its port via the `@mt/router` embeddable builder (T197); the router imports nothing back
 - `waypoint/` sources/targets register themselves via URI registry side-effects
+- `plugins/` owns the optional vault secret backends (`vlt:`, `keepass:`) and imports `core/` only;
+  it registers them through `registerSecretResolver()` as an import side effect, so every process
+  that loads a vault (`cli/`, `mcp/`, `webui/`, `mt`) imports `@mt/plugins` at its entry point.
+  `core/` keeps the vault file, the `embed:` backend and the registry and never imports `plugins/`
+  (see [plugins.md](plugins.md))
 - `tools/` owns every reusable Tool implementation (`defineTool`); `waypoint/` owns every Source/Target/URI
   scheme (`defineSource`/`defineTarget`/`defineWaypoint`/`registerSource`/`registerTarget`); `core/` only defines
   the primitives. No new package for pipeline glue or tool collections. Enforced by `pnpm lint:ownership`

@@ -158,7 +158,8 @@ Each handler receives the parsed JSON-RPC params and returns a JSON-serialisable
 packages/mcp/tests/
 ├── server.arch.test.ts    # Arch: server exports, stdio wiring
 ├── methods.arch.test.ts   # Arch: all MCP methods implemented
-├── layers.arch.test.ts    # Arch: @mt/mcp imports only @mt/core
+├── layers.arch.test.ts    # Arch: @mt/mcp imports only @mt/core and @mt/plugins
+├── secret-backends.test.ts # Arch: the server entry registers the vlt:/keepass: resolvers
 ├── server.test.ts         # Behaviour: JSON-RPC over a stream
 ├── handlers.test.ts       # Behaviour: method dispatch
 ├── tools.test.ts          # Behaviour: tool surface, dispatch, run state
@@ -172,4 +173,7 @@ packages/mcp/tests/
 
 ## Dependency Rule
 
-`@mt/mcp` imports from `@mt/core` (and optionally `@mt/cli` for pipeline loading utilities). It does not import from `@mt/webui`, `@mt/router`, or `@mt/waypoint` directly.
+`@mt/mcp` imports from `@mt/core` and `@mt/plugins` (and optionally `@mt/cli` for pipeline loading
+utilities). `src/server.ts` imports `@mt/plugins` so a vault `vlt:` / `keepass:` ref resolves in this
+process too ([plugins.md](plugins.md)). It does not import from `@mt/webui`, `@mt/router`, or
+`@mt/waypoint` directly.

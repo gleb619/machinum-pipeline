@@ -1,7 +1,7 @@
-// Assemble the publishable `mt` package: copy built @mt/{common,core,tools,waypoint,webui,router,mcp,cli}
-// into dist/<name>/ (no maps/tests), rewrite `@mt/<name>[/sub]` specifiers to relative paths so the
-// tarball is standalone. Third-party deps are declared in package.json `dependencies`.
-// Also copies the built admin UI (packages/components/dist) to dist/ui for `mt serve`.
+// Assemble the publishable `mt` package: copy built @mt/{common,core,tools,waypoint,filters,plugins,
+// webui,router,mcp,cli} into dist/<name>/ (no maps/tests), rewrite `@mt/<name>[/sub]` specifiers to
+// relative paths so the tarball is standalone. Third-party deps are declared in package.json
+// `dependencies`. Also copies the built admin UI (packages/components/dist) to dist/ui for `mt serve`.
 import {
   cpSync,
   mkdirSync,
@@ -16,7 +16,18 @@ import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const dist = join(root, 'dist')
-const pkgs = ['common', 'core', 'tools', 'waypoint', 'filters', 'webui', 'router', 'mcp', 'cli']
+const pkgs = [
+  'common',
+  'core',
+  'tools',
+  'waypoint',
+  'filters',
+  'plugins',
+  'webui',
+  'router',
+  'mcp',
+  'cli',
+]
 
 function* walk(dir) {
   for (const name of readdirSync(dir)) {
@@ -47,10 +58,14 @@ try {
 
 // Only import/export-from contexts, so plain string literals (e.g. embed.ts keys) stay intact.
 const re =
-  /\b(from\s*|import\s*\(\s*|import\s+)(['"])@mt\/(common|core|tools|waypoint|filters|webui|router|mcp|cli)(\/[^'"]*)?\2/g
+  /\b(from\s*|import\s*\(\s*|import\s+)(['"])@mt\/(common|core|tools|waypoint|filters|plugins|webui|router|mcp|cli)(\/[^'"]*)?\2/g
+// The generated skill text is documentation prose: an `import '@mt/…'` inside it is advice for the
+// reader (and looks exactly like a side-effect import to `re`), never a specifier to resolve.
+const skip = /(^|\/)generated\/skill-content\.(js|d\.ts)$/
 let rewritten = 0
 for (const file of walk(dist)) {
   if (!/\.(js|d\.ts)$/.test(file)) continue
+  if (skip.test(file)) continue
   const src = readFileSync(file, 'utf8')
   const out = src.replace(re, (_m, kw, q, name, sub) => {
     let target = join(dist, name, sub ? sub.slice(1) : 'index.js')

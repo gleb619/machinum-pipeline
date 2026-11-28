@@ -107,14 +107,16 @@ registry is rebuilt and swapped; unchanged upstreams keep their pool state. Brok
 (first load: env-only). Missing vault = env-only. `RouterConfig.vault` / `MT_ROUTER_VAULT=false` disables. `/api/health`
 shows entry names only; no key or file content in `/api/pool`, `/api/dashboard`, logs or errors.
 
-`server/utils/vlt.ts` is a **deliberate duplicate** of `packages/core/src/vlt.ts` (sync, because the
+`server/utils/vlt.ts` is a **deliberate duplicate** of `packages/plugins/src/vlt.ts` (sync, because the
 reader and hot-reload poll are sync): it resolves `vlt:<name>` refs in `apiKey`/`apiKeys` via
 `vlt show <name> --stdout`, memoized per secret name so the ≤2s poll never forks `vlt` repeatedly;
 a failed `vlt show` clears the memo entry so the next reload re-resolves. A resolution failure
 turns the reload into the standard broken-file path (previous entries kept). `redact.ts` scrubs
 resolved values plus `vlt:`, `keepass:` and `embed:` ref strings. Keep both copies in sync.
 
-`server/utils/keepass.ts` is the standalone KeePass backend (`kdbxweb` + `hash-wasm` Argon2).
+`server/utils/keepass.ts` is the standalone KeePass backend (`kdbxweb` + `hash-wasm` Argon2; the
+async original is `packages/plugins/src/keepass.ts`). The router resolves all three ref kinds with
+its own copies and never through the core secret-resolver registry — it has zero `@mt/*` deps.
 `keepass:<title|uuid>` refs need an async WebCrypto load, so `vault-reader.ts` exposes
 `readVaultEntriesAsync()` (vlt + keepass + embed) and `vaultHasKeepassRefs()`; `vault-upstreams.ts` keeps
 `getVaultUpstreams()` sync and, when a changed vault holds keepass refs, starts
@@ -123,7 +125,7 @@ resolved values plus `vlt:`, `keepass:` and `embed:` ref strings. Keep both copi
 mtime/size. Errors name path/entry only; a failed load keeps the previous entries.
 
 `server/utils/embed.ts` is the standalone embedded encrypted store backend (deliberate sync
-duplicate of `packages/core/src/embed.ts`: `readFileSync`/`statSync` + `scryptSync`/
+duplicate of `packages/core/src/secrets.ts`: `readFileSync`/`statSync` + `scryptSync`/
 `createDecipheriv`). `embed:<name>` refs resolve synchronously in both the sync reader and
 `readVaultEntriesAsync()`; the store mtime is part of the hot-reload signature, so edits are
 picked up by the regular ≤2s poll with no background refresh.

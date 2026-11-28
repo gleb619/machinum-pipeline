@@ -1,4 +1,9 @@
 import * as readline from 'node:readline'
+
+// This process loads the project vault (handlers → loadGlobalContext), so the optional
+// `vlt:` / `keepass:` backends of @mt/plugins must be registered before the first request.
+import '@mt/plugins'
+
 import {
   activeRuns,
   handleInitialize,

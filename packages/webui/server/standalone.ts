@@ -2,6 +2,9 @@ import { readFile } from 'node:fs/promises'
 import { extname, join, normalize, resolve, sep } from 'node:path'
 import { acquireListener } from '@mt/core'
 import type { HttpRouteHandler } from '@mt/core'
+// Runs started from the admin API load the project vault, so the optional `vlt:` / `keepass:`
+// backends of @mt/plugins are registered for this process here.
+import '@mt/plugins'
 import {
   createRouterApp,
   handleRouterError,

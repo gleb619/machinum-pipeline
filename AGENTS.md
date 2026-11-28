@@ -31,6 +31,7 @@ Read the relevant steering file **before editing**:
 | [tools.md](docs/steering/tools.md) | `packages/tools/` add/modify tools |
 | [filters.md](docs/steering/filters.md) | `packages/filters/` add/modify filters (`filter://`) |
 | [waypoint.md](docs/steering/waypoint.md) | `packages/waypoint/` Sources/Targets |
+| [plugins.md](docs/steering/plugins.md) | `packages/plugins/` vault secret backends (`vlt:`, `keepass:`) |
 | [cli.md](docs/steering/cli.md) | `packages/cli/` commands, pipeline loading |
 | [router.md](docs/steering/router.md) | `packages/router/` OpenRouter proxy |
 | [webui.md](docs/steering/webui.md) | `packages/webui/` admin API, SSE, SQLite |
@@ -62,7 +63,8 @@ pnpm build:bin                                     # standalone `mt` binary (Bun
 ## Architecture map
 
 `@mt/core` (types, DSL, Runner) → `@mt/cli` (binary) + `@mt/webui`/`@mt/mcp`; `@mt/tools` (chapter tools);
-`@mt/waypoint` (URI Sources/Targets, registered by `import '@mt/waypoint'`); `@mt/router` (standalone proxy);
+`@mt/waypoint` (URI Sources/Targets, registered by `import '@mt/waypoint'`); `@mt/plugins` (vault `vlt:`/`keepass:`
+secret backends, registered by `import '@mt/plugins'`); `@mt/router` (standalone proxy);
 `@mt/components` (admin UI, shared with the VS Code webview); `@mt/tui` (HTTP-only); `chrome/` + `vscode/` extensions.
 
 Key files in `packages/core/src/`: `domain.ts` (Sources give stable IDs, engine never mints), `exchange.ts`,
@@ -115,12 +117,15 @@ conventional commits. Tests co-located `*.test.ts`, `describe`/`it`. Full: steer
   Excluded from `pnpm test`. Unreachable server **fails loudly** - report it, never skip silently or claim pass.
 - **wrkflw guard** - before any FF-merge run `pnpm ci:local` (lint incl. docs md/mermaid gate +
   typecheck + wrkflw validate + Docker jobs; needs `wrkflw` + Docker), report one-line result. Failure to run = red. `pnpm ci:check` = fast validate-only loop.
-- **Import layers** - `cli/`/`webui/`/`mcp/` → `core/` only, never reverse (`cli/` may also import `waypoint/`,
-  lazy `webui/standalone` for `mt serve` and lazy `mcp/server` for `mt mcp`; `webui/` may import `router/`);
-  `components/` → webui API only;
+- **Import layers** - `cli/`/`webui/`/`mcp/` → `core/` (+ `plugins/` for vault secret backends), never
+  reverse (`cli/` may also import `waypoint/`, lazy `webui/standalone` for `mt serve` and lazy
+  `mcp/server` for `mt mcp`; `webui/` may import `router/`; `plugins/` → `core/` only and is imported
+  by no one but the process entry points); `components/` → webui API only;
   `router/` zero `@mt/*` deps; `tui/` HTTP-only; extensions via HTTP/MCP. See steering/structure.md.
 - **Package ownership** - reusable Tool implementations live only in `packages/tools/src`; Source/Target/URI-scheme
-  implementations live only in `packages/waypoint/src`. `packages/core` defines the primitives. Do not add a new
+  implementations live only in `packages/waypoint/src`; external vault secret backends (`vlt:`, `keepass:`) live
+  only in `packages/plugins/src` (`core` keeps the vault file, the `embed:` backend and the resolver registry).
+  `packages/core` defines the primitives. Do not add a new
   package for pipeline glue or a tool collection. Samples may keep tiny one-off glue; reusable code is promoted to
   the owning package with tests and docs. Enforced by `pnpm lint:ownership`.
 - **API-change gate** - adding or moving a public API (DSL op, tool, URI scheme, exported type, package boundary)

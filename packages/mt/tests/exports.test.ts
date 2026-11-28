@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { registerEmbeddedModules } from '../src/embed.js'
 import * as filters from '../src/filters.js'
 import * as root from '../src/index.js'
+import * as plugins from '../src/plugins.js'
 import * as tools from '../src/tools.js'
 import * as waypoint from '../src/waypoint.js'
 
@@ -27,6 +28,15 @@ describe('mt umbrella exports', () => {
     expect(filters.minLength.name).toBe('min-length')
     expect(filters.BUILTIN_FILTERS.length).toBeGreaterThan(0)
     expect(root.filters.has('min-length')).toBe(true)
+  })
+
+  it('mt/plugins exposes the optional secret backends', () => {
+    expect(typeof plugins.resolveVltValue).toBe('function')
+    expect(typeof plugins.resolveKeepassValue).toBe('function')
+  })
+
+  it('the root entry registers the vlt:/keepass: resolvers of @mt/plugins', () => {
+    expect(root.registeredSecretPrefixes().sort()).toEqual(['keepass:', 'vlt:'])
   })
 
   it('ladder entity buffer schemes are bidirectional (source reads, target publishes)', () => {

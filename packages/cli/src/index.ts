@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+
+// Vault refs `vlt:` / `keepass:` resolve through the core registry only once @mt/plugins has
+// registered its backends; every command in this process loads the vault, so register here.
+import '@mt/plugins'
+
 import { explainCommand } from './commands/explain.js'
 import { infoCommand } from './commands/info.js'
 import { initCommand } from './commands/init.js'
