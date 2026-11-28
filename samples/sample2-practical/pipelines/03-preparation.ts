@@ -26,6 +26,7 @@ import {
   properNounSources,
   qualityChapterSource,
   qualitySourceUri,
+  readPreprocessGlossary,
   readRatioToMean,
 } from '../lib/config.js'
 import { installSampleMock } from '../lib/mock-llm.js'
@@ -133,10 +134,12 @@ export const quality = annotate(
  * `schema/preprocess-report.json`. The gate name is all this module configures:
  * `filter://gate/preprocess` and the tools resolve the artifact from
  * `settings["gates.preprocess.*"]` / `MT_GATE_PREPROCESS_*` at run time. A `translate`
- * verdict is a lazy no-op (no model call, no file).
+ * verdict is a lazy no-op (no model call, no file). The glossary arrives as a lazy thunk, so
+ * the merged typo/gender prompt gets each chapter's pinned characters without ever being read
+ * for a book that needs no work.
  */
 const preprocessChapterChild = definePipeline({ id: 'practical-preprocess-chapter' }).use(
-  createPreprocessChapterTool(),
+  createPreprocessChapterTool({ glossary: readPreprocessGlossary }),
 )
 
 const preprocessReportChild = definePipeline({ id: 'practical-preprocess-report' }).use(

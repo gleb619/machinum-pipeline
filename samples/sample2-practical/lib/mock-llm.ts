@@ -4,6 +4,7 @@ import {
   type InstalledLlmProvider,
   type LlmRequest,
   type MockLlmOptions,
+  type RuGender,
   mockLlm,
   summarizeHeuristic,
 } from '@mt/tools'
@@ -51,9 +52,69 @@ export function sampleMockAnswer(req: LlmRequest): string {
   }
   if (system.includes('Web Novel Glossary Extractor')) return MOCK_NER_ANSWER
   if (system.includes('LLM_TYPO_FIX_PROMPT') || system.includes('Fix only obvious typos')) {
-    return user
+    return repairText(user, system)
   }
   return 'mock'
+}
+
+/** Spelling defects the offline mock knows how to repair (the fixture book's seeded typos). */
+const TYPO_REPAIRS: Readonly<Record<string, string>> = {
+  recieved: 'received',
+  definately: 'definitely',
+  seperate: 'separate',
+  adress: 'address',
+  occured: 'occurred',
+  untill: 'until',
+  wich: 'which',
+}
+
+/** Subject pronoun of a pinned Russian gender. */
+const PIN_PRONOUN: Record<RuGender, string> = { m: 'he', f: 'she', n: 'it' }
+
+/** One gender line of the merged preprocess prompt: `- Nadia: female (f)`. */
+const PIN_LINE = /^[ \t]*-[ \t]*(.+?)[ \t]*:[ \t]*(?:male|female|neuter)[ \t]*\(([mfn])\)[ \t]*$/gm
+
+/** Keeps the sentence-initial capital of the replaced word. */
+function matchCase(sample: string, value: string): string {
+  return /^[A-Z]/.test(sample) ? `${value.charAt(0).toUpperCase()}${value.slice(1)}` : value
+}
+
+/** The pinned characters the prompt asks the model to keep gender-consistent. */
+function pinsOf(system: string): { term: string; pronoun: string }[] {
+  const pins: { term: string; pronoun: string }[] = []
+  for (const match of system.matchAll(PIN_LINE)) {
+    const term = match[1]
+    const gender = match[2]
+    if (term === undefined) continue
+    if (gender !== 'm' && gender !== 'f' && gender !== 'n') continue
+    pins.push({ term, pronoun: PIN_PRONOUN[gender] })
+  }
+  return pins
+}
+
+/**
+ * The mock's answer to a typo/proofread request: dictionary repairs, plus subject-pronoun
+ * agreement on every line that names a pinned character. Both stay inside the line, so the
+ * reply passes `createLlmTypoFix`'s line-count guard exactly as a compliant model's would — and
+ * it only changes a pronoun when the preprocess prompt actually carried that character's pin,
+ * which is what makes the gender branch observable in the written chapter.
+ */
+function repairText(user: string, system: string): string {
+  const pins = pinsOf(system)
+  return user
+    .split('\n')
+    .map((line) => {
+      let out = line.replace(/[A-Za-z]+/g, (word) => {
+        const fixed = TYPO_REPAIRS[word.toLowerCase()]
+        return fixed ? matchCase(word, fixed) : word
+      })
+      for (const pin of pins) {
+        if (!line.includes(pin.term)) continue
+        out = out.replace(/\b(?:he|she)\b/gi, (pronoun) => matchCase(pronoun, pin.pronoun))
+      }
+      return out
+    })
+    .join('\n')
 }
 
 /** True when the user prompt carries `<result><id>N</id>..</result>` blocks. */

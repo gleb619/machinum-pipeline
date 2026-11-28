@@ -10,7 +10,9 @@ import {
 } from '@mt/core'
 import {
   type ChapterMap,
+  type Glossary,
   type StatsArtifact,
+  parseGlossary,
   readChapterMap,
   readStats,
   splitProduced,
@@ -192,6 +194,17 @@ export function properNounSources(): {
     glossary: join(uriPath('@chapters'), 'glossary.json'),
     names: join(uriPath('@chapters'), 'names.json'),
   }
+}
+
+/**
+ * Gender source of the preprocess prompt: the project's `chapters/glossary.json`. Read lazily
+ * and leniently — the glossary stage may not have run yet, and a typo pass is still worth doing
+ * without pins, so a missing or malformed file means "no pins", never an error.
+ */
+export function readPreprocessGlossary(): Glossary {
+  const file = properNounSources().glossary
+  if (!existsSync(file)) return { terms: [] }
+  return parseGlossary(readFileSync(file, 'utf-8')) ?? { terms: [] }
 }
 
 /**
