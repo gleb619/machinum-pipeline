@@ -276,6 +276,20 @@ describe('pause/resume of a live run (T084)', () => {
     return body.state
   }
 
+  /** Event types persisted for a run so far; `[]` while the log is missing or mid-append. */
+  async function runEventTypes(runId: string): Promise<string[]> {
+    try {
+      const raw = await readFile(join(dir, '.mt', 'runs', runId, 'events.jsonl'), 'utf-8')
+      return raw
+        .split('\n')
+        .filter((line) => line.trim().length > 0)
+        .map((line) => (JSON.parse(line) as { type: string }).type)
+    } catch {
+      // No file yet, or a torn trailing line still being appended — retry on the next poll.
+      return []
+    }
+  }
+
   it('pause → resume a run started through POST /api/runs/start, then drops it when done', async () => {
     const started = await fetch(`${handle.url}/api/runs/start`, {
       method: 'POST',
@@ -323,16 +337,21 @@ describe('pause/resume of a live run (T084)', () => {
     await until('paused state to be persisted', () => runState(runId).then((s) => s === 'paused'))
     expect((await post(`/api/runs/${runId}/resume`)).status).toBe(200)
     gate()?.()
-    // Poll the persisted state, not POST /pause: the pause probe would itself pause a run
-    // still inside its tail window, which is exactly the race this run must not trip on.
-    await until('the run to finish', () => runState(runId).then((s) => s === 'done'))
+    // Wait on the event log, not POST /pause (the probe would pause a run still inside its
+    // tail window) and not on state: the Runner persists `state.json` *before* appending its
+    // `done` event (markRunDone), so a state poll loses the race under load.
+    await until('the run to append its done event', async () =>
+      (await runEventTypes(runId)).includes('done'),
+    )
+    expect(await runState(runId)).toBe('done')
 
-    const raw = await readFile(join(dir, '.mt', 'runs', runId, 'events.jsonl'), 'utf-8')
-    const types = raw
-      .split('\n')
-      .filter((line) => line.trim().length > 0)
-      .map((line) => (JSON.parse(line) as { type: string }).type)
-    expect(types).toEqual(['started', 'paused', 'resumed', 'step-done', 'done'])
+    expect(await runEventTypes(runId)).toEqual([
+      'started',
+      'paused',
+      'resumed',
+      'step-done',
+      'done',
+    ])
 
     const res = await fetch(`${handle.url}/api/runs/${runId}/events`)
     expect(res.status).toBe(200)
