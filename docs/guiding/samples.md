@@ -32,9 +32,9 @@ Adding a new sample: see [adding-a-sample.md](adding-a-sample.md).
 
 | Phase | Entry point | Stages | Artefacts |
 |---|---|---|---|
-| Normalization | `pipelines/normalization.ts` | `extract-en` → `stats` → `split` | `chapters/en/`, `schema/stats.json`, `schema/chapter-map.json` (+ `chapters/split/`) |
-| Preparation | `pipelines/preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossary-index` → `quality` → `preprocess` → `plan-chunks` | summaries, entities, vocabulary, glossary, index, quality verdict, conditional `chapters/clean/`, `chunks://body` part plan |
-| Translation | `pipelines/translation.ts` | `plan-chunks` → `translate-chunks` → `translate-titles` → `assemble` | `chapters/ru/`, `chapters/book/` |
+| Normalization | `pipelines/01-normalization.ts` | `extract-en` → `stats` → `split` | `chapters/en/`, `schema/stats.json`, `schema/chapter-map.json` (+ `chapters/split/`) |
+| Preparation | `pipelines/03-preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossary-index` → `quality` → `preprocess` → `plan-chunks` | summaries, entities, vocabulary, glossary, index, quality verdict, conditional `chapters/clean/`, `chapters/schema/chunks/*.jsonl` part plan |
+| Translation | `pipelines/04-translation.ts` | `translate-chunks` → `translate-titles` → `assemble` | `chapters/ru/`, `chapters/book/` |
 
 Each phase file exports every stage as a named pipeline (`--pipeline <export>`), so one stage can
 still be run alone for iteration (`pnpm run runner:summary`, `pnpm run runner:chapters`, …).
@@ -45,27 +45,27 @@ context).
 
 | Stage export | Artefact | Backend |
 |---|---|---|
-| `normalization.ts#extractEn` | `chapters/en/chapter<N>.md` | CPU |
-| `normalization.ts#stats` | `chapters/schema/stats.json` | CPU |
-| `normalization.ts#split` | `chapters/schema/chapter-map.json` (+ `chapters/split/` only when a chapter is oversized) | CPU |
-| `preparation.ts#summary` | `chapters/schema/chapter<N>.summary.md` | LLM |
-| `preparation.ts#ner` | `chapters/schema/entities.json` + `chapters/schema/chapter<N>.entities.json` | LLM |
-| `preparation.ts#vocabulary` | `chapters/schema/vocabulary.json` | CPU |
-| `preparation.ts#glossary` | `chapters/glossary.json` | LLM |
-| `preparation.ts#glossaryIndex` | `chapters/glossary-index.json` | CPU |
-| `preparation.ts#quality` | `chapters/schema/quality.json` (verdict `translate` or `preprocess`) | CPU |
-| `preparation.ts#preprocess` | `chapters/clean/chapter<N>.md` + `chapters/schema/preprocess-report.json` | LLM (only on the `preprocess` branch; a `translate` verdict makes it a no-op) |
-| `preparation.ts#planChunks` | budget-sized chapter parts in the process-local `chunks://body` buffer | CPU |
-| `translation.ts#translateChunks` | `chapters/ru/chapter<N>.md` (parts assembled per chapter) | LLM (block mode) |
-| `translation.ts#translateTitles` | RU titles pasted into the ru chapter docs (heading; frontmatter `title:` when a block exists) | LLM |
-| `translation.ts#assemble` | `chapters/book/book.md` + `book.json` | CPU |
+| `01-normalization.ts#extractEn` | `chapters/en/chapter<N>.md` | CPU |
+| `01-normalization.ts#stats` | `chapters/schema/stats.json` | CPU |
+| `01-normalization.ts#split` | `chapters/schema/chapter-map.json` (+ `chapters/split/` only when a chapter is oversized) | CPU |
+| `03-preparation.ts#summary` | `chapters/schema/chapter<N>.summary.md` | LLM |
+| `03-preparation.ts#ner` | `chapters/schema/entities.json` + `chapters/schema/chapter<N>.entities.json` | LLM |
+| `03-preparation.ts#vocabulary` | `chapters/schema/vocabulary.json` | CPU |
+| `03-preparation.ts#glossary` | `chapters/glossary.json` | LLM |
+| `03-preparation.ts#glossaryIndex` | `chapters/glossary-index.json` | CPU |
+| `03-preparation.ts#quality` | `chapters/schema/quality.json` (verdict `translate` or `preprocess`) | CPU |
+| `03-preparation.ts#preprocess` | `chapters/clean/chapter<N>.md` + `chapters/schema/preprocess-report.json` | LLM (only on the `preprocess` branch; a `translate` verdict makes it a no-op) |
+| `03-preparation.ts#planChunks` | budget-sized chapter parts in `chapters/schema/chunks/chapter<N>.jsonl` | CPU |
+| `04-translation.ts#translateChunks` | `chapters/ru/chapter<N>.md` (parts assembled per chapter) | LLM (block mode) |
+| `04-translation.ts#translateTitles` | RU titles pasted into the ru chapter docs (heading; frontmatter `title:` when a block exists) | LLM |
+| `04-translation.ts#assemble` | `chapters/book/book.md` + `book.json` | CPU |
 
 The body flow is chunk-based (docs/plans/translation-slots-chunks.md): `planChunks` splits every
 chapter into lossless, budget-sized parts (`translate.budget.*` in mt.json, `MT_TRANSLATE_BUDGET_*`
-env overrides) and publishes them to `chunks://body`; `translateChunks` translates the parts with
-the chapter's context slots and reassembles each chapter byte-faithfully. The buffer is
-process-local, so the translation phase re-runs `planChunks` in-process first — `runner:chapters`
-runs the exported `chunks` process (plan + translate) for exactly that reason.
+env overrides) and persists them under `chapters/schema/chunks/`; `translateChunks` reads the
+prepared `@chunks-plan`, translates the parts with the chapter's context slots and reassembles
+each chapter byte-faithfully. Translation never re-splits the book — `runner:plan-chunks`
+(or the full preparation process) must run after a source, budget or `MT_ONLY_CHAPTERS` change.
 
 Titles are translated after the bodies (the paste needs the ru files) and live in the ru chapter
 docs themselves; no `titles.json` is written or read anymore. **Migration:** a `titles.json` from

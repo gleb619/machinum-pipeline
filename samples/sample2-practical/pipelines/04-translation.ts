@@ -26,19 +26,18 @@ import {
 } from '@mt/tools'
 import type { PasteChapterTitleInput } from '@mt/tools'
 import '@mt/waypoint'
-import { chaptersDirOf } from '../lib/config.js'
+import { chaptersDirOf, chunksPlanUri } from '../lib/config.js'
 import { installSampleMock } from '../lib/mock-llm.js'
-import { planChunks } from './preparation.js'
 
 /**
- * Phase 3 — translation, chunk flow (docs/plans/translation-slots-chunks.md).
+ * Phase 4 — translation, chunk flow (docs/plans/translation-slots-chunks.md).
  *
- * Bodies: `planChunks` (preparation.ts) splits every chapter into budget-sized parts and
- * publishes them to the process-local `chunks://body` buffer; `translateChunks` reads the
- * buffer, loads the context slots per chapter and translates part by part. Titles: a separate
- * `batch://?size=5` pipe translates the chapter titles and pastes them into the ru chapter
- * files (frontmatter/heading) — no `titles.json` anymore. Backends are process-level
- * (`.install(mockLlm(...))` in `lib/mock-llm.ts`); nothing here knows about mocks.
+ * Bodies: preparation's `planChunks` splits every chapter into budget-sized parts and persists
+ * them under `schema/chunks/`; `translateChunks` reads that prepared plan, loads the context
+ * slots per chapter and translates part by part. It never re-splits or otherwise preprocesses
+ * the book. Titles: a separate `batch://?size=5` pipe translates the chapter titles and pastes
+ * them into the ru chapter files (frontmatter/heading) — no `titles.json` anymore. Backends are
+ * process-level (`.install(mockLlm(...))` in `lib/mock-llm.ts`); nothing here knows about mocks.
  */
 
 /** Sample glue: translated title batch + `chapters` variable -> `{ chapterNum, titleRu }`. */
@@ -95,7 +94,7 @@ export const translateTitles = definePipeline({ id: 'practical-translate-titles'
   .subflow('batch://?size=5', titlesChild)
 
 /**
- * Bodies: read the planned parts from `chunks://body`, tag terms, load the context slots per
+ * Bodies: read the prepared parts from `@chunks-plan`, tag terms, load the context slots per
  * chapter, translate part by part, lint parity, assemble the parts and write `chapters/ru/`.
  */
 const bodyTranslator = annotate(
@@ -105,7 +104,7 @@ const bodyTranslator = annotate(
 
 export const translateChunks = annotate(
   definePipeline({ id: 'practical-translate-chunks' })
-    .from('chunks://body')
+    .from(chunksPlanUri())
     .use(ruTitleFromChapterDoc)
     .use(tagWithGlossary(chaptersDirOf()))
     .use(bodyTranslator)
@@ -131,14 +130,6 @@ export const assemble = definePipeline({ id: 'practical-assemble' })
   .from('@ru-chapters')
   .subflow('batch://?size=1000', assembleChild)
 
-/**
- * Bodies only: `chunks://` is process-local, so the chunk plan and the translation must run
- * in one process (`runner:chapters`).
- */
-export const chunks = defineProcess([planChunks, translateChunks], {
-  id: 'practical-translate-bodies',
-}).install(installSampleMock())
-
-export default defineProcess([planChunks, translateChunks, translateTitles, assemble], {
+export default defineProcess([translateChunks, translateTitles, assemble], {
   id: 'practical-translation',
 }).install(installSampleMock())

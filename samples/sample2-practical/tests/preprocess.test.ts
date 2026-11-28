@@ -77,9 +77,9 @@ async function cleanAll(): Promise<void> {
 
 beforeAll(async () => {
   await cleanAll()
-  run('normalization.ts', { pipeline: 'stats', timeout: 120_000 })
-  run('normalization.ts', { pipeline: 'split', timeout: 120_000 })
-  run('preparation.ts', { pipeline: 'quality', timeout: 120_000 })
+  run('01-normalization.ts', { pipeline: 'stats', timeout: 120_000 })
+  run('01-normalization.ts', { pipeline: 'split', timeout: 120_000 })
+  run('03-preparation.ts', { pipeline: 'quality', timeout: 120_000 })
 }, 300_000)
 
 afterEach(({ task }) => {
@@ -93,7 +93,7 @@ afterAll(async () => {
 describe('preprocess branch decision', () => {
   it('does nothing on a translate verdict: no LLM call, no file', async () => {
     await clean(CLEAN_DIR, REPORT_FILE)
-    const output = run('preparation.ts', {
+    const output = run('03-preparation.ts', {
       pipeline: 'preprocess',
       env: NO_LLM_ENV,
       timeout: 120_000,
@@ -112,7 +112,7 @@ describe('preprocess branch decision', () => {
 describe('forced preprocess on a clean book', () => {
   it('writes every chapter with the source line count and digit multiset', async () => {
     await clean(CLEAN_DIR, REPORT_FILE)
-    run('preparation.ts', { pipeline: 'preprocess', env: FORCED_ENV, timeout: 120_000 })
+    run('03-preparation.ts', { pipeline: 'preprocess', env: FORCED_ENV, timeout: 120_000 })
 
     const files = (await readdir(CLEAN_DIR)).filter((file) => file.endsWith('.md')).sort()
     expect(files).toHaveLength(CHAPTER_COUNT)
@@ -137,9 +137,9 @@ describe('forced preprocess on a clean book', () => {
 
   it('reruns the report byte-identically', async () => {
     await clean(CLEAN_DIR, REPORT_FILE)
-    run('preparation.ts', { pipeline: 'preprocess', env: FORCED_ENV, timeout: 120_000 })
+    run('03-preparation.ts', { pipeline: 'preprocess', env: FORCED_ENV, timeout: 120_000 })
     const first = await readFile(REPORT_FILE, 'utf-8')
-    run('preparation.ts', { pipeline: 'preprocess', env: FORCED_ENV, timeout: 120_000 })
+    run('03-preparation.ts', { pipeline: 'preprocess', env: FORCED_ENV, timeout: 120_000 })
     expect(await readFile(REPORT_FILE, 'utf-8')).toBe(first)
   }, 180_000)
 })

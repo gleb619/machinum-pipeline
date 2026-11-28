@@ -119,9 +119,9 @@ async function buildDirtyFixture(): Promise<{ book: string; out: string }> {
 
 beforeAll(async () => {
   await clean(QUALITY_FILE, STATS_FILE, MAP_FILE, SPLIT_DIR, join(SAMPLE_DIR, '.mt'))
-  run('normalization.ts', { pipeline: 'stats', timeout: 120_000 })
-  run('normalization.ts', { pipeline: 'split', timeout: 120_000 })
-  run('preparation.ts', { pipeline: 'quality', timeout: 120_000 })
+  run('01-normalization.ts', { pipeline: 'stats', timeout: 120_000 })
+  run('01-normalization.ts', { pipeline: 'split', timeout: 120_000 })
+  run('03-preparation.ts', { pipeline: 'quality', timeout: 120_000 })
   cleanRun = await readFile(QUALITY_FILE, 'utf-8')
   artifact = parse(cleanRun)
 }, 300_000)
@@ -170,14 +170,18 @@ describe('quality gate', () => {
   })
 
   it('reruns byte-identically without touching an LLM', async () => {
-    const output = run('preparation.ts', { pipeline: 'quality', env: NO_LLM_ENV, timeout: 120_000 })
+    const output = run('03-preparation.ts', {
+      pipeline: 'quality',
+      env: NO_LLM_ENV,
+      timeout: 120_000,
+    })
     expect(output).not.toMatch(/model=/)
     expect(await readFile(QUALITY_FILE, 'utf-8')).toBe(cleanRun)
   })
 
   it('flags exactly the dirty chapters and sends the book to preprocess', async () => {
     const { book, out } = await buildDirtyFixture()
-    run('preparation.ts', {
+    run('03-preparation.ts', {
       pipeline: 'quality',
       cwd: dirtyRoot,
       timeout: 120_000,

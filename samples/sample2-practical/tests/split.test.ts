@@ -128,7 +128,7 @@ async function buildFixture(): Promise<number> {
 }
 
 function runFixture(): void {
-  run(join(SAMPLE_DIR, 'pipelines', 'normalization.ts'), {
+  run(join(SAMPLE_DIR, 'pipelines', '01-normalization.ts'), {
     pipeline: 'split',
     cwd: fixtureRoot,
     timeout: 120_000,
@@ -137,8 +137,8 @@ function runFixture(): void {
 
 beforeAll(async () => {
   await clean(STATS_FILE, MAP_FILE, SPLIT_DIR, join(SAMPLE_DIR, '.mt'))
-  run('normalization.ts', { pipeline: 'stats', timeout: 120_000 })
-  run('normalization.ts', { pipeline: 'split', timeout: 120_000 })
+  run('01-normalization.ts', { pipeline: 'stats', timeout: 120_000 })
+  run('01-normalization.ts', { pipeline: 'split', timeout: 120_000 })
   identityMap = await readFile(MAP_FILE, 'utf-8')
 
   await buildFixture()
@@ -165,7 +165,7 @@ describe('split', () => {
   })
 
   it('reruns byte-identically', async () => {
-    run('normalization.ts', { pipeline: 'split', timeout: 120_000 })
+    run('01-normalization.ts', { pipeline: 'split', timeout: 120_000 })
     expect(await readFile(MAP_FILE, 'utf-8')).toBe(identityMap)
     expect(existsSync(SPLIT_DIR)).toBe(false)
   })

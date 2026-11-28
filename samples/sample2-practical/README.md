@@ -29,29 +29,29 @@ per stage.
 
 | Phase | Entry point | Stages (named exports) |
 |---|---|---|
-| Normalization | `pipelines/normalization.ts` | `extractEn` → `stats` → `split` |
-| Preparation | `pipelines/preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossaryIndex` → `quality` → `preprocess` → `planChunks` |
-| Translation | `pipelines/translation.ts` | `planChunks` → `translateChunks` → `translateTitles` → `assemble` |
-| Filtering (example) | `pipelines/filtering.ts` | `cleanup` → `seriesSplit` |
+| Normalization | `pipelines/01-normalization.ts` | `extractEn` → `stats` → `split` |
+| Preparation | `pipelines/03-preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossaryIndex` → `quality` → `preprocess` → `planChunks` |
+| Translation | `pipelines/04-translation.ts` | `translateChunks` → `translateTitles` → `assemble` |
+| Filtering (example) | `pipelines/02-filtering.ts` | `cleanup` → `seriesSplit` |
 
 | Stage export | Job |
 |---|---|
-| `normalization.ts#extractEn` | `books/book2` → `chapters/en/chapter<N>.md` (skips `index.md` / `plot.md`) |
-| `normalization.ts#stats` | measure every chapter → `chapters/schema/stats.json` |
-| `normalization.ts#split` | split oversized chapters → `chapters/schema/chapter-map.json` (+ `chapters/split/`) |
-| `filtering.ts#cleanup` | drop blank/whitespace-only/stub chapters → `chapters/filtered/cleanup/` |
-| `filtering.ts#seriesSplit` | keep chapters over 1.5x the average, then split those → `chapters/filtered/series-split/` |
-| `preparation.ts#summary` | per-chapter summary → `chapters/schema/chapter<N>.summary.md` (prompt context only) |
-| `preparation.ts#ner` | book entities → `chapters/schema/entities.json` + per-chapter projections |
-| `preparation.ts#vocabulary` | statistical n-grams → `chapters/schema/vocabulary.json` |
-| `preparation.ts#glossary` | cross-chapter term extraction → `chapters/glossary.json` |
-| `preparation.ts#glossaryIndex` | project the glossary onto the chapters where it occurs |
-| `preparation.ts#quality` | offline quality gate → `chapters/schema/quality.json` |
-| `preparation.ts#preprocess` | conditional typo/proofread/gender pass → `chapters/clean/` (the whole stage is a `filter://gate/preprocess` no-op on a `translate` verdict) |
-| `preparation.ts#planChunks` | split every chapter into budget-sized parts (`translate.budget.*`) → the process-local `chunks://body` buffer |
-| `translation.ts#translateChunks` | read `chunks://body`, tag terms, load the context slots per chapter, one LLM call per line/block, parity lint, assemble parts → `chapters/ru/chapter<N>.md` |
-| `translation.ts#translateTitles` | one xml request per five titles → pasted into the ru chapter docs (heading; frontmatter `title:` when a block exists) — no `titles.json` |
-| `translation.ts#assemble` | numeric chapter sort → `bookCompiler` → `chapters/book/book.md` + `book.json` |
+| `01-normalization.ts#extractEn` | `books/book2` → `chapters/en/chapter<N>.md` (skips `index.md` / `plot.md`) |
+| `01-normalization.ts#stats` | measure every chapter → `chapters/schema/stats.json` |
+| `01-normalization.ts#split` | split oversized chapters → `chapters/schema/chapter-map.json` (+ `chapters/split/`) |
+| `02-filtering.ts#cleanup` | drop blank/whitespace-only/stub chapters → `chapters/filtered/cleanup/` |
+| `02-filtering.ts#seriesSplit` | keep chapters over 1.5x the average, then split those → `chapters/filtered/series-split/` |
+| `03-preparation.ts#summary` | per-chapter summary → `chapters/schema/chapter<N>.summary.md` (prompt context only) |
+| `03-preparation.ts#ner` | book entities → `chapters/schema/entities.json` + per-chapter projections |
+| `03-preparation.ts#vocabulary` | statistical n-grams → `chapters/schema/vocabulary.json` |
+| `03-preparation.ts#glossary` | cross-chapter term extraction → `chapters/glossary.json` |
+| `03-preparation.ts#glossaryIndex` | project the glossary onto the chapters where it occurs |
+| `03-preparation.ts#quality` | offline quality gate → `chapters/schema/quality.json` |
+| `03-preparation.ts#preprocess` | conditional typo/proofread/gender pass → `chapters/clean/` (the whole stage is a `filter://gate/preprocess` no-op on a `translate` verdict) |
+| `03-preparation.ts#planChunks` | split every chapter into budget-sized parts (`translate.budget.*`) → `chapters/schema/chunks/chapter<N>.jsonl` (one envelope per part) |
+| `04-translation.ts#translateChunks` | read the prepared `@chunks-plan`, tag terms, load the context slots per chapter, one LLM call per line/block, parity lint, assemble parts → `chapters/ru/chapter<N>.md` |
+| `04-translation.ts#translateTitles` | one xml request per five titles → pasted into the ru chapter docs (heading; frontmatter `title:` when a block exists) — no `titles.json` |
+| `04-translation.ts#assemble` | numeric chapter sort → `bookCompiler` → `chapters/book/book.md` + `book.json` |
 
 Order matters: `normalization` writes the size and split artefacts; `preparation` builds the
 prompt context and the translate/preprocess verdict; `translation` consumes both and assembles
@@ -59,12 +59,12 @@ the RU output. Run the phases in that order.
 
 The body flow is chunk-based: `planChunks` splits each chapter into lossless, budget-sized parts
 (`translate.budget.maxChars` − reserves in mt.json; `MT_TRANSLATE_BUDGET_*` env overrides) and
-publishes them to the process-local `chunks://body` buffer; `translateChunks` translates the
-parts and reassembles each chapter byte-faithfully. The buffer does not survive the process, so
-the translation phase re-runs `planChunks` in-process before `translateChunks` — `runner:chapters`
-runs the exported `chunks` process for exactly that reason. Titles are translated after the
-bodies (the paste needs the ru files) and land in the ru chapter docs themselves; the
-`titles.json` of older runs is ignored and can be deleted.
+persists them under `chapters/schema/chunks/`, one JSONL envelope per part. `translateChunks`
+reads that prepared plan through the `@chunks-plan` alias, translates the parts and reassembles
+each chapter byte-faithfully. Translation never re-splits the book: run `runner:plan-chunks`
+(or the full `runner:preparation`) after changing the source, budget or `MT_ONLY_CHAPTERS`.
+Titles are translated after the bodies (the paste needs the ru files) and land in the ru chapter
+docs themselves; the `titles.json` of older runs is ignored and can be deleted.
 
 `stats`, `split` and the preparation stages use bare `batch://` subflows: the package size
 comes from `MT_BATCH_SIZE`, declared once on each default process (`100` here), so the stages
@@ -78,7 +78,7 @@ in `mt.json` are `@en-chapters` and `@ru-chapters`.
 
 ## Filtering example (`filter://`)
 
-`pipelines/filtering.ts` is the keep/drop side of the engine on the same book: deterministic,
+`pipelines/02-filtering.ts` is the keep/drop side of the engine on the same book: deterministic,
 offline, no LLM calls.
 
 - `cleanup` — `filter://non-empty` → `filter://min-length/<N>` → `.filter(cb)` → md. Empty,
@@ -143,6 +143,7 @@ pnpm run runner:stats             # size artefact the split/filter stages read
 pnpm run runner:filter-cleanup    # filter:// demo: drop junk chapters
 pnpm run runner:filter-series     # filter://series-filter → split
 pnpm run runner:summary   # or one stage
+pnpm run runner:plan-chunks
 pnpm run runner:chapters
 pnpm run lint:parity      # standalone EN/RU line-parity table
 pnpm run check-llm        # which backend/model the pipes will use

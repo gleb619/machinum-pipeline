@@ -1,21 +1,25 @@
 {
-  "imports": ["./mt.local.json"],
+  "imports": [
+    "./mt.local.json"
+  ],
   "meta": {
     "slot": "main"
   },
   "slots": {
     "git": {
       "from": "./slots/git.ts",
-      "pipelines": ["*"],
+      "pipelines": [
+        "*"
+      ],
       "exclude": [],
       "enabled": false
     }
   },
   "pipelines": [
-    "pipelines/normalization.ts",
-    "pipelines/preparation.ts",
-    "pipelines/translation.ts",
-    "pipelines/filtering.ts"
+    "pipelines/01-normalization.ts",
+    "pipelines/02-filtering.ts",
+    "pipelines/03-preparation.ts",
+    "pipelines/04-translation.ts"
   ],
   "project": {
     "name": "sample2-practical"
@@ -32,6 +36,7 @@
   "uris": {
     "book2": "chapter://../../books/book2",
     "chapters": "md://./chapters",
+    "chunks-plan": "jsonl://./chapters/schema/chunks/*.jsonl",
     "en": "md://./chapters/en",
     "ru": "md://./chapters/ru",
     "schema": "md://./chapters/schema",
@@ -54,15 +59,17 @@
       "mode": "split",
       "split": 60,
       "sidebar": {
-        "collapsed": false,
-        "panel": "pipelines",
+        "collapsed": true,
+        "panel": "explorer",
         "explorer": {
-          "expanded": []
+          "expanded": [
+            "pipelines"
+          ]
         }
       },
       "editor": {
         "autosave": "manual",
-        "showHints": true
+        "showHints": false
       },
       "policies": {},
       "views": {

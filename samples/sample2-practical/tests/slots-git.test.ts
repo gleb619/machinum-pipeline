@@ -21,31 +21,31 @@ interface PipeRun {
 }
 
 const EXTRACT_EN: PipeRun = {
-  file: 'normalization.ts',
+  file: '01-normalization.ts',
   pipeline: 'extractEn',
   id: 'practical-extract-en',
   root: 'chapters/en',
 }
 const STATS: PipeRun = {
-  file: 'normalization.ts',
+  file: '01-normalization.ts',
   pipeline: 'stats',
   id: 'practical-stats',
   root: 'chapters/schema',
 }
 const SPLIT: PipeRun = {
-  file: 'normalization.ts',
+  file: '01-normalization.ts',
   pipeline: 'split',
   id: 'practical-split',
   root: 'chapters',
 }
 const QUALITY: PipeRun = {
-  file: 'preparation.ts',
+  file: '03-preparation.ts',
   pipeline: 'quality',
   id: 'practical-quality',
   root: 'chapters',
 }
 const CLEANUP: PipeRun = {
-  file: 'filtering.ts',
+  file: '02-filtering.ts',
   pipeline: 'cleanup',
   id: 'practical-filter-cleanup',
   root: 'chapters/filtered/cleanup',

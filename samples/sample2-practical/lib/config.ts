@@ -69,6 +69,19 @@ export function chaptersDirOf(): string {
   return uriPath('@chapters')
 }
 
+/**
+ * Directory of the persisted chunk plan written by preparation.
+ * One JSONL file per chapter, one envelope per budget-sized part.
+ */
+export function chunksPlanDir(): string {
+  return join(chaptersDirOf(), 'schema', 'chunks')
+}
+
+/** Source alias of the prepared chunk plan (`@chunks-plan` in mt.json). */
+export function chunksPlanUri(): string {
+  return '@chunks-plan'
+}
+
 /** Read root of the quality gate (`@chapters`). */
 export function qualityRootPath(): string {
   return uriPath('@chapters')

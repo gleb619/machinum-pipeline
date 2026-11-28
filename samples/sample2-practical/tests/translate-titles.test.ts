@@ -11,9 +11,10 @@ let hasFailure = false
 beforeAll(async () => {
   await clean(EN_DIR, RU_DIR, TITLES, join(SAMPLE_DIR, '.mt'))
   const scoped = { MT_ONLY_CHAPTERS: '1,2' }
-  run('normalization.ts', { pipeline: 'extractEn', env: scoped })
-  run('translation.ts', { pipeline: 'chunks', env: scoped })
-  run('translation.ts', { pipeline: 'translateTitles', env: scoped })
+  run('01-normalization.ts', { pipeline: 'extractEn', env: scoped })
+  run('03-preparation.ts', { pipeline: 'planChunks', env: scoped })
+  run('04-translation.ts', { pipeline: 'translateChunks', env: scoped })
+  run('04-translation.ts', { pipeline: 'translateTitles', env: scoped })
 }, 120_000)
 
 afterEach(({ task }) => {
@@ -38,7 +39,7 @@ describe('translate-titles', () => {
   })
 
   it('keeps the pasted title when the titles pipe reruns (idempotent)', async () => {
-    run('translation.ts', { pipeline: 'translateTitles', env: { MT_ONLY_CHAPTERS: '1,2' } })
+    run('04-translation.ts', { pipeline: 'translateTitles', env: { MT_ONLY_CHAPTERS: '1,2' } })
     const chapter1 = await readFile(join(RU_DIR, 'chapter1.md'), 'utf-8')
     expect(chapter1.split('\n')[0]).toBe('# слово 1: слово слово')
   })

@@ -16,9 +16,9 @@ function pipelineIds(runnable: unknown): string[] {
 beforeAll(async () => {
   vi.stubEnv('MT_LLM_TOOL', 'mock')
   vi.stubEnv('MT_ALLOW_MOCK', '1')
-  normalization = (await import('../pipelines/normalization.js')).default
-  preparation = (await import('../pipelines/preparation.js')).default
-  translation = (await import('../pipelines/translation.js')).default
+  normalization = (await import('../pipelines/01-normalization.js')).default
+  preparation = (await import('../pipelines/03-preparation.js')).default
+  translation = (await import('../pipelines/04-translation.js')).default
 })
 
 afterAll(() => {
@@ -31,10 +31,10 @@ describe('pipeline phases', () => {
       file.endsWith('.ts'),
     )
     expect(files.sort()).toEqual([
-      'filtering.ts',
-      'normalization.ts',
-      'preparation.ts',
-      'translation.ts',
+      '01-normalization.ts',
+      '02-filtering.ts',
+      '03-preparation.ts',
+      '04-translation.ts',
     ])
   })
 
@@ -55,7 +55,6 @@ describe('pipeline phases', () => {
       'practical-plan-chunks',
     ])
     expect(pipelineIds(translation)).toEqual([
-      'practical-plan-chunks',
       'practical-translate-chunks',
       'practical-translate-titles',
       'practical-assemble',

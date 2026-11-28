@@ -275,3 +275,12 @@ bump + `pnpm --filter=@mt/cli gen:skill`).
    second sample needs the same shape.
 3. `maxChars` default 12000 — confirm against the real `particle-ai/particle-1:free` context
    during T3 measurement (same method as T263's timing table).
+
+## Implementation correction (2026-11-28)
+
+T6 re-ran `planChunks` inside the translation process because the `chunks://body` buffer is
+process-local. That duplicated the preparation stage inside `translation.ts` and made the last
+phase split the book instead of translating prepared input. The shipped flow persists the plan:
+`planChunks` writes `chapters/schema/chunks/chapter<N>.jsonl` (one envelope per part) and
+`translateChunks` reads it through the `@chunks-plan` alias. The open question 1 is therefore
+settled in favour of preparation; translation has no splitter and no `planChunks` import.

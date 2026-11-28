@@ -17,7 +17,7 @@ beforeAll(async () => {
   for (const [number, title, body] of chapters) {
     await writeFileAt(join(RU_DIR, `chapter${number}.md`), `# ${title}\n\n${body}\n`)
   }
-  run('translation.ts', { pipeline: 'assemble' })
+  run('04-translation.ts', { pipeline: 'assemble' })
 }, 60_000)
 
 afterEach(({ task }) => {

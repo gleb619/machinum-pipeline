@@ -20,14 +20,15 @@ async function cleanup(): Promise<void> {
 beforeAll(async () => {
   await cleanup()
   const scoped = { MT_ONLY_CHAPTERS: '1,2' }
-  run('normalization.ts', { pipeline: 'extractEn', env: scoped })
-  run('preparation.ts', { pipeline: 'summary', env: scoped })
-  run('preparation.ts', { pipeline: 'glossary', env: scoped })
-  run('translation.ts', {
-    pipeline: 'chunks',
+  run('01-normalization.ts', { pipeline: 'extractEn', env: scoped })
+  run('03-preparation.ts', { pipeline: 'summary', env: scoped })
+  run('03-preparation.ts', { pipeline: 'glossary', env: scoped })
+  run('03-preparation.ts', { pipeline: 'planChunks', env: scoped })
+  run('04-translation.ts', {
+    pipeline: 'translateChunks',
     env: { ...scoped, MT_TRANSLATE_PROMPT_LOG: PROMPT_LOG },
   })
-  run('translation.ts', { pipeline: 'translateTitles', env: scoped })
+  run('04-translation.ts', { pipeline: 'translateTitles', env: scoped })
 }, 180_000)
 
 afterEach(({ task }) => {
@@ -102,8 +103,9 @@ describe('translate-chapters', () => {
 
   it('supports a retry after a bad mock reply', async () => {
     await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
-    run('translation.ts', {
-      pipeline: 'chunks',
+    run('03-preparation.ts', { pipeline: 'planChunks', env: { MT_ONLY_CHAPTERS: '1' } })
+    run('04-translation.ts', {
+      pipeline: 'translateChunks',
       env: {
         MT_ONLY_CHAPTERS: '1',
         MT_MOCK_FLAKY: '1',
@@ -117,9 +119,10 @@ describe('translate-chapters', () => {
 
   it('translates the whole book in block mode within the request budget', async () => {
     await clean(RU_DIR, PROMPT_LOG, EN_DIR, join(SAMPLE_DIR, '.mt'))
-    run('normalization.ts', { pipeline: 'extractEn', timeout: 120_000 })
-    run('translation.ts', {
-      pipeline: 'chunks',
+    run('01-normalization.ts', { pipeline: 'extractEn', timeout: 120_000 })
+    run('03-preparation.ts', { pipeline: 'planChunks', timeout: 120_000 })
+    run('04-translation.ts', {
+      pipeline: 'translateChunks',
       env: {
         MT_TRANSLATE_BLOCK_LINES: '40',
         MT_TRANSLATE_SLOTS: 'glossary',
@@ -140,8 +143,9 @@ describe('translate-chapters', () => {
 
   it('uses the mt.json body settings when the env is unset', async () => {
     await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
-    run('translation.ts', {
-      pipeline: 'chunks',
+    run('03-preparation.ts', { pipeline: 'planChunks', env: { MT_ONLY_CHAPTERS: '1' } })
+    run('04-translation.ts', {
+      pipeline: 'translateChunks',
       env: { MT_ONLY_CHAPTERS: '1' },
     })
     const runsDir = join(SAMPLE_DIR, '.mt', 'runs')
@@ -154,8 +158,9 @@ describe('translate-chapters', () => {
 
   it('warns once when the block size exceeds the measured safe size', async () => {
     await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
-    run('translation.ts', {
-      pipeline: 'chunks',
+    run('03-preparation.ts', { pipeline: 'planChunks', env: { MT_ONLY_CHAPTERS: '1' } })
+    run('04-translation.ts', {
+      pipeline: 'translateChunks',
       env: { MT_ONLY_CHAPTERS: '1', MT_TRANSLATE_BLOCK_LINES: '9' },
     })
     const runsDir = join(SAMPLE_DIR, '.mt', 'runs')
