@@ -2,7 +2,7 @@ import { rmSync } from 'node:fs'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ParsedUri, SourceContext } from '@mt/core'
+import type { ExchangeInput, ParsedUri, SourceContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import { createJsonlSource } from '../../src/jsonl.js'
 
@@ -20,12 +20,12 @@ describe('jsonl glob source', () => {
       query: {},
       fragment: '',
     }
-    const source = createJsonlSource(uri)
+    const source = createJsonlSource<string>(uri)
 
     const ctx = {
       run: { global: { project: { name: 'test', root: dir }, settings: {} } },
     } as SourceContext
-    const results: unknown[] = []
+    const results: ExchangeInput<string>[] = []
     for await (const env of source.start(ctx)) {
       results.push(env)
     }

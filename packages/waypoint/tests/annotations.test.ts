@@ -1,4 +1,4 @@
-import type { Annotation } from '@mt/core'
+import type { Annotation, IdAnnotation } from '@mt/core'
 import { annotationsOf, listAnnotations, registry, resetAnnotationRegistry } from '@mt/core'
 import { beforeEach, describe, expect, it } from 'vitest'
 import * as wp from '../src/index.js'
@@ -15,8 +15,10 @@ function exportedFactories(): Array<readonly [string, Factory]> {
     .map(([name, value]) => [name, value as Factory] as const)
 }
 
-function waypointAnnotation(target: object, name: string): Annotation {
-  const annotations = annotationsOf(target).filter((annotation) => annotation.kind === 'waypoint')
+function waypointAnnotation(target: object, name: string): IdAnnotation {
+  const annotations = annotationsOf(target).filter(
+    (annotation): annotation is IdAnnotation => annotation.kind === 'waypoint',
+  )
   expect(annotations, `${name} should have exactly one waypoint annotation`).toHaveLength(1)
   const [annotation] = annotations
   if (!annotation) throw new Error(`${name} has no waypoint annotation`)

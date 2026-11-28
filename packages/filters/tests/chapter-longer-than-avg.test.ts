@@ -131,11 +131,11 @@ describe('filter://chapter-longer-than-avg', () => {
   })
 
   it('contributes every member of a batch package to the average', async () => {
-    const pkg = toExchange({
+    const pkg = toExchange<unknown>({
       id: 'batch-1',
       item: [chapter(10), chapter(10), chapter(10), chapter(90)],
       items: [chapter(10), chapter(10), chapter(10), chapter(90)],
-    }) as Exchange<unknown>
+    })
     const { state } = await filterStream('filter://chapter-longer-than-avg', [pkg])
     expect(state).toEqual([pkg.item])
   })

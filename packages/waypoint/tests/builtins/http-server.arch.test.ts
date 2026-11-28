@@ -17,6 +17,7 @@ describe('UC-22 — HTTP Source (architectural)', () => {
       host: 'localhost:8080',
       path: '/ingest',
       query: { port: '9090' },
+      fragment: '',
     })
     expect(src).toHaveProperty('uri')
     expect(src).toHaveProperty('lifestyle')
@@ -38,6 +39,7 @@ describe('UC-22 — HTTP Source (architectural)', () => {
       host: 'localhost',
       path: '/path',
       query: {},
+      fragment: '',
     })
     // Port defaults to 8080 internally — source.uri preserves raw string
     expect(src.uri).toBe('http://localhost/path')

@@ -1,5 +1,13 @@
-import type { ParsedUri, SourceContext } from '@mt/core'
-import { createHttpSource } from '../../../waypoint/src/http-server.js'
+import type { ParsedUri, Source, SourceContext } from '@mt/core'
+
+type HttpSourceFactory = <T>(uri: ParsedUri) => Source<T>
+
+// Non-literal specifier: the child process (tsx) still loads the waypoint source, but TypeScript
+// must not pull `packages/waypoint/src` into the webui program (webui has no @mt/waypoint dep).
+const httpServerSpecifier = '../../../waypoint/src/http-server.ts'
+const { createHttpSource } = (await import(/* @vite-ignore */ httpServerSpecifier)) as {
+  createHttpSource: HttpSourceFactory
+}
 
 const parent = process.env.MT_INGEST_PARENT
 if (!parent) {

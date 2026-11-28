@@ -1,11 +1,10 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Exchange, TargetContext } from '@mt/core'
+import type { Exchange, ParsedUri, TargetContext } from '@mt/core'
 import { registry } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMdTarget } from '../../src/md.js'
-import type { ParsedUri } from '../../src/uri.js'
 
 import '../../src/md.js'
 
@@ -24,9 +23,11 @@ describe('md target — ?series=true', () => {
 
   const uri = (path: string, flag: 'true' | '1' = 'true'): ParsedUri => ({
     raw: `md://${path}?series=${flag}`,
+    scheme: 'md',
     host: path,
     path,
     query: { series: flag },
+    fragment: '',
   })
 
   beforeEach(() => {
@@ -50,7 +51,7 @@ describe('md target — ?series=true', () => {
     const filePath = join(tempDir, 'out.md')
     const target = createMdTarget<string>(uri(filePath))
     await target.open(ctx)
-    await target.write({ item: '# One\n---\n# Two', meta: {} }, ctx)
+    await target.write({ id: 'e1', item: '# One\n---\n# Two', meta: {}, variables: [] }, ctx)
     await target.close(ctx)
 
     expect(readFileSync(filePath, 'utf-8')).toBe('# One\n# Two\n')
@@ -63,7 +64,10 @@ describe('md target — ?series=true', () => {
       const target = createMdTarget<string>(uri(dir, flag))
       await target.open(ctx)
       // A shared chapterNum must not collapse the parts onto one filename.
-      await target.write({ item: '# One\n---\n# Two', meta: { chapterNum: 5 } }, ctx)
+      await target.write(
+        { id: 'e1', item: '# One\n---\n# Two', meta: { chapterNum: 5 }, variables: [] },
+        ctx,
+      )
       await target.close(ctx)
 
       expect(readFileSync(join(dir, 'chapter1.md'), 'utf-8')).toBe('# One')
@@ -79,10 +83,12 @@ describe('md target — ?series=true', () => {
     await expect(
       target.write(
         {
+          id: 'e1',
           item: '# One\n---\n# Two',
           meta: {
             mdOutputs: [{ name: 'intro', filename: 'intro.md', content: '# Intro' }],
           },
+          variables: [],
         },
         ctx,
       ),

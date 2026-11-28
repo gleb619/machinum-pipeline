@@ -180,7 +180,9 @@ describe('waypoint targets — incremental checkpoints', () => {
   it('console: checkpoint counts accepted envelopes', async () => {
     const chunks: string[] = []
     const target = createConsoleTarget<string>(makeUri('console://'), {
-      sink: (chunk) => chunks.push(chunk),
+      sink: (chunk) => {
+        chunks.push(chunk)
+      },
     })
     await target.open(ctx)
     await target.write(env('a'), ctx)

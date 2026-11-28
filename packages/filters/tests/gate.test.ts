@@ -131,7 +131,9 @@ describe('filter://gate', () => {
     })
 
     const seen: BusEvent[] = []
-    const unsubscribe = subscribeEvent(GATE_EVENT, (event) => seen.push(event))
+    const unsubscribe = subscribeEvent(GATE_EVENT, (event) => {
+      seen.push(event)
+    })
     const baseline = seen.length
     await decide(h, 'filter://gate/preprocess')
     unsubscribe()

@@ -9,6 +9,7 @@ import type {
   ParsedUri,
   RunEvent,
   SourceContext,
+  TargetContext,
 } from '@mt/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEventsSource, createEventsTarget } from '../../src/events.js'
@@ -102,7 +103,7 @@ describe('events scheme', () => {
         },
       },
       run: { logger: { info: () => {} } },
-    }
+    } as unknown as TargetContext
 
     const target = createEventsTarget(makeUri('events://test?only=done'))
     await target.open(ctx)
@@ -121,7 +122,7 @@ describe('events scheme', () => {
         },
       },
       run: { logger: { info } },
-    }
+    } as unknown as TargetContext
 
     const target = createEventsTarget(makeUri('events://lifecycle?only=done,failed'))
     await target.open(ctx)
@@ -144,7 +145,7 @@ describe('events scheme', () => {
         },
       },
       run: { logger: createConsoleLogger() },
-    }
+    } as unknown as TargetContext
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
 
     const target = createEventsTarget(makeUri('events://lifecycle?only=done,failed'))
@@ -180,7 +181,7 @@ describe('events scheme', () => {
     expect(events[0]?.item.type).toBe('custom-chan')
     expect(events[0]?.item.payload).toEqual({ hello: 'world' })
     expect(events[0]?.item.runId).toBe(runId)
-    expect(events[0]?.meta.eventName).toBe('custom-chan')
+    expect(events[0]?.meta?.eventName).toBe('custom-chan')
     expect(events[0]?.id).toContain('custom-chan')
   })
 

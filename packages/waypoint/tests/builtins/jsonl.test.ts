@@ -3,10 +3,9 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import * as readline from 'node:readline'
 import { Readable } from 'node:stream'
-import type { Envelope, SourceContext, TargetContext } from '@mt/core'
+import type { Envelope, ExchangeInput, ParsedUri, SourceContext } from '@mt/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createJsonlSource, createJsonlTarget } from '../../src/jsonl.js'
-import type { ParsedUri } from '../../src/uri.js'
 
 // Default to the real implementations; individual tests override with
 // mockReturnValue when they need to fake the filesystem.
@@ -65,9 +64,11 @@ describe('jsonl', () => {
 
     const uri: ParsedUri = {
       raw: 'jsonl://test.jsonl',
+      scheme: 'jsonl',
       host: 'test.jsonl',
       path: 'test.jsonl',
       query: {},
+      fragment: '',
     }
     const source = createJsonlSource(uri)
 
@@ -75,14 +76,14 @@ describe('jsonl', () => {
       run: {
         global: { project: { name: 'test', root: '/project' }, settings: {} },
       },
-    } as SourceContext
+    } as unknown as SourceContext
     const results = []
     for await (const env of source.start(ctx)) {
       results.push(env)
     }
 
     expect(results).toHaveLength(1)
-    expect(results[0].item).toBe('test')
+    expect(results[0]?.item).toBe('test')
   })
 
   it('stamps stable ids and keeps explicit id/variables from the line', async () => {
@@ -101,18 +102,25 @@ describe('jsonl', () => {
     vi.mocked(readline.createInterface).mockReturnValue(
       rlMock as unknown as ReturnType<typeof readline.createInterface>,
     )
-    const uri: ParsedUri = { raw: 'jsonl://t.jsonl', host: 't.jsonl', path: 't.jsonl', query: {} }
+    const uri: ParsedUri = {
+      raw: 'jsonl://t.jsonl',
+      scheme: 'jsonl',
+      host: 't.jsonl',
+      path: 't.jsonl',
+      query: {},
+      fragment: '',
+    }
     const ctx = {
       run: {
         global: { project: { name: 'test', root: '/project' }, settings: {} },
       },
-    } as SourceContext
+    } as unknown as SourceContext
     const out = []
     for await (const env of createJsonlSource(uri).start(ctx)) out.push(env)
     expect(out[0]?.id).toBe('/project/t.jsonl#0')
-    expect(out[0]?.variables.map((v) => v.name)).toEqual(['item'])
+    expect(out[0]?.variables?.map((v) => v.name)).toEqual(['item'])
     expect(out[1]?.id).toBe('custom')
-    expect(out[1]?.variables.filter((v) => v.name !== 'item')).toEqual(variables)
+    expect(out[1]?.variables?.filter((v) => v.name !== 'item')).toEqual(variables)
   })
 
   it('applies defaultFolder setting to bare filename', async () => {
@@ -132,9 +140,11 @@ describe('jsonl', () => {
 
     const uri: ParsedUri = {
       raw: 'jsonl://test.jsonl',
+      scheme: 'jsonl',
       host: 'test.jsonl',
       path: 'test.jsonl',
       query: {},
+      fragment: '',
     }
     const source = createJsonlSource(uri)
 
@@ -145,7 +155,7 @@ describe('jsonl', () => {
           settings: { 'waypoint.jsonl.defaultFolder': './custom/jsonl' },
         },
       },
-    } as SourceContext
+    } as unknown as SourceContext
 
     for await (const _ of source.start(ctx)) {
       // drain
@@ -174,9 +184,11 @@ describe('jsonl', () => {
 
     const uri: ParsedUri = {
       raw: 'jsonl://./data/test.jsonl',
+      scheme: 'jsonl',
       host: './data/test.jsonl',
       path: './data/test.jsonl',
       query: {},
+      fragment: '',
     }
     const source = createJsonlSource(uri)
 
@@ -187,7 +199,7 @@ describe('jsonl', () => {
           settings: { 'waypoint.jsonl.defaultFolder': './custom/jsonl' },
         },
       },
-    } as SourceContext
+    } as unknown as SourceContext
 
     for await (const _ of source.start(ctx)) {
       // drain
@@ -221,9 +233,11 @@ describe('jsonl', () => {
 
     const uri: ParsedUri = {
       raw: 'jsonl://out.jsonl',
+      scheme: 'jsonl',
       host: 'out.jsonl',
       path: 'out.jsonl',
       query: {},
+      fragment: '',
     }
     const target = createJsonlTarget(uri)
 
@@ -235,7 +249,7 @@ describe('jsonl', () => {
           settings: { 'waypoint.jsonl.defaultFolder': './custom/jsonl' },
         },
       },
-    } as SourceContext
+    } as unknown as SourceContext
 
     await target.open(ctx)
 
@@ -249,10 +263,17 @@ describe('jsonl', () => {
   describe('envelope validation', () => {
     const ctx = {
       run: { global: { project: { name: 'test', root: '/project' }, settings: {} } },
-    } as SourceContext
+    } as unknown as SourceContext
 
     function makeSource(file: string, query: Record<string, string> = {}) {
-      const uri: ParsedUri = { raw: `jsonl://${file}`, host: file, path: file, query }
+      const uri: ParsedUri = {
+        raw: `jsonl://${file}`,
+        scheme: 'jsonl',
+        host: file,
+        path: file,
+        query,
+        fragment: '',
+      }
       return createJsonlSource<string>(uri)
     }
 
@@ -285,25 +306,34 @@ describe('jsonl', () => {
       fs.writeFileSync(file, '{"item":"a"}\n{"item":"b","meta":{"lineId":"l2"}}\n')
 
       const source = makeSource(file)
-      const envelopes: Envelope<string>[] = []
+      const envelopes: ExchangeInput<string>[] = []
       for await (const env of source.start(ctx)) envelopes.push(env)
 
-      expect(envelopes[0].meta).toEqual({})
-      expect(envelopes[1].meta).toEqual({ lineId: 'l2' })
+      expect(envelopes[0]?.meta).toEqual({})
+      expect(envelopes[1]?.meta).toEqual({ lineId: 'l2' })
     })
   })
 
   describe('resume', () => {
     const ctx = {
       run: { global: { project: { name: 'test', root: '/project' }, settings: {} } },
-    } as SourceContext
+    } as unknown as SourceContext
 
     function makeSource(file: string, query: Record<string, string> = {}) {
-      const uri: ParsedUri = { raw: `jsonl://${file}`, host: file, path: file, query }
+      const uri: ParsedUri = {
+        raw: `jsonl://${file}`,
+        scheme: 'jsonl',
+        host: file,
+        path: file,
+        query,
+        fragment: '',
+      }
       return createJsonlSource<number>(uri)
     }
 
-    async function collectBatches(envs: AsyncIterable<Envelope<number>>): Promise<number[][]> {
+    async function collectBatches(
+      envs: AsyncIterable<ExchangeInput<number> | Envelope<number>>,
+    ): Promise<number[][]> {
       const out: number[][] = []
       for await (const env of envs) out.push(env.items ?? [env.item])
       return out
@@ -331,7 +361,9 @@ describe('jsonl', () => {
         [5, 6],
       ])
 
-      const resumeBatches = await collectBatches(source.resume(ctx, 2))
+      const resume = source.resume
+      if (!resume) throw new Error('jsonl source must support resume')
+      const resumeBatches = await collectBatches(resume(ctx, 2))
       expect(resumeBatches).toEqual(startBatches.slice(1))
     })
 
@@ -340,7 +372,9 @@ describe('jsonl', () => {
       fs.writeFileSync(file, '{"item":1}\n')
 
       const source = makeSource(file)
-      await expect(collectBatches(source.resume(ctx, 'not-a-number'))).rejects.toThrow(
+      const resume = source.resume
+      if (!resume) throw new Error('jsonl source must support resume')
+      await expect(collectBatches(resume(ctx, 'not-a-number'))).rejects.toThrow(
         'invalid jsonl cursor',
       )
     })

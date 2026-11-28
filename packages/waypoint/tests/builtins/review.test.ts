@@ -1,10 +1,9 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Envelope, TargetContext } from '@mt/core'
+import type { Envelope, ParsedUri, TargetContext } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createReviewTarget, renderGlossaryReview } from '../../src/review.js'
-import type { ParsedUri } from '../../src/uri.js'
 
 const ctx = { run: { global: { settings: {} } } } as TargetContext
 
@@ -33,7 +32,14 @@ const GLOSSARY = {
 }
 
 function makeUri(path: string): ParsedUri {
-  return { scheme: 'review', raw: `review://${path}`, host: '', path, query: {} }
+  return {
+    scheme: 'review',
+    raw: `review://${path}`,
+    host: '',
+    path,
+    query: {},
+    fragment: '',
+  }
 }
 
 describe('renderGlossaryReview', () => {
@@ -88,7 +94,12 @@ describe('review target', () => {
     const target = createReviewTarget(makeUri(file))
     await target.open(ctx)
     await target.write(
-      { item: 'unused', meta: { glossary: GLOSSARY, source: 'chapters/glossary.json' } },
+      {
+        id: 'e1',
+        item: 'unused',
+        meta: { glossary: GLOSSARY, source: 'chapters/glossary.json' },
+        variables: [],
+      },
       ctx,
     )
     await target.close(ctx)
@@ -111,9 +122,9 @@ describe('review target', () => {
   it('throws a clear error for envelopes without a glossary', async () => {
     const target = createReviewTarget(makeUri(join(dir, 'x.md')))
     await target.open(ctx)
-    await expect(target.write({ item: 'plain text', meta: {} }, ctx)).rejects.toThrow(
-      /expects a glossary envelope/,
-    )
+    await expect(
+      target.write({ id: 'e1', item: 'plain text', meta: {}, variables: [] }, ctx),
+    ).rejects.toThrow(/expects a glossary envelope/)
   })
 
   it('writes nothing when closed without a write', async () => {

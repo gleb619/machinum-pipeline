@@ -9,6 +9,10 @@ const ctx = {} as FilterContext
  */
 export function keeps(uri: string, item: unknown, id = 'ex-1'): boolean {
   const { filter, params } = resolveFilter(uri)
+  // Builtin predicates are stateless: only the `when` arm of the Filter union applies here.
+  if (!('when' in filter)) {
+    throw new Error(`builtin filter '${uri}' is not a stateless predicate`)
+  }
   const decision = filter.when(toExchange({ id, item }), params, ctx)
   if (typeof decision !== 'boolean') {
     throw new Error(`builtin filter '${uri}' did not return a synchronous boolean`)

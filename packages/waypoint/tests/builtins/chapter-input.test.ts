@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Envelope, ParsedUri, SourceContext } from '@mt/core'
+import type { Envelope, ExchangeInput, ParsedUri, SourceContext } from '@mt/core'
+import { toExchange } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createChapterInputSource } from '../../src/chapter-input.js'
 
@@ -24,9 +25,11 @@ function sourceCtx(env: Record<string, string> = {}): SourceContext {
   } as unknown as SourceContext
 }
 
-async function collect(iterable: AsyncIterable<Envelope<string>>): Promise<Envelope<string>[]> {
+async function collect(
+  iterable: AsyncIterable<ExchangeInput<string>>,
+): Promise<Envelope<string>[]> {
   const out: Envelope<string>[] = []
-  for await (const env of iterable) out.push(env)
+  for await (const env of iterable) out.push(toExchange(env))
   return out
 }
 

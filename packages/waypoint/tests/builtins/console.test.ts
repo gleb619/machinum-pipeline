@@ -78,7 +78,11 @@ describe('renderConsoleExchange', () => {
 describe('console target', () => {
   it('writes immediately through the injected sink', async () => {
     const chunks: string[] = []
-    const target = createConsoleTarget<string>(makeUri(), { sink: (chunk) => chunks.push(chunk) })
+    const target = createConsoleTarget<unknown>(makeUri(), {
+      sink: (chunk) => {
+        chunks.push(chunk)
+      },
+    })
 
     await target.open(ctx)
     await target.write(makeEnv({ item: 'first' }), ctx)
@@ -94,7 +98,7 @@ describe('console target', () => {
     const stdout = vi
       .spyOn(process.stdout, 'write')
       .mockImplementation((_chunk: string | Uint8Array) => true)
-    const target = createConsoleTarget<string>(makeUri({ stream: 'stderr' }))
+    const target = createConsoleTarget<unknown>(makeUri({ stream: 'stderr' }))
 
     await target.open(ctx)
     await target.write(makeEnv({ item: 'oops' }), ctx)
@@ -107,10 +111,12 @@ describe('console target', () => {
 
   it('lets factory options override URI query values', async () => {
     const chunks: string[] = []
-    const target = createConsoleTarget<string>(makeUri({ format: 'json', prefix: 'old ' }), {
+    const target = createConsoleTarget<unknown>(makeUri({ format: 'json', prefix: 'old ' }), {
       format: 'pretty',
       prefix: 'new ',
-      sink: (chunk) => chunks.push(chunk),
+      sink: (chunk) => {
+        chunks.push(chunk)
+      },
     })
 
     await target.write(makeEnv({ item: { a: 1 } }), ctx)

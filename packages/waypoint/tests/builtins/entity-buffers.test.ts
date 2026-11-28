@@ -1,8 +1,8 @@
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { BufferWriter, Envelope, GlobalContext, SourceContext } from '@mt/core'
-import { Runner, createExchange, definePipeline, registry } from '@mt/core'
+import type { BufferWriter, Envelope, ExchangeInput, GlobalContext, SourceContext } from '@mt/core'
+import { Runner, createExchange, definePipeline, registry, toExchange } from '@mt/core'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   ENTITY_BUFFER_SCHEMES,
@@ -15,9 +15,9 @@ const ctx = {
   run: { global: { project: { name: 'test', root: '/tmp' }, settings: {} } },
 } as unknown as SourceContext
 
-async function collect<T>(iterable: AsyncIterable<Envelope<T>>): Promise<Envelope<T>[]> {
+async function collect<T>(iterable: AsyncIterable<ExchangeInput<T>>): Promise<Envelope<T>[]> {
   const out: Envelope<T>[] = []
-  for await (const env of iterable) out.push(env)
+  for await (const env of iterable) out.push(toExchange(env))
   return out
 }
 
@@ -144,13 +144,18 @@ describe('entity buffer schemes', () => {
     fill(writer('words', 'isolated'), ['word'])
     fill(writer('paragraphs', 'isolated'), [])
     const ephemeral = createEphemeralTarget<string>({
+      scheme: 'ephemeral',
       raw: 'ephemeral://words',
       host: 'words',
       path: 'words',
       query: {},
+      fragment: '',
     })
     await ephemeral.open({} as never)
-    await ephemeral.write({ item: 'ephemeral-word', meta: {} }, {} as never)
+    await ephemeral.write(
+      { id: 'e1', item: 'ephemeral-word', meta: {}, variables: [] },
+      {} as never,
+    )
     await ephemeral.close({} as never)
 
     expect(await read('paragraphs://isolated')).toEqual([])

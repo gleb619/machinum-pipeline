@@ -17,6 +17,7 @@ describe('void (architectural)', () => {
       host: '',
       path: '',
       query: {},
+      fragment: '',
     })
     expect(tgt).toHaveProperty('uri')
     expect(tgt.uri).toBe('void://')

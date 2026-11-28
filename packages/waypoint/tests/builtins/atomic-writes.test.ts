@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { TargetContext } from '@mt/core'
+import type { Exchange, ExchangeMeta, TargetContext } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createChapterOutputTarget } from '../../src/chapter-output.js'
 import { createJsonlTarget } from '../../src/jsonl.js'
@@ -19,7 +19,15 @@ import '../../src/schema-doc.js'
  * duplicate lines into it.
  */
 function tmpFilesIn(dir: string): string[] {
-  return readdirSync(dir, { recursive: true }).filter((f) => String(f).includes('.tmp.'))
+  return readdirSync(dir, { recursive: true, encoding: 'utf-8' }).filter((f) => f.includes('.tmp.'))
+}
+
+let exchangeSeq = 0
+
+/** Full Exchange for a write: targets take `Exchange<T>`, so fill the required fields. */
+function env(item: string, meta: ExchangeMeta = {}): Exchange<string> {
+  exchangeSeq += 1
+  return { id: `e${exchangeSeq}`, item, meta, variables: [] }
 }
 
 describe('waypoint targets — atomic writes', () => {
@@ -53,7 +61,7 @@ describe('waypoint targets — atomic writes', () => {
       })
 
       await target.open(ctx)
-      await target.write({ item: '# Chapter 1', meta: {} }, ctx)
+      await target.write(env('# Chapter 1'), ctx)
 
       expect(existsSync(file)).toBe(false)
     })
@@ -70,8 +78,8 @@ describe('waypoint targets — atomic writes', () => {
       })
 
       await target.open(ctx)
-      await target.write({ item: '# Chapter 1', meta: {} }, ctx)
-      await target.write({ item: '# Chapter 2', meta: {} }, ctx)
+      await target.write(env('# Chapter 1'), ctx)
+      await target.write(env('# Chapter 2'), ctx)
       await target.close(ctx)
 
       expect(readFileSync(file, 'utf-8')).toBe('# Chapter 1\n# Chapter 2\n')
@@ -98,8 +106,8 @@ describe('waypoint targets — atomic writes', () => {
           },
         } as unknown as TargetContext
         await target.open(runCtx)
-        await target.write({ item: '# Chapter 1', meta: {} }, runCtx)
-        await target.write({ item: '# Chapter 2', meta: {} }, runCtx)
+        await target.write(env('# Chapter 1'), runCtx)
+        await target.write(env('# Chapter 2'), runCtx)
         await target.close(runCtx)
       }
 
@@ -121,7 +129,7 @@ describe('waypoint targets — atomic writes', () => {
         query: {},
       })
       await target.open(ctx)
-      await target.write({ item: '# fresh', meta: {} }, ctx)
+      await target.write(env('# fresh'), ctx)
       await target.close(ctx)
 
       expect(readFileSync(file, 'utf-8')).toBe('# fresh\n')
@@ -142,9 +150,9 @@ describe('waypoint targets — atomic writes', () => {
       })
 
       await target.open(ctx)
-      await target.write({ item: '# One', meta: { chapterNum: 1 } }, ctx)
+      await target.write(env('# One', { chapterNum: 1 }), ctx)
       await target.write(
-        { item: '# Two', meta: { mdOutputs: [{ subdir: '', filename: 'x.md', content: '# X' }] } },
+        env('# Two', { mdOutputs: [{ subdir: '', filename: 'x.md', content: '# X' }] }),
         ctx,
       )
       await target.close(ctx)
@@ -168,7 +176,7 @@ describe('waypoint targets — atomic writes', () => {
       })
 
       await target.open(ctx)
-      await target.write({ item: 'a', meta: {} }, ctx)
+      await target.write(env('a'), ctx)
 
       expect(existsSync(file)).toBe(false)
     })
@@ -185,8 +193,8 @@ describe('waypoint targets — atomic writes', () => {
       })
 
       await target.open(ctx)
-      await target.write({ item: 'a', meta: {} }, ctx)
-      await target.write({ item: 'b', meta: {} }, ctx)
+      await target.write(env('a'), ctx)
+      await target.write(env('b'), ctx)
       await target.close(ctx)
 
       const lines = readFileSync(file, 'utf-8').trim().split('\n')
@@ -220,7 +228,7 @@ describe('waypoint targets — atomic writes', () => {
           },
         } as unknown as TargetContext
         await target.open(runCtx)
-        await target.write({ item: 'a', meta: {} }, runCtx)
+        await target.write(env('a'), runCtx)
         await target.close(runCtx)
       }
 
@@ -242,7 +250,7 @@ describe('waypoint targets — atomic writes', () => {
       })
 
       await target.open(ctx)
-      await target.write({ item: '# One', meta: { lang: 'en', chapterNum: 1 } }, ctx)
+      await target.write(env('# One', { lang: 'en', chapterNum: 1 }), ctx)
       await target.close(ctx)
 
       expect(readFileSync(join(dir, 'en', 'chapter1.md'), 'utf-8')).toBe('# One')
@@ -261,8 +269,8 @@ describe('waypoint targets — atomic writes', () => {
       })
 
       await target.open(ctx)
-      await target.write({ item: '# One', meta: { chapterNum: 1 } }, ctx)
-      await target.write({ item: '# One rewritten', meta: { chapterNum: 1 } }, ctx)
+      await target.write(env('# One', { chapterNum: 1 }), ctx)
+      await target.write(env('# One rewritten', { chapterNum: 1 }), ctx)
       await target.close(ctx)
 
       expect(readFileSync(join(dir, 'chapter1.md'), 'utf-8')).toBe('# One rewritten')
@@ -282,7 +290,7 @@ describe('waypoint targets — atomic writes', () => {
       })
 
       await target.open(ctx)
-      await target.write({ item: '# Chapter One', meta: { chapterNum: 1 } }, ctx)
+      await target.write(env('# Chapter One', { chapterNum: 1 }), ctx)
       await target.close(ctx)
 
       const written = join(dir, 'chapter1.schema.md')

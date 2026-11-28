@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MockInstance } from 'vitest'
 import { handleMessage, startMcpServer } from '../src/server.js'
 
 describe('handleMessage', () => {
@@ -61,7 +62,7 @@ describe('handleMessage', () => {
 describe('resources/list error handling', () => {
   let projectRoot: string
   let output: string
-  let writeSpy: ReturnType<typeof vi.spyOn>
+  let writeSpy: MockInstance<typeof process.stdout.write>
 
   beforeEach(async () => {
     projectRoot = await mkdtemp(join(tmpdir(), 'mt-mcp-server-'))

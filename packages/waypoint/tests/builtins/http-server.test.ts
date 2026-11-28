@@ -58,7 +58,7 @@ describe('http-server', () => {
     const port = await getFreePort()
     const ctx = makeMockContext()
     const source = createHttpSource(makeUri(port))
-    const iterator = source.start(ctx as SourceContext)[Symbol.asyncIterator]()
+    const iterator = source.start(ctx as unknown as SourceContext)[Symbol.asyncIterator]()
 
     // Start the generator — it'll log the port then block waiting for an envelope
     const nextPromise = iterator.next()
@@ -92,7 +92,7 @@ describe('http-server', () => {
     const port = await getFreePort()
     const ctx = makeMockContext()
     const source = createHttpSource<{ id: number }>(makeUri(port))
-    const iterator = source.start(ctx as SourceContext)[Symbol.asyncIterator]()
+    const iterator = source.start(ctx as unknown as SourceContext)[Symbol.asyncIterator]()
     const nextPromise = iterator.next()
     await vi.waitFor(
       () => {
@@ -132,7 +132,7 @@ describe('http-server', () => {
     const port = await getFreePort()
     const ctx = makeMockContext()
     const source = createHttpSource(makeUri(port))
-    const iterator = source.start(ctx as SourceContext)[Symbol.asyncIterator]()
+    const iterator = source.start(ctx as unknown as SourceContext)[Symbol.asyncIterator]()
 
     // Fire and forget the generator — it'll log then block
     iterator.next().catch(() => {})
@@ -157,7 +157,7 @@ describe('http-server', () => {
     const port = await getFreePort()
     const ctx = makeMockContext()
     const source = createHttpSource(makeUri(port))
-    const iterator = source.start(ctx as SourceContext)[Symbol.asyncIterator]()
+    const iterator = source.start(ctx as unknown as SourceContext)[Symbol.asyncIterator]()
 
     iterator.next().catch(() => {})
     await vi.waitFor(
@@ -233,7 +233,7 @@ describe('http-server — /events fan-out', () => {
     const port = await getFreePort()
     const ctx = makeMockContext()
     const source = createHttpSource<{ id: number }>(makeUri(port))
-    const iterator = source.start(ctx as SourceContext)[Symbol.asyncIterator]()
+    const iterator = source.start(ctx as unknown as SourceContext)[Symbol.asyncIterator]()
 
     // Park the consumer: first envelope is delivered straight to this pending next()
     const first = iterator.next()
@@ -281,7 +281,7 @@ describe('http-server — /events fan-out', () => {
     const port = await getFreePort()
     const ctx = makeMockContext()
     const source = createHttpSource<{ id: number }>(makeUri(port))
-    const iterator = source.start(ctx as SourceContext)[Symbol.asyncIterator]()
+    const iterator = source.start(ctx as unknown as SourceContext)[Symbol.asyncIterator]()
     const first = iterator.next()
     await vi.waitFor(
       () => {
@@ -323,7 +323,7 @@ describe('http-server — shutdown with open SSE client', () => {
     const port = await getFreePort()
     const ctx = makeMockContext()
     const source = createHttpSource<{ id: number }>(makeUri(port, '/ingest', { count: '1' }))
-    const iterator = source.start(ctx as SourceContext)[Symbol.asyncIterator]()
+    const iterator = source.start(ctx as unknown as SourceContext)[Symbol.asyncIterator]()
 
     const first = iterator.next()
     await vi.waitFor(
@@ -371,7 +371,7 @@ describe('http-server — run lifecycle mirror', () => {
       },
     }
     const source = createHttpSource<{ id: number }>(makeUri(port, '/ingest', { count: '1' }))
-    const iterator = source.start(ctx as SourceContext)[Symbol.asyncIterator]()
+    const iterator = source.start(ctx as unknown as SourceContext)[Symbol.asyncIterator]()
 
     const first = iterator.next()
     await vi.waitFor(
@@ -443,7 +443,7 @@ describe('http-server — run lifecycle mirror', () => {
     const port = await getFreePort()
     const ctx = makeMockContext()
     const source = createHttpSource(makeUri(port, '/ingest', { count: '1' }))
-    const iterator = source.start(ctx as SourceContext)[Symbol.asyncIterator]()
+    const iterator = source.start(ctx as unknown as SourceContext)[Symbol.asyncIterator]()
     iterator.next().catch(() => {})
     await vi.waitFor(
       () => {
@@ -466,7 +466,7 @@ describe('http-server — ingest limits', () => {
     const port = await getFreePort()
     const ctx = makeMockContext()
     const source = createHttpSource(makeUri(port))
-    const iterator = source.start(ctx as SourceContext)[Symbol.asyncIterator]()
+    const iterator = source.start(ctx as unknown as SourceContext)[Symbol.asyncIterator]()
     iterator.next().catch(() => {})
     await vi.waitFor(
       () => {
@@ -499,7 +499,7 @@ describe('http-server — ingest limits', () => {
     const port = await getFreePort()
     const ctx = makeMockContext()
     const source = createHttpSource(makeUri(port, '/ingest', { maxBodyBytes: '64' }))
-    const iterator = source.start(ctx as SourceContext)[Symbol.asyncIterator]()
+    const iterator = source.start(ctx as unknown as SourceContext)[Symbol.asyncIterator]()
     iterator.next().catch(() => {})
     await vi.waitFor(
       () => {
@@ -527,7 +527,7 @@ describe('http-server — ingest limits', () => {
     const port = await getFreePort()
     const ctx = makeMockContext()
     const source = createHttpSource<{ id: number }>(makeUri(port, '/ingest', { maxBuffer: '2' }))
-    const iterator = source.start(ctx as SourceContext)[Symbol.asyncIterator]()
+    const iterator = source.start(ctx as unknown as SourceContext)[Symbol.asyncIterator]()
 
     const first = iterator.next()
     await vi.waitFor(

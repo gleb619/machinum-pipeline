@@ -15,8 +15,10 @@ describe('UC-21 — JSONL Source (architectural)', () => {
     const src = createJsonlSource({
       scheme: 'jsonl',
       raw: 'jsonl://./test.jsonl',
+      host: '',
       path: './test.jsonl',
       query: {},
+      fragment: '',
     })
     expect(src).toHaveProperty('uri')
     expect(src).toHaveProperty('lifestyle')
@@ -42,8 +44,10 @@ describe('UC-25 — JSONL Target (architectural)', () => {
     const tgt = createJsonlTarget({
       scheme: 'jsonl',
       raw: 'jsonl://./out.jsonl',
+      host: '',
       path: './out.jsonl',
       query: {},
+      fragment: '',
     })
     expect(tgt).toHaveProperty('uri')
     expect(tgt.uri).toBe('jsonl://./out.jsonl')

@@ -17,6 +17,7 @@ describe('range (architectural)', () => {
       host: '1..3',
       path: '',
       query: {},
+      fragment: '',
     })
     expect(src).toHaveProperty('uri')
     expect(src.uri).toBe('range://1..3')

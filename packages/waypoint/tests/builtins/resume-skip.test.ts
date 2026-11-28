@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Envelope, ParsedUri, SourceContext } from '@mt/core'
+import type { ExchangeInput, ParsedUri, SourceContext } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createChapterInputSource } from '../../src/chapter-input.js'
 import { createEphemeralSource, createEphemeralTarget } from '../../src/ephemeral.js'
@@ -13,15 +13,22 @@ const ctx = {
 } as unknown as SourceContext
 
 function ephemeralUri(name: string): ParsedUri {
-  return { raw: `ephemeral://${name}`, host: name, path: name, query: {} }
+  return {
+    raw: `ephemeral://${name}`,
+    scheme: 'ephemeral',
+    host: name,
+    path: name,
+    query: {},
+    fragment: '',
+  }
 }
 
 function fileUri(scheme: string, path: string): ParsedUri {
-  return { raw: `${scheme}://${path}`, host: path, path, query: {} }
+  return { raw: `${scheme}://${path}`, scheme, host: path, path, query: {}, fragment: '' }
 }
 
-async function collect<T>(iterable: AsyncIterable<Envelope<T>>): Promise<Envelope<T>[]> {
-  const out: Envelope<T>[] = []
+async function collect<T>(iterable: AsyncIterable<ExchangeInput<T>>): Promise<ExchangeInput<T>[]> {
+  const out: ExchangeInput<T>[] = []
   for await (const env of iterable) out.push(env)
   return out
 }
@@ -75,7 +82,7 @@ describe('resumable sources honor the resume cursor (T098)', () => {
     const tail = await collect(source.resume(ctx, 2))
     expect(tail).toHaveLength(1)
     expect(tail[0]?.item).toBe('# Ch 3')
-    expect(tail[0]?.meta.chapterNum).toBe(3)
+    expect(tail[0]?.meta?.chapterNum).toBe(3)
   })
 
   it('ephemeral:// source: resume(ctx, 2) yields only the tail after 2 envelopes', async () => {
@@ -83,9 +90,9 @@ describe('resumable sources honor the resume cursor (T098)', () => {
 
     const target = createEphemeralTarget<number>(bufferUri)
     await target.open({} as never)
-    await target.write({ item: 1, meta: {} }, {} as never)
-    await target.write({ item: 2, meta: {} }, {} as never)
-    await target.write({ item: 3, meta: {} }, {} as never)
+    await target.write({ id: 'e1', item: 1, meta: {}, variables: [] }, {} as never)
+    await target.write({ id: 'e2', item: 2, meta: {}, variables: [] }, {} as never)
+    await target.write({ id: 'e3', item: 3, meta: {}, variables: [] }, {} as never)
     await target.close({} as never)
 
     const source = createEphemeralSource<number>(bufferUri)

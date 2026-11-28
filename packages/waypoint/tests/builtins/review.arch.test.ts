@@ -17,6 +17,7 @@ describe('review (architectural)', () => {
       host: '',
       path: './out.md',
       query: {},
+      fragment: '',
     })
     expect(tgt).toHaveProperty('uri')
     expect(tgt.uri).toBe('review://./out.md')

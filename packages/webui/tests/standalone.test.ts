@@ -2,10 +2,23 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { ParsedUri, SourceContext } from '@mt/core'
+import type { ParsedUri, Source, SourceContext } from '@mt/core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createHttpSource } from '../../waypoint/src/http-server.js'
 import { type BackendHandle, startBackend } from '../server/standalone.js'
+
+type HttpSourceFactory = <T>(uri: ParsedUri) => Source<T>
+
+/**
+ * Non-literal specifier: Vitest still resolves and loads the waypoint source, but TypeScript must
+ * not pull `packages/waypoint/src` into the webui program (webui has no @mt/waypoint dependency).
+ */
+async function loadCreateHttpSource(): Promise<HttpSourceFactory> {
+  const specifier = '../../waypoint/src/http-server.ts'
+  const module = (await import(/* @vite-ignore */ specifier)) as {
+    createHttpSource: HttpSourceFactory
+  }
+  return module.createHttpSource
+}
 
 describe('standalone backend (h3 + node:http, no Nitro)', () => {
   let dir: string
@@ -93,6 +106,7 @@ describe('standalone backend (h3 + node:http, no Nitro)', () => {
     const ctx = {
       run: { runId: 'shared-run', global: { env: {} }, logger },
     } as unknown as SourceContext
+    const createHttpSource = await loadCreateHttpSource()
     const source = createHttpSource<{ id: number }>(uri)
     const iterator = source.start(ctx)[Symbol.asyncIterator]()
     const next = iterator.next()

@@ -1,13 +1,20 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { TargetContext } from '@mt/core'
+import type { Exchange, ExchangeMeta, ParsedUri, TargetContext } from '@mt/core'
 import { createConsoleLogger } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMdTarget } from '../../src/md.js'
-import type { ParsedUri } from '../../src/uri.js'
 
 import '../../src/md.js'
+
+let exchangeSeq = 0
+
+/** Build a full Exchange literal from the loose `{ item, meta }` shape the target reads. */
+function exchange<T>(input: { item: T; meta?: ExchangeMeta }): Exchange<T> {
+  exchangeSeq += 1
+  return { id: `e${exchangeSeq}`, item: input.item, meta: input.meta ?? {}, variables: [] }
+}
 
 describe('md target — mdOutputs intents', () => {
   let tempDir: string
@@ -15,9 +22,11 @@ describe('md target — mdOutputs intents', () => {
 
   const uri = (path = './chapters'): ParsedUri => ({
     raw: `md://${path}`,
+    scheme: 'md',
     host: path,
     path,
     query: {},
+    fragment: '',
   })
 
   beforeEach(() => {
@@ -38,10 +47,10 @@ describe('md target — mdOutputs intents', () => {
     const target = createMdTarget<string>(uri())
     await target.open(ctx)
     await target.write(
-      {
+      exchange({
         item: 'x',
         meta: { mdOutputs: [{ name: 'a', subdir: 'schema', filename: 'a.md', content: 'A' }] },
-      },
+      }),
       ctx,
     )
     await target.close(ctx)
@@ -53,7 +62,10 @@ describe('md target — mdOutputs intents', () => {
     const target = createMdTarget<string>(uri())
     await target.open(ctx)
     await target.write(
-      { item: 'x', meta: { mdOutputs: [{ name: 'a', filename: 'a.md', content: 'A' }] } },
+      exchange({
+        item: 'x',
+        meta: { mdOutputs: [{ name: 'a', filename: 'a.md', content: 'A' }] },
+      }),
       ctx,
     )
     await target.close(ctx)
@@ -76,10 +88,10 @@ describe('md target — mdOutputs intents', () => {
     const target = createMdTarget<string>(uri('chapters'))
     await target.open(ctx)
     await target.write(
-      {
+      exchange({
         item: 'x',
         meta: { mdOutputs: [{ name: 'a', subdir: 'schema', filename: 'a.md', content: 'A' }] },
-      },
+      }),
       ctx,
     )
     await target.close(ctx)
@@ -92,12 +104,12 @@ describe('md target — mdOutputs intents', () => {
     await target.open(ctx)
     await expect(
       target.write(
-        {
+        exchange({
           item: 'x',
           meta: {
             mdOutputs: [{ name: 'evil', subdir: '/etc', filename: 'a.md', content: 'A' }],
           },
-        },
+        }),
         ctx,
       ),
     ).rejects.toThrow(/subdir must be relative/)
@@ -108,12 +120,12 @@ describe('md target — mdOutputs intents', () => {
     await target.open(ctx)
     await expect(
       target.write(
-        {
+        exchange({
           item: 'x',
           meta: {
             mdOutputs: [{ name: 'evil', subdir: '../escape', filename: 'a.md', content: 'A' }],
           },
-        },
+        }),
         ctx,
       ),
     ).rejects.toThrow(/must not escape/)
@@ -124,12 +136,12 @@ describe('md target — mdOutputs intents', () => {
     await target.open(ctx)
     await expect(
       target.write(
-        {
+        exchange({
           item: 'x',
           meta: {
             mdOutputs: [{ name: 'evil', filename: '../a.md', content: 'A' }],
           },
-        },
+        }),
         ctx,
       ),
     ).rejects.toThrow(/filename must be a basename/)
@@ -139,10 +151,10 @@ describe('md target — mdOutputs intents', () => {
     const target = createMdTarget<string>(uri())
     await target.open(ctx)
     await target.write(
-      {
+      exchange({
         item: 'x',
         meta: { mdOutputs: [{ name: 'legacy', dir: 'legacy', filename: 'a.md', content: 'A' }] },
-      },
+      }),
       ctx,
     )
     await target.close(ctx)
@@ -162,7 +174,7 @@ describe('md target — mdOutputs intents', () => {
     const target = createMdTarget<string>(uri())
     await target.open(warnCtx)
     await target.write(
-      {
+      exchange({
         item: 'x',
         meta: {
           mdOutputs: [
@@ -170,7 +182,7 @@ describe('md target — mdOutputs intents', () => {
             { name: 'second', subdir: 'dup', filename: 'a.md', content: 'two' },
           ],
         },
-      },
+      }),
       warnCtx,
     )
     await target.close(warnCtx)
@@ -192,12 +204,12 @@ describe('md target — mdOutputs intents', () => {
 
     await expect(
       target.write(
-        {
+        exchange({
           item: '# Chapter',
           meta: {
             mdOutputs: [{ name: 'intro', filename: 'intro.md', content: '# Intro' }],
           },
-        },
+        }),
         ctx,
       ),
     ).rejects.toThrow(

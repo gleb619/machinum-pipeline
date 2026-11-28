@@ -1,12 +1,20 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ParsedUri, SourceContext, TargetContext } from '@mt/core'
+import type { Exchange, ExchangeMeta, ParsedUri, SourceContext, TargetContext } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createChapterInputSource } from '../../src/chapter-input.js'
 import { createChapterOutputTarget } from '../../src/chapter-output.js'
 import { createJsonlSource, createJsonlTarget } from '../../src/jsonl.js'
 import { createSchemaDocSource, createSchemaDocTarget } from '../../src/schema-doc.js'
+
+let exchangeSeq = 0
+
+/** Build a full Exchange literal from the loose `{ item, meta }` shape Sources/Targets read. */
+function exchange<T>(input: { item: T; meta?: ExchangeMeta }): Exchange<T> {
+  exchangeSeq += 1
+  return { id: `e${exchangeSeq}`, item: input.item, meta: input.meta ?? {}, variables: [] }
+}
 
 /**
  * T145 — relative waypoint paths anchor at `project.root`, never `process.cwd()`.
@@ -24,6 +32,7 @@ describe('waypoint paths resolve against project.root, not process.cwd()', () =>
     host: path,
     path,
     query: {},
+    fragment: '',
   })
 
   const ctx = (settings: Record<string, string> = {}) =>
@@ -62,7 +71,7 @@ describe('waypoint paths resolve against project.root, not process.cwd()', () =>
     const target = createJsonlTarget<string>(uri('jsonl', 'out.jsonl'))
     const c = ctx()
     await target.open(c)
-    await target.write({ item: 'x', meta: {} }, c)
+    await target.write(exchange({ item: 'x', meta: {} }), c)
     await target.close(c)
 
     // Payload persists only as the `item` variable (main dropped the top-level `item` field).
@@ -88,7 +97,7 @@ describe('waypoint paths resolve against project.root, not process.cwd()', () =>
     const target = createChapterOutputTarget<string>(uri('chapter', 'chapters'))
     const c = ctx()
     await target.open(c)
-    await target.write({ item: '# Ch 1', meta: { lang: 'en', chapterNum: 1 } }, c)
+    await target.write(exchange({ item: '# Ch 1', meta: { lang: 'en', chapterNum: 1 } }), c)
     await target.close(c)
 
     expect(readFileSync(join(projectRoot, 'chapters', 'en', 'chapter1.md'), 'utf-8')).toBe('# Ch 1')
@@ -113,7 +122,7 @@ describe('waypoint paths resolve against project.root, not process.cwd()', () =>
     const target = createSchemaDocTarget(uri('schema-doc', 'schema'))
     const c = ctx()
     await target.open(c)
-    await target.write({ item: '# Ch 1\n', meta: { chapterNum: 1, summary: 'Sum.' } }, c)
+    await target.write(exchange({ item: '# Ch 1\n', meta: { chapterNum: 1, summary: 'Sum.' } }), c)
     await target.close(c)
 
     expect(readFileSync(join(projectRoot, 'schema', 'chapter1.schema.md'), 'utf-8')).toContain(
@@ -144,7 +153,7 @@ describe('waypoint paths resolve against project.root, not process.cwd()', () =>
     const target = createJsonlTarget<string>(uri('jsonl', 'out.jsonl'))
     const c = ctx({ 'waypoint.jsonl.defaultFolder': 'sink' })
     await target.open(c)
-    await target.write({ item: 'x', meta: {} }, c)
+    await target.write(exchange({ item: 'x', meta: {} }), c)
     await target.close(c)
 
     expect(readFileSync(join(projectRoot, 'sink', 'out.jsonl'), 'utf-8')).toContain(

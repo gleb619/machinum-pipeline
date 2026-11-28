@@ -163,7 +163,10 @@ describe('router secrets', () => {
   })
 
   it('reads a store written, re-keyed and rotated by core (shared v3 format)', async () => {
-    const core = await import('../../core/src/secrets.js')
+    // Non-literal specifier: Vitest still resolves and loads the core source, but TypeScript
+    // must not pull `packages/core/src` into the router program (the router has zero @mt/* deps).
+    const coreSpecifier = '../../core/src/secrets.ts'
+    const core = await import(/* @vite-ignore */ coreSpecifier)
     const coreEnv = { MT_SECRETS_PATH: storePath, MT_SECRETS_PASSWORD: MASTER }
     const NEW = 'router-compat-new-master'
     await rm(storePath)

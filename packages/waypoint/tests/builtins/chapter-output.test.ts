@@ -9,12 +9,19 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { TargetContext } from '@mt/core'
+import type { Exchange, ExchangeMeta, ParsedUri, TargetContext } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createChapterOutputTarget } from '../../src/chapter-output.js'
-import type { ParsedUri } from '../../src/uri.js'
 
 import '../../src/chapter-output.js'
+
+let exchangeSeq = 0
+
+/** Full Exchange for a write: the target takes `Exchange<T>`, so fill the required fields. */
+function env(item: string, meta: ExchangeMeta = {}): Exchange<string> {
+  exchangeSeq += 1
+  return { id: `e${exchangeSeq}`, item, meta, variables: [] }
+}
 
 describe('chapter-output target — path validation', () => {
   let tempDir: string
@@ -22,10 +29,12 @@ describe('chapter-output target — path validation', () => {
   let ctx: TargetContext
 
   const uri = (query: Record<string, string> = {}): ParsedUri => ({
+    scheme: 'chapter',
     raw: `chapter://${baseDir}`,
     host: baseDir,
     path: baseDir,
     query,
+    fragment: '',
   })
 
   beforeEach(() => {
@@ -47,7 +56,7 @@ describe('chapter-output target — path validation', () => {
   it('writes <lang>/chapter<num>.md for valid meta', async () => {
     const target = createChapterOutputTarget<string>(uri())
     await target.open(ctx)
-    await target.write({ item: '# Глава 3', meta: { lang: 'ru', chapterNum: 3 } }, ctx)
+    await target.write(env('# Глава 3', { lang: 'ru', chapterNum: 3 }), ctx)
     await target.close(ctx)
 
     expect(readFileSync(join(baseDir, 'ru', 'chapter3.md'), 'utf-8')).toBe('# Глава 3')
@@ -56,7 +65,7 @@ describe('chapter-output target — path validation', () => {
   it('writes chapter<num>.md at the root when lang is absent', async () => {
     const target = createChapterOutputTarget<string>(uri())
     await target.open(ctx)
-    await target.write({ item: '# One', meta: {} }, ctx)
+    await target.write(env('# One'), ctx)
     await target.close(ctx)
 
     expect(readFileSync(join(baseDir, 'chapter1.md'), 'utf-8')).toBe('# One')
@@ -68,10 +77,9 @@ describe('chapter-output target — path validation', () => {
 
     await expect(
       target.write(
-        {
-          item: '# One',
-          meta: { mdOutputs: [{ name: 'intro', filename: 'intro.md', content: '# Intro' }] },
-        },
+        env('# One', {
+          mdOutputs: [{ name: 'intro', filename: 'intro.md', content: '# Intro' }],
+        }),
         ctx,
       ),
     ).rejects.toThrow(/mdOutputs intents \(intro\) are not supported/)
@@ -83,9 +91,9 @@ describe('chapter-output target — path validation', () => {
   it('rejects lang that escapes the target root', async () => {
     const target = createChapterOutputTarget<string>(uri())
     await target.open(ctx)
-    await expect(
-      target.write({ item: 'x', meta: { lang: '../x', chapterNum: 1 } }, ctx),
-    ).rejects.toThrow(/meta\.lang/)
+    await expect(target.write(env('x', { lang: '../x', chapterNum: 1 }), ctx)).rejects.toThrow(
+      /meta\.lang/,
+    )
 
     expect(readdirSync(baseDir)).toEqual([])
     expect(existsSync(join(tempDir, 'x'))).toBe(false)
@@ -94,9 +102,9 @@ describe('chapter-output target — path validation', () => {
   it('rejects lang containing a path separator', async () => {
     const target = createChapterOutputTarget<string>(uri())
     await target.open(ctx)
-    await expect(
-      target.write({ item: 'x', meta: { lang: 'a/b', chapterNum: 1 } }, ctx),
-    ).rejects.toThrow(/meta\.lang/)
+    await expect(target.write(env('x', { lang: 'a/b', chapterNum: 1 }), ctx)).rejects.toThrow(
+      /meta\.lang/,
+    )
 
     expect(readdirSync(baseDir)).toEqual([])
     expect(existsSync(join(baseDir, 'a'))).toBe(false)
@@ -105,9 +113,9 @@ describe('chapter-output target — path validation', () => {
   it('rejects a string chapterNum that escapes via the filename', async () => {
     const target = createChapterOutputTarget<string>(uri())
     await target.open(ctx)
-    await expect(
-      target.write({ item: 'x', meta: { chapterNum: '1/../../x' } }, ctx),
-    ).rejects.toThrow(/meta\.chapterNum/)
+    await expect(target.write(env('x', { chapterNum: '1/../../x' }), ctx)).rejects.toThrow(
+      /meta\.chapterNum/,
+    )
 
     expect(readdirSync(baseDir)).toEqual([])
     expect(existsSync(join(tempDir, 'x.md'))).toBe(false)
@@ -116,7 +124,7 @@ describe('chapter-output target — path validation', () => {
   it('rejects a negative chapterNum', async () => {
     const target = createChapterOutputTarget<string>(uri())
     await target.open(ctx)
-    await expect(target.write({ item: 'x', meta: { chapterNum: -1 } }, ctx)).rejects.toThrow(
+    await expect(target.write(env('x', { chapterNum: -1 }), ctx)).rejects.toThrow(
       /meta\.chapterNum/,
     )
 
@@ -126,7 +134,7 @@ describe('chapter-output target — path validation', () => {
   it('rejects a non-integer chapterNum', async () => {
     const target = createChapterOutputTarget<string>(uri())
     await target.open(ctx)
-    await expect(target.write({ item: 'x', meta: { chapterNum: 1.5 } }, ctx)).rejects.toThrow(
+    await expect(target.write(env('x', { chapterNum: 1.5 }), ctx)).rejects.toThrow(
       /meta\.chapterNum/,
     )
 
@@ -136,9 +144,9 @@ describe('chapter-output target — path validation', () => {
   it('rejects a NaN chapterNum', async () => {
     const target = createChapterOutputTarget<string>(uri())
     await target.open(ctx)
-    await expect(
-      target.write({ item: 'x', meta: { chapterNum: Number.NaN } }, ctx),
-    ).rejects.toThrow(/meta\.chapterNum/)
+    await expect(target.write(env('x', { chapterNum: Number.NaN }), ctx)).rejects.toThrow(
+      /meta\.chapterNum/,
+    )
 
     expect(readdirSync(baseDir)).toEqual([])
   })
@@ -157,7 +165,7 @@ describe('chapter-output target — path validation', () => {
     expect(readdirSync(join(baseDir, 'ru')).sort()).toEqual(['notes.md'])
     expect(existsSync(join(baseDir, 'schema', 'chapter1.schema.md'))).toBe(true)
 
-    await target.write({ item: '# One', meta: { chapterNum: 1 } }, ctx)
+    await target.write(env('# One', { chapterNum: 1 }), ctx)
     await target.close(ctx)
     expect(readFileSync(join(baseDir, 'chapter1.md'), 'utf-8')).toBe('# One')
   })

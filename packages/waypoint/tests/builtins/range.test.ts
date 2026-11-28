@@ -1,18 +1,26 @@
-import type { Envelope, SourceContext } from '@mt/core'
+import type { ExchangeInput, ParsedUri, SourceContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import { createRangeSource } from '../../src/range.js'
-import type { ParsedUri } from '../../src/uri.js'
 
 const ctx = { run: { global: { settings: {} } } } as SourceContext
 
 function makeSource(raw: string, query: Record<string, string> = {}) {
   const hostAndPath = raw.replace(/^range:\/\//, '')
-  const uri: ParsedUri = { scheme: 'range', raw, host: hostAndPath, path: '', query }
+  const uri: ParsedUri = {
+    scheme: 'range',
+    raw,
+    host: hostAndPath,
+    path: '',
+    query,
+    fragment: '',
+  }
   return createRangeSource(uri)
 }
 
-async function collect(envs: AsyncIterable<Envelope<number>>): Promise<Envelope<number>[]> {
-  const out: Envelope<number>[] = []
+async function collect(
+  envs: AsyncIterable<ExchangeInput<number>>,
+): Promise<ExchangeInput<number>[]> {
+  const out: ExchangeInput<number>[] = []
   for await (const env of envs) out.push(env)
   return out
 }
@@ -53,7 +61,7 @@ describe('range source', () => {
     const envelopes = await collect(source.start(ctx))
 
     expect(envelopes).toHaveLength(1)
-    expect(envelopes[0].item).toBe(0)
+    expect(envelopes[0]?.item).toBe(0)
   })
 
   it('emits a single envelope for 3..3', async () => {
@@ -61,7 +69,7 @@ describe('range source', () => {
     const envelopes = await collect(source.start(ctx))
 
     expect(envelopes).toHaveLength(1)
-    expect(envelopes[0].item).toBe(3)
+    expect(envelopes[0]?.item).toBe(3)
   })
 
   it('throws on missing ".." separator', () => {
@@ -98,7 +106,9 @@ describe('range source', () => {
     it('skips exactly N envelopes (cursor=4 → starts at 5th)', async () => {
       const source = makeSource('range://1..10')
       const startItems = (await collect(source.start(ctx))).map((env) => env.item)
-      const resumeItems = (await collect(source.resume(ctx, 4))).map((env) => env.item)
+      const resume = source.resume
+      if (!resume) throw new Error('range source must support resume')
+      const resumeItems = (await collect(resume(ctx, 4))).map((env) => env.item)
 
       expect(resumeItems).toEqual(startItems.slice(4))
       expect(resumeItems[0]).toBe(5)
@@ -106,7 +116,9 @@ describe('range source', () => {
 
     it('non-number cursor skips nothing', async () => {
       const source = makeSource('range://1..5')
-      const envelopes = await collect(source.resume(ctx, 'not-a-number'))
+      const resume = source.resume
+      if (!resume) throw new Error('range source must support resume')
+      const envelopes = await collect(resume(ctx, 'not-a-number'))
 
       expect(envelopes.map((env) => env.item)).toEqual([1, 2, 3, 4, 5])
     })

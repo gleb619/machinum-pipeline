@@ -47,8 +47,10 @@ describe('http-server — shared listener', () => {
     const secondCtx = makeMockContext()
     const first = createHttpSource<{ id: number }>(makeUri(port, '/ingest-one'))
     const second = createHttpSource<{ id: number }>(makeUri(port, '/ingest-two'))
-    const firstIterator = first.start(firstCtx as SourceContext)[Symbol.asyncIterator]()
-    const secondIterator = second.start(secondCtx as SourceContext)[Symbol.asyncIterator]()
+    const firstIterator = first.start(firstCtx as unknown as SourceContext)[Symbol.asyncIterator]()
+    const secondIterator = second
+      .start(secondCtx as unknown as SourceContext)
+      [Symbol.asyncIterator]()
 
     const firstNext = firstIterator.next()
     const secondNext = secondIterator.next()
@@ -85,7 +87,9 @@ describe('http-server — shared listener', () => {
   it('rejects an ingest path under /api/* when the source opens', async () => {
     const port = await getFreePort()
     const source = createHttpSource(makeUri(port, '/api/ingest'))
-    const iterator = source.start(makeMockContext() as SourceContext)[Symbol.asyncIterator]()
+    const iterator = source
+      .start(makeMockContext() as unknown as SourceContext)
+      [Symbol.asyncIterator]()
     await expect(iterator.next()).rejects.toThrow(/collides with the \/api\/\* admin namespace/)
   })
 
@@ -94,7 +98,7 @@ describe('http-server — shared listener', () => {
     const first = createHttpSource(makeUri(port, '/ingest'))
     const second = createHttpSource(makeUri(port, '/ingest'))
     const firstCtx = makeMockContext()
-    const firstIterator = first.start(firstCtx as SourceContext)[Symbol.asyncIterator]()
+    const firstIterator = first.start(firstCtx as unknown as SourceContext)[Symbol.asyncIterator]()
     firstIterator.next().catch(() => {})
     await vi.waitFor(
       () => {
@@ -103,7 +107,9 @@ describe('http-server — shared listener', () => {
       { timeout: 3000, interval: 20 },
     )
 
-    const secondIterator = second.start(makeMockContext() as SourceContext)[Symbol.asyncIterator]()
+    const secondIterator = second
+      .start(makeMockContext() as unknown as SourceContext)
+      [Symbol.asyncIterator]()
     await expect(secondIterator.next()).rejects.toThrow(/already registered/)
     await fetch(`http://127.0.0.1:${port}/ingest`, {
       method: 'POST',
@@ -119,7 +125,9 @@ describe('http-server — shared listener', () => {
 
     try {
       const source = createHttpSource(makeUri(port, '/ingest'))
-      const iterator = source.start(makeMockContext() as SourceContext)[Symbol.asyncIterator]()
+      const iterator = source
+        .start(makeMockContext() as unknown as SourceContext)
+        [Symbol.asyncIterator]()
       await expect(iterator.next()).rejects.toThrow(
         new RegExp(`127\\.0\\.0\\.1:${port}.*EADDRINUSE`),
       )

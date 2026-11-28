@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Envelope, ParsedUri, SourceContext, TargetContext } from '@mt/core'
+import type { ExchangeInput, ParsedUri, SourceContext, TargetContext } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createSchemaDocSource, createSchemaDocTarget } from '../../src/schema-doc.js'
 
@@ -15,9 +15,11 @@ describe('schema-doc:// source reads a directory of chapter docs (T212)', () => 
 
   const uri = (path: string): ParsedUri => ({
     raw: `schema-doc://${path}`,
+    scheme: 'schema-doc',
     host: path,
     path,
     query: {},
+    fragment: '',
   })
 
   const ctx = () =>
@@ -36,12 +38,22 @@ describe('schema-doc:// source reads a directory of chapter docs (T212)', () => 
   async function writeChapter(chapterNum: number, summary: string): Promise<void> {
     const target = createSchemaDocTarget(uri('schema'))
     await target.open(ctx())
-    await target.write({ item: `# Chapter ${chapterNum}\n`, meta: { chapterNum, summary } }, ctx())
+    await target.write(
+      {
+        id: `chapter-${chapterNum}`,
+        item: `# Chapter ${chapterNum}\n`,
+        meta: { chapterNum, summary },
+        variables: [],
+      },
+      ctx(),
+    )
     await target.close(ctx())
   }
 
-  async function collect<T>(iterable: AsyncIterable<Envelope<T>>): Promise<Envelope<T>[]> {
-    const out: Envelope<T>[] = []
+  async function collect<T>(
+    iterable: AsyncIterable<ExchangeInput<T>>,
+  ): Promise<ExchangeInput<T>[]> {
+    const out: ExchangeInput<T>[] = []
     for await (const env of iterable) out.push(env)
     return out
   }

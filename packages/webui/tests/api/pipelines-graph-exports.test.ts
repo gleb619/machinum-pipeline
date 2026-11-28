@@ -9,7 +9,7 @@ interface GraphBody {
   declared: string
   pipelines: Array<{
     name: string
-    nodes: Array<{ kind: string; uri?: string }>
+    nodes: Array<{ kind: string; name: string; uri?: string }>
     edges: Array<{ source: string; target: string }>
   }>
 }
@@ -27,7 +27,7 @@ describe('GET /api/pipelines/graph explains every exported runnable', () => {
     // import @mt/waypoint, so the fixture's event endpoints need stubs here.
     registry.registerSource('events', (uri) => ({
       uri: uri.raw,
-      lifestyle: 'live',
+      lifestyle: 'resumable',
       async *start() {},
     }))
     registry.registerTarget('emit', (uri) => ({
@@ -46,7 +46,7 @@ describe('GET /api/pipelines/graph explains every exported runnable', () => {
 
 const input = {
   uri: 'mock://in',
-  lifestyle: 'replay',
+  lifestyle: 'resumable',
   async *start() {
     yield { item: 'one' }
   },

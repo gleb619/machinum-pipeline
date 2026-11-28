@@ -5,7 +5,7 @@ import type { Source, Target } from '@mt/core'
 // import this fixture from any process.
 const input: Source<string> = {
   uri: 'mock://in',
-  lifestyle: 'replay',
+  lifestyle: 'resumable',
   async *start() {
     yield { item: 'one' }
   },

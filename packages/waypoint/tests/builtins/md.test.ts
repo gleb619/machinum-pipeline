@@ -1,11 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Exchange, SourceContext } from '@mt/core'
+import type { Exchange, ParsedUri, SourceContext } from '@mt/core'
 import { registry } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMdSource } from '../../src/md.js'
-import type { ParsedUri } from '../../src/uri.js'
 
 import '../../src/md.js'
 
@@ -28,9 +27,11 @@ describe('md source', () => {
 
     const uri: ParsedUri = {
       raw: `md://${filePath}`,
+      scheme: 'md',
       host: filePath,
       path: filePath,
       query: {},
+      fragment: '',
     }
 
     const source = createMdSource(uri)
@@ -52,9 +53,11 @@ describe('md source', () => {
 
     const uri: ParsedUri = {
       raw: `md://${filePath}`,
+      scheme: 'md',
       host: filePath,
       path: filePath,
       query: {},
+      fragment: '',
     }
 
     const source = createMdSource(uri)
@@ -80,9 +83,11 @@ describe('md source', () => {
 
     const uri: ParsedUri = {
       raw: `md://${tempDir}`,
+      scheme: 'md',
       host: tempDir,
       path: tempDir,
       query: {},
+      fragment: '',
     }
 
     const source = createMdSource(uri)
@@ -95,7 +100,7 @@ describe('md source', () => {
     }
 
     expect(results).toHaveLength(3)
-    expect(results.map((r) => r.meta.filePath).sort()).toEqual([
+    expect(results.map((r) => r.meta?.filePath).sort()).toEqual([
       join(tempDir, 'docs', 'guides', 'advanced.md'),
       join(tempDir, 'docs', 'guides', 'getting-started.md'),
       join(tempDir, 'intro.md'),
@@ -119,9 +124,11 @@ describe('md source — ?split=', () => {
 
   const uri = (path: string, split?: string): ParsedUri => ({
     raw: `md://${path}${split ? `?split=${split}` : ''}`,
+    scheme: 'md',
     host: path,
     path,
     query: split ? { split } : {},
+    fragment: '',
   })
 
   const sourceCtx = (): SourceContext =>
@@ -162,8 +169,8 @@ describe('md source — ?split=', () => {
         `md:${filePath}.1`,
         `md:${filePath}.2`,
       ])
-      expect(results.every((env) => env.meta.filePath === filePath)).toBe(true)
-      expect(results.every((env) => env.meta.parentId === `md:${filePath}`)).toBe(true)
+      expect(results.every((env) => env.meta?.filePath === filePath)).toBe(true)
+      expect(results.every((env) => env.meta?.parentId === `md:${filePath}`)).toBe(true)
     },
   )
 

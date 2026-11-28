@@ -1,12 +1,19 @@
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { SourceContext, TargetContext } from '@mt/core'
+import type { Exchange, ExchangeMeta, ParsedUri, SourceContext, TargetContext } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMdTarget } from '../../src/md.js'
-import type { ParsedUri } from '../../src/uri.js'
 
 import '../../src/md.js'
+
+let exchangeSeq = 0
+
+/** Build a full Exchange literal from the loose `{ item, meta }` shape the target reads. */
+function exchange<T>(input: { item: T; meta?: ExchangeMeta }): Exchange<T> {
+  exchangeSeq += 1
+  return { id: `e${exchangeSeq}`, item: input.item, meta: input.meta ?? {}, variables: [] }
+}
 
 describe('md target', () => {
   let tempDir: string
@@ -24,9 +31,11 @@ describe('md target', () => {
   it('should append markdown content to file', async () => {
     const uri: ParsedUri = {
       raw: `md://${filePath}`,
+      scheme: 'md',
       host: filePath,
       path: filePath,
       query: {},
+      fragment: '',
     }
 
     const target = createMdTarget(uri)
@@ -34,8 +43,8 @@ describe('md target', () => {
       run: { global: { project: { name: 'test', root: tempDir }, settings: {} } },
     } as unknown as SourceContext
     await target.open(ctx)
-    await target.write({ item: '# Line 1', meta: {} }, ctx)
-    await target.write({ item: '# Line 2', meta: {} }, ctx)
+    await target.write(exchange({ item: '# Line 1', meta: {} }), ctx)
+    await target.write(exchange({ item: '# Line 2', meta: {} }), ctx)
     await target.close(ctx)
 
     const content = readFileSync(filePath, 'utf-8')
@@ -45,16 +54,18 @@ describe('md target', () => {
   it('should throw if write is called before open', async () => {
     const uri: ParsedUri = {
       raw: `md://${filePath}`,
+      scheme: 'md',
       host: filePath,
       path: filePath,
       query: {},
+      fragment: '',
     }
 
     const target = createMdTarget(uri)
     const ctx = {
       run: { global: { project: { name: 'test', root: tempDir }, settings: {} } },
     } as unknown as SourceContext
-    await expect(target.write({ item: 'x', meta: {} }, ctx)).rejects.toThrow(
+    await expect(target.write(exchange({ item: 'x', meta: {} }), ctx)).rejects.toThrow(
       'Target not opened. Call open() before write().',
     )
   })
@@ -63,9 +74,11 @@ describe('md target', () => {
     const dir = join(tempDir, 'output')
     const uri: ParsedUri = {
       raw: `md://${dir}`,
+      scheme: 'md',
       host: dir,
       path: dir,
       query: {},
+      fragment: '',
     }
 
     const target = createMdTarget(uri)
@@ -73,8 +86,8 @@ describe('md target', () => {
       run: { global: { project: { name: 'test', root: tempDir }, settings: {} } },
     } as unknown as SourceContext
     await target.open(ctx)
-    await target.write({ item: '# Chapter 1', meta: {} }, ctx)
-    await target.write({ item: '# Chapter 2', meta: {} }, ctx)
+    await target.write(exchange({ item: '# Chapter 1', meta: {} }), ctx)
+    await target.write(exchange({ item: '# Chapter 2', meta: {} }), ctx)
     await target.close(ctx)
 
     expect(readFileSync(join(dir, 'chapter1.md'), 'utf-8')).toBe('# Chapter 1')
@@ -85,9 +98,11 @@ describe('md target', () => {
     const dir = join(tempDir, 'logged')
     const uri: ParsedUri = {
       raw: `md://${dir}`,
+      scheme: 'md',
       host: dir,
       path: dir,
       query: {},
+      fragment: '',
     }
 
     const info = vi.fn()
@@ -99,8 +114,8 @@ describe('md target', () => {
       },
     } as unknown as TargetContext
     await target.open(ctx)
-    await target.write({ item: '# One', meta: {} }, ctx)
-    await target.write({ item: '# Two', meta: {} }, ctx)
+    await target.write(exchange({ item: '# One', meta: {} }), ctx)
+    await target.write(exchange({ item: '# Two', meta: {} }), ctx)
     await target.close(ctx)
 
     expect(info).toHaveBeenCalledWith(`md target 'md://${dir}' wrote 2 file(s) under ${dir}`)
@@ -110,9 +125,11 @@ describe('md target', () => {
     const dir = join(tempDir, 'output')
     const uri: ParsedUri = {
       raw: `md://${dir}`,
+      scheme: 'md',
       host: dir,
       path: dir,
       query: {},
+      fragment: '',
     }
 
     const target = createMdTarget(uri)
@@ -120,8 +137,8 @@ describe('md target', () => {
       run: { global: { project: { name: 'test', root: tempDir }, settings: {} } },
     } as unknown as SourceContext
     await target.open(ctx)
-    await target.write({ item: '# First', meta: { chapterNum: 5 } }, ctx)
-    await target.write({ item: '# Second', meta: { chapter: 10 } }, ctx)
+    await target.write(exchange({ item: '# First', meta: { chapterNum: 5 } }), ctx)
+    await target.write(exchange({ item: '# Second', meta: { chapter: 10 } }), ctx)
     await target.close(ctx)
 
     expect(readFileSync(join(dir, 'chapter5.md'), 'utf-8')).toBe('# First')
@@ -132,9 +149,11 @@ describe('md target', () => {
     const baseDir = join(tempDir, 'chapters')
     const uri: ParsedUri = {
       raw: `md://${baseDir}`,
+      scheme: 'md',
       host: baseDir,
       path: baseDir,
       query: {},
+      fragment: '',
     }
 
     const target = createMdTarget(uri)
@@ -143,7 +162,7 @@ describe('md target', () => {
     } as unknown as SourceContext
     await target.open(ctx)
     await target.write(
-      {
+      exchange({
         item: 'should be ignored',
         meta: {
           mdOutputs: [
@@ -151,7 +170,7 @@ describe('md target', () => {
             { name: 'outro', subdir: '', filename: 'outro.md', content: '# Custom Outro' },
           ],
         },
-      },
+      }),
       ctx,
     )
     await target.close(ctx)
@@ -168,9 +187,11 @@ describe('md target — chapter number validation', () => {
 
   const uri = (path: string): ParsedUri => ({
     raw: `md://${path}`,
+    scheme: 'md',
     host: path,
     path,
     query: {},
+    fragment: '',
   })
 
   beforeEach(() => {
@@ -192,7 +213,7 @@ describe('md target — chapter number validation', () => {
     const target = createMdTarget<string>(uri(dir))
     await target.open(ctx)
     await expect(
-      target.write({ item: 'x', meta: { chapterNum: 'a/../../outside/pwned' } }, ctx),
+      target.write(exchange({ item: 'x', meta: { chapterNum: 'a/../../outside/pwned' } }), ctx),
     ).rejects.toThrow(/meta\.chapterNum/)
     await target.close(ctx)
 
@@ -204,8 +225,8 @@ describe('md target — chapter number validation', () => {
     const dir = join(tempDir, 'zero')
     const target = createMdTarget<string>(uri(dir))
     await target.open(ctx)
-    await target.write({ item: '# Zero', meta: { chapterNum: 0 } }, ctx)
-    await target.write({ item: '# One', meta: {} }, ctx)
+    await target.write(exchange({ item: '# Zero', meta: { chapterNum: 0 } }), ctx)
+    await target.write(exchange({ item: '# One', meta: {} }), ctx)
     await target.close(ctx)
 
     expect(readFileSync(join(dir, 'chapter0.md'), 'utf-8')).toBe('# Zero')
@@ -216,10 +237,10 @@ describe('md target — chapter number validation', () => {
     const dir = join(tempDir, 'dup')
     const target = createMdTarget<string>(uri(dir))
     await target.open(ctx)
-    await target.write({ item: '# First', meta: { chapterNum: 7 } }, ctx)
-    await expect(target.write({ item: '# Second', meta: { chapterNum: 7 } }, ctx)).rejects.toThrow(
-      /duplicate chapter numbers/,
-    )
+    await target.write(exchange({ item: '# First', meta: { chapterNum: 7 } }), ctx)
+    await expect(
+      target.write(exchange({ item: '# Second', meta: { chapterNum: 7 } }), ctx),
+    ).rejects.toThrow(/duplicate chapter numbers/)
     await target.close(ctx)
 
     expect(readFileSync(join(dir, 'chapter7.md'), 'utf-8')).toBe('# First')
@@ -234,7 +255,7 @@ describe('md target — chapter number validation', () => {
     const dir = join(tempDir, 'invalid')
     const target = createMdTarget<string>(uri(dir))
     await target.open(ctx)
-    await expect(target.write({ item: 'x', meta: { chapterNum } }, ctx)).rejects.toThrow(
+    await expect(target.write(exchange({ item: 'x', meta: { chapterNum } }), ctx)).rejects.toThrow(
       /meta\.chapterNum must be a non-negative integer/,
     )
     await target.close(ctx)
@@ -246,8 +267,8 @@ describe('md target — chapter number validation', () => {
     const dir = join(tempDir, 'legacy')
     const target = createMdTarget<string>(uri(dir))
     await target.open(ctx)
-    await target.write({ item: '# Legacy', meta: { chapter: 4 } }, ctx)
-    await expect(target.write({ item: 'x', meta: { chapter: -2 } }, ctx)).rejects.toThrow(
+    await target.write(exchange({ item: '# Legacy', meta: { chapter: 4 } }), ctx)
+    await expect(target.write(exchange({ item: 'x', meta: { chapter: -2 } }), ctx)).rejects.toThrow(
       /meta\.chapter must be a non-negative integer/,
     )
     await target.close(ctx)
@@ -259,8 +280,8 @@ describe('md target — chapter number validation', () => {
     const dir = join(tempDir, 'views')
     const target = createMdTarget<string>(uri(dir))
     await target.open(ctx)
-    await target.write({ item: '# Counts', meta: { chapter: '1-counts' } }, ctx)
-    await target.write({ item: '# Commas', meta: { chapter: '1-commas' } }, ctx)
+    await target.write(exchange({ item: '# Counts', meta: { chapter: '1-counts' } }), ctx)
+    await target.write(exchange({ item: '# Commas', meta: { chapter: '1-commas' } }), ctx)
     await target.close(ctx)
 
     expect(readFileSync(join(dir, 'chapter1-counts.md'), 'utf-8')).toBe('# Counts')
@@ -275,7 +296,7 @@ describe('md target — chapter number validation', () => {
     const dir = join(tempDir, 'routes')
     const target = createMdTarget<string>(uri(dir))
     await target.open(ctx)
-    await expect(target.write({ item: 'x', meta: { chapter } }, ctx)).rejects.toThrow(
+    await expect(target.write(exchange({ item: 'x', meta: { chapter } }), ctx)).rejects.toThrow(
       /meta\.chapter must be/,
     )
     await target.close(ctx)
@@ -306,7 +327,14 @@ describe('md target — file mode sidecar lifecycle', () => {
   })
 
   const openFileTarget = async () => {
-    const uri: ParsedUri = { raw: `md://${filePath}`, host: filePath, path: filePath, query: {} }
+    const uri: ParsedUri = {
+      raw: `md://${filePath}`,
+      scheme: 'md',
+      host: filePath,
+      path: filePath,
+      query: {},
+      fragment: '',
+    }
     const target = createMdTarget<string>(uri)
     await target.open(ctx)
     return target
@@ -314,7 +342,7 @@ describe('md target — file mode sidecar lifecycle', () => {
 
   it('removes the offsets sidecar on close after a checkpoint', async () => {
     const target = await openFileTarget()
-    await target.write({ item: '# One', meta: {} }, ctx)
+    await target.write(exchange({ item: '# One', meta: {} }), ctx)
     await target.checkpoint?.({ run: ctx.run })
     await target.close(ctx)
 
@@ -323,7 +351,7 @@ describe('md target — file mode sidecar lifecycle', () => {
 
   it('a checkpoint racing close never leaves an orphaned sidecar', async () => {
     const target = await openFileTarget()
-    await target.write({ item: '# One', meta: {} }, ctx)
+    await target.write(exchange({ item: '# One', meta: {} }), ctx)
     // The runner clamps cursors from a scheduled persist while close() commits: the
     // checkpoint promise is deliberately not awaited before close, so its sidecar
     // write interleaves with the unlink. close() must win.
@@ -336,7 +364,7 @@ describe('md target — file mode sidecar lifecycle', () => {
 
   it('a checkpoint arriving after close started skips the sidecar write', async () => {
     const target = await openFileTarget()
-    await target.write({ item: '# One', meta: {} }, ctx)
+    await target.write(exchange({ item: '# One', meta: {} }), ctx)
     const closed = target.close(ctx)
     const late = target.checkpoint?.({ run: ctx.run })
     await closed

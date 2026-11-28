@@ -15,7 +15,7 @@ function sha256(data: Buffer): string {
   return createHash('sha256').update(data).digest('hex')
 }
 
-function encodeFrames(frames: readonly Frame[]): Uint8Array {
+function encodeFrames(frames: readonly Frame[]): Uint8Array<ArrayBuffer> {
   const chunks: Buffer[] = []
   for (const frame of frames) {
     const body = frame.data ?? Buffer.alloc(0)

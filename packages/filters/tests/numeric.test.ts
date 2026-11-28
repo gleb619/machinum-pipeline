@@ -130,6 +130,7 @@ describe('numeric filter params', () => {
 
   it('throws when a predicate is called without its coerced param', () => {
     const { filter } = resolveFilter('filter://gt/5')
+    if (!('when' in filter)) throw new Error('gt must be a stateless predicate')
     const ex = { id: 'ex-1', item: 10, meta: {}, variables: [] }
     expect(() => filter.when(ex, {}, {} as never)).toThrow(/parameter 'n' must be a number/)
   })

@@ -6,7 +6,7 @@ import {
   parseExplainTarget,
 } from '../../server/utils/explain-target.js'
 
-const RETRY = { max: 3, backoffMs: 1000, strategy: 'exp' }
+const RETRY = { max: 3, backoffMs: 1000, strategy: 'exp' as const }
 
 function stepOf(index: number): ExplainedStep {
   return {

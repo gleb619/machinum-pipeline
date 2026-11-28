@@ -77,13 +77,15 @@ describe('emit target', () => {
   it('publishes the item by default and counts the envelope', async () => {
     const channel = uniqueChannel('default')
     const received: BusEvent[] = []
-    const off = subscribeEvent(channel, (event) => received.push(event))
+    const off = subscribeEvent(channel, (event) => {
+      received.push(event)
+    })
 
     const target = createEmitTarget(makeUri(`emit://${channel}`))
     await target.open(ctx)
     await target.write(makeEnv(), ctx)
     await target.write(makeEnv({ id: 'ex-2', item: 'bye' }), ctx)
-    expect(await target.checkpoint()).toBe(2)
+    expect(await target.checkpoint?.(ctx)).toBe(2)
     await target.close(ctx)
     off()
 
@@ -106,7 +108,9 @@ describe('emit target', () => {
     async ({ mode, overrides, expected }) => {
       const channel = uniqueChannel(mode)
       const received: BusEvent[] = []
-      const off = subscribeEvent(channel, (event) => received.push(event))
+      const off = subscribeEvent(channel, (event) => {
+        received.push(event)
+      })
 
       const target = createEmitTarget(makeUri(`emit://${channel}?payload=${mode}`))
       await target.write(makeEnv(overrides), ctx)
@@ -124,7 +128,14 @@ describe('emit target', () => {
 
   it('rejects an empty channel', () => {
     expect(() =>
-      createEmitTarget({ scheme: 'emit', raw: 'emit://', host: '', path: '', query: {} }),
+      createEmitTarget({
+        scheme: 'emit',
+        raw: 'emit://',
+        host: '',
+        path: '',
+        query: {},
+        fragment: '',
+      }),
     ).toThrow('emit:// requires a channel name')
   })
 
@@ -179,6 +190,6 @@ describe('emit target end to end', () => {
       { chapter: 1, title: 'One' },
       { chapter: 2, title: 'Two' },
     ])
-    expect(events[0]?.meta.eventName).toBe(channel)
+    expect(events[0]?.meta?.eventName).toBe(channel)
   })
 })

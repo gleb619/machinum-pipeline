@@ -33,6 +33,7 @@ describe('filter://matches', () => {
 
   it('rejects an invalid regular expression loudly', () => {
     const { filter, params } = resolveFilter('filter://matches/%28')
+    if (!('when' in filter)) throw new Error('matches must be a stateless predicate')
     const ex = { id: 'ex-1', item: 'text', meta: {}, variables: [] }
     expect(() => filter.when(ex, params, {} as FilterContext)).toThrow(/invalid regular expression/)
   })

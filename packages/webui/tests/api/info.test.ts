@@ -88,7 +88,12 @@ describe('GET /api/info', () => {
         runs: { total: number; byState: Record<string, number>; latest: { runId: string } | null }
         runList: Array<{ runId: string; state: string; durationMs: number }>
       }
-      secrets: { envFile: string; envFilePresent: boolean; vaultPresent: boolean }
+      secrets: {
+        envFile: string
+        envFilePresent: boolean
+        vaultPresent: boolean
+        masterKey: 'project' | 'user' | 'default'
+      }
       runtime: { node: string; platform: string; arch: string }
       warnings: string[]
     }

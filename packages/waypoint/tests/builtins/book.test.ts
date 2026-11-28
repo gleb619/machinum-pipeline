@@ -22,7 +22,7 @@ const DOC: BookDoc = {
 }
 
 function tmpFilesIn(dir: string): string[] {
-  return readdirSync(dir, { recursive: true }).filter((f) => String(f).includes('.tmp.'))
+  return readdirSync(dir, { recursive: true, encoding: 'utf-8' }).filter((f) => f.includes('.tmp.'))
 }
 
 describe('book:// target', () => {

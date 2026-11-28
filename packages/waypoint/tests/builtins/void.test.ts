@@ -1,12 +1,18 @@
-import type { Envelope, TargetContext } from '@mt/core'
+import type { Envelope, ParsedUri, TargetContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
-import type { ParsedUri } from '../../src/uri.js'
 import { createVoidTarget } from '../../src/void.js'
 
 const ctx = { run: { global: { settings: {} } } } as TargetContext
 
 function makeTarget(): ReturnType<typeof createVoidTarget> {
-  const uri: ParsedUri = { scheme: 'void', raw: 'void://', host: '', path: '', query: {} }
+  const uri: ParsedUri = {
+    scheme: 'void',
+    raw: 'void://',
+    host: '',
+    path: '',
+    query: {},
+    fragment: '',
+  }
   return createVoidTarget(uri)
 }
 
@@ -16,7 +22,7 @@ describe('void target', () => {
 
     await expect(target.open(ctx)).resolves.toBeUndefined()
     await expect(
-      target.write({ item: 'anything', meta: { some: 'meta' } }, ctx),
+      target.write({ id: 'e1', item: 'anything', meta: { some: 'meta' }, variables: [] }, ctx),
     ).resolves.toBeUndefined()
     await expect(target.close(ctx)).resolves.toBeUndefined()
   })
