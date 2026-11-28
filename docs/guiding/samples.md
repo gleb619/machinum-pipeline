@@ -230,6 +230,17 @@ sizes, run statuses and timings.
 Generated artefacts (`chapters/`, `runs/`, `reports/`, `out/`) are machine output, so they sit
 outside the lint scope.
 
+`sample2-practical` guards what `pnpm run cleanup` deletes: it refuses while a run holds
+`.mt/run.lock` (`cleanup: a run is writing this project …; stop it first`), and once an assembled
+book (`chapters/book/`), translations (`chapters/ru/`) or `runs/` backups exist it prints the file
+count of every target and exits 1 until you add `--force`. `--dry-run` prints that same blast
+radius and removes nothing; `--keep-glossary` additionally preserves the human-approved
+`chapters/glossary.json`; `--root <dir>` cleans another checkout. `runs/` and
+`chapters/names.json` are never targets — the frozen backups are the only evidence of past runs
+and the names table is hand-edited — so no flag erases them, and an unknown flag is an error
+rather than a silent no-op. `sample1-tutorial` deletes only its own demo output, so its `cleanup`
+stays a plain `rm -rf`.
+
 ## Comparing two runs
 
 `pnpm run book` runs the whole chain, records wall time per stage in `runs/<label>/timings.json`

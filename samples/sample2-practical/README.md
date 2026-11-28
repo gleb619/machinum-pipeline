@@ -217,8 +217,16 @@ chapters/
 ## How to clean up
 
 ```bash
-pnpm run cleanup
+pnpm run cleanup                              # counts every target, then refuses if anything is worth keeping
+pnpm run cleanup -- --dry-run                 # print the blast radius, delete nothing
+pnpm run cleanup -- --force                   # remove the generated artefacts
+pnpm run cleanup -- --keep-glossary --force   # also preserve chapters/glossary.json
 ```
+
+The script never deletes `runs/` (the backups are the only evidence of past runs) or
+`chapters/names.json`, and it refuses outright while a live run holds `.mt/run.lock` — a lock left
+by a crashed run is ignored. Without `--force` it exits 1 once `chapters/book/`, `chapters/ru/` or
+`runs/` hold files, after printing the file count of every target it would have taken.
 
 ## How the tests work
 

@@ -31,7 +31,7 @@
     "compare": "tsx scripts/compare-runs.ts",
     "info": "mt info",
     "example": "pnpm run runner",
-    "cleanup": "rm -rf chapters/en chapters/ru chapters/schema chapters/book chapters/filtered chapters/prepared chapters/titles.json chapters/glossary.json .mt .mt-translate-prompts.jsonl",
+    "cleanup": "tsx scripts/cleanup.ts",
     "lint": "biome check .",
     "test": "vitest run --no-file-parallelism",
     "typecheck": "tsc -p . --noEmit"
