@@ -125,6 +125,14 @@ const WORD = /[\p{L}\p{N}]+/gu
 const METADATA_RESIDUE = /<\/?(?:terms|result)\b[^>]*>/i
 
 const VOWELS = new Set([...'аеёиоуыэюя'])
+/**
+ * Noun/adjective case endings used by the glossary adherence matcher. Longest first;
+ * deliberately no `ия` so a drifting name (`Надия`) does not collapse onto `Надя`.
+ */
+const MATCH_ENDINGS = (
+  'ами ями ыми ими ого его ому ему ая яя ое ее ые ие ый ий ой ей ом ем ' +
+  'ам ям ах ях ую юю ых их ым им а я у ю е и ы о ь й'
+).split(' ')
 const NAME_ENDINGS = [
   'ой',
   'ей',
@@ -156,17 +164,6 @@ function count(re: RegExp, text: string): number {
   return text.match(re)?.length ?? 0
 }
 
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
-/** Count whole Cyrillic-word occurrences of `phrase` in `text` (case-insensitive). */
-function countPhrase(text: string, phrase: string): number {
-  if (phrase === '') return 0
-  const re = new RegExp(`(?<![\\u0400-\\u04ff])${escapeRegExp(phrase)}(?![\\u0400-\\u04ff])`, 'giu')
-  return text.match(re)?.length ?? 0
-}
-
 /** Strip a Russian case ending to get the shared stem; `Надя` and `Нади` both yield `Над`. */
 function russianStem(form: string): string {
   for (const ending of NAME_ENDINGS) {
@@ -181,6 +178,46 @@ function russianStem(form: string): string {
 function inflections(form: string): string[] {
   const stem = russianStem(form)
   return NAME_ENDINGS.map((ending) => stem + ending)
+}
+
+/** Stem used for inflected-form matching; keeps stems shorter than three letters whole. */
+function matchStem(word: string): string {
+  const lower = word.toLowerCase()
+  for (const ending of MATCH_ENDINGS) {
+    const keep = lower.length - ending.length
+    if (lower.endsWith(ending) && keep >= 3) return lower.slice(0, keep)
+  }
+  return lower
+}
+
+function cyrillicWords(text: string): string[] {
+  return (text.match(CYRILLIC_WORD) ?? []).map((word) => word.toLowerCase())
+}
+
+/** Count contiguous phrase occurrences where each word is exact or shares a stem. */
+function countInflectedPhrase(text: string, phrase: string): number {
+  const wanted = cyrillicWords(phrase)
+  if (wanted.length === 0) return 0
+  const tokens = cyrillicWords(text)
+  let count = 0
+  for (let start = 0; start <= tokens.length - wanted.length; ) {
+    let matched = true
+    for (let offset = 0; offset < wanted.length; offset++) {
+      const token = tokens[start + offset] ?? ''
+      const form = wanted[offset] ?? ''
+      if (token !== form && matchStem(token) !== matchStem(form)) {
+        matched = false
+        break
+      }
+    }
+    if (matched) {
+      count++
+      start += wanted.length
+    } else {
+      start++
+    }
+  }
+  return count
 }
 
 function levenshtein(a: string, b: string): number {
@@ -262,9 +299,10 @@ function glossaryScore(text: string, glossary: Glossary | undefined): number | n
   for (const token of formTokens) {
     for (const form of inflections(token)) correct.add(form)
   }
+  const stems = new Set([...formTokens].map(matchStem))
 
   let pinned = 0
-  for (const phrase of new Set(phrases)) pinned += countPhrase(text, phrase)
+  for (const phrase of new Set(phrases)) pinned += countInflectedPhrase(text, phrase)
 
   const lowercaseSeen = new Set<string>()
   const tokens = text.match(CYRILLIC_WORD) ?? []
@@ -275,7 +313,7 @@ function glossaryScore(text: string, glossary: Glossary | undefined): number | n
   let variants = 0
   for (const raw of tokens) {
     const token = raw.toLowerCase()
-    if (token.length < 4 || correct.has(token)) continue
+    if (token.length < 4 || correct.has(token) || stems.has(matchStem(token))) continue
     if (!/[А-ЯЁ]/.test(raw[0] ?? '')) continue
     if (lowercaseSeen.has(token)) continue
     if ([...formTokens].some((form) => isNameVariant(token, form))) variants++

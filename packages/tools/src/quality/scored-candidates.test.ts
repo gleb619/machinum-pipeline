@@ -115,6 +115,38 @@ describe('soft scoring', () => {
     expect(pinnedScore.score).toBeGreaterThan(driftScore.score)
   })
 
+  it('counts an inflected glossary form as a pinned hit', () => {
+    const source = 'The bag lay by the door. Nadya arrived.'
+    const mixedGlossary: Glossary = {
+      terms: [
+        {
+          id: 'bag',
+          term: 'bag',
+          type: 'item',
+          count: 1,
+          firstChapter: 1,
+          ru: 'Сумка',
+          aliases: [],
+        },
+        {
+          id: 'nadya',
+          term: 'Nadya',
+          type: 'character',
+          count: 1,
+          firstChapter: 1,
+          ru: 'Надя',
+          aliases: [],
+        },
+      ],
+    }
+    const scored = scoreCandidate(candidate('inflected', 'Сумки лежали у двери. Надия пришла.'), {
+      stage: 'translate',
+      source,
+      glossary: mixedGlossary,
+    })
+    expect(scored.components.glossary).toBe(0.5)
+  })
+
   it('penalises repetition without rejecting the reply', () => {
     const monotone =
       'Мара открыла дверь. Мара открыла дверь. Мара открыла дверь. Мара открыла дверь. Мара открыла дверь. Мара открыла дверь. Мара открыла дверь.'

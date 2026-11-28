@@ -29,6 +29,16 @@ describe('glossaryHits', () => {
   it('all terms when en omitted; partial hit', () => {
     expect(glossaryHits('Вейра', g)).toBe(0.5)
   })
+  it('counts inflected RU forms as hits', () => {
+    expect(glossaryHits('Она несла сумки.', { Bag: 'Сумка' }, 'She carried a bag.')).toBe(1)
+    expect(
+      glossaryHits('Он пел в бледном хоре.', { 'Pale Choir': 'Бледный Хор' }, 'The Pale Choir.'),
+    ).toBe(1)
+    expect(glossaryHits('sumki', { bag: 'sumka' }, 'bag')).toBe(1)
+  })
+  it('does not match an unrelated word sharing a prefix', () => {
+    expect(glossaryHits('Большая сумма.', { Bag: 'Сумка' }, 'The bag.')).toBe(0)
+  })
   it('1 when no term applies', () => {
     expect(glossaryHits('текст', g, 'nothing here')).toBe(1)
   })

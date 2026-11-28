@@ -21,15 +21,70 @@ export function paragraphParityExact(en: string, ru: string): boolean {
   return splitLines(en).length === splitLines(ru).length
 }
 
-/** Share of glossary terms (present in `en`) whose RU form appears in `ru` (case-insensitive). */
+const WORD = /\p{L}+/gu
+
+/**
+ * Russian case/plural endings used for stem-aware glossary matching. Longest first so
+ * `сумкой` strips `ой` rather than only `й`. A stem shorter than three letters is kept
+ * whole, which avoids collapsing short unrelated words (`он` / `она`).
+ */
+const RU_ENDINGS = (
+  'ами ями ыми ими ого его ому ему ая яя ое ее ые ие ый ий ой ей ом ем ' +
+  'ам ям ах ях ую юю ых их ым им а я у ю е и ы о ь й'
+).split(' ')
+
+/** Latin fallback for romanised fixtures (`sumka` / `sumki`). */
+const LATIN_ENDINGS = ['ies', 'es', 's', 'a', 'i', 'u', 'y', 'e', 'o']
+
+function stem(word: string): string {
+  const lower = word.toLowerCase()
+  const endings = /[а-яё]/i.test(lower) ? RU_ENDINGS : LATIN_ENDINGS
+  for (const ending of endings) {
+    const keep = lower.length - ending.length
+    if (lower.endsWith(ending) && keep >= 3) return lower.slice(0, keep)
+  }
+  return lower
+}
+
+function words(text: string): string[] {
+  return text.match(WORD)?.map((word) => word.toLowerCase()) ?? []
+}
+
+/** Exact form or a shared stem (`сумка` / `сумки`, `бледный хор` / `бледного хора`). */
+function sameForm(a: string, b: string): boolean {
+  if (a === b) return true
+  return stem(a) === stem(b)
+}
+
+/** True when a contiguous occurrence of the phrase appears in any inflected form. */
+function hasPhraseForm(text: string, phrase: string): boolean {
+  const wanted = words(phrase)
+  if (wanted.length === 0) return false
+  const tokens = words(text)
+  for (let start = 0; start <= tokens.length - wanted.length; start++) {
+    let matched = true
+    for (let offset = 0; offset < wanted.length; offset++) {
+      if (!sameForm(tokens[start + offset] ?? '', wanted[offset] ?? '')) {
+        matched = false
+        break
+      }
+    }
+    if (matched) return true
+  }
+  return false
+}
+
+/**
+ * Share of glossary terms (present in `en`) whose RU form or an inflected form of it
+ * appears in `ru` (case-insensitive, stem-aware).
+ */
 export function glossaryHits(ru: string, glossary: Record<string, string>, en?: string): number {
-  const lowRu = ru.toLowerCase()
   const lowEn = en?.toLowerCase()
   const terms = Object.entries(glossary).filter(([term]) =>
     lowEn === undefined ? true : lowEn.includes(term.toLowerCase()),
   )
   if (terms.length === 0) return 1
-  const hit = terms.filter(([, tr]) => lowRu.includes(tr.toLowerCase())).length
+  const hit = terms.filter(([, tr]) => hasPhraseForm(ru, tr)).length
   return hit / terms.length
 }
 
