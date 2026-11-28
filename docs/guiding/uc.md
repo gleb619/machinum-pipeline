@@ -24,7 +24,7 @@
 | UC015 | Auto-checkpoint at step boundary            | —          | [sample1-tutorial](../../samples/sample1-tutorial/tests/pipe06-stop-resume.test.ts) (resume from checkpoint tree) |
 | UC016 | Recover from crash                          | —          | [sample1-tutorial](../../samples/sample1-tutorial/tests/pipe06-crash.test.ts) (SIGKILL mid-run → `mt resume` from the durable cursor, every item written once) |
 | UC017 | Retry failing step                          | —          | [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe08-translate-mock.ts) (line-parity retry), [sample2-practical](../../samples/sample2-practical/mt.json) (`defaults.retry`) |
-| UC018 | Skip item on error (`skip-item`)            | —          | — |
+| UC018 | Skip item on error (`skip-item`)            | —          | [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe14-error-policies.ts) (`skipItemPipeline` default, `failRunPipeline` for the contrast) |
 | UC019 | Route failures to dead-letter               | —          | — |
 | UC020 | Cache tool outputs                          | —          | [sample2-practical](../../samples/sample2-practical/mt.json) (`settings["llm.cache"]`) |
 | UC021 | Consume from JSONL Source                   | —          | [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe02-waypoints.ts), [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe04-forks.ts), [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe03-tools-multitool.ts) |

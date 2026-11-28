@@ -19,6 +19,7 @@
     "runner:10": "bash demo/secrets.sh",
     "runner:12": "NODE_OPTIONS='--import tsx' mt run ./pipelines/pipe12-filters.ts",
     "runner:13": "NODE_OPTIONS='--import tsx' mt run ./pipelines/pipe13-slots.ts",
+    "runner:14": "NODE_OPTIONS='--import tsx' mt run ./pipelines/pipe14-error-policies.ts",
     "runner": "tsx run-all.ts",
     "simulate": "tsx simulate-book1.ts",
     "info": "mt info",
