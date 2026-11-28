@@ -1,4 +1,4 @@
-import { category, defineTool, tool, useCase } from '@mt/core'
+import { category, defineStage, defineTool, tool, useCase, wrap } from '@mt/core'
 import { setVariable, withItem } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import type { Heading, Paragraph, Root, RootContent, Text } from 'mdast'
@@ -59,6 +59,42 @@ export function recordToMarkdown(input: ToMarkdownInput): string {
 // Pipeline tool
 // ---------------------------------------------------------------------------
 
+/** Stage payload after `normalize`: a legacy string body is already structured input. */
+type MarkdownNormalized = { env: Exchange<ToMarkdownInput>; input: ToMarkdownInput }
+/** After `render`: the markdown that becomes the output item. */
+type MarkdownRendered = MarkdownNormalized & { markdown: string }
+
+/** Stage: accept `ToMarkdownInput` or a bare markdown string. */
+const markdownNormalizeStage = defineStage('normalize', (env: Exchange<ToMarkdownInput>) => {
+  const item = env.item
+  return {
+    env,
+    input: typeof item === 'string' ? { body: item } : { title: item.title, body: item.body },
+  }
+})
+
+/** Stage: structured input -> markdown tree -> text. */
+const markdownRenderStage = defineStage(
+  'render',
+  (s: MarkdownNormalized): MarkdownRendered => ({ ...s, markdown: recordToMarkdown(s.input) }),
+)
+
+/** Stage: markdown item plus the `toMarkdown` marker variable. */
+const markdownRecordStage = defineStage('record', (s: MarkdownRendered) =>
+  setVariable(withItem(s.env, s.markdown), 'toMarkdown', true),
+)
+
+/**
+ * `to-markdown` as an interceptable stage chain: `normalize` → `render` → `record`. A metric or
+ * checkpoint registered here sees the coerced input and the rendered text separately.
+ */
+export const toMarkdownChain = wrap<Exchange<ToMarkdownInput>, Exchange<string>, ToolContext>(
+  'to-markdown',
+  markdownNormalizeStage,
+  markdownRenderStage,
+  markdownRecordStage,
+)
+
 export const toMarkdown = defineTool<ToMarkdownInput, string>({
   name: 'to-markdown',
   version: '1.0.0',
@@ -74,15 +110,7 @@ export const toMarkdown = defineTool<ToMarkdownInput, string>({
     useCase('UC058'),
     category(['formatter']),
   ],
-  async invoke(env: Exchange<ToMarkdownInput>, _ctx: ToolContext): Promise<Exchange<string>> {
-    const item = env.item
-    const input: ToMarkdownInput =
-      typeof item === 'string' ? { body: item } : { title: item.title, body: item.body }
-
-    const markdown = recordToMarkdown(input)
-
-    return setVariable(withItem(env, markdown), 'toMarkdown', true)
-  },
+  invoke: (env, ctx) => toMarkdownChain(env, ctx),
 })
 
 export { toMarkdown as toMarkdownTool }
