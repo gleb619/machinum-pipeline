@@ -18,6 +18,19 @@ describe('mt umbrella exports', () => {
     expect(tools.tokenCounter).toBeDefined()
   })
 
+  // chapter-doc's `instanceof Chapter` check needs `Chapter` to be a runtime value of the same
+  // class the umbrella root exports; a type-only or tree-shaken re-export makes the compiled
+  // `mt` binary die with `ReferenceError: Chapter is not defined`.
+  it('root exports Chapter as a runtime class the tools recognise', () => {
+    expect(typeof root.Chapter).toBe('function')
+    const chapter = new root.Chapter({
+      id: 'exports-guard',
+      meta: { bookId: 'exports-guard' },
+      text: '# Guard\n\nBody text.',
+    })
+    expect(tools.toChapterBody(chapter)).toBe('Body text.')
+  })
+
   it('mt/waypoint exposes sources/targets', () => {
     expect(typeof waypoint.createJsonlSource).toBe('function')
     expect(typeof waypoint.createMdTarget).toBe('function')
