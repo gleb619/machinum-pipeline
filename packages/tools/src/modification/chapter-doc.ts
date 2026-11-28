@@ -4,16 +4,19 @@ import {
   category,
   chapterTree as createChapterTree,
   defineComposableTool,
+  defineStage,
   defineTool,
   getVariable,
   setVariable,
   tool,
   withItem,
+  wrap,
 } from '@mt/core'
 import type { ChapterBody, ChapterNode, DomainTreeOptions, Exchange, ToolContext } from '@mt/core'
 import matter from 'gray-matter'
 
 import { appendMdOutput } from '../core/md-outputs.js'
+import { serializeFrontmatter } from './chapter-doc-frontmatter.js'
 import { ChapterMetadata } from './chapter-metadata.js'
 import { formatString } from './md-formatter.js'
 import type { ChapterDocWarning } from './schema-doc.js'
@@ -131,128 +134,6 @@ export class ChapterDocNode implements ChapterDoc {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function yamlEscapeString(value: string): string {
-  if (
-    value.includes('\n') ||
-    value.includes('"') ||
-    value.includes(':') ||
-    value.includes("'") ||
-    value.startsWith(' ') ||
-    value.endsWith(' ') ||
-    /^[\-\?\:\,\[\]\{\}\#\&\*\!\|\>\'\"\%\@\`\s]/.test(value) ||
-    /[\#\,\[\]\{\}\&\*\!\|\>\'\"\%\@\`]$/.test(value)
-  ) {
-    return JSON.stringify(value)
-  }
-  return value
-}
-
-function formatScalar(value: unknown): string {
-  if (value === null) return 'null'
-  if (typeof value === 'boolean' || typeof value === 'number') return String(value)
-  if (typeof value === 'string') return yamlEscapeString(value)
-  // YAML cannot represent functions/symbols/bigint natively — JSON-stringify, never drop.
-  return JSON.stringify(value)
-}
-
-/** Serialize a YAML value as lines under `key` at the given indent. Nested object keys are sorted. */
-function formatYamlEntry(key: string, value: unknown, indent: number): string[] {
-  const pad = ' '.repeat(indent)
-
-  if (value === undefined) return []
-
-  if (
-    value === null ||
-    typeof value === 'boolean' ||
-    typeof value === 'number' ||
-    typeof value === 'string'
-  ) {
-    return [`${pad}${key}: ${formatScalar(value)}`]
-  }
-
-  if (Array.isArray(value)) {
-    if (value.length === 0) return [`${pad}${key}: []`]
-    const lines = [`${pad}${key}:`]
-    for (const item of value) {
-      if (item !== null && typeof item === 'object' && !Array.isArray(item)) {
-        const obj = item as Record<string, unknown>
-        const keys = Object.keys(obj).sort()
-        if (keys.length === 0) {
-          lines.push(`${pad}  - {}`)
-          continue
-        }
-        let first = true
-        for (const k of keys) {
-          const sub = formatYamlEntry(k, obj[k], indent + 4)
-          if (sub.length === 0) continue
-          if (first) {
-            const [head, ...rest] = sub
-            lines.push(`${pad}  - ${head?.trimStart() ?? ''}`)
-            lines.push(...rest)
-            first = false
-          } else {
-            lines.push(...sub)
-          }
-        }
-      } else if (Array.isArray(item)) {
-        lines.push(`${pad}  - ${JSON.stringify(item)}`)
-      } else {
-        lines.push(`${pad}  - ${formatScalar(item)}`)
-      }
-    }
-    return lines
-  }
-
-  if (typeof value === 'object') {
-    const obj = value as Record<string, unknown>
-    const keys = Object.keys(obj).sort()
-    if (keys.length === 0) return [`${pad}${key}: {}`]
-    const lines = [`${pad}${key}:`]
-    for (const k of keys) {
-      lines.push(...formatYamlEntry(k, obj[k], indent + 2))
-    }
-    return lines
-  }
-
-  return [`${pad}${key}: ${JSON.stringify(value)}`]
-}
-
-function serializeWarnings(warnings: ChapterDocWarning[]): string[] {
-  const fields: string[] = ['warnings:']
-  for (const w of warnings) {
-    fields.push(`  - id: ${typeof w.id === 'string' ? yamlEscapeString(w.id) : w.id}`)
-    fields.push(`    text: ${yamlEscapeString(w.text)}`)
-  }
-  return fields
-}
-
-function serializeFrontmatter(doc: ChapterDoc): string {
-  const fields: string[] = []
-
-  if (doc.number !== undefined) {
-    fields.push(`number: ${doc.number}`)
-  }
-
-  if (doc.series !== undefined && doc.series !== '') {
-    fields.push(`series: ${yamlEscapeString(doc.series)}`)
-  }
-
-  if (doc.warnings.length > 0) {
-    fields.push(...serializeWarnings(doc.warnings))
-  }
-
-  // Extra keys alphabetically — insertion order must never leak into output.
-  if (doc.meta) {
-    for (const key of Object.keys(doc.meta).sort()) {
-      if (key === 'number' || key === 'series' || key === 'warnings') continue
-      fields.push(...formatYamlEntry(key, doc.meta[key], 0))
-    }
-  }
-
-  if (fields.length === 0) return ''
-  return ['---', ...fields, '---'].join('\n')
-}
-
 function normalizeWarnings(input: unknown): ChapterDocWarning[] {
   if (!input || !Array.isArray(input)) return []
   const result: ChapterDocWarning[] = []
@@ -304,9 +185,8 @@ function extractExtraMeta(data: Record<string, unknown>): Record<string, unknown
  * ```
  *
  * Note: frontmatter is kept as raw YAML (not fed to remark) to preserve
- * exact formatting. Only the body + title are run through formatString.
- * Known keys (`number`, `series`, `warnings`) come first; extra `meta` keys follow
- * alphabetically. Values YAML cannot represent natively are JSON-stringified.
+ * exact formatting. Only the body + title are run through formatString; the frontmatter
+ * block itself is serialized by `chapter-doc-frontmatter.ts`.
  */
 export async function writeChapterDoc(doc: ChapterDoc): Promise<string> {
   const title = doc.chapter.title
@@ -413,44 +293,99 @@ export interface ChapterDocToolInput {
   meta?: Record<string, unknown>
 }
 
-function buildChapterDocFromInput(
-  input: ChapterDocToolInput,
-  number: number | undefined,
-  series: string | undefined,
-  warnings: ChapterDocWarning[],
-): ChapterDocNode {
-  let resolvedNumber = number
-  let resolvedSeries = series
-  let resolvedWarnings = warnings
-  const extra: Record<string, unknown> = {}
+/**
+ * Stage payload of the `chapter-doc-build` chain: the frontmatter fields plus `env`, so the last
+ * stage can rebuild the envelope. Each later stage adds the field it computed.
+ */
+type ChapterDocFields = {
+  env: Exchange<ChapterDocToolInput>
+  number: number | undefined
+  series: string | undefined
+  warnings: ChapterDocWarning[]
+  extra: Record<string, unknown>
+}
+/** After `build`: the {@link ChapterDocNode} that the `chapterDoc` variable carries. */
+type ChapterDocBuilt = ChapterDocFields & { doc: ChapterDocNode }
 
-  if (input.meta) {
-    for (const [key, value] of Object.entries(input.meta)) {
+/** Stage 1: frontmatter fields from item, meta and variables; known `input.meta` keys win. */
+const chapterDocFrontmatterStage = defineStage(
+  'frontmatter',
+  (env: Exchange<ChapterDocToolInput>) => {
+    const input = env.item
+    // No default: an absent number stays `undefined` so the frontmatter omits it
+    // and downstream tools (chapterIndexer, emit filename) fall back to the
+    // heading/title match instead of colliding on chapter1.md.
+    let number =
+      input.number ??
+      (env.meta?.chapterNum as number | undefined) ??
+      (env.meta?.chapter as number | undefined)
+    let series =
+      input.series ??
+      getVariable<string>(env, 'chapterSeries') ??
+      (env.meta?.chapterSeries as string | undefined)
+    let warnings =
+      input.warnings ?? normalizeWarnings(getVariable(env, 'warnings') ?? env.meta?.warnings)
+    const extra: Record<string, unknown> = {}
+
+    for (const [key, value] of Object.entries(input.meta ?? {})) {
       if (key === 'number') {
         const n = typeof value === 'number' ? value : Number(value)
-        resolvedNumber = Number.isFinite(n) ? n : undefined
+        number = Number.isFinite(n) ? n : undefined
       } else if (key === 'series') {
-        resolvedSeries = value === undefined || value === '' ? undefined : String(value)
+        series = value === undefined || value === '' ? undefined : String(value)
       } else if (key === 'warnings') {
-        resolvedWarnings = normalizeWarnings(value)
+        warnings = normalizeWarnings(value)
       } else {
         extra[key] = value
       }
     }
-  }
 
-  return new ChapterDocNode({
-    number: resolvedNumber,
-    series: resolvedSeries,
-    warnings: resolvedWarnings,
-    meta: Object.keys(extra).length > 0 ? extra : undefined,
+    return { env, number, series, warnings, extra }
+  },
+)
+
+/** Stage 2: fields -> {@link ChapterDocNode} (H1 title + normalized body). */
+const chapterDocBuildStage = defineStage('build', (s: ChapterDocFields) => ({
+  ...s,
+  doc: new ChapterDocNode({
+    number: s.number,
+    series: s.series,
+    warnings: s.warnings,
+    meta: Object.keys(s.extra).length > 0 ? s.extra : undefined,
     chapter: new Chapter({
       id: DOC_CHAPTER_ID,
       meta: { bookId: DOC_BOOK_ID },
-      text: `# ${input.title}\n\n${toChapterBody(input.body)}`,
+      text: `# ${s.env.item.title}\n\n${toChapterBody(s.env.item.body)}`,
     }),
-  })
-}
+  }),
+}))
+
+/** Stage 3: doc -> markdown (frontmatter stays raw; only title + body go through remark). */
+const chapterDocSerializeStage = defineStage('serialize', async (s: ChapterDocBuilt) => ({
+  ...s,
+  markdown: await writeChapterDoc(s.doc),
+}))
+
+/** Stage 4: markdown item plus the durable `chapterDoc` variable. */
+const chapterDocRecordStage = defineStage('record', (s: ChapterDocBuilt & { markdown: string }) =>
+  setVariable(withItem(s.env, s.markdown), VAR_CHAPTER_DOC, s.doc),
+)
+
+/**
+ * `chapter-doc-build` as an interceptable stage chain
+ * (`frontmatter` → `build` → `serialize` → `record`).
+ */
+export const chapterDocBuildChain = wrap<
+  Exchange<ChapterDocToolInput>,
+  Exchange<string>,
+  ToolContext
+>(
+  'chapter-doc-build',
+  chapterDocFrontmatterStage,
+  chapterDocBuildStage,
+  chapterDocSerializeStage,
+  chapterDocRecordStage,
+)
 
 /** Slot `build`: chapter input -> YAML-frontmatter markdown; records the `chapterDoc` variable. */
 export const chapterDocBuild = defineTool<ChapterDocToolInput, string>({
@@ -466,31 +401,49 @@ export const chapterDocBuild = defineTool<ChapterDocToolInput, string>({
     }),
     category(['serializer']),
   ],
-  async invoke(env: Exchange<ChapterDocToolInput>, _ctx: ToolContext): Promise<Exchange<string>> {
-    const input = env.item
-
-    // No default: an absent number stays `undefined` so the frontmatter omits it
-    // and downstream tools (chapterIndexer, emit filename) fall back to the
-    // heading/title match instead of colliding on chapter1.md.
-    const number =
-      input.number ??
-      (env.meta?.chapterNum as number | undefined) ??
-      (env.meta?.chapter as number | undefined)
-
-    const series =
-      input.series ??
-      getVariable<string>(env, 'chapterSeries') ??
-      (env.meta?.chapterSeries as string | undefined)
-
-    const warnings =
-      input.warnings ?? normalizeWarnings(getVariable(env, 'warnings') ?? env.meta?.warnings)
-
-    const doc = buildChapterDocFromInput(input, number, series, warnings)
-
-    const formatted = await writeChapterDoc(doc)
-    return setVariable(withItem(env, formatted), VAR_CHAPTER_DOC, doc)
-  },
+  invoke: (env, ctx) => chapterDocBuildChain(env, ctx),
 })
+
+/** Stage payload of `chapter-doc-emit`: the envelope plus the target file (absent = nothing to emit). */
+type ChapterDocTarget = { env: Exchange<string>; filename?: string }
+
+/** Stage 1: resolve the output filename; only meta-marked chapters get one. */
+const chapterDocTargetStage = defineStage('target', (env: Exchange<string>): ChapterDocTarget => {
+  if (env.meta?.chapterNum === undefined && env.meta?.chapter === undefined) return { env }
+  const doc = getVariable<ChapterDoc>(env, VAR_CHAPTER_DOC)
+  const number =
+    doc?.number ??
+    (env.meta?.chapterNum as number | undefined) ??
+    (env.meta?.chapter as number | undefined)
+  if (number === undefined) {
+    throw new Error(
+      'chapter-doc-emit: cannot build output filename: no chapter number known ' +
+        '(frontmatter `number` and meta.chapterNum/meta.chapter are all absent)',
+    )
+  }
+  return { env, filename: `chapter${number}.md` }
+})
+
+/** Stage 2: append the `chapter` write intent to the `mdOutputs` variable. */
+const chapterDocIntentStage = defineStage('intent', (target: ChapterDocTarget) => {
+  if (!target.filename) return target.env
+  return appendMdOutput(target.env, {
+    name: 'chapter',
+    subdir: '',
+    filename: target.filename,
+    content: target.env.item,
+  })
+})
+
+/**
+ * `chapter-doc-emit` as an interceptable stage chain: `target` → `intent`. The write intent is
+ * observable per stage, which is where a checkpoint or a metric for emitted files belongs.
+ */
+export const chapterDocEmitChain = wrap<Exchange<string>, Exchange<string>, ToolContext>(
+  'chapter-doc-emit',
+  chapterDocTargetStage,
+  chapterDocIntentStage,
+)
 
 /** Slot `emit`: only when meta carries a chapter number; intent targets the md:// root. */
 export const chapterDocEmit = defineTool<string, string>({
@@ -505,26 +458,7 @@ export const chapterDocEmit = defineTool<string, string>({
     }),
     category(['serializer']),
   ],
-  async invoke(ex: Exchange<string>) {
-    if (ex.meta?.chapterNum === undefined && ex.meta?.chapter === undefined) return ex
-    const doc = getVariable<ChapterDoc>(ex, VAR_CHAPTER_DOC)
-    const number =
-      doc?.number ??
-      (ex.meta?.chapterNum as number | undefined) ??
-      (ex.meta?.chapter as number | undefined)
-    if (number === undefined) {
-      throw new Error(
-        'chapter-doc-emit: cannot build output filename: no chapter number known ' +
-          '(frontmatter `number` and meta.chapterNum/meta.chapter are all absent)',
-      )
-    }
-    return appendMdOutput(ex, {
-      name: 'chapter',
-      subdir: '',
-      filename: `chapter${number}.md`,
-      content: ex.item,
-    })
-  },
+  invoke: (env, ctx) => chapterDocEmitChain(env, ctx),
 })
 
 /** Slots: `build`, `emit`. Override with `chapterDoc.with({ emit: myTool })`. */
