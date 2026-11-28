@@ -1,4 +1,12 @@
-import { category, defineTool, setVariable, setVariables, tool } from '@mt/core'
+import {
+  category,
+  defineTool,
+  itemArg,
+  setVariable,
+  setVariables,
+  tool,
+  variableArg,
+} from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { TOKEN_ENCODING } from '@mt/core'
 import { get_encoding } from 'tiktoken'
@@ -23,6 +31,15 @@ export const tokenCounter = defineTool<string, string>({
   version: '1.0.0',
   description:
     'Counts tokens in a string envelope item using tiktoken (cl100k_base). Adds `tokenCount` to the envelope meta. Creates/frees the encoder per call.',
+  args: [
+    itemArg({ type: 'string', description: 'text to count tokens in' }),
+    variableArg({
+      name: 'tokenCount',
+      type: 'number',
+      direction: 'out',
+      description: 'token count set as an output variable',
+    }),
+  ],
   annotations: [
     tool('TL242', {
       name: 'token-counter',
@@ -54,6 +71,21 @@ export const tokenCounterBatch = defineTool<string, string>({
   version: '1.0.0',
   description:
     'Counts tokens for a batch package (`items` of a batch:// child) using tiktoken (cl100k_base). One encoder create/free per package. Adds `tokenCounts` (per item) and `tokenCount` (package total) to the envelope meta.',
+  args: [
+    itemArg({ type: 'string', description: 'batch items text to count tokens in' }),
+    variableArg({
+      name: 'tokenCounts',
+      type: 'array',
+      direction: 'out',
+      description: 'per-item token counts set as an output variable',
+    }),
+    variableArg({
+      name: 'tokenCount',
+      type: 'number',
+      direction: 'out',
+      description: 'package total token count set as an output variable',
+    }),
+  ],
   annotations: [
     tool('TL243', {
       name: 'token-counter-batch',
@@ -107,6 +139,21 @@ export const tokenCounterBatchCached = defineTool<string, string>({
   version: '1.0.0',
   description:
     'Counts tokens for a batch package (`items` of a batch:// child) using tiktoken (cl100k_base). Reuses one encoder process-wide, freed on process exit. Adds `tokenCounts` (per item) and `tokenCount` (package total) to the envelope meta.',
+  args: [
+    itemArg({ type: 'string', description: 'batch items text to count tokens in' }),
+    variableArg({
+      name: 'tokenCounts',
+      type: 'array',
+      direction: 'out',
+      description: 'per-item token counts set as an output variable',
+    }),
+    variableArg({
+      name: 'tokenCount',
+      type: 'number',
+      direction: 'out',
+      description: 'package total token count set as an output variable',
+    }),
+  ],
   annotations: [
     tool('TL244', {
       name: 'token-counter-batch-cached',

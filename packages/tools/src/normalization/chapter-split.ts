@@ -8,11 +8,14 @@ import {
   defineTool,
   getVariable,
   hasSeparators,
+  itemArg,
   joinChunks,
+  metaArg,
   parseChunks,
   registry,
   setVariable,
   tool,
+  variableArg,
   withItem,
 } from '@mt/core'
 import type { Exchange, Stage, ToolContext } from '@mt/core'
@@ -233,6 +236,22 @@ export function createSplitChapterTool(options: SplitChapterToolOptions = {}) {
     version: '1.0.0',
     description:
       'Splits a chapter larger than the book threshold into series parts and records the split unit.',
+    args: [
+      itemArg({ type: 'string', description: 'chapter markdown text' }),
+      metaArg({
+        name: 'chapterNum',
+        type: 'number',
+        required: false,
+        default: '0',
+        description: 'source chapter number recorded in the split unit',
+      }),
+      variableArg({
+        name: 'splitUnit',
+        type: 'object',
+        direction: 'out',
+        description: '{ orig, title, parts } split unit read by write-split-outputs',
+      }),
+    ],
     annotations: [
       tool('TL264', {
         name: 'split-chapter',
@@ -314,6 +333,20 @@ export const writeSplitOutputs = defineTool<unknown, unknown>({
   version: '1.0.0',
   description:
     'Renumbers the book sequentially and emits chapter-map.json; emits split/chapter<id>.md when a chapter was split.',
+  args: [
+    variableArg({
+      name: 'splitUnit',
+      type: 'object',
+      direction: 'in',
+      description: '{ orig, title, parts } split unit of every batch member',
+    }),
+    variableArg({
+      name: 'mdOutputs',
+      type: 'array',
+      direction: 'out',
+      description: 'chapter-map.json (and split/chapter<id>.md when split) md output intents',
+    }),
+  ],
   annotations: [
     tool('TL265', {
       name: 'write-split-outputs',
@@ -516,6 +549,23 @@ export function createChapterPartSplitter(options: ChapterPartSplitterOptions = 
     version: '2.0.0',
     description:
       'Fixates one chapter body into --- separated chunks that fit the translate budget; reuses existing separators.',
+    args: [
+      itemArg({
+        type: 'string',
+        description: 'chapter markdown; output reassembles the body with --- separated chunks',
+      }),
+      metaArg({
+        name: 'chapterNum',
+        type: 'number',
+        required: false,
+        description: 'chapter number, preserved and used for the log line',
+      }),
+      metaArg({
+        name: 'chunkCount',
+        type: 'number',
+        description: 'written: number of non-empty chunks in the fixated body',
+      }),
+    ],
     annotations: [
       tool('TL283', {
         name: 'chapter-part-splitter',

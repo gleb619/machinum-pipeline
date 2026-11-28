@@ -2,10 +2,12 @@ import {
   category,
   defineStage,
   defineTool,
+  itemArg,
   registry,
   setVariables,
   tool,
   useCase,
+  variableArg,
   withItem,
 } from '@mt/core'
 import type { Exchange, Splitter, SplitterContext, Stage, Tool, ToolContext } from '@mt/core'
@@ -247,6 +249,27 @@ export function createTokenSplitter(options: Partial<TokenSplitterOptions> = {})
       }),
       useCase('UC056'),
       category(['splitter']),
+    ],
+    args: [
+      itemArg({ type: 'string', description: 'text to split into token-bounded chunks' }),
+      variableArg({
+        name: 'split',
+        type: 'boolean',
+        direction: 'out',
+        description: 'true when the input was split into more than one chunk',
+      }),
+      variableArg({
+        name: 'chunkCount',
+        type: 'number',
+        direction: 'out',
+        description: 'number of chunks produced',
+      }),
+      variableArg({
+        name: 'strategy',
+        type: 'string',
+        direction: 'out',
+        description: 'split strategy path actually used, e.g. paragraph+sentence',
+      }),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string[]>> {
       const chain = toolStageChain<Exchange<string>, Exchange<string[]>, ToolContext>(
@@ -503,6 +526,21 @@ export function createSeriesSplitTool(options: SeriesSplitOptions = {}) {
       }),
       useCase('UC056'),
       category(['splitter']),
+    ],
+    args: [
+      itemArg({ type: 'string', description: 'chapter document markdown to split into parts' }),
+      variableArg({
+        name: 'series',
+        type: 'string',
+        direction: 'out',
+        description: 'series name written to the parts, set only when a split happened',
+      }),
+      variableArg({
+        name: 'partCount',
+        type: 'number',
+        direction: 'out',
+        description: 'number of series parts produced, set only when a split happened',
+      }),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string[]>> {
       const result = await splitSeriesMarkdown(textItem(env), options, env, ctx)

@@ -1,4 +1,4 @@
-import { category, defineTool, tool, withItem, withMeta } from '@mt/core'
+import { category, defineTool, itemArg, metaArg, tool, withItem, withMeta } from '@mt/core'
 import type { FinderOutput, MarkdownFormatterOutput } from '../verification/chapter-validator.js'
 
 /** Raw JSONL line: `key` is the source URL, `value` is `Chapter N: Title\n<body lines>`. */
@@ -31,6 +31,14 @@ export const chapterRecordMapper = defineTool<RawChapter, string>({
   name: 'chapter-record-mapper',
   version: '1.0.0',
   description: 'Maps a raw {key,value} line to a chapter record; item becomes "title\\nbody".',
+  args: [
+    itemArg({ type: 'object', description: 'raw { key, value } JSONL line' }),
+    metaArg({
+      name: 'chapterNum',
+      type: 'number',
+      description: 'written: chapter number parsed from the title or the key',
+    }),
+  ],
   annotations: [
     tool('TL206', {
       name: 'chapter-record-mapper',
@@ -50,6 +58,12 @@ export const lineTextToMarkdown = defineTool<string, { text: string }>({
   name: 'line-text-to-markdown',
   version: '1.0.0',
   description: 'First line becomes "# title"; remaining lines become one paragraph each.',
+  args: [
+    itemArg({
+      type: 'string',
+      description: 'line text; output is a { text } markdown object',
+    }),
+  ],
   annotations: [
     tool('TL215', {
       name: 'line-text-to-markdown',
@@ -71,6 +85,12 @@ export const unwrapMarkdownText = defineTool<MarkdownFormatterOutput | FinderOut
   version: '1.0.0',
   description:
     "Unwraps { text } to a markdown string; undoes remark's \\[ escaping so [system messages] stay literal.",
+  args: [
+    itemArg({
+      type: 'object',
+      description: 'markdown wrapper { text }; output is the unwrapped markdown string',
+    }),
+  ],
   annotations: [
     tool('TL246', {
       name: 'unwrap-markdown-text',

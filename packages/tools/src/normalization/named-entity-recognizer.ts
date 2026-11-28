@@ -1,4 +1,4 @@
-import { category, defineTool, setVariable, tool } from '@mt/core'
+import { category, defineTool, itemArg, setVariable, tool, variableArg } from '@mt/core'
 import type { Exchange } from '@mt/core'
 import { ORG_WORDS, PLACE_WORDS, isCommonWord } from './glossary-lexicon.js'
 import type { NerBackend as CandidateNerBackend, NerCandidate, NerKind } from './ner-candidates.js'
@@ -348,6 +348,15 @@ export function createNamedEntityTool(options: NamedEntityToolOptions = {}) {
       'Named-entity recognition (pluggable backends: built-in heuristic, `compromise` NLP, ' +
       'optional OpenNLP models via MT_NER_MODELS + MT_NER_ENDPOINT). The item is untouched; ' +
       'the unique entities (by text, sorted) land in variable `entities`.',
+    args: [
+      itemArg({ type: 'string', description: 'text to recognise named entities in' }),
+      variableArg({
+        name: 'entities',
+        type: 'array',
+        direction: 'out',
+        description: 'unique entities (by text, sorted) set as an output variable',
+      }),
+    ],
     annotations: [
       tool('TL220', {
         name: 'named-entity-recognizer',

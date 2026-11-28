@@ -1,4 +1,13 @@
-import { category, defineTool, setVariable, tool, useCase, withItem } from '@mt/core'
+import {
+  category,
+  defineTool,
+  itemArg,
+  setVariable,
+  tool,
+  useCase,
+  variableArg,
+  withItem,
+} from '@mt/core'
 import type { Tool } from '@mt/core'
 import { resolveProcessLlm } from '../../core/llm-install.js'
 import type { TranslateInput, TranslateOutput } from '../../core/translate-text.js'
@@ -44,6 +53,12 @@ export function createGlossaryTitleTranslator(
     version: '1.2.0',
     description:
       'Translates a chapter title through the picked LLM with glossary hints (optional work mode).',
+    args: [
+      itemArg({
+        type: 'object',
+        description: 'translation input `{ text, targetLang }` (TranslateInput)',
+      }),
+    ],
     async invoke(env, ctx) {
       const call = options.call ?? resolveProcessLlm()?.schemaCall
       if (call === undefined) {
@@ -85,6 +100,18 @@ export const chaptersToTitleInputs = defineTool<
     }),
     useCase('UC059'),
     category(['pipeline']),
+  ],
+  args: [
+    itemArg({
+      type: 'array',
+      description: 'tagged chapter markdown batch (`item` or `items`)',
+    }),
+    variableArg({
+      name: 'chapters',
+      type: 'string[]',
+      direction: 'out',
+      description: 'tagged chapters stashed for the title translator',
+    }),
   ],
   async invoke(env) {
     const chapters = env.items ?? [env.item as unknown as string]

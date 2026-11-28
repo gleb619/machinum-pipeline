@@ -1,4 +1,4 @@
-import { category, defineTool, setVariables, tool } from '@mt/core'
+import { category, defineTool, itemArg, setVariables, tool, variableArg } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import type { ChunkModeOptions } from '../../core/chunk-processor.js'
 import { resolveProcessLlm } from '../../core/llm-install.js'
@@ -97,6 +97,48 @@ export function createGlossaryExtractor(options: GlossaryExtractorToolOptions = 
         refs: [],
       }),
       category(['extractor', 'llm']),
+    ],
+    args: [
+      itemArg({
+        type: 'string',
+        description: 'chapter text (a batched run carries several chapters as items)',
+      }),
+      variableArg({
+        name: 'glossary',
+        type: 'object',
+        direction: 'out',
+        description: 'extracted and merged book-wide glossary',
+      }),
+      variableArg({
+        name: 'glossaryJson',
+        type: 'string',
+        direction: 'out',
+        description: 'serialized glossary JSON',
+      }),
+      variableArg({
+        name: 'glossaryGraph',
+        type: 'object',
+        direction: 'out',
+        description: 'relation graph of the glossary terms',
+      }),
+      variableArg({
+        name: 'glossaryGraphJson',
+        type: 'string',
+        direction: 'out',
+        description: 'serialized glossary graph JSON',
+      }),
+      variableArg({
+        name: 'chapterNums',
+        type: 'array',
+        direction: 'out',
+        description: 'chapter numbers of the analysed items',
+      }),
+      variableArg({
+        name: 'glossaryLlm',
+        type: 'object',
+        direction: 'out',
+        description: 'LLM attempt metadata (only set when an LLM backend ran)',
+      }),
     ],
     async invoke(
       env: Exchange<string | string[]>,

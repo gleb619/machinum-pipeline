@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { defineTool, setVariables, withItem } from '@mt/core'
+import { defineTool, itemArg, metaArg, setVariables, variableArg, withItem } from '@mt/core'
 import type { ReportedTerm, ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../../core/chapters-uri.js'
 import { readCtx } from '../../core/llm-config.js'
@@ -181,6 +181,41 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
     version: '1.4.0',
     description:
       'Translates each tagged chapter line by line, or in measured blocks (glossary + summary injection, optional work mode).',
+    args: [
+      itemArg({
+        type: 'object',
+        description: 'title packet `{ text }` or tagged part; batches arrive via `items`',
+      }),
+      variableArg({
+        name: 'chapters',
+        type: 'string[]',
+        description: 'tagged chapters to translate (fallback: meta.chapters)',
+      }),
+      metaArg({
+        name: 'chapterNum',
+        type: 'number',
+        required: false,
+        description: 'chapter number of a per-part item (part mode)',
+      }),
+      metaArg({
+        name: 'titleRu',
+        type: 'string',
+        required: false,
+        description: 'RU title of a per-part item (part mode)',
+      }),
+      variableArg({
+        name: 'chapterNums',
+        type: 'number[]',
+        direction: 'out',
+        description: 'chapter numbers of the translated parts',
+      }),
+      variableArg({
+        name: 'titlesRu',
+        type: 'string[]',
+        direction: 'out',
+        description: 'RU titles of the translated parts',
+      }),
+    ],
     async invoke(env, ctx) {
       const chaptersDir = resolveChaptersDir(ctx, options)
       const call = options.call ?? resolveProcessLlm()?.schemaCall

@@ -11,8 +11,11 @@ import {
   category,
   defineTool,
   getVariable,
+  itemArg,
+  metaArg,
   setVariable,
   tool,
+  variableArg,
   withItem,
 } from '@mt/core'
 import type { Exchange } from '@mt/core'
@@ -128,6 +131,31 @@ export const collectChapterStats = defineTool<string, string>({
   version: '1.0.0',
   description:
     'Stores the chapter number, words, body characters and tokens of one batch member as `chapterStats`.',
+  args: [
+    itemArg({ type: 'string', description: 'chapter markdown to measure' }),
+    metaArg({
+      name: 'chapterNum',
+      type: 'number',
+      default: '0',
+      description: 'chapter number used as the row id',
+    }),
+    variableArg({
+      name: 'wordCount',
+      type: 'number',
+      description: 'word count written by word-counter; fallback: whitespace split of the item',
+    }),
+    variableArg({
+      name: 'tokenCount',
+      type: 'number',
+      description: 'token count written by the tokenizer stage; fallback 0',
+    }),
+    variableArg({
+      name: 'chapterStats',
+      type: 'object',
+      direction: 'out',
+      description: '{ n, id, words, bodyChars, tokens } row read by write-stats',
+    }),
+  ],
   annotations: [
     tool('TL262', {
       name: 'collect-chapter-stats',
@@ -158,6 +186,20 @@ export const writeStats = defineTool<unknown, unknown>({
   version: '1.0.0',
   description:
     'Emits schema/stats.json from the `chapterStats` rows of every member of the batch package.',
+  args: [
+    variableArg({
+      name: 'chapterStats',
+      type: 'object',
+      direction: 'in',
+      description: 'measured row of every batch member',
+    }),
+    variableArg({
+      name: 'mdOutputs',
+      type: 'array',
+      direction: 'out',
+      description: 'schema/stats.json md output intent',
+    }),
+  ],
   annotations: [
     tool('TL263', {
       name: 'write-stats',

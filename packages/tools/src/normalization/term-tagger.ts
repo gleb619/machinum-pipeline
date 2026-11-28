@@ -1,4 +1,4 @@
-import { category, defineTool, setVariables, tool } from '@mt/core'
+import { category, defineTool, itemArg, metaArg, setVariables, tool, variableArg } from '@mt/core'
 import type { Exchange, ReportedTermType } from '@mt/core'
 import { WORD_CHAR_CLASS } from '@mt/core'
 import { exField } from './fields.js'
@@ -195,6 +195,26 @@ export const termTagger = defineTool<string | string[], string | string[]>({
   description:
     'Wraps glossary terms as `<term id="ID">text</term>` (longest first, no nesting, skips code, ' +
     'idempotent, line count preserved). Result in variable `taggedItems`; `stripTerms` reverses it.',
+  args: [
+    itemArg({ type: 'string', description: 'text to tag glossary terms in' }),
+    metaArg({
+      name: 'glossary',
+      type: 'object',
+      description: 'glossary whose terms and aliases are tagged',
+    }),
+    variableArg({
+      name: 'taggedItems',
+      type: 'array',
+      direction: 'out',
+      description: 'tagged text per input set as an output variable',
+    }),
+    variableArg({
+      name: 'tagged',
+      type: 'string',
+      direction: 'out',
+      description: 'first tagged text set as an output variable',
+    }),
+  ],
   annotations: [
     tool('TL240', {
       name: 'term-tagger',

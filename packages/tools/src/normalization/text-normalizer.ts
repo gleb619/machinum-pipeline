@@ -1,4 +1,13 @@
-import { category, defineTool, setVariable, tool, useCase, withItem } from '@mt/core'
+import {
+  category,
+  defineTool,
+  itemArg,
+  setVariable,
+  tool,
+  useCase,
+  variableArg,
+  withItem,
+} from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { DECORATIVE_LINE_RE, MAX_TITLE_LINE_LENGTH } from '@mt/core'
 
@@ -209,6 +218,15 @@ export function createTextNormalizer(options: TextNormalizerOptions = {}) {
       }),
       useCase('UC058'),
       category(['normalizer']),
+    ],
+    args: [
+      itemArg({ type: 'string', description: 'text to normalize (one paragraph per line)' }),
+      variableArg({
+        name: VAR_NORMALIZED,
+        type: 'boolean',
+        direction: 'out',
+        description: 'true when normalization changed the text',
+      }),
     ],
     async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<string>> {
       const input = env.item

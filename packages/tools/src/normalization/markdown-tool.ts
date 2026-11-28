@@ -1,4 +1,13 @@
-import { category, defineTool, setVariable, tool, useCase, withItem } from '@mt/core'
+import {
+  category,
+  defineTool,
+  itemArg,
+  setVariable,
+  tool,
+  useCase,
+  variableArg,
+  withItem,
+} from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import type { Heading, Nodes, Root, RootContent } from 'mdast'
 import { toString as mdastToString } from 'mdast-util-to-string'
@@ -231,6 +240,15 @@ export const markdownStatsTool = defineTool<string, MarkdownStatsOutput>({
     }),
     category(['statistics', 'analyzer']),
   ],
+  args: [
+    itemArg({ type: 'string', description: 'markdown text to collect statistics from' }),
+    variableArg({
+      name: 'markdownStats',
+      type: 'boolean',
+      direction: 'out',
+      description: 'set to true when the stats were collected',
+    }),
+  ],
   async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<MarkdownStatsOutput>> {
     return setVariable(
       withItem(env, { text: env.item, stats: markdownStats(env.item) }),
@@ -254,6 +272,15 @@ export const markdownOutlineTool = defineTool<string, MarkdownOutlineOutput>({
     }),
     category(['extractor', 'analyzer']),
   ],
+  args: [
+    itemArg({ type: 'string', description: 'markdown text to extract the heading outline from' }),
+    variableArg({
+      name: 'markdownOutline',
+      type: 'boolean',
+      direction: 'out',
+      description: 'set to true when the outline was extracted',
+    }),
+  ],
   async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<MarkdownOutlineOutput>> {
     return setVariable(
       withItem(env, { text: env.item, outline: markdownOutline(env.item) }),
@@ -276,6 +303,15 @@ export const markdownStripFrontmatter = defineTool<string, MarkdownStripOutput>(
     }),
     useCase('UC055'),
     category(['normalizer', 'formatter']),
+  ],
+  args: [
+    itemArg({ type: 'string', description: 'markdown text to strip YAML frontmatter from' }),
+    variableArg({
+      name: 'markdownFrontmatterStripped',
+      type: 'boolean',
+      direction: 'out',
+      description: 'true when frontmatter was removed from the text',
+    }),
   ],
   async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<MarkdownStripOutput>> {
     const { text, stripped } = stripFrontmatter(env.item)

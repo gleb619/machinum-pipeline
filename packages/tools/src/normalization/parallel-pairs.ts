@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { category, defineTool, tool, withItem, withMeta } from '@mt/core'
+import { category, defineTool, itemArg, metaArg, tool, withItem, withMeta } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { errorMessage } from '../core/values.js'
 
@@ -240,6 +240,43 @@ export const parallelPairs = defineTool<ParallelChapter | string, string>({
   version: '1.0.0',
   description:
     'Splits `{ en, ru }` chapter markdown into paragraphs, drops empty/heading-only blocks and emits JSONL aligned pairs `{ id, src, tgt, chars, ratio }`; retryable error below 60% alignment.',
+  args: [
+    itemArg({
+      type: 'object',
+      description: '{ en, ru } chapter markdown object or a JSON string of it',
+    }),
+    metaArg({ name: 'pairs', type: 'number', description: 'written: number of aligned pairs' }),
+    metaArg({
+      name: 'aligned',
+      type: 'number',
+      description: 'written: min(en, ru) paragraph count',
+    }),
+    metaArg({
+      name: 'paragraphsEn',
+      type: 'number',
+      description: 'written: EN paragraph count after dropping',
+    }),
+    metaArg({
+      name: 'paragraphsRu',
+      type: 'number',
+      description: 'written: RU paragraph count after dropping',
+    }),
+    metaArg({
+      name: 'alignmentShare',
+      type: 'number',
+      description: 'written: aligned / max(en, ru), 3 decimals',
+    }),
+    metaArg({
+      name: 'droppedEn',
+      type: 'object',
+      description: 'written: EN paragraph drop stats { empty, heading, frontmatter }',
+    }),
+    metaArg({
+      name: 'droppedRu',
+      type: 'object',
+      description: 'written: RU paragraph drop stats { empty, heading, frontmatter }',
+    }),
+  ],
   annotations: [
     tool('TL255', {
       name: 'parallel-pairs',

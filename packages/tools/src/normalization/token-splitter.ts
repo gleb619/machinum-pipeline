@@ -2,9 +2,12 @@ import {
   category,
   defineStage,
   defineTool,
+  itemArg,
+  metaArg,
   setVariables,
   tool,
   useCase,
+  variableArg,
   withItem,
   withMeta,
 } from '@mt/core'
@@ -147,6 +150,27 @@ export function createChunkClean(options: ChunkCleanOptions = {}) {
       useCase('UC058'),
       category(['normalizer']),
     ],
+    args: [
+      itemArg({ type: 'string', description: 'fixated text to strip separator lines from' }),
+      variableArg({
+        name: VAR_CHUNK_COUNT,
+        type: 'number',
+        direction: 'out',
+        description: 'separator-delimited chunks in the result text',
+      }),
+      variableArg({
+        name: VAR_CHUNK_SEPARATOR,
+        type: 'string',
+        direction: 'out',
+        description: 'separator line used between chunks',
+        default: DEFAULT_CHUNK_SEPARATOR,
+      }),
+      metaArg({
+        name: 'chunkCount',
+        type: 'number',
+        description: 'chunk count written to meta alongside the variable',
+      }),
+    ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
       const chain = toolStageChain<ChunkState, Exchange<string>, ToolContext>(
         'chunk-clean',
@@ -204,6 +228,32 @@ export function createChunkSplit(options: ChunkSplitOptions = {}) {
       }),
       useCase('UC056'),
       category(['splitter']),
+    ],
+    args: [
+      itemArg({ type: 'string', description: 'text to split into token-bounded chunks' }),
+      metaArg({
+        name: 'chunkSize',
+        type: 'number',
+        description: 'chunk size in tokens; highest-priority override of the chunk size chain',
+      }),
+      variableArg({
+        name: VAR_CHUNK_COUNT,
+        type: 'number',
+        direction: 'out',
+        description: 'separator-delimited chunks in the result text',
+      }),
+      variableArg({
+        name: VAR_CHUNK_SEPARATOR,
+        type: 'string',
+        direction: 'out',
+        description: 'separator line used between chunks',
+        default: DEFAULT_CHUNK_SEPARATOR,
+      }),
+      metaArg({
+        name: 'chunkCount',
+        type: 'number',
+        description: 'chunk count written to meta alongside the variable',
+      }),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
       const chain = toolStageChain<ChunkState, Exchange<string>, ToolContext>(

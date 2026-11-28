@@ -1,4 +1,4 @@
-import { category, defineTool, getVariable, tool, withItem } from '@mt/core'
+import { category, defineTool, getVariable, itemArg, tool, variableArg, withItem } from '@mt/core'
 import type { Exchange } from '@mt/core'
 import { compactArrays } from '../core/json-format.js'
 import { appendMdOutput } from '../core/md-outputs.js'
@@ -415,6 +415,21 @@ export const writeVocabulary = defineTool<unknown, unknown>({
       refs: [],
     }),
     category(['statistics']),
+  ],
+  args: [
+    itemArg({ type: 'string', description: 'chapter text (a batched run carries several items)' }),
+    variableArg({
+      name: 'statFreq',
+      type: 'object',
+      required: true,
+      description: 'book-wide frequency report produced by the stat-freq tool',
+    }),
+    variableArg({
+      name: 'mdOutputs',
+      type: 'array',
+      direction: 'out',
+      description: 'write intent for schema/vocabulary.json appended for the md target',
+    }),
   ],
   async invoke(env: Exchange<unknown>, ctx) {
     const report = getVariable<StatFreqReport>(env, 'statFreq')

@@ -1,4 +1,4 @@
-import { category, defineTool, getVariable, tool, withItem } from '@mt/core'
+import { category, defineTool, getVariable, itemArg, tool, variableArg, withItem } from '@mt/core'
 import { appendMdOutput } from '../core/md-outputs.js'
 import { chapterNumberOf } from './glossary-extractor.js'
 import { compileTermMatcher, countTerms } from './term-tagger.js'
@@ -221,6 +221,27 @@ export const writeEntities = defineTool<unknown, string>({
       refs: [],
     }),
     category(['extractor']),
+  ],
+  args: [
+    itemArg({ type: 'string', description: 'chapter text (a batched run carries several items)' }),
+    variableArg({
+      name: 'glossary',
+      type: 'object',
+      required: true,
+      description: 'book-wide glossary produced by the glossary extractor',
+    }),
+    variableArg({
+      name: 'glossaryLlm',
+      type: 'object',
+      description: 'LLM attempt metadata, read only to log the attempt count',
+    }),
+    variableArg({
+      name: 'mdOutputs',
+      type: 'array',
+      direction: 'out',
+      description:
+        'write intents for schema/entities.json and schema/chapter<N>.entities.json appended for the md target',
+    }),
   ],
   async invoke(env, ctx) {
     const glossary = getVariable<Glossary>(env, 'glossary')

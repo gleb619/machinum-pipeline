@@ -1,4 +1,4 @@
-import { category, defineTool, tool, withMeta } from '@mt/core'
+import { category, defineTool, itemArg, metaArg, tool, withMeta } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { readChapterDoc } from '../modification/chapter-doc.js'
 
@@ -11,6 +11,14 @@ export const chapterIndexer = defineTool<string, string>({
   version: '1.0.0',
   description:
     'Extracts chapter number from frontmatter or heading. Stores `chapterNum` in envelope metadata.',
+  args: [
+    itemArg({ type: 'string', description: 'chapter markdown with frontmatter or heading' }),
+    metaArg({
+      name: 'chapterNum',
+      type: 'number',
+      description: 'written: parsed chapter number, 0 when no heading is found',
+    }),
+  ],
   annotations: [
     tool('TL204', {
       name: 'chapter-indexer',

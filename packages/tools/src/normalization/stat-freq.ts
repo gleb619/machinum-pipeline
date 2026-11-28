@@ -1,5 +1,5 @@
 import { dirname } from 'node:path'
-import { category, defineTool, setVariable, tool } from '@mt/core'
+import { category, defineTool, itemArg, setVariable, tool, variableArg } from '@mt/core'
 import type { Exchange } from '@mt/core'
 import {
   REPEATED_SENTENCE_MIN_COUNT,
@@ -308,6 +308,18 @@ export function defineStatFreq(options: StatFreqOptions = {}) {
         refs: [],
       }),
       category(['statistics']),
+    ],
+    args: [
+      itemArg({
+        type: 'string | string[]',
+        description: 'text(s) to tokenize and count word, sentence and n-gram frequencies of',
+      }),
+      variableArg({
+        name: 'statFreq',
+        type: 'object',
+        direction: 'out',
+        description: 'ranked StatFreqReport produced from the envelope text',
+      }),
     ],
     async invoke(env: Exchange<string | string[]>): Promise<Exchange<string | string[]>> {
       const items = env.items ?? (Array.isArray(env.item) ? env.item : [env.item])

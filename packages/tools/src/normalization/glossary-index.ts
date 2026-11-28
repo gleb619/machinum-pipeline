@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { category, defineTool, tool } from '@mt/core'
+import { category, defineTool, tool, variableArg } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { appendMdOutput } from '../core/md-outputs.js'
 import { cmpTerm } from './stat-freq.js'
@@ -238,6 +238,15 @@ export function createGlossaryIndexTool(options: CreateGlossaryIndexToolOptions)
         refs: ['UC084'],
       }),
       category(['analyzer']),
+    ],
+    args: [
+      variableArg({
+        name: 'mdOutputs',
+        type: 'array',
+        direction: 'out',
+        description:
+          'write intent for glossary-index.json appended for the md target (nothing when glossary.json is missing)',
+      }),
     ],
     async invoke(env, ctx) {
       const chaptersDir = resolveChaptersDir(ctx, options)

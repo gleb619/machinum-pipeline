@@ -1,4 +1,4 @@
-import { category, defineTool, setVariables, tool } from '@mt/core'
+import { category, defineTool, itemArg, setVariables, tool, variableArg } from '@mt/core'
 import type { Exchange } from '@mt/core'
 import { MIN_SENTENCE_WORDS, SUMMARY_SENTENCE_COUNT } from '@mt/core'
 
@@ -83,6 +83,27 @@ export function createHeuristicSummaryTool(options: HeuristicSummaryOptions = {}
     description:
       'Offline extractive summary: lead sentence + highest term-frequency sentences, original ' +
       'order. Stores variables `summary` / `summaryByItem` / `heuristicSummaryByItem`.',
+    args: [
+      itemArg({ type: 'string', description: 'text to summarise (string or string[])' }),
+      variableArg({
+        name: 'summary',
+        type: 'string',
+        direction: 'out',
+        description: 'first summary set as an output variable',
+      }),
+      variableArg({
+        name: 'summaryByItem',
+        type: 'array',
+        direction: 'out',
+        description: 'per-item summaries set as an output variable',
+      }),
+      variableArg({
+        name: 'heuristicSummaryByItem',
+        type: 'array',
+        direction: 'out',
+        description: 'heuristic summaries kept as the LLM fallback',
+      }),
+    ],
     annotations: [
       tool('TL213', {
         name: 'heuristic-summary',

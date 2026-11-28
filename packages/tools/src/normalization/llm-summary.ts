@@ -1,4 +1,4 @@
-import { defineTool, getVariable, setVariables } from '@mt/core'
+import { defineTool, getVariable, itemArg, setVariables, variableArg } from '@mt/core'
 import type { SchemaDocLlmCall, SchemaDocLlmOptions } from './schema/llm.js'
 import { type SummaryChunkOptions, createSummaryTool } from './schema/summary.js'
 
@@ -25,6 +25,32 @@ export function createLlmSummaryWithFallback(options: LlmSummaryToolOptions) {
     description: enabled
       ? 'LLM summary through the picked backend; heuristic summary on fallback. Supports shrink/chunk/auto modes.'
       : 'Pass-through (LLM summary disabled).',
+    args: [
+      itemArg({ type: 'string', description: 'chapter text to summarise' }),
+      variableArg({
+        name: 'summary',
+        type: 'string',
+        direction: 'out',
+        description: 'LLM summary (or heuristic fallback) set as an output variable',
+      }),
+      variableArg({
+        name: 'summaryByItem',
+        type: 'array',
+        direction: 'out',
+        description: 'per-item summaries set as an output variable',
+      }),
+      variableArg({
+        name: 'summaryLlm',
+        type: 'object',
+        description:
+          'LLM attempt metadata from the summary step; `fallbackUsed` triggers the heuristic fallback',
+      }),
+      variableArg({
+        name: 'heuristicSummaryByItem',
+        type: 'array',
+        description: 'heuristic summaries from heuristicSummaryTool, used as the fallback',
+      }),
+    ],
     async invoke(env, ctx) {
       if (!enabled) return env
       const out = await inner.invoke(env as never, ctx)

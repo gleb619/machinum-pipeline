@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { category, defineTool, setVariables, tool } from '@mt/core'
+import { category, defineTool, itemArg, setVariables, tool, variableArg } from '@mt/core'
 import type { Exchange } from '@mt/core'
 import { STAT_DICT_MIN_COUNT, STAT_DICT_TOP_K } from '@mt/core'
 import { atomicWriteFile, ensureParentDir } from '../core/fs-write.js'
@@ -229,6 +229,29 @@ export function defineStatDict(options: StatDictOptions = {}) {
         refs: [],
       }),
       category(['statistics', 'extractor']),
+    ],
+    args: [
+      itemArg({
+        type: 'string | string[]',
+        description: 'text(s) analysed when no report file or statFreq variable is present',
+      }),
+      variableArg({
+        name: 'statFreq',
+        type: 'object',
+        description: 'StatFreqReport read as the frequency source (fallback to meta.statFreq)',
+      }),
+      variableArg({
+        name: 'statDict',
+        type: 'object',
+        direction: 'out',
+        description: 'merged glossary built from the frequency report',
+      }),
+      variableArg({
+        name: 'statDictJson',
+        type: 'string',
+        direction: 'out',
+        description: 'JSON serialization of the merged glossary',
+      }),
     ],
     async invoke(env: Exchange<string | string[]>): Promise<Exchange<string | string[]>> {
       const report = await loadStatFreqReport(env, options)

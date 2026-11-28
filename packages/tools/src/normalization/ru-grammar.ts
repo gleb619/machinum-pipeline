@@ -1,4 +1,13 @@
-import { category, defineTool, setVariable, tool, useCase } from '@mt/core'
+import {
+  category,
+  defineTool,
+  itemArg,
+  metaArg,
+  setVariable,
+  tool,
+  useCase,
+  variableArg,
+} from '@mt/core'
 import type { Exchange } from '@mt/core'
 import { exField } from './fields.js'
 
@@ -362,6 +371,20 @@ export function createRuGrammarTool(options: RuGrammarToolOptions = {}) {
     description:
       'Validates Russian inflected forms against glossary `ruGrammar`; reports ' +
       'deviations in variable `ruGrammar` and can infer missing grammar for a glossary file.',
+    args: [
+      itemArg({ type: 'string', description: 'text to check Russian inflections in' }),
+      metaArg({
+        name: 'glossary',
+        type: 'object',
+        description: 'glossary with `ruGrammar` metadata to validate against',
+      }),
+      variableArg({
+        name: 'ruGrammar',
+        type: 'object',
+        direction: 'out',
+        description: 'inflection report (ok, checked, issues) set as an output variable',
+      }),
+    ],
     annotations: [
       tool('TL005', {
         name: 'ru-grammar',

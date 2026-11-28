@@ -1,4 +1,4 @@
-import { defineTool, setVariable, withItem } from '@mt/core'
+import { defineTool, itemArg, setVariable, variableArg, withItem } from '@mt/core'
 import {
   type ChunkModeOptions,
   resolvePromptBudget,
@@ -37,6 +37,21 @@ export function createLlmTypoFix(options: LlmTypoFixOptions) {
     description: enabled
       ? 'Fixes typos through the picked LLM backend; keeps the line count. Supports shrink/chunk/auto modes (a chunk whose reply changes the line count keeps its original text).'
       : 'Pass-through (LLM typo fix disabled).',
+    args: [
+      itemArg({ type: 'string', description: 'plain text to fix typos in' }),
+      variableArg({
+        name: 'llmFixed',
+        type: 'boolean',
+        direction: 'out',
+        description: 'whether the LLM reply was applied (false when the line count changed)',
+      }),
+      variableArg({
+        name: 'llmTypoFixChunks',
+        type: 'array',
+        direction: 'out',
+        description: 'chunk budget record set as an output variable when chunking ran',
+      }),
+    ],
     async invoke(env, ctx) {
       if (!enabled) return env
       const systemPrompt = options.systemPrompt ?? LLM_TYPO_FIX_PROMPT
