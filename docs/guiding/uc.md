@@ -22,7 +22,7 @@
 | UC013 | Batch items (`Item[]`)                      | —          | [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe04-forks.ts), [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe03-tools-multitool.ts), [sample2-practical](../../samples/sample2-practical/pipelines/04-translation.ts) (`translateChunks`, `.subflow('batch://?size=5')`) |
 | UC014 | Fork into nested pipeline                   | —          | [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe04-forks.ts) |
 | UC015 | Auto-checkpoint at step boundary            | —          | [sample1-tutorial](../../samples/sample1-tutorial/tests/pipe06-stop-resume.test.ts) (resume from checkpoint tree) |
-| UC016 | Recover from crash                          | —          | — |
+| UC016 | Recover from crash                          | —          | [sample1-tutorial](../../samples/sample1-tutorial/tests/pipe06-crash.test.ts) (SIGKILL mid-run → `mt resume` from the durable cursor, every item written once) |
 | UC017 | Retry failing step                          | —          | [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe08-translate-mock.ts) (line-parity retry), [sample2-practical](../../samples/sample2-practical/mt.json) (`defaults.retry`) |
 | UC018 | Skip item on error (`skip-item`)            | —          | — |
 | UC019 | Route failures to dead-letter               | —          | — |
