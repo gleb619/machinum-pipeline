@@ -1,4 +1,4 @@
-import { category, defineTool, tool, useCase } from '@mt/core'
+import { category, defineStage, defineTool, tool, useCase, wrap } from '@mt/core'
 import { getVariable, setVariables, withItem } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import type { Options as StringifyOptions } from 'remark-stringify'
@@ -150,6 +150,54 @@ export async function formatMarkdown(
 // Pipeline tool
 // ---------------------------------------------------------------------------
 
+/**
+ * `md-formatter` chain input: the envelope plus the option defaults of the tool instance
+ * (`mdFormatterTool(defaults)`), so one module-level chain serves every instance.
+ */
+type MdFormatInput = { env: Exchange<string>; defaults?: FormatOptions }
+/** Stage payload after `options`: tool defaults merged with the per-envelope overrides. */
+type MdFormatPlan = MdFormatInput & { opts: FormatOptions }
+/** After `format`: the remark result for the input item. */
+type MdFormatDone = MdFormatPlan & { result: FormatResult }
+
+/** Stage: resolve the effective options (defaults < `mdFormatOptions` variable). */
+const mdFormatOptionsStage = defineStage(
+  'options',
+  (s: MdFormatInput): MdFormatPlan => ({
+    ...s,
+    opts: { ...s.defaults, ...getVariable<FormatOptions>(s.env, VAR_MD_FORMAT_OPTIONS) },
+  }),
+)
+
+/** Stage: run remark over the item. */
+const mdFormatStage = defineStage(
+  'format',
+  async (s: MdFormatPlan): Promise<MdFormatDone> => ({
+    ...s,
+    result: await formatString(s.env.item, s.opts),
+  }),
+)
+
+/** Stage: formatted item plus the `mdFormatted` / `mdAlreadyFormatted` marker variables. */
+const mdFormatRecordStage = defineStage('record', (s: MdFormatDone) =>
+  setVariables(withItem(s.env, s.result.formatted), {
+    mdFormatted: true,
+    mdAlreadyFormatted: s.result.alreadyFormatted,
+  }),
+)
+
+/**
+ * `md-formatter` as an interceptable stage chain: `options` → `format` → `record`. The `format`
+ * stage is where a slow remark run shows up in a metric; the fallback stays in `invoke` so a
+ * failed format keeps the original item instead of failing the exchange.
+ */
+export const mdFormatterChain = wrap<MdFormatInput, Exchange<string>, ToolContext>(
+  'md-formatter',
+  mdFormatOptionsStage,
+  mdFormatStage,
+  mdFormatRecordStage,
+)
+
 function makeMdFormatter(defaults?: FormatOptions) {
   return defineTool<string, string>({
     name: 'md-formatter',
@@ -166,20 +214,11 @@ function makeMdFormatter(defaults?: FormatOptions) {
       useCase('UC058'),
       category(['formatter']),
     ],
-    async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<string>> {
-      const input = env.item
-      const perEnvOpts = getVariable<FormatOptions>(env, VAR_MD_FORMAT_OPTIONS)
-      const opts: FormatOptions = { ...defaults, ...perEnvOpts }
-
+    async invoke(env, ctx) {
       try {
-        const result = await formatString(input, opts)
-
-        return setVariables(withItem(env, result.formatted), {
-          mdFormatted: true,
-          mdAlreadyFormatted: result.alreadyFormatted,
-        })
+        return await mdFormatterChain({ env, defaults }, ctx)
       } catch (err) {
-        return setVariables(withItem(env, input), {
+        return setVariables(withItem(env, env.item), {
           mdFormatted: false,
           mdFormatError: err instanceof Error ? err.message : String(err),
         })
