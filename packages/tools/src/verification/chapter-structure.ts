@@ -130,6 +130,51 @@ function checkBrokenLinks(text: string): string[] {
   return errors
 }
 
+/** Paragraphs shorter than this repeat naturally (dialogue beats, scene breaks). */
+const DUPLICATE_MIN_CHARS = 40
+/** Duplicate findings stay readable in logs and reports. */
+const DUPLICATE_PREVIEW_CHARS = 60
+
+/** Lowercase, strip punctuation/whitespace so a reflowed copy still matches. */
+function normalizeParagraph(paragraph: string): string {
+  return paragraph
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function previewParagraph(paragraph: string): string {
+  const compact = paragraph.replace(/\s+/g, ' ').trim()
+  return compact.length <= DUPLICATE_PREVIEW_CHARS
+    ? compact
+    : `${compact.slice(0, DUPLICATE_PREVIEW_CHARS)}…`
+}
+
+/**
+ * Check 5: No paragraph repeated inside the chapter. Catches copy/paste and model repetition
+ * loops; each distinct repeated paragraph is reported once.
+ */
+function checkDuplicateParagraphs(text: string): string[] {
+  const seen = new Set<string>()
+  const reported = new Set<string>()
+  const errors: string[] = []
+
+  for (const paragraph of text.split(/\r?\n\s*\r?\n/)) {
+    const normalized = normalizeParagraph(paragraph)
+    if (normalized.length < DUPLICATE_MIN_CHARS) continue
+    if (!seen.has(normalized)) {
+      seen.add(normalized)
+      continue
+    }
+    if (reported.has(normalized)) continue
+    reported.add(normalized)
+    errors.push(`Duplicate paragraph: "${previewParagraph(paragraph)}"`)
+  }
+
+  return errors
+}
+
 /** Findings accumulated by the structural check stages. */
 interface ChapterChecks {
   text: string
@@ -170,6 +215,10 @@ const linksStage = defineStage(
   'links',
   (run: ChapterChecks): ChapterChecks => found(run, ...checkBrokenLinks(run.text)),
 )
+const duplicatesStage = defineStage(
+  'duplicates',
+  (run: ChapterChecks): ChapterChecks => found(run, ...checkDuplicateParagraphs(run.text)),
+)
 const reportStage = defineStage(
   'report',
   (run: ChapterChecks): ChapterReport => ({
@@ -178,12 +227,13 @@ const reportStage = defineStage(
   }),
 )
 
-/** The structural chain: chapter load, four markdown checks, report assembly. */
+/** The structural chain: chapter load, five markdown checks, report assembly. */
 export const structureStages: Stage<never, unknown, ToolContext>[] = [
   frontmatterStage,
   h1Stage,
   headingsStage,
   codeBlocksStage,
   linksStage,
+  duplicatesStage,
   reportStage,
 ]

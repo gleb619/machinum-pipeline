@@ -6,13 +6,13 @@
 
 ### `chapter-validator.ts`
 
-- `chapterValidator` — structural markdown validation (heading hierarchy, code block languages, link integrity)
+- `chapterValidator` — structural markdown validation (heading hierarchy, code block languages, link integrity, repeated paragraphs)
 - `forbiddenCharDetector` — finds zero-width chars, forbidden control chars
 - `typoFinder` — detects common Chinese/English typos, mixed scripts
 
 Each multi-check tool runs its checks as a named stage chain (`stage-chain.ts` → `runToolStages`), so
 every check has its own metric row and a failing check names itself in `StageError`:
-`chapter-validator` = `frontmatter` → `h1` → `headings` → `code-blocks` → `links` → `report`
+`chapter-validator` = `frontmatter` → `h1` → `headings` → `code-blocks` → `links` → `duplicates` → `report`
 (checks in `chapter-structure.ts`); `typo-finder` = `spell-check` → `suggestions` → `merge-warnings` →
 `report`; `markdown-formatter` = `bullets` → `tabs` → `fences` → `render` → `report`.
 `forbidden-char-detector` is single-phase and stays unwrapped. Same convention in

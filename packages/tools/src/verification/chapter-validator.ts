@@ -128,11 +128,12 @@ export const chapterValidator = defineTool<string, string>({
   name: 'chapter-validator',
   version: '1.0.0',
   description:
-    'Validates markdown structure: H1 presence, heading level skips, code block languages, link references.',
+    'Validates markdown structure: H1 presence, heading level skips, code block languages, link references, repeated paragraphs.',
   annotations: [
     tool('TL063', {
       name: 'chapter-validator',
-      description: 'Validates markdown structure, heading levels, code fences and links.',
+      description:
+        'Validates markdown structure, heading levels, code fences, links and repeated paragraphs.',
       refs: ['UC055'],
       meta: { alsoCovers: ['TL011', 'TL071'] },
     }),

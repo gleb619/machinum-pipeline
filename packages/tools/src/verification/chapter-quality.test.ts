@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   type ChapterQuality,
   THRESHOLDS,
+  analyzeChapter,
   buildQuality,
   createCollectChapterQuality,
   flawedQuoteParagraph,
@@ -63,6 +64,17 @@ describe('pure quality signals', () => {
     expect(quotePct('“Good.”\n\n“Bad.')).toBe(50)
     expect(quotePct('')).toBe(0)
     expect(quotePct('“Good.”\n\n“Also good.”')).toBe(0)
+  })
+})
+
+describe('duplicate paragraphs', () => {
+  it('fails the structure signal when a paragraph repeats inside the chapter', async () => {
+    const paragraph = 'The harbour was quiet and the boats were already out on the water.'
+    const signals = await analyzeChapter(`# Chapter\n\n${paragraph}\n\n${paragraph}\n`)
+
+    expect(signals.structure).toBe(1)
+    expect(signals.pass).toBe(false)
+    expect(signals.reasons).toContain('structure')
   })
 })
 

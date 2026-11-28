@@ -28,6 +28,58 @@ const NO_LLM_ENV = {
 
 const TYPO_LINE = 'He recieved the definately seperate adress and occured wich untill.'
 
+const DUPLICATE_PARAGRAPH =
+  'Anna walked through the harbour at dawn. The boats were already out. She counted seven sails and turned for home.'
+
+interface BadFixture {
+  readonly name: string
+  readonly text: string
+  readonly reason: 'typos' | 'foreign' | 'structure'
+}
+
+/**
+ * One chapter per defect class, appended after the three real chapters. Each case must fail on
+ * its own named signal so a regression in one detector cannot hide behind another.
+ */
+const BAD_FIXTURES: readonly BadFixture[] = [
+  {
+    name: 'mojibake',
+    reason: 'typos',
+    text: [
+      '# Chapter 4: Mojibake',
+      '',
+      'Itâ€™s a story about AndrÃ© and the cafÃ©. He said â€œhelloâ€ and left.',
+      'The â€œsunâ€ rose over the harbour. AndrÃ© waved at the boats.',
+      '',
+    ].join('\n'),
+  },
+  {
+    name: 'foreign script',
+    reason: 'foreign',
+    text: [
+      '# Chapter 5: Foreign script',
+      '',
+      'Привет мир. Это русский текст, который не должен быть здесь.',
+      'Анна шла по набережной и смотрела на воду. The harbour was quiet.',
+      '',
+    ].join('\n'),
+  },
+  {
+    name: 'duplicate paragraph',
+    reason: 'structure',
+    text: [
+      '# Chapter 6: Duplicate paragraph',
+      '',
+      DUPLICATE_PARAGRAPH,
+      '',
+      DUPLICATE_PARAGRAPH,
+      '',
+      DUPLICATE_PARAGRAPH,
+      '',
+    ].join('\n'),
+  },
+]
+
 let hasFailure = false
 let dirtyRoot = ''
 let cleanRun = ''
@@ -70,7 +122,8 @@ function captureLogger(): Logger & { warnings: string[] } {
 
 /**
  * Three real chapters copied to a temp book. Chapter 1 gets typos + an unbalanced quote,
- * chapter 2 a zero-width char + `<b>` markup + a `Source:` URL, chapter 3 stays clean.
+ * chapter 2 a zero-width char + `<b>` markup + a `Source:` URL, chapter 3 stays clean, then
+ * `BAD_FIXTURES` adds one chapter each for mojibake, foreign script and a duplicate paragraph.
  * Built and removed inside the test file, never committed.
  */
 async function buildDirtyFixture(): Promise<{ book: string; out: string }> {
@@ -102,7 +155,7 @@ async function buildDirtyFixture(): Promise<{ book: string; out: string }> {
   const dirtyFirst = `${first.trimEnd()}\n\n${TYPO_LINE}\n\n“Nobody saw anything.\n`
   const dirtySecond = `${second.replace(' the ', ' the\u200b ').trimEnd()}\n\n<b>bold</b>\nSource: http://example.com/x\n`
 
-  const texts = [dirtyFirst, dirtySecond, third]
+  const texts = [dirtyFirst, dirtySecond, third, ...BAD_FIXTURES.map((fixture) => fixture.text)]
   for (const [index, text] of texts.entries()) {
     await writeFileAt(join(book, `chapter${index + 1}.en.md`), text)
   }
@@ -189,9 +242,9 @@ describe('quality gate', () => {
     const dirty = parse(await readFile(join(out, 'schema', 'quality.json'), 'utf-8'))
     expect(dirty.verdict).toBe('preprocess')
     expect(dirty.source).toBe(`chapter://${book}`)
-    expect(dirty.chapters).toHaveLength(3)
-    expect(dirty.summary.passRate).toBe(0.33)
-    expect(dirty.summary.hard).toEqual([2])
+    expect(dirty.chapters).toHaveLength(3 + BAD_FIXTURES.length)
+    expect(dirty.summary.passRate).toBe(round2(1 / (3 + BAD_FIXTURES.length)))
+    expect(dirty.summary.hard).toEqual([2, 6])
 
     const [first, second, third] = dirty.chapters
     expect(first?.n).toBe(1)
@@ -210,6 +263,17 @@ describe('quality gate', () => {
     expect(third?.n).toBe(3)
     expect(third?.pass).toBe(true)
     expect(third?.reasons).toEqual([])
+
+    const bad = dirty.chapters.slice(3)
+    for (const [index, fixture] of BAD_FIXTURES.entries()) {
+      const chapter = bad[index]
+      expect(chapter?.n, fixture.name).toBe(index + 4)
+      expect(chapter?.pass, fixture.name).toBe(false)
+      expect(chapter?.reasons, fixture.name).toContain(fixture.reason)
+    }
+    expect(bad[0]?.per1kTypos, 'mojibake typos').toBeGreaterThan(THRESHOLDS.typosPer1k)
+    expect(bad[1]?.foreignPct, 'foreign script').toBeGreaterThan(THRESHOLDS.foreignPct)
+    expect(bad[2]?.structure, 'duplicate paragraph').toBeGreaterThan(0)
 
     const schemaFiles = (await readdir(join(out, 'schema'))).sort()
     expect(schemaFiles).toEqual(['chapter-map.json', 'quality.json', 'stats.json'])

@@ -155,7 +155,7 @@ All tools live in `packages/tools/src/`, each as a `defineTool()` export. `src/i
 
 | File | Exports | Purpose |
 |---|---|---|
-| `chapter-validator.ts` | `chapterValidator`, `forbiddenCharDetector`, `typoFinder`, `markdownFormatter` | Structural validation, forbidden chars, broken links |
+| `chapter-validator.ts` | `chapterValidator`, `forbiddenCharDetector`, `typoFinder`, `markdownFormatter` | Structural validation, forbidden chars, broken links, repeated paragraphs |
 | `chapter-structure.ts` | `structureStages`, `ChapterReport` | chapter-validator's structural checks, one named stage each |
 | `chapter-signals.ts` | `THRESHOLDS`, `analyzeChapter`, `collectProperNouns`, `findTypos`, `isProperNoun` | chapter-quality signals, one named stage each |
 | `stage-chain.ts` | `runToolStages` (internal) | Stage chains inside one tool: per-stage metrics + `StageError` attribution |

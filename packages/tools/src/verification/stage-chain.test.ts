@@ -44,6 +44,7 @@ describe('verification stage chains', () => {
       'chapter-validator/headings',
       'chapter-validator/code-blocks',
       'chapter-validator/links',
+      'chapter-validator/duplicates',
       'chapter-validator/report',
     ])
     expect(getVariable<boolean>(out, 'valid')).toBe(true)
@@ -68,6 +69,26 @@ describe('verification stage chains', () => {
       'Code block at line 5 is missing a language tag',
       'Broken link reference: "[link]" has an empty target',
     ])
+  })
+
+  it('reports a repeated paragraph as a structure error', async () => {
+    const paragraph = 'The harbour was quiet and the boats were already out on the water.'
+    const env = createExchange(`# Title\n\n${paragraph}\n\n${paragraph}\n`)
+
+    const out = await chapterValidator.invoke(env, {} as ToolContext)
+
+    expect(getVariable<boolean>(out, 'valid')).toBe(false)
+    expect(getVariable<string[]>(out, 'errors')).toEqual([
+      expect.stringContaining('Duplicate paragraph'),
+    ])
+  })
+
+  it('ignores short repeated dialogue beats', async () => {
+    const env = createExchange('# Title\n\n"Yes."\n\n"Yes."\n')
+
+    const out = await chapterValidator.invoke(env, {} as ToolContext)
+
+    expect(getVariable<boolean>(out, 'valid')).toBe(true)
   })
 
   it('attributes an unexpected stage failure to the stage that threw', async () => {
