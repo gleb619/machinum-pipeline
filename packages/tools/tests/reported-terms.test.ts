@@ -9,8 +9,11 @@ import type { Glossary } from '../src/normalization/term-tagger.js'
 import {
   buildTranslationPrompt,
   cleanTranslation,
+  dedupeReportedTerms,
   parseReportedTerms,
+  toReportedTerms,
 } from '../src/normalization/translation-prompt.js'
+import { parseReply } from '../src/normalization/translation-reply.js'
 
 const glossary: Glossary = {
   terms: [
@@ -70,6 +73,108 @@ describe('parseReportedTerms', () => {
   it('dedupes repeated terms case-insensitively, first ru wins', () => {
     const reply = '<terms>[{"term":"Grog","ru":"Грог"},{"term":"grog","ru":"Другой"}]</terms>'
     expect(parseReportedTerms(reply)).toEqual([{ term: 'Grog', ru: 'Грог', type: null }])
+  })
+
+  it.each([
+    ['an empty block', '<terms></terms>'],
+    ['an empty array', '<terms>[]</terms>'],
+    ['an object instead of an array', '<terms>{"term":"Grog"}</terms>'],
+    ['a doubled-quote key', '<terms>{{"term":"Grog"}}</terms>'],
+    ['a block never closed', '<terms>[{"term":"Grog"'],
+    ['a truncated array', '<terms>[{"term":"Grog","ru":"Грог"},{"term":"Ash"'],
+  ])('returns [] for %s instead of throwing', (_label, reply) => {
+    expect(() => parseReportedTerms(reply)).not.toThrow()
+    expect(parseReportedTerms(reply)).toEqual([])
+  })
+
+  it('reads every block of a reply, not just the first', () => {
+    const reply = [
+      'Строка.',
+      '<terms>[{"term":"Grog","ru":"Грог"}]</terms>',
+      'Ещё строка.',
+      '<terms>[{"term":"Ashford","type":"place"}]</terms>',
+    ].join('\n')
+    expect(parseReportedTerms(reply)).toEqual([
+      { term: 'Grog', ru: 'Грог', type: null },
+      { term: 'Ashford', ru: null, type: 'place' },
+    ])
+  })
+})
+
+describe('dedupeReportedTerms', () => {
+  it('keeps first-occurrence order and the case of the first entry', () => {
+    expect(
+      dedupeReportedTerms([
+        { term: 'Vael', ru: null, type: 'character' },
+        { term: 'Ashford', ru: 'Эшфорд', type: null },
+        { term: 'vael', ru: 'Ваэль', type: null },
+      ]),
+    ).toEqual([
+      { term: 'Vael', ru: 'Ваэль', type: 'character' },
+      { term: 'Ashford', ru: 'Эшфорд', type: null },
+    ])
+  })
+
+  it('lets a later report fill a type the first one left null', () => {
+    expect(
+      dedupeReportedTerms([
+        { term: 'Grog', ru: 'Грог', type: null },
+        { term: 'Grog', ru: null, type: 'character' },
+      ]),
+    ).toEqual([{ term: 'Grog', ru: 'Грог', type: 'character' }])
+  })
+
+  it('never overwrites a reported ru and returns copies', () => {
+    const first = { term: 'Grog', ru: 'Грог', type: null }
+    const out = dedupeReportedTerms([first, { term: 'Grog', ru: 'Другой', type: 'character' }])
+    expect(out).toEqual([{ term: 'Grog', ru: 'Грог', type: 'character' }])
+    expect(out[0]).not.toBe(first)
+    expect(first.type).toBeNull()
+  })
+})
+
+describe('toReportedTerms', () => {
+  it('normalizes a frontmatter-shaped list', () => {
+    expect(
+      toReportedTerms([
+        { term: '  Vael  ', ru: 'Ваэль', type: 'character' },
+        { term: 'Ashford' },
+        { term: 'Bad', type: 'monster' },
+        'not an object',
+      ]),
+    ).toEqual([
+      { term: 'Vael', ru: 'Ваэль', type: 'character' },
+      { term: 'Ashford', ru: null, type: null },
+    ])
+  })
+
+  it('returns [] for anything that is not a list', () => {
+    expect(toReportedTerms(undefined)).toEqual([])
+    expect(toReportedTerms(null)).toEqual([])
+    expect(toReportedTerms('Grog')).toEqual([])
+    expect(toReportedTerms({ term: 'Grog' })).toEqual([])
+  })
+})
+
+describe('parseReply', () => {
+  it('reads the report before cleaning deletes the block', () => {
+    const reply = ['Первая строка.', '<terms>[{"term":"Grog","ru":"Грог"}]</terms>'].join('\n')
+    const parsed = parseReply(reply)
+    expect(parsed.clean).toBe('Первая строка.')
+    expect(parsed.terms).toEqual([{ term: 'Grog', ru: 'Грог', type: null }])
+    // The same reply cleaned alone keeps losing the report — that is why parseReply exists.
+    expect(parseReply(cleanTranslation(reply)).terms).toEqual([])
+  })
+
+  it('joins the translated lines of a structured reply and keeps its report', () => {
+    const reply = [
+      '<result><id>1</id><translated>Первая строка.</translated></result>',
+      '<result><id>2</id><translated>Вторая строка.</translated></result>',
+      '<terms>[{"term":"Grog","ru":"Грог","type":"character"}]</terms>',
+    ].join('\n')
+    const parsed = parseReply(reply, 'xml')
+    expect(parsed.clean).toBe('Первая строка.\nВторая строка.')
+    expect(parsed.terms).toEqual([{ term: 'Grog', ru: 'Грог', type: 'character' }])
   })
 })
 

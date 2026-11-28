@@ -21,6 +21,7 @@ import type {
   ChapterMetaInit,
   ChapterText,
   DomainTreeOptions,
+  ReportedTerm,
 } from './types.js'
 
 /** {@link ChapterText} over a reader callback, so later mutations stay visible. */
@@ -86,6 +87,18 @@ class BodyValue implements ChapterBody {
   content(): ChapterContent {
     return this.#content
   }
+
+  terms(): ReportedTerm[] {
+    return this.#chapter.terms
+  }
+}
+
+/**
+ * Defensive copy of a reported-terms list: the chapter never hands out (or keeps) a caller's
+ * array. An absent report is `[]`, so `terms()` is never `undefined`.
+ */
+function copyReportedTerms(terms: readonly ReportedTerm[] | undefined): ReportedTerm[] {
+  return (terms ?? []).map((term) => ({ ...term }))
 }
 
 /**
@@ -97,10 +110,13 @@ export class Chapter {
   id: string
   meta: ChapterMeta
   declare text: string
+  /** Terms the model reported for this chapter (`[]` when it reported none). */
+  declare terms: ReportedTerm[]
 
   private _options!: DomainTreeOptions
   private _sourceText!: string
   private _chunks: Chunk[] | undefined
+  private _terms!: ReportedTerm[]
 
   constructor(init: ChapterInit, options: DomainTreeOptions = {}) {
     this.id = init.id
@@ -108,6 +124,14 @@ export class Chapter {
     defineHidden(this, '_sourceText', normalizeBlock(init.text))
     defineHidden(this, '_options', { ...options })
     defineHidden(this, '_chunks', undefined)
+    defineHidden(this, '_terms', copyReportedTerms(init.terms))
+    // Own enumerable accessor, like `text`: the report belongs to the plain wire shape, so a
+    // checkpointed or JSON-cloned chapter still carries it.
+    Object.defineProperty(this, 'terms', {
+      enumerable: true,
+      configurable: true,
+      get: () => copyReportedTerms(this._terms),
+    })
     defineTextAccessor(
       this,
       () => {
@@ -236,6 +260,6 @@ export class Chapter {
 
   /** Constructor input for this chapter. */
   toInit(): ChapterInit {
-    return { id: this.id, meta: this.meta.toObject(), text: this.text }
+    return { id: this.id, meta: this.meta.toObject(), text: this.text, terms: this.terms }
   }
 }

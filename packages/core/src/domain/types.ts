@@ -45,6 +45,23 @@ export interface TokenPart {
   text: string
 }
 
+/** Kind of a term reported by the translation model; same vocabulary as a glossary entry type. */
+export type ReportedTermType = 'character' | 'place' | 'item' | 'skill' | 'term'
+
+/**
+ * One term the model reported in a `<terms>[…]</terms>` block of a translation reply. Raw report,
+ * not a glossary entry: `ru` is `null` when the model was unsure, `type` when it was absent or
+ * unknown. Nothing here is merged into the glossary by {@link ChapterBody.terms}.
+ */
+export interface ReportedTerm {
+  /** Source-language surface form, as the model wrote it (trimmed). */
+  term: string
+  /** Model-proposed translation (`null` when unsure or absent). */
+  ru: string | null
+  /** Model-proposed kind (`null` when absent or not a known type). */
+  type: ReportedTermType | null
+}
+
 /** Typed text value: read it through {@link ChapterText.value}. */
 export interface ChapterText {
   /** Canonical text (markdown body, H1 header, ...). */
@@ -68,6 +85,12 @@ export interface ChapterBody extends ChapterText {
   title(): ChapterText
   /** Markdown body below the H1, with the chunk/paragraph/line/word descent. */
   content(): ChapterContent
+  /**
+   * Terms the model reported while translating this chapter, first occurrence order. Never
+   * `undefined`: `[]` when the chapter carries no report. A raw report — glossary entries and
+   * their `pending` proposals are a different thing.
+   */
+  terms(): ReportedTerm[]
 }
 
 /** Chapter header metadata (YAML frontmatter). */
@@ -106,6 +129,8 @@ export interface ChapterInit {
   id: string
   text: string
   meta: ChapterMetaInit
+  /** Terms reported for this chapter by the translation model (`body().terms()`). */
+  terms?: ReportedTerm[]
 }
 
 export interface ChunkInit {

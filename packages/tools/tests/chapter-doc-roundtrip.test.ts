@@ -1,3 +1,4 @@
+import { Chapter } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -56,6 +57,35 @@ describe('write → read → write → read roundtrip', () => {
     const parsed2 = readChapterDoc(md2)
 
     expect(parsed2).toEqual(original)
+  })
+
+  it('roundtrips a chapter that reports terms', async () => {
+    const report = [
+      { term: 'Vael', ru: 'Ваэль', type: 'character' as const },
+      { term: 'Ashford', ru: null, type: 'place' as const },
+    ]
+    const original: ChapterDoc = {
+      number: 3,
+      warnings: [],
+      chapter: new Chapter({
+        id: 'chapter-doc',
+        meta: { bookId: 'chapter-doc' },
+        text: '# Глава 3\n\nВаэль вошёл в зал.',
+        terms: report,
+      }),
+    }
+
+    const md1 = await writeChapterDoc(original)
+    expect(md1).toContain('terms:')
+    const parsed1 = readChapterDoc(md1)
+    // The report is a known key: it lands on the chapter, not in the extra frontmatter.
+    expect(parsed1.meta?.terms).toBeUndefined()
+    expect(parsed1.chapter.terms).toEqual(report)
+    expect(parsed1.chapter.body().terms()).toEqual(report)
+
+    const md2 = await writeChapterDoc(parsed1)
+    expect(md2).toBe(md1)
+    expect(readChapterDoc(md2)).toEqual(original)
   })
 })
 

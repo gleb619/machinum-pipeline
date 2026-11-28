@@ -10,12 +10,13 @@ Classes, not bare interfaces. Every entity has a stable `id` (a filename for per
 
 ```ts
 chapter.text                 // full markdown: `# title` + content
-chapter.body()               // ChapterBody: value() / title() / content()
+chapter.body()               // ChapterBody: value() / title() / content() / terms()
 chapter.chunks()[0].paragraphs()[0].lines[0].words()[0].text
 ```
 
 - `Book` — fields mirror the Java `machinum.book.Book` record (`uniqueId`, `ruName`, `enName`, `originName`, `link`, `linkText`, `type`, `genre`, `tags`, `year`, `chapters`, `author`, `description`, `imageId`, `imageData`, `originImageId`, `jsonlFileLink`, `jsonlFileData`, `createdAt`, `updatedAt`). `get` / `set` / `patch` / `getMeta` / `patchMeta` mutate in place.
-- `Chapter` — `{ id, meta: ChapterMeta, text }`; `meta` is the YAML header (`bookId`, `url?`, `index?`) with `get` / `has` / `set` / `patch` / `toObject` helpers, plus `chapter.setMeta` / `patchMeta` / `getMeta`. `text` is full markdown; `title` / `content` are mutable string accessors; `body()` returns the read-side `ChapterBody`; `chunks()` / `paragraphs()` / `lines()` / `words()` descend and serialize back through `text` / `toMarkdown()`.
+- `Chapter` — `{ id, meta: ChapterMeta, text, terms? }`; `meta` is the YAML header (`bookId`, `url?`, `index?`) with `get` / `has` / `set` / `patch` / `toObject` helpers, plus `chapter.setMeta` / `patchMeta` / `getMeta`. `text` is full markdown; `title` / `content` are mutable string accessors; `body()` returns the read-side `ChapterBody`; `chunks()` / `paragraphs()` / `lines()` / `words()` descend and serialize back through `text` / `toMarkdown()`.
+- `Chapter.terms` / `ChapterBody.terms()` — the `ReportedTerm[]` the translation model reported for this chapter (`{ term, ru: string | null, type: ReportedTermType | null }`, from `ChapterInit.terms?`; core only carries the report, parsing it out of a reply is `@mt/tools`). Never `undefined`: `[]` when there is no report; entries are copied in and out, so a caller cannot mutate the chapter's list. It is raw metadata, not the glossary: `pending` proposals and glossary entries stay in `@mt/tools`. `toInit()` and the tree views keep it, so it survives checkpoints and JSON cloning.
 - `Chunk.text`, `Paragraph.text`, `ParagraphLine.text`, `LineWord.text`, `ChapterLine.text`, `ChapterLineWord.text`, `Token.text` — the plain text payload. `Chunk.paragraphs()`, `Chunk.tokens()` (needs `opts.tokenize`), `Paragraph.lines` (getter), `ParagraphLine.words()`, `ChapterLine.words()`.
 - `Chunk.tokenCount` is the token-count field (`tokens()` is the token descent).
 - Mutation helpers: `line.text`, `paragraph.setText()` / `insertLine()` / `removeLine()`, `chapter.title` / `chapter.content`. Serialization joins chunks on `\n\n---\n\n` (custom `opts.separator`), paragraphs on `\n\n`, lines on `\n`.
@@ -24,7 +25,7 @@ chapter.chunks()[0].paragraphs()[0].lines[0].words()[0].text
 
 ### `domain-tree.ts` — fluent view aliases
 
-`chapterTree(chapter, opts?)` / `parseChapterTree(markdown, { id, meta }, opts?)` normalize a `Chapter` (or constructor input) into `ChapterNode`; the node classes (`ChapterNode`, `ChunkNode`, `ParagraphNode`, `LineNode`, `WordNode`, `TokenNode`) are thin subclasses of the domain classes, kept for the fluent entry point and markdown adapters. `ChapterBody` remains the scenario-agnostic read view (`value()` = full markdown, `title()` = H1, `content()` = below-H1 descent); `chapterBody(chapter)` / `chapterBodyFromMarkdown(markdown, { id, meta })` adapt a `Chapter` or markdown into it. Tools that accept "some chapter body" normalize through this seam instead of inventing private paragraph shapes.
+`chapterTree(chapter, opts?)` / `parseChapterTree(markdown, { id, meta }, opts?)` normalize a `Chapter` (or constructor input) into `ChapterNode`; the node classes (`ChapterNode`, `ChunkNode`, `ParagraphNode`, `LineNode`, `WordNode`, `TokenNode`) are thin subclasses of the domain classes, kept for the fluent entry point and markdown adapters. `ChapterBody` remains the scenario-agnostic read view (`value()` = full markdown, `title()` = H1, `content()` = below-H1 descent, `terms()` = the chapter's reported terms); `chapterBody(chapter)` / `chapterBodyFromMarkdown(markdown, { id, meta })` adapt a `Chapter` or markdown into it. Tools that accept "some chapter body" normalize through this seam instead of inventing private paragraph shapes.
 
 ### `exchange.ts`
 

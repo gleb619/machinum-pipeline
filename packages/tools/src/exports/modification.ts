@@ -122,6 +122,7 @@ export {
 export {
   readChapterDoc,
   writeChapterDoc,
+  termsOfBody,
   toChapterBody,
   chapterDoc,
   chapterDocBuild,
@@ -131,6 +132,7 @@ export {
   type ChapterBodyInput,
   type ChapterDoc,
 } from '../modification/chapter-doc.js'
+export { serializeTerms, termsFrontmatter } from '../modification/chapter-doc-frontmatter.js'
 export {
   VAR_BOOK,
   bookCompiler,

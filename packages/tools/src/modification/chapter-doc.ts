@@ -12,10 +12,18 @@ import {
   withItem,
   wrap,
 } from '@mt/core'
-import type { ChapterBody, ChapterNode, DomainTreeOptions, Exchange, ToolContext } from '@mt/core'
+import type {
+  ChapterBody,
+  ChapterNode,
+  DomainTreeOptions,
+  Exchange,
+  ReportedTerm,
+  ToolContext,
+} from '@mt/core'
 import matter from 'gray-matter'
 
 import { appendMdOutput } from '../core/md-outputs.js'
+import { toReportedTerms } from '../normalization/translation-prompt.js'
 import { serializeFrontmatter } from './chapter-doc-frontmatter.js'
 import { ChapterMetadata } from './chapter-metadata.js'
 import { formatString } from './md-formatter.js'
@@ -36,7 +44,7 @@ export interface ChapterDoc {
   number: number | undefined
   series?: string
   warnings: ChapterDocWarning[]
-  /** Extra frontmatter keys beyond `number` / `series` / `warnings`. */
+  /** Extra frontmatter keys beyond `number` / `series` / `warnings` / `terms`. */
   meta?: Record<string, unknown>
   /** Content: `chapter.title` is the H1, `chapter.content` the markdown body. */
   chapter: Chapter
@@ -73,6 +81,22 @@ export function toChapterBody(input: ChapterBodyInput | null | undefined): strin
   if ('content' in input && typeof input.content === 'function') return input.content().value()
   if ('body' in input && typeof input.body === 'string') return input.body
   return ''
+}
+
+/**
+ * Reported terms carried by a body input: a domain {@link Chapter}'s own, a {@link ChapterBody}
+ * view's `terms()`, or none for plain markdown. Mirrors the duck-typing of {@link toChapterBody};
+ * the values are normalized, so a hand-built view cannot smuggle a malformed entry in.
+ */
+export function termsOfBody(input: ChapterBodyInput | null | undefined): ReportedTerm[] {
+  if (typeof input !== 'object' || input === null) return []
+  if (input instanceof Chapter) return input.terms
+  const holder = input as { terms?: unknown }
+  // Called on the input, never detached: a `ChapterBody` view reads its own private chapter.
+  if (typeof holder.terms === 'function') {
+    return toReportedTerms((holder.terms as () => unknown).call(input))
+  }
+  return toReportedTerms(holder.terms)
 }
 
 /**
@@ -152,7 +176,8 @@ function normalizeWarnings(input: unknown): ChapterDocWarning[] {
 function extractExtraMeta(data: Record<string, unknown>): Record<string, unknown> | undefined {
   const meta: Record<string, unknown> = {}
   for (const key of Object.keys(data)) {
-    if (key === 'number' || key === 'series' || key === 'warnings') continue
+    // `terms` is a known key: it belongs to the chapter, not to the extra frontmatter.
+    if (key === 'number' || key === 'series' || key === 'warnings' || key === 'terms') continue
     meta[key] = data[key]
   }
   return Object.keys(meta).length > 0 ? meta : undefined
@@ -271,6 +296,8 @@ export function readChapterDoc(markdown: string): ChapterDocNode {
       id: DOC_CHAPTER_ID,
       meta: { bookId: DOC_BOOK_ID },
       text: `# ${title}\n\n${body}`,
+      // The report the translator captured; absent/malformed frontmatter reads as none.
+      terms: toReportedTerms(dataRecord.terms),
     }),
   })
 }
@@ -303,6 +330,7 @@ type ChapterDocFields = {
   series: string | undefined
   warnings: ChapterDocWarning[]
   extra: Record<string, unknown>
+  terms: ReportedTerm[]
 }
 /** After `build`: the {@link ChapterDocNode} that the `chapterDoc` variable carries. */
 type ChapterDocBuilt = ChapterDocFields & { doc: ChapterDocNode }
@@ -340,7 +368,11 @@ const chapterDocFrontmatterStage = defineStage(
       }
     }
 
-    return { env, number, series, warnings, extra }
+    // An explicit `meta.terms` wins over what the body itself carries (same precedence as the
+    // other known keys); otherwise the report travels with the chapter it was translated from.
+    const metaTerms = input.meta?.terms
+    const terms = metaTerms === undefined ? termsOfBody(input.body) : toReportedTerms(metaTerms)
+    return { env, number, series, warnings, extra, terms }
   },
 )
 
@@ -356,6 +388,7 @@ const chapterDocBuildStage = defineStage('build', (s: ChapterDocFields) => ({
       id: DOC_CHAPTER_ID,
       meta: { bookId: DOC_BOOK_ID },
       text: `# ${s.env.item.title}\n\n${toChapterBody(s.env.item.body)}`,
+      terms: s.terms,
     }),
   }),
 }))

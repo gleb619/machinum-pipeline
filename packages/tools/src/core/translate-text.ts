@@ -8,7 +8,7 @@ import {
   useCase,
   withItem,
 } from '@mt/core'
-import type { ComposableTool, Exchange, Tool, ToolContext } from '@mt/core'
+import type { ComposableTool, Exchange, ReportedTerm, Tool, ToolContext } from '@mt/core'
 import {
   DEFAULT_CHUNK_CONCURRENCY,
   PROMPT_OVERHEAD_SLACK_TOKENS,
@@ -17,10 +17,10 @@ import {
 } from '@mt/core'
 import { countTextTokens } from '../normalization/token-counter.js'
 import {
-  cleanTranslation,
   translateTermsEnabled,
   translateTermsInstruction,
 } from '../normalization/translation-prompt.js'
+import { parseReply } from '../normalization/translation-reply.js'
 import { resolveTunedNum } from '../resolve-constants.js'
 import {
   type ChunkBudget,
@@ -48,6 +48,8 @@ export interface TranslateInput {
 
 export interface TranslateOutput {
   translatedText: string
+  /** Terms the model reported in its `<terms>` block; absent when it reported none. */
+  terms?: ReportedTerm[]
   model?: string
   tokens?: number
 }
@@ -128,9 +130,12 @@ export function translateNormalize(targetLangDefault?: string) {
 export function translateToOutput(state: GateState<TranslateInput>): TranslateOutput {
   const r = state.response
   if (!r) throw new Error('translate emit slot: state.response missing (did call run?)')
+  // the bundled prompt asks for a trailing <terms> report; it is metadata, not translation, and
+  // parseReply is what reads it before the clean-up deletes the block
+  const { clean, terms } = parseReply(r.content)
   return {
-    // the bundled prompt asks for a trailing <terms> report; it is metadata, not translation
-    translatedText: cleanTranslation(r.content),
+    translatedText: clean,
+    ...(terms.length > 0 ? { terms } : {}),
     ...(r.model ? { model: r.model } : {}),
     ...(r.usage.totalTokens > 0 ? { tokens: r.usage.totalTokens } : {}),
   }

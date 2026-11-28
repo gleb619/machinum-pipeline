@@ -8,7 +8,7 @@ import {
   useCase,
   variableArg,
 } from '@mt/core'
-import type { Exchange, ToolContext } from '@mt/core'
+import type { Exchange, ReportedTerm, ToolContext } from '@mt/core'
 import {
   MAX_ISSUES_IN_ERROR,
   MAX_ISSUES_IN_FEEDBACK,
@@ -69,6 +69,11 @@ export interface LineParityReport {
 export interface LineParityInput {
   en: string
   ru: string
+  /**
+   * Terms the model reported while translating this pair (`createChapterBodyTranslator`). Carried
+   * through to the chapter doc, never used by the parity lint itself.
+   */
+  terms?: ReportedTerm[]
 }
 
 const CYRILLIC = /[Ѐ-ӿ]/g

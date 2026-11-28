@@ -1,3 +1,4 @@
+import type { ReportedTerm } from '@mt/core'
 import type { ChapterDoc } from './chapter-doc.js'
 import type { ChapterDocWarning } from './schema-doc.js'
 
@@ -7,7 +8,7 @@ import type { ChapterDocWarning } from './schema-doc.js'
  * Pure: no tree, no remark, no I/O.
  *
  * Frontmatter is written as raw YAML (never fed to remark, which mangles it). Known keys
- * (`number`, `series`, `warnings`) come first; extra `meta` keys follow alphabetically.
+ * (`number`, `series`, `warnings`, `terms`) come first; extra `meta` keys follow alphabetically.
  */
 
 function yamlEscapeString(value: string): string {
@@ -105,6 +106,29 @@ function serializeWarnings(warnings: ChapterDocWarning[]): string[] {
   return fields
 }
 
+/**
+ * The `terms:` frontmatter lines of a chapter's reported terms. An empty report writes nothing:
+ * a chapter without terms keeps exactly the markdown it had before this key existed.
+ * `readChapterDoc` is the inverse ({@link toReportedTerms} normalizes what it reads back).
+ */
+export function serializeTerms(terms: readonly ReportedTerm[]): string[] {
+  return terms.length === 0 ? [] : formatYamlEntry('terms', terms, 0)
+}
+
+/** Frontmatter lines as a `---` fenced block; `''` when there is nothing to write. */
+function fence(fields: string[]): string {
+  return fields.length === 0 ? '' : ['---', ...fields, '---'].join('\n')
+}
+
+/**
+ * The fenced `terms:` frontmatter block of a reported-terms list, or `''` when it is empty. Lets a
+ * writer that has no {@link ChapterDoc} yet (the translate stage emits plain chapter markdown)
+ * persist the report in the same shape `readChapterDoc` reads back.
+ */
+export function termsFrontmatter(terms: readonly ReportedTerm[]): string {
+  return fence(serializeTerms(terms))
+}
+
 /** The `---` fenced frontmatter block of a doc, or `''` when there is nothing to write. */
 export function serializeFrontmatter(doc: ChapterDoc): string {
   const fields: string[] = []
@@ -121,6 +145,12 @@ export function serializeFrontmatter(doc: ChapterDoc): string {
     fields.push(...serializeWarnings(doc.warnings))
   }
 
+  // `terms` is a known key, so it is written from the chapter itself; an explicit `meta.terms`
+  // below still wins (same precedence as number/series/warnings).
+  if (doc.meta?.terms === undefined) {
+    fields.push(...serializeTerms(doc.chapter.terms))
+  }
+
   // Extra keys alphabetically — insertion order must never leak into output.
   if (doc.meta) {
     for (const key of Object.keys(doc.meta).sort()) {
@@ -129,6 +159,5 @@ export function serializeFrontmatter(doc: ChapterDoc): string {
     }
   }
 
-  if (fields.length === 0) return ''
-  return ['---', ...fields, '---'].join('\n')
+  return fence(fields)
 }

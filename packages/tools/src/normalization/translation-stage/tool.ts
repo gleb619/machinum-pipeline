@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { defineTool, setVariables, withItem } from '@mt/core'
-import type { ToolContext } from '@mt/core'
+import type { ReportedTerm, ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../../core/chapters-uri.js'
 import { readCtx } from '../../core/llm-config.js'
 import { resolveProcessLlm } from '../../core/llm-install.js'
@@ -23,6 +23,7 @@ import {
   scoredEnabled,
 } from '../scored-stage.js'
 import { stripTerms } from '../term-tagger.js'
+import { dedupeReportedTerms } from '../translation-prompt.js'
 import type { TranslateWorkMode } from '../translation-prompt.js'
 import { ask, askRawContent } from './ask.js'
 import { pinnedTerms, translateTaggedChapter } from './chapter.js'
@@ -298,6 +299,11 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
         if (options.log !== false) {
           ctx.run.logger.info(`[translate] chapter=${n} terms=${pinnedTerms(glossary).length}`)
         }
+        /** Raw `<terms>` reports of this chapter's replies, in reply order (deduped at the end). */
+        const reported: ReportedTerm[] = []
+        const reportTerms = (terms: readonly ReportedTerm[]): void => {
+          for (const term of terms) reported.push(term)
+        }
         const ru = await translateTaggedChapter(job.tagged, {
           glossary,
           summary: blockOf(resolved, 'summary'),
@@ -312,7 +318,9 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
           mode: options.mode,
           blockLines,
           maxTokens: cfg.maxTokens,
-          ask: (system, user) => ask(call, system, user, ctx, options.mode, cfg.maxTokens),
+          onTerms: reportTerms,
+          ask: (system, user) =>
+            ask(call, system, user, ctx, options.mode, cfg.maxTokens, reportTerms),
           askRaw: (system, user) => askRawContent(call, system, user, ctx, cfg.maxTokens),
           ...(scoredStage
             ? {
@@ -335,7 +343,12 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
             )
           },
         })
-        pairs.push({ en: stripTerms(job.tagged), ru })
+        const termsReport = dedupeReportedTerms(reported)
+        pairs.push({
+          en: stripTerms(job.tagged),
+          ru,
+          ...(termsReport.length > 0 ? { terms: termsReport } : {}),
+        })
         nums.push(n)
       }
       return setVariables(

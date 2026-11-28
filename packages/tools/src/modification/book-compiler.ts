@@ -12,7 +12,7 @@ import {
 } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { readNumber as finiteNumber } from '../core/values.js'
-import { readChapterDoc, toChapterBody } from './chapter-doc.js'
+import { readChapterDoc, termsOfBody, toChapterBody } from './chapter-doc.js'
 import type { ChapterBodyInput, ChapterDoc } from './chapter-doc.js'
 
 /** Completeness/ordering findings reported by the validator. */
@@ -169,6 +169,7 @@ function toChapterDoc(raw: unknown): ChapterDoc | undefined {
     id: typeof raw.id === 'string' ? raw.id : `chapter-${number ?? 0}`,
     meta: { bookId: typeof raw.bookId === 'string' ? raw.bookId : 'book', index: number },
     text: `# ${title}\n\n${toChapterBody(raw.body as ChapterBodyInput)}`,
+    terms: termsOfBody(raw.body as ChapterBodyInput),
   })
   return {
     number,

@@ -1,3 +1,4 @@
+import type { ReportedTerm as CoreReportedTerm } from '@mt/core'
 import { z } from 'zod'
 import {
   PROMPT_WORK_MODES,
@@ -6,7 +7,6 @@ import {
   wrapPromptInput,
 } from '../core/prompt-blocks.js'
 import { type Glossary, type GlossaryTerm, stripTerms } from './term-tagger.js'
-import type { GlossaryTermType } from './term-tagger.js'
 import { genderFlipsAt, resolveGlossaryAtChapter } from './term-timeline.js'
 import type { GenderFlipEntry } from './term-timeline.js'
 
@@ -84,15 +84,8 @@ const TERM_ID_RE = /<term id="([^"]*)">/g
 const TERMS_BLOCK_RE = /<terms>([\s\S]*?)<\/terms>/gi
 const TERMS_OPENER_RE = /<terms>/gi
 
-/** One term reported by the model in a `<terms>` block. */
-export interface ReportedTerm {
-  /** English surface form as it appears in the source. */
-  term: string
-  /** Model-proposed translation (`null` when unsure or absent). */
-  ru: string | null
-  /** Model-proposed kind; `null` when absent or not a known type. */
-  type: GlossaryTermType | null
-}
+/** One term reported by the model in a `<terms>` block. Core owns the shape (`ChapterBody.terms`). */
+export type ReportedTerm = CoreReportedTerm
 
 const reportedTermSchema = z.object({
   term: z.string().min(1),
@@ -110,14 +103,55 @@ function sanitizeReported(raw: unknown): ReportedTerm | null {
 }
 
 /**
+ * Merges reported terms into first-occurrence order, case-insensitively on `term`: a later entry
+ * never moves or replaces an earlier one, it only fills a `ru`/`type` the earlier one left `null`.
+ * The rule is shared by {@link parseReportedTerms} (blocks of one reply) and the per-chapter
+ * accumulation of the translation stage (replies of one chapter).
+ */
+export function dedupeReportedTerms(reports: readonly ReportedTerm[]): ReportedTerm[] {
+  const out: ReportedTerm[] = []
+  const positions = new Map<string, number>()
+  for (const report of reports) {
+    const key = report.term.toLowerCase()
+    const at = positions.get(key)
+    if (at === undefined) {
+      positions.set(key, out.length)
+      out.push({ ...report })
+      continue
+    }
+    const kept = out[at]
+    if (kept === undefined) continue
+    if (kept.ru === null && report.ru !== null) kept.ru = report.ru
+    if (kept.type === null && report.type !== null) kept.type = report.type
+  }
+  return out
+}
+
+/**
+ * Coerces an unknown list of term reports — the JSON of a reply's `<terms>` block or a chapter-doc
+ * `terms:` frontmatter — into valid entries (never throws). Entries that are not objects, carry no
+ * `term`, or name an unknown `type` are dropped or normalized exactly like the reply parser does;
+ * duplicates are merged with {@link dedupeReportedTerms}.
+ */
+export function toReportedTerms(value: unknown): ReportedTerm[] {
+  if (!Array.isArray(value)) return []
+  const reported: ReportedTerm[] = []
+  for (const raw of value) {
+    const r = sanitizeReported(raw)
+    if (r) reported.push(r)
+  }
+  return dedupeReportedTerms(reported)
+}
+
+/**
  * Parses the `<terms>[...]</terms>` JSON block(s) of a model reply (never throws).
- * Invalid entries are dropped, duplicates are removed case-insensitively (first `ru` wins),
- * missing/empty `ru` and unknown `type` become `null`. Replies without a block yield `[]`.
+ * Invalid entries are dropped, duplicates are removed case-insensitively
+ * ({@link dedupeReportedTerms}), missing/empty `ru` and unknown `type` become `null`.
+ * Replies without a block — and a block whose JSON never closes — yield `[]`.
  */
 export function parseReportedTerms(reply: string): ReportedTerm[] {
   const blocks = [...reply.matchAll(TERMS_BLOCK_RE)].map((m) => m[1] ?? '')
-  const out: ReportedTerm[] = []
-  const seen = new Set<string>()
+  const reported: ReportedTerm[] = []
   for (const block of blocks) {
     let parsed: unknown
     try {
@@ -125,17 +159,9 @@ export function parseReportedTerms(reply: string): ReportedTerm[] {
     } catch {
       continue
     }
-    if (!Array.isArray(parsed)) continue
-    for (const raw of parsed) {
-      const r = sanitizeReported(raw)
-      if (!r) continue
-      const key = r.term.toLowerCase()
-      if (seen.has(key)) continue
-      seen.add(key)
-      out.push(r)
-    }
+    reported.push(...toReportedTerms(parsed))
   }
-  return out
+  return dedupeReportedTerms(reported)
 }
 
 /** Ids of all `<term id="..">` tags in a text, first occurrence order, unique. */

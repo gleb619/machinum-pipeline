@@ -1,9 +1,8 @@
-import type { ToolContext } from '@mt/core'
+import type { ReportedTerm, ToolContext } from '@mt/core'
 import { LlmError } from '../../core/llm-errors.js'
 import type { SchemaDocLlmCall } from '../schema/llm.js'
 import type { TranslateWorkMode } from '../translation-prompt.js'
-import { cleanTranslation } from '../translation-prompt.js'
-import { parseTranslationReply } from '../translation-reply.js'
+import { parseReply } from '../translation-reply.js'
 import { DEFAULT_TRANSLATE_MAX_TOKENS } from './config.js'
 import { debugDump } from './debug.js'
 
@@ -64,6 +63,9 @@ export async function askRawContent(
  * reply as before; other modes parse the structured reply (xml/properties) and join the
  * translated lines with `\n`; a reply with missing/duplicate ids/keys throws a retryable
  * {@link TranslationReplyParseError}.
+ *
+ * `onTerms` receives the `<terms>` report of the reply ({@link parseReply}) — the only place the
+ * block still exists, since the returned text has it removed.
  */
 export async function ask(
   call: SchemaDocLlmCall,
@@ -72,8 +74,10 @@ export async function ask(
   ctx: ToolContext,
   mode: TranslateWorkMode = 'plain',
   maxTokens: number = DEFAULT_TRANSLATE_MAX_TOKENS,
+  onTerms?: (terms: readonly ReportedTerm[]) => void,
 ): Promise<string> {
   const content = await askRawContent(call, system, user, ctx, maxTokens)
-  if (mode === 'plain') return cleanTranslation(content)
-  return parseTranslationReply(content, mode).lines.join('\n')
+  const parsed = parseReply(content, mode)
+  onTerms?.(parsed.terms)
+  return parsed.clean
 }

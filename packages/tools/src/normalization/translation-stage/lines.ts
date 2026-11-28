@@ -1,9 +1,16 @@
+import type { ReportedTerm } from '@mt/core'
 import { extractXmlResultEntries } from '../../core/prompt-blocks.js'
 import { LineParityError, lintLineParity } from '../../verification/line-parity-linter.js'
 import { stripTerms } from '../term-tagger.js'
 import type { Glossary } from '../term-tagger.js'
-import { buildTranslationPrompt, cleanTranslation, joinReplyLines } from '../translation-prompt.js'
+import {
+  buildTranslationPrompt,
+  cleanTranslation,
+  joinReplyLines,
+  parseReportedTerms,
+} from '../translation-prompt.js'
 import type { TranslateWorkMode } from '../translation-prompt.js'
+import { parseReply } from '../translation-reply.js'
 import { DEFAULT_TRANSLATE_MAX_TOKENS } from './config.js'
 import { debugDump } from './debug.js'
 
@@ -52,6 +59,12 @@ export interface TranslateLinesOptions {
   askRaw?: (system: string, user: string) => Promise<string>
   /** Per-line memo of replies that already passed the line check (retry skips them). */
   memo?: Map<string, string>
+  /**
+   * Receives the `<terms>` report of every reply this chapter sends, in reply order (dedupe is the
+   * caller's job — see `dedupeReportedTerms`). The block is metadata, so it never reaches the
+   * chapter text: without this sink the report parsed from the reply would be lost.
+   */
+  onTerms?: (terms: readonly ReportedTerm[]) => void
   /**
    * Scored-candidate fan-out for a block prompt (`MT_SCORED=1`). Returns the winning reply, or
    * `undefined` when every candidate failed so the caller keeps the ordinary single-call path.
@@ -119,8 +132,10 @@ export async function translateLine(
   // faults still fail); other modes already return exactly one line per input line
   const reply = await opts.ask(prompt.systemPrompt, prompt.userPrompt)
   // The prompt asks for the translation plus one trailing `<terms>` report block, and the
-  // model obeys literally: without this cleanup the block lands in the chapter text.
-  const clean = cleanTranslation(reply)
+  // model obeys literally: without this cleanup the block lands in the chapter text. An `ask`
+  // that already parsed the reply reports `[]` here, so the block is never counted twice.
+  const { clean, terms } = parseReply(reply)
+  opts.onTerms?.(terms)
   const ru = opts.mode === undefined || opts.mode === 'plain' ? joinReplyLines(clean) : clean
   // parity is checked against the source line, not the (mode-wrapped) user prompt
   const verdict = lintLineParity(stripTerms(job.text), ru, {
@@ -243,6 +258,9 @@ export async function translateBlock(
       reply = await send(prompt.systemPrompt, prompt.userPrompt)
     }
     debugDump(opts.chapter, 'block-reply', reply)
+    // The block reply is raw here (blockCandidates needs it to recover partial replies), so the
+    // report is read straight from it — a retry repeats the report, the caller dedupes.
+    opts.onTerms?.(parseReportedTerms(reply))
     debugDump(
       opts.chapter,
       'block-candidates',

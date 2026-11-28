@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineStage, defineTool, getVariable, withItem, wrap } from '@mt/core'
-import type { Exchange, ToolContext } from '@mt/core'
+import type { Exchange, ReportedTerm, ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { appendMdOutput } from '../core/md-outputs.js'
+import { dedupeReportedTerms } from '../normalization/translation-prompt.js'
 import type { LineParityInput } from '../verification/line-parity-linter.js'
+import { termsFrontmatter } from './chapter-doc-frontmatter.js'
 
 export interface TranslateOutputsOptions extends ChaptersDirOptions {
   /** Directory holding the existing `titles.json` (merged, never overwritten wholesale). */
@@ -68,7 +70,7 @@ type TranslateSources = TranslateRun & {
 
 /** After `group`: chapter parts assembled back into one entry per chapter number. */
 type TranslateGrouped = TranslateSources & {
-  chapters: Map<number, { en: string[]; ru: string[] }>
+  chapters: Map<number, { en: string[]; ru: string[]; terms: ReportedTerm[] }>
 }
 
 /** After an intent stage: the envelope carrying the `mdOutputs` appended so far. */
@@ -94,12 +96,13 @@ const translateCollectStage = defineStage(
 
 /** Stage: group the parts per chapter and merge the title pairs. */
 const translateGroupStage = defineStage('group', (s: TranslateSources): TranslateGrouped => {
-  const chapters = new Map<number, { en: string[]; ru: string[] }>()
+  const chapters = new Map<number, { en: string[]; ru: string[]; terms: ReportedTerm[] }>()
   s.pairs.forEach((pair, i) => {
     const n = s.nums[i] ?? 0
-    const entry = chapters.get(n) ?? { en: [], ru: [] }
+    const entry = chapters.get(n) ?? { en: [], ru: [], terms: [] }
     entry.en.push(pair.en)
     entry.ru.push(pair.ru)
+    entry.terms.push(...(pair.terms ?? []))
     chapters.set(n, entry)
     if (s.layout.writeTitles) {
       // Only the part carrying the heading contributes the title pair; later parts of the
@@ -119,11 +122,15 @@ const translateGroupStage = defineStage('group', (s: TranslateSources): Translat
 const translateChapterIntentsStage = defineStage('chapters', (s: TranslateGrouped) => {
   let out = withItem(s.env, '')
   for (const [n, entry] of s.chapters) {
+    // The `<terms>` report of the chapter's replies travels into the doc as frontmatter, where
+    // readChapterDoc puts it back on the chapter (`body().terms()`). No report, no block.
+    const frontmatter = termsFrontmatter(dedupeReportedTerms(entry.terms))
+    const body = entry.ru.join(s.layout.partSeparator)
     out = appendMdOutput(out, {
       name: s.layout.ruDir,
       subdir: s.layout.ruDir,
       filename: `chapter${n}.md`,
-      content: entry.ru.join(s.layout.partSeparator),
+      content: frontmatter === '' ? body : `${frontmatter}\n\n${body}`,
     })
   }
   return { ...s, out }
@@ -176,6 +183,10 @@ export const translateOutputsChain = wrap<TranslateRun, Exchange<string>, ToolCo
  * The invoke is the {@link translateOutputsChain} stage chain (`collect` → `group` →
  * `chapters` → `titles` → `report`), so the chapter-directory resolution, the titles-file read
  * and each artifact group can be intercepted separately.
+ *
+ * A pair carrying the `<terms>` report of its replies adds a `terms:` frontmatter block to the
+ * chapter file — the only place the report survives, since it is metadata and never part of the
+ * translated text. Chapters without a report are written byte-for-byte as before.
  */
 export function createTranslateOutputs(options: TranslateOutputsOptions) {
   const layout: TranslateLayout = {

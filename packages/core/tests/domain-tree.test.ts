@@ -6,7 +6,7 @@ import {
   parseChapterTree,
 } from '../src/domain-tree.js'
 import { Chapter } from '../src/types.js'
-import type { WordSpan } from '../src/types.js'
+import type { ReportedTerm, WordSpan } from '../src/types.js'
 
 function requireValue<T>(value: T | undefined, message: string): T {
   if (value === undefined) throw new Error(message)
@@ -229,5 +229,66 @@ describe('domain tree', () => {
         .lines()
         .map((line) => line.text),
     ).toEqual(['One.', 'Two.'])
+  })
+
+  it('reports no terms when the chapter carries none', () => {
+    const body = chapterBody({ id: 'ch-no-terms', meta, text: '# Quiet\n\nBody line' })
+    expect(body.terms()).toEqual([])
+    expect(new Chapter({ id: 'ch-no-terms', meta, text: '# Quiet\n\nBody line' }).terms).toEqual([])
+  })
+
+  it('exposes the reported terms on the body view', () => {
+    const body = chapterBody({
+      id: 'ch-terms',
+      meta,
+      text: '# Terms\n\nBody line',
+      terms: [
+        { term: 'Vael', ru: 'Ваэль', type: 'character' },
+        { term: 'Ashford', ru: null, type: 'place' },
+        { term: 'nightsteel', ru: 'Нносталь', type: null },
+      ],
+    })
+
+    expect(body.terms()).toEqual([
+      { term: 'Vael', ru: 'Ваэль', type: 'character' },
+      { term: 'Ashford', ru: null, type: 'place' },
+      { term: 'nightsteel', ru: 'Нносталь', type: null },
+    ])
+  })
+
+  it('keeps the report through the tree round-trip', () => {
+    const report: ReportedTerm[] = [{ term: 'Vael', ru: null, type: 'character' }]
+    const chapter = new Chapter({
+      id: 'ch-round',
+      meta,
+      text: '# Round\n\nBody line',
+      terms: report,
+    })
+
+    const tree = chapterTree(chapter)
+    expect(tree.body().terms()).toEqual(report)
+    expect(tree.toChapter().terms).toEqual(report)
+    expect(chapter.toInit().terms).toEqual(report)
+    // The report is part of the plain wire shape, so a JSON clone of the chapter keeps it.
+    expect(JSON.parse(JSON.stringify(chapter)).terms).toEqual(report)
+  })
+
+  it('hands out a copy of the report instead of its own array', () => {
+    const entry: ReportedTerm = { term: 'Vael', ru: 'Ваэль', type: 'character' }
+    const kept = [{ term: 'Vael', ru: 'Ваэль', type: 'character' }]
+    const source = [entry]
+    const chapter = new Chapter({ id: 'ch-copy', meta, text: '# Copy\n\nBody line', terms: source })
+
+    // The constructor copies: the caller keeps ownership of both the list and its entries.
+    source.push({ term: 'extra', ru: 'лишнее', type: 'term' })
+    entry.ru = 'mutated'
+    expect(chapter.terms).toEqual(kept)
+
+    // The returned array is a copy too, in both access paths.
+    const viaBody = chapter.body().terms()
+    for (const reported of viaBody) reported.term = 'changed'
+    viaBody.pop()
+    expect(chapter.terms).toEqual(kept)
+    expect(chapter.body().terms()).toEqual(kept)
   })
 })

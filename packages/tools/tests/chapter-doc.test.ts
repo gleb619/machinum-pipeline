@@ -1,8 +1,11 @@
+import { Chapter, chapterTree } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
 import {
+  type ChapterBodyInput,
   type ChapterDoc,
   readChapterDoc,
+  termsOfBody,
   toChapterBody,
   writeChapterDoc,
 } from '../src/modification/chapter-doc.js'
@@ -152,5 +155,40 @@ describe('toChapterBody', () => {
     expect(toChapterBody(chapter)).toBe('Body text.')
     expect(toChapterBody(node.chapter)).toBe('Body text.')
     expect(toChapterBody(node.chapterTree())).toBe('Body text.')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Reported terms
+// ---------------------------------------------------------------------------
+
+describe('termsOfBody', () => {
+  const report = [{ term: 'Vael', ru: 'Ваэль', type: 'character' as const }]
+
+  it('reads the report off every body input', () => {
+    const chapter = new Chapter({
+      id: 'c',
+      meta: { bookId: 'b' },
+      text: '# T\n\nBody text.',
+      terms: report,
+    })
+
+    expect(termsOfBody(chapter)).toEqual(report)
+    expect(termsOfBody(chapter.body())).toEqual(report)
+    expect(termsOfBody(chapterTree(chapter))).toEqual(report)
+    expect(termsOfBody('# Title\n\nMarkdown body.')).toEqual([])
+    expect(termsOfBody(null)).toEqual([])
+    expect(termsOfBody(undefined)).toEqual([])
+  })
+
+  it('normalizes what a hand-built view reports instead of trusting it', () => {
+    // Not a real ChapterBody: exactly the untrusted shape a legacy pipeline may hand over.
+    const view = (terms: unknown): ChapterBodyInput => ({ terms }) as unknown as ChapterBodyInput
+
+    expect(termsOfBody(view([{ term: 'Vael', ru: '', type: 'monster' }]))).toEqual([])
+    expect(termsOfBody(view([{ term: ' Vael ', ru: 'Ваэль', type: 'character' }]))).toEqual(report)
+    expect(termsOfBody(view(() => [{ term: 'Grog', ru: 'Грог' }]))).toEqual([
+      { term: 'Grog', ru: 'Грог', type: null },
+    ])
   })
 })

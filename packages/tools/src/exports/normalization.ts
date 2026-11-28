@@ -222,21 +222,24 @@ export {
 export {
   buildTranslationPrompt,
   cleanTranslation,
+  dedupeReportedTerms,
   joinReplyLines,
   termIdsIn,
   parseReportedTerms,
+  toReportedTerms,
   wrapTranslationInput,
   TRANSLATE_TEMPLATE_VARS,
   TRANSLATE_ALLOWED_TEMPLATE_VARS,
   TRANSLATE_WORK_MODES,
-  type ReportedTerm,
   type TranslateWorkMode,
   type TranslationPrompt,
   type TranslationPromptInput,
 } from '../normalization/translation-prompt.js'
 export {
+  parseReply,
   parseTranslationReply,
   TranslationReplyParseError,
+  type ParsedReply,
   type ParsedTranslation,
 } from '../normalization/translation-reply.js'
 export {

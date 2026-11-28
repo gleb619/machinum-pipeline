@@ -1,11 +1,14 @@
 import { category, defineTool, setVariables, tool } from '@mt/core'
-import type { Exchange } from '@mt/core'
+import type { Exchange, ReportedTermType } from '@mt/core'
 import { WORD_CHAR_CLASS } from '@mt/core'
 import { exField } from './fields.js'
 import type { RuGender, RuGrammar } from './ru-grammar.js'
 
-/** Kind of glossary entry (best-effort guess; humans may edit it). */
-export type GlossaryTermType = 'character' | 'place' | 'item' | 'skill' | 'term'
+/**
+ * Kind of glossary entry (best-effort guess; humans may edit it). Same vocabulary as the
+ * model-reported {@link ReportedTermType}; the core type is the single definition.
+ */
+export type GlossaryTermType = ReportedTermType
 
 /** One chapter of the analysed corpus. */
 export interface GlossaryChapter {

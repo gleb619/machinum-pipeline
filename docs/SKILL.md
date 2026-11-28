@@ -2,8 +2,8 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (secrets/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.52.0 | 2026-11-28 -->
-<!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
+<!-- skill-version: 1.53.0 | 2026-11-28 -->
+<!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters, translation-reply), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 
 # mt (machinum-pipeline) for coding agents
 
@@ -133,8 +133,11 @@ export default definePipeline({ id: 'translate', retry: { max: 3, backoffMs: 100
   as one unchanged item. Its size threshold is the tunable `SERIES_SPLIT_TARGET_CHARS` (see
   below). The `chunks` splitter parses chapter markdown into core `Chunk` entities using the
   chunk-size chain (`MT_CHUNK_SIZE`). Source ids are stable; the engine never mints them.
-- `Chapter` is an active-record entity: `{ id, meta: { bookId, url?, index? }, text }`; `text` is
-  full markdown (`# title` + content), `chapter.body()` returns the `ChapterBody` view, and
+- `Chapter` is an active-record entity: `{ id, meta: { bookId, url?, index? }, text, terms? }`; `text` is
+  full markdown (`# title` + content), `chapter.body()` returns the `ChapterBody` view (`value()` /
+  `title()` / `content()` / `terms()`), `chapter.terms` are the `ReportedTerm[]` the translation model
+  reported (`{ term, ru: string | null, type }`, `[]` when there is no report; the translator writes
+  them into the chapter doc's `terms:` frontmatter and `readChapterDoc` reads them back), and
   `chapter.chunks()[0].paragraphs()[0].lines[0].text = '…'` writes back through `chapter.text` /
   `toMarkdown()`. `Chunk.text`, `Paragraph.text`, `ParagraphLine.text` and `LineWord.text` are the
   text payloads; `Chunk.paragraphs()`, `Paragraph.lines`, `ParagraphLine.words()` descend.

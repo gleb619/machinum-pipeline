@@ -1,5 +1,6 @@
+import type { ReportedTerm } from '@mt/core'
 import { StructuredReplyParseError, parseStructuredReply } from '../core/prompt-blocks.js'
-import { cleanTranslation } from './translation-prompt.js'
+import { cleanTranslation, parseReportedTerms } from './translation-prompt.js'
 import type { TranslateWorkMode } from './translation-prompt.js'
 
 /** Parsed model reply of a translation request. */
@@ -43,4 +44,24 @@ export function parseTranslationReply(reply: string, mode: TranslateWorkMode): P
     }
     throw err
   }
+}
+
+/** A translation reply split into its translatable text and its reported terms. */
+export interface ParsedReply {
+  /** Translated text with the reasoning/`<term>`/`<terms>` metadata removed. */
+  clean: string
+  /** Terms the model reported in `<terms>` blocks; `[]` when there is nothing to report. */
+  terms: ReportedTerm[]
+}
+
+/**
+ * The one seam for consuming a translation reply: it reads the `<terms>` report BEFORE the text is
+ * cleaned, because cleaning deletes the block and the report is then unrecoverable. `clean` is
+ * {@link cleanTranslation} of the reply in `plain` mode (default) and the joined translated lines
+ * in the structured modes (same as {@link ask} returns). Malformed reports are dropped, never thrown.
+ */
+export function parseReply(reply: string, mode: TranslateWorkMode = 'plain'): ParsedReply {
+  const terms = parseReportedTerms(reply)
+  if (mode === 'plain') return { clean: cleanTranslation(reply), terms }
+  return { clean: parseTranslationReply(reply, mode).lines.join('\n'), terms }
 }

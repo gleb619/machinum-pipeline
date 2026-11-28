@@ -111,9 +111,10 @@ Building blocks of the `sample2-practical` / `pipe08` translate stage (EN->RU, l
   `<term>` tags stripped, wrapped per mode: `plain` is the bare text (no wrapper — the reply must be the
   translation line-by-line); `xml` wraps each line as
   `<result><id>N</id><origin>…</origin></result>`, `properties` as `N=text`, both inside a `<context>` block. `cleanTranslation(reply)` drops
-  `<think>` blocks, `<terms>` report blocks and `<term>` tags; `parseReportedTerms(reply)` (zod-validated, never
-  throws) parses the report into `ReportedTerm[]` (invalid entries dropped, deduped case-insensitively);
-  `termIdsIn(text)` lists tag ids. `parseTranslationReply(reply, mode)` (in `translation-reply.ts`) parses a reply
+  `<think>` blocks, `<terms>` report blocks and `<term>` tags — it deletes the report, so read it first:
+  `parseReportedTerms(reply)` (zod-validated, never throws) parses it into core's `ReportedTerm[]` (invalid entries
+  dropped, deduped case-insensitively); `parseReply(reply, mode)` (in `translation-reply.ts`) is the seam that
+  returns both `{ clean, terms }`; `termIdsIn(text)` lists tag ids. `parseTranslationReply(reply, mode)` parses a reply
   per mode: `xml`/`properties` extract and sort by numeric
   id/key, requiring contiguous 1..N — missing/duplicate ids/keys throw a retryable `TranslationReplyParseError`
   (a thin wrapper over the shared `StructuredReplyParseError` from `core/prompt-blocks.ts`; same retry contract
@@ -280,7 +281,8 @@ Reusable glue so sample pipelines only compose package tools (no bespoke `define
   (per-line or block translate with glossary + summary injection and retry memo; every knob resolves through
   `resolveTranslateBodyConfig`, `blockLines` default 1 = one call per line; `priorTerms: true` = lazy glossary
   index; `mode` selects the `TranslateWorkMode`, default `'plain'` = unchanged behaviour),
-  `translateTaggedChapter`, `titleOf`. A block whose reply does not mirror the source line count or fails the
+  `translateTaggedChapter` (collects every reply's `<terms>` report of the chapter into `onTerms`), `titleOf`.
+  A block whose reply does not mirror the source line count or fails the
   per-line parity check falls back to per-line requests (logged as a `warn`); every passed line is memoised.
   Non-plain replies are parsed with `parseTranslationReply` (retryable parse
   error on missing/duplicate ids/keys); the line-parity check compares against the source line. `chaptersDir` holds
@@ -295,4 +297,4 @@ Reusable glue so sample pipelines only compose package tools (no bespoke `define
   When every candidate fails, `ask()` returns `undefined` so the caller keeps the ordinary single-call path.
 - `verification/chapter-pairs-linter.ts` — `chapterPairsLinter`: `lineParityLinter` over each `{ en, ru }` pair,
   `parityByChapter` variable.
-- `modification/translate-outputs.ts` — `createTranslateOutputs({ chaptersDir?, chaptersUri?, partSeparator? })`: `ru/chapter<N>.md` + merged `titles.json`.
+- `modification/translate-outputs.ts` — `createTranslateOutputs({ chaptersDir?, chaptersUri?, partSeparator? })`: `ru/chapter<N>.md` + merged `titles.json`. A pair carrying `terms` prepends a deduped `terms:` frontmatter block to its chapter file (read back by `readChapterDoc` as `chapter.terms`); without a report the file is byte-identical to before.

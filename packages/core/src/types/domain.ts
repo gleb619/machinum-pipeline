@@ -7,7 +7,7 @@
  * importing the tree views:
  *
  *   Chapter.text        full markdown (`# title` + content)
- *   Chapter.body()      chapter body view (`value` / `title` / `content`)
+ *   Chapter.body()      chapter body view (`value` / `title` / `content` / `terms`)
  *   Chunk.text          chunk body
  *   Chunk.paragraphs()  chunk -> paragraphs
  *   Paragraph.text      paragraph block
@@ -48,6 +48,8 @@ export type {
   ParagraphBodySplitter,
   ParagraphInit,
   ParagraphLineInit,
+  ReportedTerm,
+  ReportedTermType,
   TokenInit,
   TokenPart,
   WordSpan,
