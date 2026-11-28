@@ -21,6 +21,10 @@
       "calls": 1,
       "imports": 1
     },
+    "packages/components/src/panes/FileCodeViewer.vue": {
+      "calls": 2,
+      "imports": 1
+    },
     "packages/components/src/panes/GraphPane.vue": {
       "calls": 3,
       "imports": 1
@@ -46,6 +50,10 @@
       "imports": 1
     },
     "packages/components/src/shell/TabStrip.vue": {
+      "calls": 1,
+      "imports": 1
+    },
+    "packages/components/src/views/FileView.vue": {
       "calls": 1,
       "imports": 1
     },
