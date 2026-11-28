@@ -1,4 +1,13 @@
-import { category, defineTool, mapConcurrent, setVariable, tool, withItem } from '@mt/core'
+import {
+  category,
+  defineStage,
+  defineTool,
+  mapConcurrent,
+  setVariable,
+  tool,
+  withItem,
+  wrap,
+} from '@mt/core'
 import type { Exchange, Tool, ToolContext } from '@mt/core'
 import type { TranslateInput, TranslateOutput } from '../../core/translate-text.js'
 import { positiveInteger } from '../../core/values.js'
@@ -9,7 +18,6 @@ import type {
   BrowserTranslateInput,
   BrowserTranslateOptions,
   BrowserTranslateOutput,
-  BrowserTranslateVariable,
   EngineSelection,
   TranslateResult,
 } from './types.js'
@@ -89,6 +97,69 @@ async function* iterate<T>(items: readonly T[]): AsyncIterable<T> {
   for (const item of items) yield item
 }
 
+/**
+ * Chain input: the envelope plus what one tool instance owns (its options, the resolved
+ * concurrency and the lazy engine selector), so a single module-level chain backs every
+ * `createBrowserTranslate(options)` instance.
+ */
+type BrowserRun = {
+  env: Exchange<TranslateInput>
+  options: BrowserTranslateOptions
+  concurrency: number
+  selectEngine: () => EngineSelection
+}
+/** After `engine`: the instance's engine selection (launched on first use). */
+type BrowserSelected = BrowserRun & { selected: EngineSelection }
+/** After `translate`: one result per exchange item, in item order. */
+type BrowserBatch = BrowserSelected & { results: TranslateResult[] }
+
+/** Stage: pick the engine — headless Chrome, remote worker, or an injected one. */
+const engineStage = defineStage(
+  'engine',
+  (run: BrowserRun): BrowserSelected => ({
+    ...run,
+    selected: run.selectEngine(),
+  }),
+)
+
+/** Stage: translate every item, bounded-concurrent, order preserved. */
+const browserTranslateStage = defineStage(
+  'translate',
+  async (s: BrowserSelected): Promise<BrowserBatch> => {
+    const results: TranslateResult[] = []
+    for await (const result of mapConcurrent(
+      iterate(s.env.items ?? [s.env.item]),
+      s.concurrency,
+      (input) => translateOne(input, s.options, s.selected),
+    )) {
+      results.push(result)
+    }
+    return { ...s, results }
+  },
+)
+
+/** Stage: first output becomes the item, per-item info goes to the `browserTranslate` variable. */
+const browserTranslateRecordStage = defineStage('record', (s: BrowserBatch) => {
+  const outputs = s.results.map((result) => result.output)
+  const first = outputs[0] ?? emptyOutput()
+  let next = withItem(s.env, first)
+  const infos = s.results.map((result) => result.info)
+  const info = s.env.items ? infos : infos[0]
+  if (info) next = setVariable(next, 'browserTranslate', info)
+  return s.env.items ? { ...next, items: outputs } : next
+})
+
+/**
+ * `browser-translate` as an interceptable stage chain: `engine` → `translate` → `record`. The
+ * `translate` stage is where engine latency and per-chunk failures become observable.
+ */
+export const browserTranslateChain = wrap<BrowserRun, Exchange<TranslateOutput>, ToolContext>(
+  'browser-translate',
+  engineStage,
+  browserTranslateStage,
+  browserTranslateRecordStage,
+)
+
 /** Create a browser-backed translation tool; the engine is launched lazily per instance. */
 export function createBrowserTranslate(
   options: BrowserTranslateOptions = {},
@@ -145,28 +216,7 @@ export function createBrowserTranslate(
       }),
       category(['translator']),
     ],
-    async invoke(
-      env: Exchange<TranslateInput>,
-      _ctx: ToolContext,
-    ): Promise<Exchange<TranslateOutput>> {
-      const selected = selectEngine()
-      const inputs = env.items ?? [env.item]
-      const outputs: TranslateOutput[] = []
-      const infos: BrowserTranslateVariable[] = []
-
-      for await (const result of mapConcurrent(iterate(inputs), concurrency, async (input) =>
-        translateOne(input, options, selected),
-      )) {
-        outputs.push(result.output)
-        infos.push(result.info)
-      }
-
-      const first = outputs[0] ?? emptyOutput()
-      let next = withItem(env, first)
-      const info = env.items ? infos : infos[0]
-      if (info) next = setVariable(next, 'browserTranslate', info)
-      return env.items ? { ...next, items: outputs } : next
-    },
+    invoke: (env, ctx) => browserTranslateChain({ env, options, concurrency, selectEngine }, ctx),
   })
 }
 
