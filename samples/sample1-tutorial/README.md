@@ -21,7 +21,7 @@ line-by-line translation, the LLM tool gallery, and the secret-backend demo.
 | `pipe10-secrets.ts` | Vault ref resolution with the built-in `secrets:` backend (key length only, never the key) |
 | `pipe12-filters.ts` | `filter://` steps: a named builtin (`.subflow('filter://odd')`), the `.filter()` inline sugar, and a `pipe()` child with `filter://gt/3` |
 | `pipe13-slots.ts` | Slot template: `definePipeline(config, gitPipe)` runs a plain pipe inside a git flow (message tool + in-place scoped commit) |
-| `pipe14-error-policies.ts` | `onError` policies on one deterministic tool failure: `skip-item` drops the poisoned item and finishes `done`, `fail-run` aborts the same stream |
+| `pipe14-error-policies.ts` | `onError` policies on one deterministic tool failure: `skip-item` drops the poisoned item and finishes `done`, `fail-run` aborts the same stream, `dead-letter` drops it into `.mt/runs/<id>/dead-letter.jsonl` and still finishes `done` |
 
 Everything runs offline: the default LLM backend is `mock`. The lorem-ipsum fixtures are generated
 by `prepare-input.ts`; the HTTP pipe and the gallery use the real `books/book1` chapters.
@@ -52,9 +52,11 @@ runs it; the test does the throwaway-repo variant.
 plain tool that rejects item 4 deterministically (no LLM, no flaky mock). The default export runs it
 with `.use(tool, { onError: 'skip-item' })` — the engine logs the drop, the siblings continue, and
 the run ends `done` with five lines in the jsonl; the `failRunPipeline` export leaves `onError` at
-its default, so the same failure aborts the stream and the run ends `failed`. `pnpm run runner:14`
-runs the skip variant; the test asserts both. Policy merge order and the third policy
-(`dead-letter`): [docs/steering/core/retry.md](../../docs/steering/core/retry.md).
+its default, so the same failure aborts the stream and the run ends `failed`. The `deadLetterPipeline`
+export drops the item the same way but first appends its envelope and error to
+`.mt/runs/<id>/dead-letter.jsonl` — the run still ends `done`. `pnpm run runner:14` runs the skip
+variant; the test asserts all three. Policy merge order and the `dead-letter` entry shape:
+[docs/steering/core/retry.md](../../docs/steering/core/retry.md).
 
 ## Directory layout
 

@@ -9,8 +9,10 @@ import '@mt/waypoint'
  * one policy apart:
  *
  *   range://1..6 → quality gate (item 4 is poisoned) → jsonl://…
- *     skip-item  items 1,2,3,5,6 reach the target, the run ends `done`
- *     fail-run   the stream aborts at item 4, the run ends `failed`
+ *     skip-item    items 1,2,3,5,6 reach the target, the run ends `done`
+ *     fail-run     the stream aborts at item 4, the run ends `failed`
+ *     dead-letter  items 1,2,3,5,6 reach the target, item 4 lands in
+ *                  .mt/runs/<id>/dead-letter.jsonl, the run ends `done`
  *
  * The gate fails on a marker item, so the outcome is deterministic and needs no LLM. A
  * dropped item is logged twice by the engine (`failed after retries` at ERROR, `skipping
@@ -62,6 +64,18 @@ export const failRunPipeline = definePipeline({ id: 'pipe14-fail-run', retry: NO
   .tap((env) => log.info('pipe14 item survived', { survived: env.item }))
   .to('jsonl://./jsonl/error-policies-fail.jsonl')
 
+/**
+ * `dead-letter` — the item leaves the stream exactly like `skip-item`, but not silently: the
+ * envelope and the error that killed it are appended to `.mt/runs/<id>/dead-letter.jsonl`
+ * first, so a dropped item can be inspected (and replayed) after the run is `done`.
+ */
+export const deadLetterPipeline = definePipeline({ id: 'pipe14-dead-letter', retry: NO_WAIT })
+  .from('range://1..6')
+  .use(qualityGate, { onError: 'dead-letter' })
+  .tap((env) => log.info('pipe14 item survived', { survived: env.item }))
+  .to('jsonl://./jsonl/error-policies-dead-letter.jsonl')
+
 annotate(skipItemPipeline, useCase('UC018', { name: 'Skip item on error' }))
+annotate(deadLetterPipeline, useCase('UC019', { name: 'Route failures to dead-letter' }))
 
 export default skipItemPipeline

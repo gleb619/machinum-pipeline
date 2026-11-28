@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdir, readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fromPersisted } from '@mt/core'
+import type { DeadLetterEntry } from '@mt/core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { BASE_ENV, MT_BIN, SAMPLE_DIR, privateProject } from './helpers.js'
 
@@ -16,13 +17,18 @@ import { BASE_ENV, MT_BIN, SAMPLE_DIR, privateProject } from './helpers.js'
  * flow to show the contrast: non-zero exit, state `failed`, and a stream that stops at the
  * poisoned item instead of skipping past it.
  *
- * Both runs go into a private project root: the failed run leaves a `.mt/` tree and a
+ * The third variant, UC019, is the same drop under `dead-letter`: the run still ends `done`
+ * with five items in the target, and the poisoned envelope plus its error show up in
+ * `.mt/runs/<id>/dead-letter.jsonl` instead of vanishing.
+ *
+ * Every run goes into a private project root: the failed run leaves a `.mt/` tree and a
  * truncated output file behind on purpose, and neither belongs in the shared sample folders.
  */
 
 const PIPE = join(SAMPLE_DIR, 'pipelines', 'pipe14-error-policies.ts')
 const SKIP_OUTPUT = join('jsonl', 'error-policies-skip.jsonl')
 const FAIL_OUTPUT = join('jsonl', 'error-policies-fail.jsonl')
+const DEAD_LETTER_OUTPUT = join('jsonl', 'error-policies-dead-letter.jsonl')
 
 let root = ''
 
@@ -46,18 +52,36 @@ function runPipe(pipelineName?: string): RunOutcome {
   return { status: result.status, output: `${result.stdout ?? ''}${result.stderr ?? ''}` }
 }
 
-/** Terminal state of the run of one pipeline, read from its `state.json`. */
-async function stateOf(pipelineId: string): Promise<string> {
+/** Run directory of one pipeline's most recent run, located by the `pipelineId` in `state.json`. */
+async function runDirOf(pipelineId: string): Promise<string> {
   const runsDir = join(root, '.mt', 'runs')
   for (const runId of await readdir(runsDir)) {
-    const file = join(runsDir, runId, 'state.json')
-    const state = JSON.parse(await readFile(file, 'utf-8').catch(() => '{}')) as {
+    const runDir = join(runsDir, runId)
+    const state = JSON.parse(
+      await readFile(join(runDir, 'state.json'), 'utf-8').catch(() => '{}'),
+    ) as {
       pipelineId?: string
-      state?: string
     }
-    if (state.pipelineId === pipelineId) return String(state.state)
+    if (state.pipelineId === pipelineId) return runDir
   }
   throw new Error(`no run of '${pipelineId}' under ${runsDir}`)
+}
+
+/** Terminal state of the run of one pipeline, read from its `state.json`. */
+async function stateOf(pipelineId: string): Promise<string> {
+  const file = join(await runDirOf(pipelineId), 'state.json')
+  const state = JSON.parse(await readFile(file, 'utf-8')) as { state?: string }
+  return String(state.state)
+}
+
+/** Entries of the run's `dead-letter.jsonl`, parsed one JSON object per line. */
+async function deadLetterEntries(pipelineId: string): Promise<DeadLetterEntry[]> {
+  const file = join(await runDirOf(pipelineId), 'dead-letter.jsonl')
+  const content = await readFile(file, 'utf-8')
+  return content
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as DeadLetterEntry)
 }
 
 async function outputItems(relativePath: string): Promise<number[]> {
@@ -93,6 +117,38 @@ describe('pipe14 error policies', () => {
     expect(outcome.output).toContain('Pipeline complete')
 
     // The poisoned item never reaches the rest of the stream.
+    expect(countOccurrences(outcome.output, 'pipe14 item survived')).toBe(5)
+    expect(outcome.output).not.toContain('"survived":40')
+  })
+
+  it('routes the failing item to dead-letter.jsonl and still finishes the run', async () => {
+    const outcome = runPipe('deadLetterPipeline')
+
+    expect(outcome.status).toBe(0)
+    expect(await outputItems(DEAD_LETTER_OUTPUT)).toEqual([10, 20, 30, 50, 60])
+    expect(await stateOf('pipe14-dead-letter')).toBe('done')
+
+    const entries = await deadLetterEntries('pipe14-dead-letter')
+    expect(entries).toHaveLength(1)
+    const entry = entries[0]
+    if (!entry) throw new Error('expected one dead-letter entry')
+
+    expect(entry.error).toEqual({
+      message: 'item 4 rejected by the quality gate',
+      name: 'Error',
+    })
+    expect(entry.stepId).toMatch(/^tool-pipe14-quality-gate-\d+$/)
+    expect(Number.isNaN(Date.parse(entry.timestamp))).toBe(false)
+
+    // The persisted envelope carries the payload (id + `item` variable), not the in-flight meta,
+    // and the entry never leaks secret material (a spot-check, not a schema guarantee).
+    expect(fromPersisted<number>(entry.envelope).item).toBe(4)
+    expect(JSON.stringify(entry)).not.toMatch(/api[-_]?key|secret|password|token/i)
+
+    // Logged, never silent: the engine names both the failure and the dead-letter write, and
+    // the poisoned item stays out of the surviving stream.
+    expect(outcome.output).toContain('Tool pipe14-quality-gate failed after retries')
+    expect(outcome.output).toContain('written to dead-letter queue')
     expect(countOccurrences(outcome.output, 'pipe14 item survived')).toBe(5)
     expect(outcome.output).not.toContain('"survived":40')
   })
