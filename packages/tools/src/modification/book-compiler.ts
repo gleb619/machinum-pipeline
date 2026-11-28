@@ -3,10 +3,12 @@ import {
   annotate,
   category,
   defineComposableTool,
+  defineStage,
   defineTool,
   setVariable,
   tool,
   withItem,
+  wrap,
 } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { readNumber as finiteNumber } from '../core/values.js'
@@ -332,6 +334,58 @@ function renderBook(doc: BookDoc): string {
   return `${lines.join('\n')}\n`
 }
 
+/** Stage payload shared by the `book-compiler` chains: the envelope plus the BookDoc to record. */
+type BookRecordState = { env: Exchange<unknown>; doc: BookDoc }
+
+/** Stage payload of `book-compiler-build` after the chapters have been read. */
+type BookChapters = { env: Exchange<BookCompilerInput>; chapters: ChapterDoc[]; title?: string }
+/** After `toc`: the compiled document, ready for the `book` variable. */
+type BookCompiled = BookChapters & { doc: BookDoc }
+
+/** Stage: chapter inputs -> {@link ChapterDoc} list plus an optional book title. */
+const bookChaptersStage = defineStage('read-chapters', (env: Exchange<BookCompilerInput>) => ({
+  env,
+  ...readInput(env),
+}))
+
+/** Stage: chapters -> the {@link BookDoc} with its generated table of contents. */
+const bookTocStage = defineStage(
+  'toc',
+  (s: BookChapters): BookCompiled => ({
+    ...s,
+    doc: {
+      title: s.title ?? 'Untitled Book',
+      chapters: s.chapters,
+      toc: buildToc(s.chapters),
+      warnings: [],
+    },
+  }),
+)
+
+/** Stage: findings -> the validated {@link BookDoc} (deterministic checks only). */
+const bookFindingsStage = defineStage('validate', (env: Exchange<BookDoc>) => ({
+  env,
+  doc: {
+    ...env.item,
+    warnings: [...env.item.warnings, ...validateChapters(env.item.chapters)],
+  },
+}))
+
+/** Final stage of both chains: the BookDoc becomes the item and the durable `book` variable. */
+const bookRecordStage = defineStage('record', (s: BookRecordState) =>
+  withItem(setVariable(s.env, VAR_BOOK, s.doc), s.doc),
+)
+
+/**
+ * `book-compiler-build` as an interceptable stage chain: `read-chapters` → `toc` → `record`.
+ * The `book` variable the `book://` target reads is written by the last stage.
+ */
+export const bookCompilerBuildChain = wrap<
+  Exchange<BookCompilerInput>,
+  Exchange<BookDoc>,
+  ToolContext
+>('book-compiler-build', bookChaptersStage, bookTocStage, bookRecordStage)
+
 /** Slot `build`: chapter inputs -> BookDoc; records the `book` variable. */
 export const bookCompilerBuild = defineTool<BookCompilerInput, BookDoc>({
   name: 'book-compiler-build',
@@ -346,17 +400,18 @@ export const bookCompilerBuild = defineTool<BookCompilerInput, BookDoc>({
     }),
     category(['serializer']),
   ],
-  async invoke(env: Exchange<BookCompilerInput>, _ctx: ToolContext): Promise<Exchange<BookDoc>> {
-    const { chapters, title } = readInput(env)
-    const doc: BookDoc = {
-      title: title ?? 'Untitled Book',
-      chapters,
-      toc: buildToc(chapters),
-      warnings: [],
-    }
-    return withItem(setVariable(env, VAR_BOOK, doc), doc)
-  },
+  invoke: (env, ctx) => bookCompilerBuildChain(env, ctx),
 })
+
+/**
+ * `book-compiler-validate` as an interceptable stage chain: `validate` → `record`, so a metric
+ * or checkpoint sees the findings pass separately from the envelope it is recorded into.
+ */
+export const bookCompilerValidateChain = wrap<Exchange<BookDoc>, Exchange<BookDoc>, ToolContext>(
+  'book-compiler-validate',
+  bookFindingsStage,
+  bookRecordStage,
+)
 
 /** Slot `validate`: deterministic completeness/ordering report; records the `book` variable. */
 export const bookCompilerValidate = defineTool<BookDoc, BookDoc>({
@@ -372,14 +427,7 @@ export const bookCompilerValidate = defineTool<BookDoc, BookDoc>({
     }),
     category(['validator']),
   ],
-  async invoke(env: Exchange<BookDoc>, _ctx: ToolContext): Promise<Exchange<BookDoc>> {
-    const doc = env.item
-    const validated: BookDoc = {
-      ...doc,
-      warnings: [...doc.warnings, ...validateChapters(doc.chapters)],
-    }
-    return withItem(setVariable(env, VAR_BOOK, validated), validated)
-  },
+  invoke: (env, ctx) => bookCompilerValidateChain(env, ctx),
 })
 
 /** Slot `emit`: BookDoc -> markdown text. Pure — no writes. */
