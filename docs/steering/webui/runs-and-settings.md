@@ -34,7 +34,7 @@ body `{ declared, pipelineName?, toolName, input }`, response
 
 In-process registry mapping `runId → Runner` for runs started via the API. Methods: `registerRunner`, `getRunner`, `removeRunner`.
 
-Used by `/api/runs/:id/pause` and `/api/runs/:id/resume` to reach the live Runner object.
+Used by `/api/runs/:id/pause`, `/api/runs/:id/resume` and `/api/runs/:id/stop` to reach the live Runner object.
 
 `POST /api/runs/start` (`start.ts`) is the only writer: it registers the Runner right after `runner.start()` (which mints
 the runId before its first await) and calls `removeRunner` when the run settles, done or failed. A run started some

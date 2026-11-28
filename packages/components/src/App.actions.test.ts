@@ -2,7 +2,15 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { Pane } from 'splitpanes'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.vue'
-import { type StartRunResult, listPipelines, listRuns, runTool, startRun } from './lib/api'
+import {
+  type StartRunResult,
+  listPipelines,
+  listRuns,
+  pauseRun,
+  runTool,
+  startRun,
+  stopRun,
+} from './lib/api'
 import { BUTTONS } from './lib/contract'
 import { useNotifications } from './lib/notifications'
 import EditorPane from './panes/EditorPane.vue'
@@ -40,6 +48,7 @@ vi.mock('./lib/api', () => ({
   }),
   pauseRun: vi.fn().mockResolvedValue(undefined),
   resumeRun: vi.fn().mockResolvedValue(undefined),
+  stopRun: vi.fn().mockResolvedValue(undefined),
   runTool: vi.fn().mockResolvedValue({
     id: 'tool-1',
     toolName: 'word-counter',
@@ -422,6 +431,67 @@ describe('App shell actions', () => {
       'No saved request for this tool run',
     )
     expect(wrapper.get('[data-testid="toast"]').attributes('data-severity')).toBe('warning')
+    wrapper.unmount()
+  })
+
+  it('stops the active run tab after the toolbar confirmation', async () => {
+    window.history.replaceState(null, '', '/#/runs/abcdef12-3456')
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="toolbar-stop"]').trigger('click')
+    await flushPromises()
+
+    expect(vi.mocked(stopRun)).toHaveBeenCalledWith('abcdef12-3456')
+    expect(wrapper.get('[data-testid="toast-row"]').text()).toContain('Run abcdef12-3456 stopped')
+    confirm.mockRestore()
+    wrapper.unmount()
+  })
+
+  it('does not stop the run when the confirmation is cancelled', async () => {
+    window.history.replaceState(null, '', '/#/runs/abcdef12-3456')
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="toolbar-stop"]').trigger('click')
+    await flushPromises()
+
+    expect(vi.mocked(stopRun)).not.toHaveBeenCalled()
+    confirm.mockRestore()
+    wrapper.unmount()
+  })
+
+  it('turns a 404 from stop into an Error toast instead of throwing', async () => {
+    window.history.replaceState(null, '', '/#/runs/abcdef12-3456')
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.mocked(stopRun).mockRejectedValueOnce(new Error('Run not active: abcdef12-3456'))
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="toolbar-stop"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="toast-row"]').text()).toContain(
+      'Error: Run not active: abcdef12-3456',
+    )
+    confirm.mockRestore()
+    wrapper.unmount()
+  })
+
+  it('turns a 404 from pause into an Error toast instead of throwing', async () => {
+    window.history.replaceState(null, '', '/#/runs/abcdef12-3456')
+    vi.mocked(pauseRun).mockRejectedValueOnce(new Error('Run not active: abcdef12-3456'))
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="toolbar-pause"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="toast-row"]').text()).toContain(
+      'Error: Run not active: abcdef12-3456',
+    )
     wrapper.unmount()
   })
 })

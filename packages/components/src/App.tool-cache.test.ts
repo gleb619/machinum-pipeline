@@ -80,6 +80,7 @@ vi.mock('./lib/api', () => ({
   }),
   pauseRun: vi.fn().mockResolvedValue(undefined),
   resumeRun: vi.fn().mockResolvedValue(undefined),
+  stopRun: vi.fn().mockResolvedValue(undefined),
   fetchRouterCost: vi.fn().mockResolvedValue(null),
   fetchRouterPanel: vi.fn().mockResolvedValue({
     dashboard: {

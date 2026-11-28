@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BUTTONS, HOTKEYS } from '../lib/contract'
 import type { ProjectOption } from '../lib/projects-api'
 import { AUTOSAVE_LABELS, AUTOSAVE_MODES, type AutosaveMode } from '../lib/ui-settings'
@@ -32,6 +32,10 @@ const TEST_IDS = [
   'toolbar-stop',
   'toolbar-save',
 ] as const
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 describe('Toolbar', () => {
   it('renders the five actions in order', () => {
@@ -127,6 +131,54 @@ describe('Toolbar', () => {
     const paused = mountToolbar({ kind: 'run', ref: 'r1', state: 'paused' })
     expect(isDisabled(paused, 'toolbar-pause')).toBe(true)
     expect(isDisabled(paused, 'toolbar-resume')).toBe(false)
+  })
+
+  it('enables Stop only for a live (running or paused) run', () => {
+    const cases: Array<[ToolbarTarget | null, boolean]> = [
+      [null, false],
+      [{ kind: 'pipeline', ref: 'samples/demo.ts' }, false],
+      [{ kind: 'tool', ref: 'tool-1' }, false],
+      [{ kind: 'run', ref: 'r1', state: 'running' }, true],
+      [{ kind: 'run', ref: 'r1', state: 'paused' }, true],
+      [{ kind: 'run', ref: 'r1', state: 'pending' }, false],
+      [{ kind: 'run', ref: 'r1', state: 'done' }, false],
+      [{ kind: 'run', ref: 'r1', state: 'failed' }, false],
+    ]
+    for (const [target, expected] of cases) {
+      const wrapper = mountToolbar(target)
+      const stop = wrapper.get('button[data-testid="toolbar-stop"]')
+      expect(isDisabled(wrapper, 'toolbar-stop')).toBe(!expected)
+      expect(stop.text()).toBe(BUTTONS.stop)
+      expect(stop.classes()).toContain('bg-red-400')
+      wrapper.unmount()
+    }
+  })
+
+  it('confirms before emitting stop and stays put on cancel', async () => {
+    const wrapper = mountToolbar({ kind: 'run', ref: 'r1', state: 'running' })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const stop = wrapper.get('button[data-testid="toolbar-stop"]')
+
+    await stop.trigger('click')
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(confirm.mock.calls[0]?.[0]).toContain('r1')
+    expect(wrapper.emitted('stop')).toBeUndefined()
+
+    confirm.mockReturnValue(true)
+    await stop.trigger('click')
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(wrapper.emitted('stop')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('never confirms or emits stop while the button is disabled', async () => {
+    const wrapper = mountToolbar({ kind: 'run', ref: 'r1', state: 'done' })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+    await wrapper.get('button[data-testid="toolbar-stop"]').trigger('click')
+    expect(confirm).not.toHaveBeenCalled()
+    expect(wrapper.emitted('stop')).toBeUndefined()
+    wrapper.unmount()
   })
 
   it('shows the active tab title next to the wordmark', () => {

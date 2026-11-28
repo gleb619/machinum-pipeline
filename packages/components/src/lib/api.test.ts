@@ -12,6 +12,7 @@ import {
   runTool,
   savePipelineSource,
   startRun,
+  stopRun,
   writeRunLogLevel,
 } from './api'
 
@@ -279,14 +280,16 @@ describe('run actions', () => {
     await expect(startRun('pipeline.ts')).rejects.toThrow('HTTP 500')
   })
 
-  it('posts pause and resume for the run id', async () => {
+  it('posts pause, resume and stop for the run id', async () => {
     const fetchMock = vi.fn().mockResolvedValue(response(null))
     vi.stubGlobal('fetch', fetchMock)
 
     await pauseRun('r1')
     await resumeRun('r1')
+    await stopRun('r1')
     expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/runs/r1/pause', { method: 'POST' })
     expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/runs/r1/resume', { method: 'POST' })
+    expect(fetchMock).toHaveBeenNthCalledWith(3, '/api/runs/r1/stop', { method: 'POST' })
   })
 
   it('throws on a failed pause', async () => {

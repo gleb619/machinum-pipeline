@@ -84,7 +84,11 @@ const canPause = computed(() => props.target?.kind === 'run' && props.target.sta
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const canResume = computed(() => props.target?.kind === 'run' && props.target.state === 'paused')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const canStop = computed(() => false)
+const canStop = computed(
+  () =>
+    props.target?.kind === 'run' &&
+    (props.target.state === 'running' || props.target.state === 'paused'),
+)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const canSave = computed(() => props.target?.kind === 'pipeline')
 
@@ -96,6 +100,21 @@ const autosaveLabel = computed(() => AUTOSAVE_LABELS[props.autosave])
 const selectedProject = computed(
   () => props.project ?? props.projects.find((entry) => entry.current)?.id ?? '',
 )
+
+/**
+ * Stop is destructive (the run is aborted at its last checkpoint), so it always confirms
+ * first. `window.confirm` is the shell's existing modal primitive (see App's dirty-tab guard).
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function confirmStop(): void {
+  if (!canStop.value) return
+  const confirmed =
+    typeof window === 'undefined' ||
+    window.confirm(
+      `Stop run ${props.target?.ref}? It checkpoints at the last finished step and can be resumed.`,
+    )
+  if (confirmed) emit('stop')
+}
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onProjectChange(event: Event): void {
@@ -272,7 +291,7 @@ function hint(label: string, shortcut: string): string {
         :title="hint(BUTTONS.stop, HOTKEYS.stop)"
         :data-tooltip="hint(BUTTONS.stop, HOTKEYS.stop)"
         :aria-keyshortcuts="HOTKEYS.stop"
-        @click="emit('stop')"
+        @click="confirmStop"
       >
         <svg
           aria-hidden="true"

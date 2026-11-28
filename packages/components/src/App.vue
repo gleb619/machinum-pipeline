@@ -26,6 +26,7 @@ import {
   resumeRun,
   runTool,
   startRun,
+  stopRun,
 } from './lib/api'
 import { fetchInspect } from './lib/chrome-api'
 import { ROUTER_TOKEN_KEY } from './lib/contract'
@@ -879,15 +880,20 @@ function onRunDialogDetails(): void {
   runDialogOpen.value = false
 }
 
+/** Action-failure toast per layout.md §6: one red `Error: <message>` line, never a throw. */
+function actionError(failure: unknown): void {
+  showToast(`Error: ${errorText(failure)}`, 'error')
+}
+
 async function onPause(): Promise<void> {
   const target = toolbarTarget.value
   if (target?.kind !== 'run') return
   try {
     await pauseRun(target.ref)
-    showToast(`Run paused: ${target.ref}`, 'info')
+    showToast(`Run ${target.ref} paused`, 'info')
     void loadDocuments()
   } catch (failure) {
-    notifyFailure('Pause failed', failure, 'run')
+    actionError(failure)
   }
 }
 
@@ -896,10 +902,28 @@ async function onResume(): Promise<void> {
   if (target?.kind !== 'run') return
   try {
     await resumeRun(target.ref)
-    showToast(`Run resumed: ${target.ref}`, 'info')
+    showToast(`Run ${target.ref} resumed`, 'info')
     void loadDocuments()
   } catch (failure) {
-    notifyFailure('Resume failed', failure, 'run')
+    actionError(failure)
+  }
+}
+
+/**
+ * Toolbar Stop on the active run tab. The toolbar has already confirmed (destructive); the
+ * server checkpoints the run and leaves `.mt/runs/<id>` intact, so Resume can pick it up.
+ * A 404 (run no longer live in this process) is a toast, never an unhandled rejection.
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+async function onStop(): Promise<void> {
+  const target = toolbarTarget.value
+  if (target?.kind !== 'run') return
+  try {
+    await stopRun(target.ref)
+    showToast(`Run ${target.ref} stopped`, 'info')
+    void loadDocuments()
+  } catch (failure) {
+    actionError(failure)
   }
 }
 
@@ -1395,6 +1419,7 @@ onBeforeUnmount(() => {
       @run="onRun"
       @pause="onPause"
       @resume="onResume"
+      @stop="onStop"
       @save="onSaveEditor"
       @select-autosave="onSelectAutosave"
       @select-project="onSelectProject"

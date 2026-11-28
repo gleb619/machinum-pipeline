@@ -47,6 +47,7 @@ import inspectRoute from './routes/api/runs/[id]/inspect.js'
 import itemsRoute from './routes/api/runs/[id]/items.js'
 import pauseRoute from './routes/api/runs/[id]/pause.js'
 import resumeRoute from './routes/api/runs/[id]/resume.js'
+import stopRoute from './routes/api/runs/[id]/stop.js'
 import runsRoute from './routes/api/runs/index.js'
 import startRoute from './routes/api/runs/start.js'
 import scriptRunRoute from './routes/api/scripts/[id].js'
@@ -226,6 +227,7 @@ export function createBackendApp(
   adminRouter.use('/api/runs/:id/items', itemsRoute)
   adminRouter.use('/api/runs/:id/pause', pauseRoute)
   adminRouter.use('/api/runs/:id/resume', resumeRoute)
+  adminRouter.use('/api/runs/:id/stop', stopRoute)
   adminRouter.use('/api/projects', projectsRoute)
   adminRouter.use('/api/scripts', scriptsRoute)
   adminRouter.use('/api/scripts/run', scriptsRunRoute)

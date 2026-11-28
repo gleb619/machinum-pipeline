@@ -33,6 +33,7 @@ vi.mock('./lib/api', () => ({
   }),
   pauseRun: vi.fn().mockResolvedValue(undefined),
   resumeRun: vi.fn().mockResolvedValue(undefined),
+  stopRun: vi.fn().mockResolvedValue(undefined),
   runTool: vi.fn().mockResolvedValue({
     id: 'tool-1',
     toolName: 'word-counter',

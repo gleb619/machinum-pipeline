@@ -83,7 +83,7 @@ Pipelines tab active, sidebar expanded, first pipeline loaded.
 |---|---|---|---|
 | Run | `▶ Run` | green | `POST /api/runs/start` for the open pipeline |
 | Pause / Resume | `⏸ Pause` / `▶ Resume` | yellow / green | same endpoints as §1; state decides |
-| Stop | `■ Stop` | red, confirms first | planned: needs `POST /api/runs/:id/stop` (no API yet) |
+| Stop | `■ Stop` | red, confirms first | `POST /api/runs/:id/stop`; checkpoints at the last finished step, keeps `.mt/runs/<id>`, run stays resumable (shipped) |
 | Auto-layout | `Auto-layout` | neutral | re-run dagre on the graph (enabled in split/flow modes) |
 | Save | `Save` + caret | neutral | write the editor buffer through `PUT /api/pipelines/source`; the caret opens the autosave menu |
 | History | clock icon (`history-button`) | neutral | opens the project history drawer: Git tab (T452, commits/diff/branches) and Snapshots tab (T454, `.history` store). Stub only until T455. |

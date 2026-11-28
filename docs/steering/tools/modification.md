@@ -282,8 +282,7 @@ Reusable glue so sample pipelines only compose package tools (no bespoke `define
   `resolveTranslateBodyConfig`, `blockLines` default 1 = one call per line; `priorTerms: true` = lazy glossary
   index; `mode` selects the `TranslateWorkMode`, default `'plain'` = unchanged behaviour),
   `translateTaggedChapter` (collects every reply's `<terms>` report of the chapter into `onTerms`), `titleOf`.
-  A block whose reply does not mirror the source line count or fails the
-  per-line parity check falls back to per-line requests (logged as a `warn`); every passed line is memoised.
+  A block whose reply does not mirror the source line count or fails the per-line parity check falls back to per-line requests (logged as a `warn`); every passed line is memoised.
   Non-plain replies are parsed with `parseTranslationReply` (retryable parse
   error on missing/duplicate ids/keys); the line-parity check compares against the source line. `chaptersDir` holds
   `glossary.json` and `schema/chapter<N>.summary.md`. `scored: true` (or `MT_SCORED=1`) turns on the
@@ -297,6 +296,5 @@ Reusable glue so sample pipelines only compose package tools (no bespoke `define
   When every candidate fails, `ask()` returns `undefined` so the caller keeps the ordinary single-call path.
   The default `scoredCandidates` come from `readCandidates('translate', ...)` (see
   [llm-toolkit.md](llm-toolkit.md#scored-candidates-llm-candidatesstage)); the sample's `check-llm` probes every configured candidate.
-- `verification/chapter-pairs-linter.ts` — `chapterPairsLinter`: `lineParityLinter` over each `{ en, ru }` pair,
-  `parityByChapter` variable.
+- `verification/chapter-pairs-linter.ts` — `chapterPairsLinter`: `lineParityLinter` over each `{ en, ru }` pair, `parityByChapter` variable.
 - `modification/translate-outputs.ts` — `createTranslateOutputs({ chaptersDir?, chaptersUri?, partSeparator? })`: `ru/chapter<N>.md` + merged `titles.json`. A pair carrying `terms` prepends a deduped `terms:` frontmatter block to its chapter file (read back by `readChapterDoc` as `chapter.terms`); without a report the file is byte-identical to before.

@@ -53,7 +53,8 @@ packages/webui/server/routes/api/
 │       ├── artifacts.ts              # GET /api/runs/:id/artifacts — T203 output manifest
 │       ├── inspect.ts                # GET /api/runs/:id/inspect — mt inspect as JSON
 │       ├── pause.ts                  # POST /api/runs/:id/pause — 404 unless the Runner is live here
-│       └── resume.ts                 # POST /api/runs/:id/resume — same registry lookup
+│       ├── resume.ts                 # POST /api/runs/:id/resume — same registry lookup
+│       └── stop.ts                   # POST /api/runs/:id/stop — pause/checkpoint, never deletes run data
 └── sync/
     ├── manifest.ts                   # GET /api/sync/manifest?projectId&scope&runId
     └── files.ts                      # GET/PUT /api/sync/files (length-prefixed frames)
@@ -75,8 +76,7 @@ idle (`MT_AGENT_IDLE_MS`, 10 min default) or `startBackend` close, and a prompt 
 - `GET /api/agent/sessions` → `AgentSessionView[]` newest first (chat drawer history).
 - `POST /api/agent/sessions` `{ cwd?, mode?: assist|book, model?, vaultName? }` → `{ id, mode, status }`.
 - `POST /api/agent/sessions/:id/prompt` `{ text }` → session view; the turn runs in the background.
-- `GET /api/agent/sessions/:id/events` — SSE of `AgentEvent` (`id:`, `event:`, `data:`), `Last-Event-ID` /
-  `?lastEventId=` replay, `event: end` after `agent_end`, `: heartbeat` every 25 s (`MT_AGENT_SSE_HEARTBEAT_MS`).
+- `GET /api/agent/sessions/:id/events` — SSE of `AgentEvent` (`id:`, `event:`, `data:`), `Last-Event-ID` / `?lastEventId=` replay, `event: end` after `agent_end`, `: heartbeat` every 25 s (`MT_AGENT_SSE_HEARTBEAT_MS`).
 - `POST /api/agent/sessions/:id/abort` — the stream then gets `agent_end` with `error: "aborted"`.
 
 `setAgentRuntimeFactory()` injects a fake in tests; the default lazily calls `@mt/core`'s
@@ -90,10 +90,7 @@ session-history view backed by the `GET` list. The endpoint/model come from the 
 
 ## Project selection, runs and UI settings
 
-See [webui/runs-and-settings.md](webui/runs-and-settings.md): project selector, run start
-payload (`stopAfter`, `args`, `input`), replay debug snapshots, `/api/ui/settings` precedence,
-`/api/info`, the in-process Runner registry (`server/utils/runner-registry.ts`) and the `start.ts`
-project context / `projectId` sandbox rules.
+See [webui/runs-and-settings.md](webui/runs-and-settings.md): project selector, run start payload (`stopAfter`, `args`, `input`), replay debug snapshots, `/api/ui/settings` precedence, `/api/info`, the in-process Runner registry (`server/utils/runner-registry.ts`) and the `start.ts` project context / `projectId` sandbox rules.
 
 ## Pipeline graph & source (T268)
 
@@ -101,8 +98,7 @@ project context / `projectId` sandbox rules.
 `mt.json -> imports` are merged by `readMtConfig`. A malformed config surfaces as an error (500),
 not an empty list; declared files that do not exist are skipped.
 
-Two read-only routes feed the UI pipeline viewer. Both take one query parameter, `declared` — the
-`mt.json -> pipelines` entry naming the pipeline — and both answer only for paths listed there.
+Two read-only routes feed the UI pipeline viewer. Both take one query parameter, `declared` — the `mt.json -> pipelines` entry naming the pipeline — and both answer only for paths listed there.
 
 - `GET /api/pipelines/graph?declared=pipelines/books.ts` →
   `{ declared, pipelines: [{ name, nodes: [{ id, kind, name, step, cardinality?, parallel? }], edges: [{ source, target }] }] }`.
@@ -143,9 +139,7 @@ absolute path `GET /api/pipelines` returns all resolve to the same declaration; 
 the canonical `mt.json` spelling. A file that is readable but not declared is unreachable — the
 route never serves an arbitrary path.
 
-Graphs are cached in process keyed by project root + `declared`, invalidated by the pipeline file's
-mtime/size or `mt.json`'s mtime; simultaneous requests share one build. Nitro dev and `mt serve` hold
-separate caches, so an edit in a different process is picked up only after the file changes on disk.
+Graphs are cached in process keyed by project root + `declared`, invalidated by the pipeline file's mtime/size or `mt.json`'s mtime; simultaneous requests share one build. Nitro dev and `mt serve` hold separate caches, so an edit in a different process is picked up only after the file changes on disk.
 
 | Status | Body | When |
 |---|---|---|
@@ -297,11 +291,8 @@ packages/webui/
 
 ## Important Constraints
 
-- The backend reads `.mt/` files for canonical data — never writes them (only the Runner does)
-- SQLite is a queryable index, not the source of truth
-- `runner-registry` only holds Runners for the current process lifetime — cross-process runs need file-based coordination
+- The backend reads `.mt/` files for canonical data — never writes them (only the Runner does); SQLite is a queryable index, not the source of truth; `runner-registry` only holds Runners for the current process lifetime — cross-process runs need file-based coordination
 
 ## Running
 
-`pnpm dev --filter=@mt/webui` (Nitro hot reload), `pnpm build --filter=@mt/webui` (tsc ->
-`dist/standalone.js`), or `mt serve [--detach]` from the single-file binary.
+`pnpm dev --filter=@mt/webui` (Nitro hot reload), `pnpm build --filter=@mt/webui` (tsc -> `dist/standalone.js`), or `mt serve [--detach]` from the single-file binary.

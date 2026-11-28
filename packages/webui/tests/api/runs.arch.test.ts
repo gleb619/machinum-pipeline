@@ -130,6 +130,26 @@ describe('UC-28,30,31 - REST API routes for runs (architectural)', () => {
     })
   })
 
+  describe('run stop route', () => {
+    it('exists and pauses the runner at its checkpoint', async () => {
+      const routePath = join(
+        __dirname,
+        '..',
+        '..',
+        'server',
+        'routes',
+        'api',
+        'runs',
+        '[id]',
+        'stop.ts',
+      )
+      const source = await readFile(routePath, 'utf-8')
+      expect(source).toMatch(/export default defineEventHandler/)
+      expect(source).toMatch(/\.pause\(\)/)
+      expect(source).toMatch(/state.*['"]paused['"]/)
+    })
+  })
+
   describe('h3 imports', () => {
     it('all route files import defineEventHandler from h3', async () => {
       const routeFiles = [
@@ -138,6 +158,7 @@ describe('UC-28,30,31 - REST API routes for runs (architectural)', () => {
         join(__dirname, '..', '..', 'server', 'routes', 'api', 'runs', '[id].ts'),
         join(__dirname, '..', '..', 'server', 'routes', 'api', 'runs', '[id]', 'pause.ts'),
         join(__dirname, '..', '..', 'server', 'routes', 'api', 'runs', '[id]', 'resume.ts'),
+        join(__dirname, '..', '..', 'server', 'routes', 'api', 'runs', '[id]', 'stop.ts'),
       ]
       for (const routeFile of routeFiles) {
         const source = await readFile(routeFile, 'utf-8')

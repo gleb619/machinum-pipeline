@@ -305,7 +305,7 @@ export async function runTool(request: ToolRunRequest): Promise<ToolRunResult> {
   return (await res.json()) as ToolRunResult
 }
 
-async function runAction(runId: string, action: 'pause' | 'resume'): Promise<void> {
+async function runAction(runId: string, action: 'pause' | 'resume' | 'stop'): Promise<void> {
   const res = await fetch(`/api/runs/${runId}/${action}`, { method: 'POST' })
   if (!res.ok) throw new Error(await httpError(res))
 }
@@ -343,6 +343,15 @@ export function pauseRun(runId: string): Promise<void> {
 
 export function resumeRun(runId: string): Promise<void> {
   return runAction(runId, 'resume')
+}
+
+/**
+ * Abort a live run at its last checkpoint (`POST /api/runs/:id/stop`, layout.md §10.3).
+ * Destructive: callers confirm first. The run stays resumable and its `.mt/runs/<id>` tree
+ * is never removed.
+ */
+export function stopRun(runId: string): Promise<void> {
+  return runAction(runId, 'stop')
 }
 
 /** Registered workers; HTTP failures surface to the caller like every other list endpoint. */

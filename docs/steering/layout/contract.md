@@ -23,7 +23,7 @@ Every top-level section states its status directly under the heading. A section 
 | Run detail tab (§10.10) | `planned` | `planned` | `shipped` (`/api/runs/:id`, `/items`, `/events`) | `@mt/components`, `@mt/tui` |
 | Studio shell: sidebar, toolbar, splitter, status bar (§10.1–§10.8) | `planned` | `planned` (phase 3) | — | `@mt/components`, `@mt/tui` |
 | Workspace tabs / accordion, deep links, restore (§10.9) | `planned` | `planned` (phase 3) | — | `@mt/components`, `@mt/tui` |
-| Stop run (§10.3) | `planned` | `planned` | `API needed` | `@mt/webui` |
+| Stop run (§10.3) | `shipped` | `planned` | `shipped` (`/api/runs/:id/stop`) | `@mt/webui` |
 | Save editor buffer (§10.3–§10.4) | `planned` | — | `API needed` | `@mt/webui` |
 | State colours / theme tokens (§5, [colors.md](../colors.md)) | `shipped` | `shipped` | — | `@mt/components` |
 
@@ -159,8 +159,8 @@ no `dark:` variants, no second class string. Concrete values, SCSS functions and
 [colors.md](../colors.md); the VS Code host is the exception and follows `--vscode-*` (§11.1). Live preview:
 [colors-preview.html](../colors-preview.html).
 
-Button colours: green = start/resume, yellow = pause. Red is reserved for errors/failed — no destructive button
-exists yet; when one is added it is red, last in the row, and confirms first.
+Button colours: green = start/resume, yellow = pause. Red is reserved for errors/failed and the one destructive
+action, **Stop**: it is red, last in the run group, and confirms before it checkpoints the run.
 
 ## 6. Empty, loading, error
 

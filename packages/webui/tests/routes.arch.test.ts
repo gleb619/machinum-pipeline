@@ -71,6 +71,10 @@ describe('UC-27 - Admin API Routes & Config (architectural)', () => {
     expect(await fileExists('../server/routes/api/runs/[id]/resume.ts')).toBe(true)
   })
 
+  it('run stop route exists', async () => {
+    expect(await fileExists('../server/routes/api/runs/[id]/stop.ts')).toBe(true)
+  })
+
   it('worker registry and signal routes exist', async () => {
     expect(await fileExists('../server/routes/api/workers/index.ts')).toBe(true)
     expect(await fileExists('../server/routes/api/workers/[id]/signals.ts')).toBe(true)
