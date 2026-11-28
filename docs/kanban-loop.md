@@ -17,7 +17,7 @@ Substitute these wherever the prompt says `<LINT>` / `<TEST>`:
 
 | Name   | Command |
 | ------ | ------- |
-| `LINT` | `pnpm exec biome ci . && npx tsc --noEmit` |
+| `LINT` | `pnpm exec biome ci . && pnpm typecheck` |
 | `TEST` | `npx vitest run` |
 
 ## Required Skills
@@ -32,7 +32,7 @@ Invoke before any work:
 
 - Never edit the board or code by hand. Board changes only via `at kanban`; code only via `at compose`.
 - Never `git push`, `git stash`, `git reset`, or edit `~/.at/*` by hand.
-- One `at compose` job at a time (job name `loop`). No plan-then-do.
+- Parallel = 3 compose jobs (`loop-1` … `loop-3`, one task each). No plan-then-do beyond the PREPARE step.
 - Every task runs in its own worktree + branch (`--worktree`), merged to main only after the test gate (`--merge`).
   No `Co-Authored-By` / AI trailers in commits.
 - You are not alone: touch only what the task needs, ignore unrelated failures.
@@ -48,8 +48,8 @@ CHECK ─► LINT ─► POLL ─► PREPARE ─► RUN ─► REVIEW ─► REP
 
 ### State: CHECK
 
-`at compose jobs`. Job `loop` `running` → `at compose logs loop -n 20`, report one line, ⏸ end tick.
-Never start a second job. If the loop was started with a stop time ("stop after HH:MM") and it is now
+`at compose jobs`. Any `loop-*` job `running` → `at compose logs <name> -n 20`, one line per job, ⏸ end tick.
+Never exceed 3 concurrent `loop-*` jobs. If the loop was started with a stop time ("stop after HH:MM") and it is now
 past: do NOT start a new job — let a running job finish, then `CronDelete` every job referencing this
 file (`ScheduleWakeup` with `stop: true` in dynamic mode) and **STOP** (`LOOP: TIME WINDOW`).
 Otherwise → **LINT**.
@@ -60,25 +60,33 @@ Otherwise → **LINT**.
 
 ### State: POLL
 
-`at kanban next`. Prints `No executable task found.` → **STOP** (`LOOP: BOARD DRAINED`).
-Else note the task `ID` → **PREPARE**.
+`at kanban next`. Prints `No executable task found.` **or only a `Current:` row** (no `Next:` —
+the offered task is already claimed by a running job) → if `at kanban list` has **no Backlog rows**
+→ **STOP** (`LOOP: BOARD DRAINED`). Else **autoheal**: pick the highest-priority Backlog row the
+scheduler is not offering (missing plan, no `Blocked By` still open), note its `ID` → **PREPARE**
+(the board is too full of unplanned tasks to stop — keep preparing until the scheduler offers work
+or the board drains). Else note the task `ID` → **PREPARE**.
 
 ### State: PREPARE
 
 A task needs a plan file with `## Keywords` and a `## Time` section (`Planned`) before compose can use it.
 Check `at kanban show <ID> --with-plan`. Missing → `at kanban add --id <ID> --keywords "<symbols, paths>"`,
-have the planner agent fill `Planned: <duration>`, then `at kanban estimate <ID>`. Then → **RUN**.
+then as the planner agent fill the whole plan: `Goal` (from the task description, expanded with repo
+context), `Steps` (one action per checkbox, smallest shippable slice), `Done when` (a command and its
+expected output), `Planned: <duration>` (>= 2m per step), then `at kanban estimate <ID>`. Then → **RUN**.
 
 ### State: RUN
 
-Start one detached job:
+**Parallel = 3** (user override 2026-11-27): keep up to 3 compose jobs running concurrently, each with
+`--max-tasks 1`, names `loop-1` … `loop-3` (reuse the name of a job that exited). Start one detached job:
 
 ```bash
-at compose --loop --worktree --merge --max-tasks 3 --stop-on-fail \
-  --test-cmd '<TEST>' --background --name loop
+at compose --loop --worktree --merge --max-tasks 1 --stop-on-fail \
+  --test-cmd '<TEST>' --background --name <loop-N>
 ```
 
-⏸ end tick. The job works up to 3 tasks (claim → implement → test gate → merge); the next tick enters **CHECK**.
+Start jobs only while fewer than 3 `loop-*` jobs are `running` and a task is prepared. ⏸ end tick.
+Each job works 1 task (claim → implement → test gate → merge); the next tick enters **CHECK**.
 
 ### State: REVIEW
 
