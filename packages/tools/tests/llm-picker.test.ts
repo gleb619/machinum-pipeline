@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { ToolContext } from '@mt/core'
 import { mockLlmCall } from '../src/core/llm-gate.js'
-import { pickLlmTool, readLlmConfig } from '../src/core/llm-picker.js'
+import { pickLlmTool, readCandidates, readLlmConfig } from '../src/core/llm-picker.js'
 
 const ctx = { run: { global: {} } } as unknown as ToolContext
 
@@ -73,6 +73,115 @@ describe('readLlmConfig', () => {
 
   it('rejects an unknown backend', () => {
     expect(() => readLlmConfig({ MT_LLM_TOOL: 'nope' })).toThrow(/MT_LLM_TOOL/)
+  })
+})
+
+describe('readCandidates', () => {
+  it('is an empty list when the key is absent', () => {
+    expect(readCandidates('translate', {}, configFile({}))).toEqual([])
+  })
+
+  it('reads candidates from mt.json settings', () => {
+    const path = configFile({
+      'llm.candidates.translate': [
+        { tool: 'router', model: 'particle-ai/particle-1:free', use: 'vault://openrouter-loop/x' },
+        { tool: 'ollama', model: 'machinum:4b', baseUrl: 'http://gpu-host:11434/v1' },
+      ],
+    })
+    expect(readCandidates('translate', {}, path)).toEqual([
+      {
+        id: 'router/particle-ai/particle-1:free',
+        provider: 'router',
+        model: 'particle-ai/particle-1:free',
+        use: 'vault://openrouter-loop/x',
+      },
+      {
+        id: 'ollama/machinum:4b',
+        provider: 'ollama',
+        model: 'machinum:4b',
+        baseUrl: 'http://gpu-host:11434/v1',
+      },
+    ])
+  })
+
+  it('reads candidates from a local file pulled in by mt.json imports', () => {
+    const path = configFile({})
+    writeFileSync(path, JSON.stringify({ imports: ['./mt.local.json'], settings: {} }), 'utf-8')
+    writeFileSync(
+      join(dirname(path), 'mt.local.json'),
+      JSON.stringify({
+        settings: { 'llm.candidates.summary': [{ tool: 'ollama', model: 'local:model' }] },
+      }),
+      'utf-8',
+    )
+    expect(readCandidates('summary', {}, path)).toEqual([
+      { id: 'ollama/local:model', provider: 'ollama', model: 'local:model' },
+    ])
+  })
+
+  it('lets MT_CANDIDATES_JSON win over the file', () => {
+    const path = configFile({
+      'llm.candidates.translate': [{ tool: 'ollama', model: 'from-file:1' }],
+    })
+    const env = {
+      MT_CANDIDATES_JSON: JSON.stringify({
+        translate: [{ tool: 'ollama', model: 'from-env:1' }],
+      }),
+    }
+    expect(readCandidates('translate', env, path)).toEqual([
+      { id: 'ollama/from-env:1', provider: 'ollama', model: 'from-env:1' },
+    ])
+    // a stage missing from the env override has no candidates (the file is not consulted)
+    expect(readCandidates('summary', env, path)).toEqual([])
+  })
+
+  it('rejects a non-array value, naming the stage', () => {
+    const path = configFile({ 'llm.candidates.translate': 'nope' })
+    expect(() => readCandidates('translate', {}, path)).toThrow(/candidates\.translate/)
+  })
+
+  it('rejects an unknown tool, naming the stage and the array index', () => {
+    const path = configFile({
+      'llm.candidates.translate': [
+        { tool: 'ollama', model: 'ok:1' },
+        { tool: 'x', model: 'bad:1' },
+      ],
+    })
+    expect(() => readCandidates('translate', {}, path)).toThrow(
+      /candidates\.translate\[1\]: tool 'x' is not router\|ollama/,
+    )
+  })
+
+  it('rejects inline credentials', () => {
+    const path = configFile({
+      'llm.candidates.translate': [{ tool: 'router', model: 'm:free', apiKey: 'sk-...' }],
+    })
+    expect(() => readCandidates('translate', {}, path)).toThrow(/candidates\.translate\[0\]/)
+  })
+
+  it('refuses a paid router model unless MT_ALLOW_PAID=1', () => {
+    const path = configFile({
+      'llm.candidates.translate': [{ tool: 'router', model: 'openai/gpt-4o' }],
+    })
+    expect(() => readCandidates('translate', {}, path)).toThrow(
+      /candidates\.translate\[0\]: refusing paid model 'openai\/gpt-4o'/,
+    )
+    expect(readCandidates('translate', { MT_ALLOW_PAID: '1' }, path)[0]?.model).toBe(
+      'openai/gpt-4o',
+    )
+  })
+
+  it('does not apply the paid guard to ollama (local server)', () => {
+    const path = configFile({
+      'llm.candidates.translate': [{ tool: 'ollama', model: 'machinum:4b' }],
+    })
+    expect(readCandidates('translate', {}, path)).toHaveLength(1)
+  })
+
+  it('rejects invalid MT_CANDIDATES_JSON', () => {
+    expect(() => readCandidates('translate', { MT_CANDIDATES_JSON: '{' })).toThrow(
+      /MT_CANDIDATES_JSON: invalid JSON/,
+    )
   })
 })
 

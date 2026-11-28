@@ -164,3 +164,25 @@ Tests: `tests/llm-*.test.ts`. Samples: `samples/sample1-tutorial/pipelines/pipe0
 override, offline mock) and `translateTitlesPipeline` / `translateChapterPipeline` (title / paragraph
 translators resolving the process-level LLM pick — `defineProcess().install(mockLlm(...))`, no explicit
 `translate` wiring).
+
+## Scored candidates (`llm.candidates.<stage>`)
+
+`readCandidates(stage, env, configPath)` (`core/llm-picker.ts`) resolves the per-stage candidate
+list for the scored fan-out (`MT_SCORED=1`, see [modification.md](modification.md)) exactly like
+`readLlmConfig`: `settings."llm.candidates.<stage>"` in mt.json with its `imports` (`mt.local.json`)
+merged in, and the full-JSON env override `MT_CANDIDATES_JSON` (`{"translate": [...]}`) winning over
+the file. Entry shape:
+
+```json
+{ "tool": "router", "model": "particle-ai/particle-1:free", "use": "vault://openrouter-loop/<id>" }
+{ "tool": "ollama", "model": "machinum:4b", "baseUrl": "http://<gpu-host>:<port>/v1" }
+```
+
+Values carry references only — a vault `use` ref and a `/v1` base URL, never a key (inline
+`apiKey`/`apiKeys` are rejected), so the file stays script-writable. A paid `router` model id (no
+`:free` suffix) without `MT_ALLOW_PAID=1` is refused; `ollama` is a local server and exempt. An
+absent key is an empty list (nothing changes); a malformed one is a loud error naming the stage and
+the array index (`candidates.translate[1]: tool 'x' is not router|ollama`) — a silent skip would
+quietly turn scoring back into a single call. `createChapterBodyTranslator` resolves its default
+`scoredCandidates` through it, and the sample's `check-llm` prints one probe row per candidate
+(tool, model, free-check, reachability, latency, `contentChars` vs `reasoningChars`).

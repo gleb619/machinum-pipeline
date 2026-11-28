@@ -2,10 +2,13 @@ import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { type ToolContext, loadVault, readMtConfigSync } from '@mt/core'
 import {
+  type CandidateSpec,
   DEFAULT_ROUTER_URL,
+  type LlmConfigLayer,
   OLLAMA_BASE_URL,
   listOllamaModels,
   ollamaHealth,
+  readCandidates,
   readLlmConfig,
   resolveLlmConfigFromCtx,
 } from '@mt/tools'
@@ -34,10 +37,26 @@ const settings = readMtConfigSync(ROOT).settings ?? {}
 console.log(`backend: ${config.tool}`)
 console.log(`model:   ${config.model}`)
 
+/** Per-stage scored candidates (`llm.candidates.<stage>` / `MT_CANDIDATES_JSON`). */
+const candidatesByStage: Array<[string, CandidateSpec[]]> = (() => {
+  try {
+    return STAGES.map((stage) => [stage, readCandidates(stage, process.env, configPath())])
+  } catch (err) {
+    console.error(messageOf(err))
+    process.exit(1)
+  }
+})()
+const hasCandidates = candidatesByStage.some(([, list]) => list.length > 0)
+
+function configPath(): string {
+  return resolve(ROOT, 'mt.json')
+}
+
 if (config.tool === 'mock') {
   console.log(
     'backend mock is offline: nothing to probe (set MT_LLM_TOOL=router to check free models).',
   )
+  if (hasCandidates) process.exit((await reportCandidates(await candidateCtx())) ? 0 : 1)
   process.exit(0)
 }
 
@@ -57,6 +76,7 @@ if (config.tool === 'ollama') {
     process.exit(1)
   }
   console.log('ok')
+  if (hasCandidates) process.exit((await reportCandidates(await candidateCtx())) ? 0 : 1)
   process.exit(0)
 }
 
@@ -92,7 +112,7 @@ for (const stage of STAGES) {
   }
   let probe = probes.get(model)
   if (!probe) {
-    probe = probeModel(ctx, model, config.use)
+    probe = probeModel(ctx, { model, ...(config.use ? { use: config.use } : {}) })
     probes.set(model, probe)
   }
   const result = await probe
@@ -110,6 +130,8 @@ for (const stage of STAGES) {
     ),
   )
 }
+
+if (hasCandidates && !(await reportCandidates(ctx))) failed = true
 
 console.log(
   failed
@@ -200,11 +222,11 @@ async function listModelIds(url: string, apiKey?: string): Promise<string[]> {
     .filter((id): id is string => typeof id === 'string' && id !== '')
 }
 
-async function probeModel(ctx: ToolContext, model: string, use?: string): Promise<ProbeResult> {
+async function probeModel(ctx: ToolContext, layer: LlmConfigLayer): Promise<ProbeResult> {
   const started = Date.now()
   let resolved: ReturnType<typeof resolveLlmConfigFromCtx>
   try {
-    resolved = resolveLlmConfigFromCtx(ctx, { input: { model, ...(use ? { use } : {}) } })
+    resolved = resolveLlmConfigFromCtx(ctx, { input: layer })
   } catch (err) {
     return {
       ok: false,
@@ -223,7 +245,7 @@ async function probeModel(ctx: ToolContext, model: string, use?: string): Promis
       method: 'POST',
       headers,
       body: JSON.stringify({
-        model,
+        model: resolved.model,
         messages: [{ role: 'user', content: 'Reply with the single word: pong.' }],
         max_tokens: PROBE_MAX_TOKENS,
       }),
@@ -309,4 +331,89 @@ function firstLine(text: string): string {
 
 function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
+}
+
+/** Tool context for candidate probes on the mock/ollama paths (vault best-effort). */
+async function candidateCtx(): Promise<ToolContext> {
+  const vault = await loadVault(findVaultRoot(ROOT), process.env).catch(() => undefined)
+  return {
+    run: {
+      global: { settings, env: {}, ...(vault ? { vault } : {}), project: { root: ROOT } },
+    },
+  } as unknown as ToolContext
+}
+
+/** One probe row per configured candidate; false when any candidate is broken. */
+async function reportCandidates(ctx: ToolContext): Promise<boolean> {
+  let ok = true
+  for (const [stage, list] of candidatesByStage) {
+    for (const [index, candidate] of list.entries()) {
+      const layer: LlmConfigLayer = {
+        ...(candidate.provider ? { provider: candidate.provider } : {}),
+        ...(candidate.model ? { model: candidate.model } : {}),
+        ...(candidate.baseUrl ? { baseUrl: candidate.baseUrl } : {}),
+        ...(candidate.use ? { use: candidate.use } : {}),
+      }
+      let resolved: ReturnType<typeof resolveLlmConfigFromCtx>
+      try {
+        resolved = resolveLlmConfigFromCtx(ctx, { input: layer })
+      } catch (err) {
+        ok = false
+        console.log(
+          candidateRow(stage, index, candidate, candidate.model ?? '?', '?', {
+            ok: false,
+            status: 0,
+            latencyMs: 0,
+            contentChars: 0,
+            reasoningChars: 0,
+            reason: messageOf(err),
+          }),
+        )
+        continue
+      }
+      if (resolved.provider === 'ollama') {
+        const health = await ollamaHealth(resolved.baseUrl)
+        if (!health.ok) {
+          ok = false
+          console.log(
+            candidateRow(stage, index, candidate, resolved.model, 'no', {
+              ok: false,
+              status: 0,
+              latencyMs: 0,
+              contentChars: 0,
+              reasoningChars: 0,
+              reason: health.error ?? 'server not reachable',
+            }),
+          )
+          continue
+        }
+      }
+      const result = await probeModel(ctx, layer)
+      if (!result.ok) ok = false
+      console.log(
+        candidateRow(
+          stage,
+          index,
+          candidate,
+          resolved.model,
+          result.ok || result.status > 0 ? 'yes' : 'no',
+          result,
+        ),
+      )
+    }
+  }
+  return ok
+}
+
+function candidateRow(
+  stage: string,
+  index: number,
+  candidate: CandidateSpec,
+  model: string,
+  reachable: string,
+  result: ProbeResult,
+): string {
+  const free = candidate.provider === 'ollama' ? 'n/a' : model.endsWith(FREE_SUFFIX) ? 'yes' : 'no'
+  const verdict = result.ok ? 'PASS' : `FAIL ${result.reason ?? ''}`.trim()
+  return `stage=${stage} candidate=${index} tool=${candidate.provider ?? '?'} model=${model} free=${free} reachable=${reachable} status=${result.status} latencyMs=${result.latencyMs} contentChars=${result.contentChars} reasoningChars=${result.reasoningChars} ${verdict}`
 }

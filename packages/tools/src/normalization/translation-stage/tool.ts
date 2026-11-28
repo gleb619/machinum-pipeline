@@ -4,6 +4,7 @@ import type { ReportedTerm, ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../../core/chapters-uri.js'
 import { readCtx } from '../../core/llm-config.js'
 import { resolveProcessLlm } from '../../core/llm-install.js'
+import { readCandidates } from '../../core/llm-picker.js'
 import type { LineParityInput } from '../../verification/line-parity-linter.js'
 import { exField } from '../fields.js'
 import { chapterNumberOf } from '../glossary-extractor.js'
@@ -103,8 +104,9 @@ export interface ChapterBodyTranslatorOptions extends ChaptersDirOptions {
    */
   scored?: boolean
   /**
-   * Candidate backends. Default: the picked backend twice (useful to prove the wiring; T260
-   * will wire a real second backend). Each entry may pin `provider`/`model`/`baseUrl`/`use`.
+   * Candidate backends. Default: `settings["llm.candidates.translate"]` / `MT_CANDIDATES_JSON`
+   * (see `readCandidates`), else the picked backend twice (useful to prove the wiring).
+   * Each entry may pin `provider`/`model`/`baseUrl`/`use`.
    */
   scoredCandidates?: CandidateSpec[]
 }
@@ -243,9 +245,13 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
             )
           }
         } else {
+          const configured =
+            options.scoredCandidates ??
+            readCandidates('translate', runEnv, join(readCtx(ctx).projectRoot, 'mt.json'))
           scoredStage = createScoredLlmStage({
             stage: 'translate',
-            candidates: options.scoredCandidates ?? [{ id: 'primary' }, { id: 'secondary' }],
+            candidates:
+              configured.length > 0 ? configured : [{ id: 'primary' }, { id: 'secondary' }],
             buildCall: (candidate) =>
               buildScoredCandidateCall(candidate, call, ctx, budget.timeoutMs),
             maxCandidates: budget.maxCandidates,

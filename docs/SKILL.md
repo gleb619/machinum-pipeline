@@ -4,6 +4,7 @@ description: Use when a project contains mt.json, a .mt/ directory or pipelines/
 ---
 <!-- skill-version: 1.53.0 | 2026-11-28 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters, translation-reply), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
+<!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 
 # mt (machinum-pipeline) for coding agents
 
@@ -630,6 +631,14 @@ One pick configures every LLM tool: env `MT_LLM_TOOL` (or `settings.llm.tool`) =
 `OPENROUTER_API_KEYS` (comma pool), `MT_OLLAMA_URL` also apply.
 `MT_INGEST_PARENT` (internal) puts a spawned `hs://` source in child mode: it registers its ingest
 path with the parent `mt serve` (`POST /api/ingest/register`) instead of binding the declared port.
+
+Scored candidates (`MT_SCORED=1`) fan one block prompt out to N backends and keep the best reply.
+The candidate list is config, not code: `settings."llm.candidates.<stage>"` in `mt.json` /
+`mt.local.json` (env `MT_CANDIDATES_JSON` is a full-JSON override), entries
+`{ "tool": "router" | "ollama", "model"?, "baseUrl"?, "use"? }` — references only (vault `use`
+refs, `/v1` base URL; inline keys are rejected; a paid router id needs `MT_ALLOW_PAID=1`).
+`MT_SCORED_MAX_CANDIDATES` (default 2, cap 3), `MT_SCORED_MIN_GAP`, `MT_SCORED_TIMEOUT_MS` tune
+the fan-out; the sample's `check-llm` lists and probes every configured candidate.
 
 Offline pipeline for tests:
 

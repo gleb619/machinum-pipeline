@@ -295,6 +295,8 @@ Reusable glue so sample pipelines only compose package tools (no bespoke `define
   `metrics_events` row per candidate records latency/tokens/score. `MT_SCORED_MIN_GAP` (default 0.05)
   keeps the first candidate when the top two are that close; `MT_SCORED_TIMEOUT_MS` bounds one request.
   When every candidate fails, `ask()` returns `undefined` so the caller keeps the ordinary single-call path.
+  The default `scoredCandidates` come from `readCandidates('translate', ...)` (see
+  [llm-toolkit.md](llm-toolkit.md#scored-candidates-llm-candidatesstage)); the sample's `check-llm` probes every configured candidate.
 - `verification/chapter-pairs-linter.ts` — `chapterPairsLinter`: `lineParityLinter` over each `{ en, ru }` pair,
   `parityByChapter` variable.
 - `modification/translate-outputs.ts` — `createTranslateOutputs({ chaptersDir?, chaptersUri?, partSeparator? })`: `ru/chapter<N>.md` + merged `titles.json`. A pair carrying `terms` prepends a deduped `terms:` frontmatter block to its chapter file (read back by `readChapterDoc` as `chapter.terms`); without a report the file is byte-identical to before.

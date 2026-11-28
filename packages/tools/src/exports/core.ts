@@ -367,6 +367,8 @@ export {
 export {
   LLM_TOOLS,
   readLlmConfig,
+  readCandidates,
+  CANDIDATES_ENV,
   pickLlmTool,
   mockLlmChoice,
   type LlmTool,

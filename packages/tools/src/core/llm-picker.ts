@@ -21,6 +21,7 @@ import { dirname, join } from 'node:path'
 import { createExchange, defineTool, parseVaultRef, readMtConfigSync, withItem } from '@mt/core'
 import type { ComposableTool, Exchange, Tool, ToolContext } from '@mt/core'
 import type { SchemaDocLlmCall } from '../normalization/schema/llm.js'
+import type { CandidateSpec } from '../normalization/scored-stage.js'
 import type { LlmProvider } from './llm-config.js'
 import {
   type GateInput,
@@ -153,6 +154,97 @@ export function readLlmConfig(
     (tool === 'ollama' ? env.MT_OLLAMA_MODEL : undefined) ??
     DEFAULT_MODELS[tool]
   return use ? { tool, model, use } : { tool, model }
+}
+
+/** Backends a scored candidate may name in `llm.candidates.<stage>`. */
+export const CANDIDATE_TOOLS = ['router', 'ollama'] as const
+
+/** Env var carrying a full candidates JSON object (`{"<stage>": [...]}`); wins over the file. */
+export const CANDIDATES_ENV = 'MT_CANDIDATES_JSON'
+
+const CANDIDATE_FREE_SUFFIX = ':free'
+const CANDIDATE_ALLOW_PAID_ENV = 'MT_ALLOW_PAID'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function candidateString(value: unknown, at: string): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string') throw new Error(`${at}: expected a string`)
+  const trimmed = value.trim()
+  return trimmed === '' ? undefined : trimmed
+}
+
+function parseCandidate(
+  stage: string,
+  index: number,
+  entry: unknown,
+  env: Record<string, string | undefined>,
+): CandidateSpec {
+  const at = `candidates.${stage}[${index}]`
+  if (!isRecord(entry)) throw new Error(`${at}: expected an object`)
+  if ('apiKey' in entry || 'apiKeys' in entry) {
+    throw new Error(`${at}: credentials are not allowed here - use a vault ref ("use") instead`)
+  }
+  const tool = candidateString(entry.tool, `${at}.tool`)
+  if (tool !== 'router' && tool !== 'ollama') {
+    throw new Error(`${at}: tool '${String(entry.tool)}' is not ${CANDIDATE_TOOLS.join('|')}`)
+  }
+  const model = candidateString(entry.model, `${at}.model`)
+  const baseUrl = candidateString(entry.baseUrl, `${at}.baseUrl`)
+  const use = candidateString(entry.use, `${at}.use`)
+  // ollama is a local/self-hosted server and cannot be paid; only router ids need the free guard.
+  if (
+    tool === 'router' &&
+    model !== undefined &&
+    !model.endsWith(CANDIDATE_FREE_SUFFIX) &&
+    env[CANDIDATE_ALLOW_PAID_ENV] !== '1'
+  ) {
+    throw new Error(
+      `${at}: refusing paid model '${model}': the id must end with '${CANDIDATE_FREE_SUFFIX}', or set ${CANDIDATE_ALLOW_PAID_ENV}=1 for a deliberate paid run`,
+    )
+  }
+  return {
+    id: model !== undefined ? `${tool}/${model}` : `${tool}#${index}`,
+    provider: tool,
+    ...(model !== undefined ? { model } : {}),
+    ...(baseUrl !== undefined ? { baseUrl } : {}),
+    ...(use !== undefined ? { use } : {}),
+  }
+}
+
+/**
+ * Scored candidates of one stage (`settings["llm.candidates.<stage>"]` in mt.json /
+ * mt.local.json, or the full-JSON env override `MT_CANDIDATES_JSON`). Values carry references
+ * only (vault `use` refs, a `/v1` base URL) - an inline key is rejected. A missing key is an
+ * empty list; a malformed one is a loud error naming the stage and the array index, because a
+ * silent skip would quietly turn scoring back into a single call.
+ */
+export function readCandidates(
+  stage: string,
+  env: Record<string, string | undefined> = process.env,
+  configPath: string = defaultConfigPath(),
+): CandidateSpec[] {
+  let raw: unknown
+  const override = env[CANDIDATES_ENV]
+  if (override !== undefined && override.trim() !== '') {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(override)
+    } catch (err) {
+      throw new Error(
+        `${CANDIDATES_ENV}: invalid JSON (${err instanceof Error ? err.message : String(err)})`,
+      )
+    }
+    if (!isRecord(parsed)) throw new Error(`${CANDIDATES_ENV}: expected an object keyed by stage`)
+    raw = parsed[stage]
+  } else {
+    raw = readProjectSettings(configPath)[`llm.candidates.${stage}`]
+  }
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) throw new Error(`candidates.${stage}: expected an array`)
+  return raw.map((entry, index) => parseCandidate(stage, index, entry, env))
 }
 
 /** The gate of the picked backend. `mock` swaps the `call` slot for a scripted answer. */
