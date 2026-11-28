@@ -31,6 +31,7 @@ sequential phases (parse → transform → serialize, etc.).
 ## Time
 
 Planned: 6h
+Estimated: 1h30m
 
 ## Done when
 
