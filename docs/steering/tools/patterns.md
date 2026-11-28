@@ -47,6 +47,57 @@ definePipeline({ id: 'extract-en' })
 Use `mdOutputEmitter` only when the target root must receive extra files beyond the chapter
 itself (schema docs, indexes, per-chapter sidecars).
 
+**Staging a tool with `defineStage()` / `wrap()`** (core API: [wrap stages](../core/wrap.md)):
+
+A built-in tool whose `invoke` runs several sequential phases is written as a `wrap()` chain of small
+named stages instead of one function body, so metrics, checkpoints and debugging can hook each phase
+through `chain.intercept({ kind, fn })`. User-facing custom tools keep the plain `defineTool` API;
+staging is an implementation detail of the built-ins.
+
+```typescript
+type DocBuilt = { env: Exchange<In>; doc: ChapterDocNode } // intermediate state, typed by alias
+const frontmatterStage = defineStage('frontmatter', (env: Exchange<In>) => ({ env, ... }))
+const buildStage = defineStage('build', (s: DocFields): DocBuilt => ({ ...s, doc: ... }))
+const recordStage = defineStage('record', (s: DocBuilt) => setVariable(withItem(s.env, md), VAR_DOC, s.doc))
+
+export const chapterDocBuildChain = wrap<Exchange<In>, Exchange<Out>, ToolContext>(
+  'chapter-doc-build',
+  frontmatterStage,
+  buildStage,
+  recordStage,
+)
+
+invoke: (env, ctx) => chapterDocBuildChain(env, ctx)
+```
+
+Rules this repo follows (reference: `modification/chapter-doc.ts`, test
+`packages/tools/tests/chapter-doc-stages.test.ts`):
+
+- **The chain payload starts as the incoming `Exchange`** and the last stage returns the output
+  `Exchange`; intermediate fields ride along in intersected aliases (`type Built = Fields & { doc: X }`).
+  `C` is always `ToolContext`, forwarded unchanged.
+- **Factory-created tools** thread what the instance owns through the chain input
+  (`{ env, options }`, `{ env, layout }`, `{ env, translator, memo, concurrency }`) so one
+  module-level chain backs every instance and stays interceptable.
+- **Skip/no-op branches live inside stages**, not around the chain call — a stage that returns its
+  input unchanged still fires its hooks.
+- **Export the chain as `<tool>Chain` from the source module only**, never from `src/exports/*`
+  (that would be a public API change).
+- **Envelope semantics must not change**: same `withItem` / `setVariable` order, same identity on the
+  no-op path. A fallback that must survive a failing stage stays in `invoke` (`md-formatter`).
+- Single-phase (`prepare → return`) invokes stay plain; `wrap` is promise-based, so a tool whose sync
+  public signature must stay sync (`readChapterDoc`) is not staged.
+
+Staged so far: `chapter-doc` (build/emit), `book-compiler` (build/validate), `to-markdown`,
+`md-formatter`, `analyze-outputs`, `translate-outputs`, `browser-translate`, `proofread` (all three
+flavours share one chain), `chapter-translator` (paragraph `translate`/`assemble`, title `assemble`).
+Audited as not needing a chain: `book-compiler-emit` and `paste-chapter-title` (one step per item),
+`dataset-split` / `sft-triples` / `dataset-card` (one call into an already-tested pure helper, then
+envelope bookkeeping), `slot-tools` / `title-packet` / `batch-packet` (the phases are separate
+sub-tools already). Still open, multi-phase invokes: `book-outputs`, `preprocess`, `schema-doc`,
+`batch-title-translator`, `stat-translate-dict`, `git-tools` (verify → act → re-read → record)
+— kanban follow-up.
+
 **OpenRouter pool** (`openrouter-pool.ts`):
 
 - Round-robin across `OPENROUTER_API_KEYS` (comma-separated env var)
@@ -64,6 +115,9 @@ Tests live in `packages/tools/tests/`:
 - `languagetool-check.test.ts` — check tool: report shape, global offsets, retry policy (503 retried,
   400 not), batch items, overlap dedupe, atomic `reportPath`
 - `chapter-doc.test.ts` — unit tests for doc read/write
+- `chapter-doc-stages.test.ts` — the staging pattern above: `before`/`after` hooks of both
+  `chapter-doc` chains fire per stage (names, order, path, `ctx` identity, `startedAt`/`durationMs`,
+  raw mid-chain outputs) and a failing stage surfaces as `StageError`
 - `schema-doc.test.ts` — schema-doc format tests (`readDoc` / `writeDoc` round-trip)
 - `schema/prompt-retry.test.ts` — `runPromptWithRetry` loop guard, retries and attempt budget
 - `schema/tools.test.ts` — the five extraction tools against a stubbed router, fallbacks included

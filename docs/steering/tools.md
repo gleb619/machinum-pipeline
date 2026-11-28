@@ -30,6 +30,6 @@ only and is not written to dead-letter entries or `jsonl://` targets. Ephemeral 
 - [llm](tools/llm.md) — chapter translator, browser-translate, OpenRouter/Ollama backends
 - [utilities](tools/utilities.md) — md-formatter, fs, docker-compose, LanguageTool, splitters
 - [llm-toolkit](tools/llm-toolkit.md) — resolve-constants, counters, LLM toolkit, config/prompt precedence
-- [patterns](tools/patterns.md) — key patterns, tests, dependencies
+- [patterns](tools/patterns.md) — key patterns (incl. staging a tool with `defineStage()`/`wrap()`), tests, dependencies
 - [tl-index](tools/tl-index.md) — TL index (planned-tool spec)
 - [implemented](tools/implemented.md) — implemented tool index (TL201+), eval harness, book-stage tools
