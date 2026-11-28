@@ -156,6 +156,9 @@ All tools live in `packages/tools/src/`, each as a `defineTool()` export. `src/i
 | File | Exports | Purpose |
 |---|---|---|
 | `chapter-validator.ts` | `chapterValidator`, `forbiddenCharDetector`, `typoFinder`, `markdownFormatter` | Structural validation, forbidden chars, broken links |
+| `chapter-structure.ts` | `structureStages`, `ChapterReport` | chapter-validator's structural checks, one named stage each |
+| `chapter-signals.ts` | `THRESHOLDS`, `analyzeChapter`, `collectProperNouns`, `findTypos`, `isProperNoun` | chapter-quality signals, one named stage each |
+| `stage-chain.ts` | `runToolStages` (internal) | Stage chains inside one tool: per-stage metrics + `StageError` attribution |
 | `chapter-doc.ts` | (internal helpers) | Chapter YAML-frontmatter doc read/write |
 | `schema-doc.ts` | `readDoc`, `writeDoc`, `schemaDocWriter`, `SchemaDocEnvelope` | mdshape schema-doc format + writer (no LLM call) |
 | `schema/` | `summaryTool`, `entitiesTool`, `schemaTool`, `metadataTool`, `vocabularyTool` (+ `create*Tool`) | LLM extraction per section via `runPromptWithRetry`, retry loop guard + deterministic fallback |
@@ -174,7 +177,7 @@ All tools live in `packages/tools/src/`, each as a `defineTool()` export. `src/i
 | `glossary-index.ts` | `buildGlossaryIndex`, `renderPriorTerms`, `createGlossaryIndexTool` | Per-chapter glossary occurrence index |
 | `vocabulary-report.ts` | `buildVocabularyReport`, `writeVocabulary` | Statistical 4/3/2/1-gram vocabulary |
 | `entity-projection.ts` | `projectEntities`, `writeEntities` | Glossary-to-chapter NER projection |
-| `chapter-quality.ts` | `analyzeChapter`, `buildQuality`, `createWriteQualityTool` | Offline quality gate + verdict |
+| `chapter-quality.ts` | `analyzeChapter` (re-export), `buildQuality`, `createWriteQualityTool` | Offline quality gate + verdict; measurement stages in `chapter-signals.ts` |
 | `book-outputs.ts` | `writeSummaries`, `writeGlossary`, `writeTitles`, `tagWithGlossary`, `sortChapters` | Deterministic book-stage emitters |
 | `preprocess.ts` | `preprocessText`, `createPreprocessChapterTool`, `createWritePreprocessReport` | Gate-aware (`readGatePlan` from core) typo/proofread/gender branch |
 | `batch-title-translator.ts` | `createBatchTitleTranslator` | One-request title batches |

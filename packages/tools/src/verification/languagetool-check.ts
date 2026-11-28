@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import {
   category,
+  defineStage,
   defineTool,
   itemArg,
   setVariable,
@@ -26,6 +27,8 @@ import {
   resolveLanguageToolConfig,
 } from '../core/languagetool.js'
 import { readCtx } from '../core/llm-config.js'
+import type { CtxView } from '../core/llm-config.js'
+import { runToolStages } from './stage-chain.js'
 
 /**
  * `languagetool-check` — grammar/style report for a document (or a batch of documents).
@@ -147,6 +150,122 @@ function countByCategory(issues: NormalizedIssue[]): Record<string, number> {
   return counts
 }
 
+// ---------------------------------------------------------------------------
+// Check stages (T227): chunk, call /v2/check per chunk, assemble, write. Every
+// network call sits behind an error boundary, so a failing chunk keeps its
+// attribution instead of surfacing as an unlocated rejection.
+// ---------------------------------------------------------------------------
+
+type Chunk = ReturnType<typeof chunkText>[number]
+
+/** Resolved check parameters: tool options overridden by project/env config. */
+interface LtParams {
+  baseUrl: string
+  language: string
+  level: LanguageToolLevel
+  maxChars: number
+  overlap: number
+  concurrency: number
+  attempts: number
+  reportPath?: string
+  client: LanguageToolClient
+  checkOptions: CheckOptions
+  sleep: (ms: number) => Promise<void>
+}
+
+interface LtSeed {
+  env: Exchange<unknown>
+  view: CtxView
+  params: LtParams
+  /** Start of the whole check; reported as the summary duration. */
+  startedAt: number
+}
+
+interface LtChunks extends LtSeed {
+  batch: boolean
+  tasks: Array<{ textIndex: number; chunk: Chunk }>
+}
+
+interface LtChecked extends LtChunks {
+  checked: Array<{ issues: NormalizedIssue[]; software?: LanguageToolSoftware }>
+}
+
+interface LtAssembled extends LtChecked {
+  issues: NormalizedIssue[]
+  report: LanguageToolReport
+}
+
+interface LtOutcome {
+  report: LanguageToolReport
+  issues: NormalizedIssue[]
+}
+
+const chunkStage = defineStage('chunk', (seed: LtSeed): LtChunks => {
+  const texts = documentTexts(seed.env)
+  const perTextChunks = texts.map((text) =>
+    chunkText(text, { maxChars: seed.params.maxChars, overlap: seed.params.overlap }),
+  )
+  return {
+    ...seed,
+    batch: texts.length > 1,
+    tasks: perTextChunks.flatMap((chunks, textIndex) =>
+      chunks.map((chunk) => ({ textIndex, chunk })),
+    ),
+  }
+})
+
+const ltCheckStage = defineStage('check', async (run: LtChunks): Promise<LtChecked> => {
+  const { client, checkOptions, attempts, concurrency, sleep } = run.params
+  const checked = await mapWithConcurrency(run.tasks, concurrency, async (task) => {
+    const response = await checkWithRetry(client, task.chunk.text, checkOptions, attempts, sleep)
+    const issues = response.matches.map((match) =>
+      mapMatchToIssue(match, task.chunk, run.batch ? task.textIndex : undefined),
+    )
+    return { issues, software: response.software }
+  })
+  return { ...run, checked }
+})
+
+const ltAssembleStage = defineStage('assemble', (run: LtChecked): LtAssembled => {
+  const issues = dedupeIssues(run.checked.flatMap((entry) => entry.issues))
+  const software = run.checked.find((entry) => entry.software !== undefined)?.software
+  const report: LanguageToolReport = {
+    source: 'languagetool',
+    checker: {
+      baseUrl: run.params.baseUrl,
+      language: run.params.language,
+      level: run.params.level,
+      maxChars: run.params.maxChars,
+      overlap: run.params.overlap,
+      ...(software !== undefined ? { software } : {}),
+    },
+    summary: {
+      chunks: run.tasks.length,
+      issues: issues.length,
+      durationMs: Date.now() - run.startedAt,
+      byCategory: countByCategory(issues),
+    },
+    issues,
+  }
+  return { ...run, issues, report }
+})
+
+const ltWriteStage = defineStage('write', async (run: LtAssembled): Promise<LtAssembled> => {
+  const reportPath = run.params.reportPath
+  if (reportPath !== undefined) {
+    const target = resolve(run.view.projectRoot, reportPath)
+    await ensureParentDir(target)
+    await atomicWriteFile(target, `${JSON.stringify(run.report, null, 2)}\n`)
+    run.view.logger?.info('languagetool-check: report written', { path: target })
+  }
+  return run
+})
+
+const ltOutcomeStage = defineStage(
+  'report',
+  (run: LtAssembled): LtOutcome => ({ report: run.report, issues: run.issues }),
+)
+
 export function languagetoolCheckTool(
   options: LanguageToolCheckOptions = {},
 ): Tool<unknown, LanguageToolReport> {
@@ -186,77 +305,42 @@ export function languagetoolCheckTool(
       const baseUrl = options.baseUrl ?? config.baseUrl
       const language = options.language ?? config.language
       const level = options.level ?? config.level
-      const maxChars = Math.floor(options.maxChars ?? config.maxChars)
-      const overlap = Math.floor(options.overlap ?? config.chunkOverlap)
       const timeoutMs = Math.floor(options.timeoutMs ?? config.timeoutMs)
-      const concurrency = Math.max(1, Math.floor(options.concurrency ?? config.concurrency))
-      const disabledRules = options.disabledRules ?? config.disabledRules
-      const disabledCategories = options.disabledCategories ?? config.disabledCategories
-      const attempts = Math.max(1, options.maxAttempts ?? 3)
-      const sleep = options.sleep ?? wait
-
-      const client = options.client ?? new LanguageToolClient(baseUrl, timeoutMs, options.fetch)
-      const checkOptions: CheckOptions = {
+      const params: LtParams = {
+        baseUrl,
         language,
         level,
-        disabledRules,
-        disabledCategories,
-      }
-
-      const startedAt = Date.now()
-      const texts = documentTexts(env)
-      const batch = texts.length > 1
-      const perTextChunks = texts.map((text) => chunkText(text, { maxChars, overlap }))
-      const tasks = perTextChunks.flatMap((chunks, textIndex) =>
-        chunks.map((chunk) => ({ textIndex, chunk })),
-      )
-      const checked = await mapWithConcurrency(tasks, concurrency, async (task) => {
-        const response = await checkWithRetry(
-          client,
-          task.chunk.text,
-          checkOptions,
-          attempts,
-          sleep,
-        )
-        const issues = response.matches.map((match) =>
-          mapMatchToIssue(match, task.chunk, batch ? task.textIndex : undefined),
-        )
-        return { issues, software: response.software }
-      })
-
-      const issues = dedupeIssues(checked.flatMap((entry) => entry.issues))
-      const software = checked.find((entry) => entry.software !== undefined)?.software
-      const report: LanguageToolReport = {
-        source: 'languagetool',
-        checker: {
-          baseUrl,
+        maxChars: Math.floor(options.maxChars ?? config.maxChars),
+        overlap: Math.floor(options.overlap ?? config.chunkOverlap),
+        concurrency: Math.max(1, Math.floor(options.concurrency ?? config.concurrency)),
+        attempts: Math.max(1, options.maxAttempts ?? 3),
+        ...(options.reportPath !== undefined ? { reportPath: options.reportPath } : {}),
+        client: options.client ?? new LanguageToolClient(baseUrl, timeoutMs, options.fetch),
+        checkOptions: {
           language,
           level,
-          maxChars,
-          overlap,
-          ...(software !== undefined ? { software } : {}),
+          disabledRules: options.disabledRules ?? config.disabledRules,
+          disabledCategories: options.disabledCategories ?? config.disabledCategories,
         },
-        summary: {
-          chunks: tasks.length,
-          issues: issues.length,
-          durationMs: Date.now() - startedAt,
-          byCategory: countByCategory(issues),
-        },
-        issues,
+        sleep: options.sleep ?? wait,
       }
 
-      if (options.reportPath !== undefined) {
-        const target = resolve(view.projectRoot, options.reportPath)
-        await ensureParentDir(target)
-        await atomicWriteFile(target, `${JSON.stringify(report, null, 2)}\n`)
-        view.logger?.info('languagetool-check: report written', { path: target })
-      }
+      const outcome = await runToolStages<LtSeed, LtOutcome>(
+        { ctx, toolName: 'languagetool-check', exchangeId: env.id },
+        'languagetool-check',
+        { env, view, params, startedAt: Date.now() },
+        chunkStage,
+        ltCheckStage,
+        ltAssembleStage,
+        ltWriteStage,
+        ltOutcomeStage,
+      )
 
       view.logger?.info('languagetool-check: checked', {
-        chunks: report.summary.chunks,
-        issues: report.summary.issues,
+        chunks: outcome.report.summary.chunks,
+        issues: outcome.report.summary.issues,
       })
-      return setVariable(withItem(env, report), VAR_LT_ISSUES, issues)
+      return setVariable(withItem(env, outcome.report), VAR_LT_ISSUES, outcome.issues)
     },
   })
 }

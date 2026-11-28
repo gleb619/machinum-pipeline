@@ -97,6 +97,34 @@ envelope bookkeeping), `slot-tools` / `title-packet` / `batch-packet` (the phase
 sub-tools already). Still open, multi-phase invokes: `book-outputs`, `preprocess`, `schema-doc`,
 `batch-title-translator`, `stat-translate-dict`, `git-tools` (verify → act → re-read → record)
 — kanban follow-up.
+**Stage chain inside one tool** (`verification/stage-chain.ts`): a validator that is really a sequence
+of named checks runs them through core `wrap()` / `defineStage()`, so each check is measurable and a
+failure is attributed to the check that produced it:
+
+```typescript
+const report = await runToolStages<Seed, Report>(
+  { ctx, toolName: 'chapter-validator', exchangeId: env.id },
+  'chapter-validator',
+  env.item,
+  ...structureStages,
+)
+```
+
+- Stages take and return plain data over `ToolContext`; the run's own envelope stays at the `invoke`
+  boundary (per-envelope config reads, variables, which error to throw). A stage may derive an
+  envelope only to delegate to a sub-tool (`chapter-pairs-linter`), never mutate the one in flight.
+- The chain is built per invocation, so interceptor registration never accumulates across exchanges.
+  `stageMetricsInterceptor` is registered only when `ctx.run.metrics` exists — with metrics off there
+  is no timing and no events. Stage rows use `stepType: 'stage'` + `stagePath = chain/stage`.
+- Declared domain errors (`LineParityError`, `StatProofreadError`, `LanguageToolError`) are rethrown
+  unchanged at the chain boundary: engine retry policy reads `retryable`, LLM-gate retry prompts read
+  `feedback`/`status`. Any other failure keeps the `StageError` attribution
+  (`Stage 'chain/stage' failed: …`).
+- Single-phase tools are left unwrapped (`forbiddenCharDetector`); a chain of one stage only adds
+  noise. `runToolStages` is internal to `@mt/tools` — not re-exported from `exports/verification.ts`.
+
+Tests: `src/verification/stage-chain.test.ts` (ordered `stagePath`, failing-stage attribution,
+domain-error rethrow, no-recorder passthrough).
 
 **OpenRouter pool** (`openrouter-pool.ts`):
 

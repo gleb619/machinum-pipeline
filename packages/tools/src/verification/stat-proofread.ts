@@ -1,4 +1,4 @@
-import { category, defineTool, itemArg, tool, useCase, variableArg } from '@mt/core'
+import { category, defineStage, defineTool, itemArg, tool, useCase, variableArg } from '@mt/core'
 import { setVariable } from '@mt/core'
 import type { Exchange, Tool, ToolContext } from '@mt/core'
 import {
@@ -11,6 +11,7 @@ import {
 import type { Glossary, TermMatcher } from '../normalization/term-tagger.js'
 import { compileTermMatcher } from '../normalization/term-tagger.js'
 import { resolveTunedNum } from '../resolve-constants.js'
+import { runToolStages } from './stage-chain.js'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -192,6 +193,17 @@ export function checkTranslatedShare(
   return { cyrillicShare, untranslatedShare, issues }
 }
 
+/** Merge check results into the report; shared by the stage chain and buildProofreadReport. */
+function proofreadReport(run: ProofreadMeasured): ProofreadReport {
+  const issues = [...run.termIssues, ...run.shareIssues]
+  return {
+    ok: issues.length === 0,
+    cyrillicShare: run.cyrillicShare,
+    untranslatedShare: run.untranslatedShare,
+    issues,
+  }
+}
+
 /**
  * Run all offline validators and build a {@link ProofreadReport}.
  */
@@ -205,8 +217,14 @@ export function buildProofreadReport(
     untranslatedShare,
     issues: shareIssues,
   } = checkTranslatedShare(text, options)
-  const issues = [...termIssues, ...shareIssues]
-  return { ok: issues.length === 0, cyrillicShare, untranslatedShare, issues }
+  return proofreadReport({
+    text,
+    options,
+    termIssues,
+    cyrillicShare,
+    untranslatedShare,
+    shareIssues,
+  })
 }
 
 /**
@@ -237,6 +255,40 @@ export class StatProofreadError extends Error {
     this.feedback = proofreadFeedback(report)
   }
 }
+
+// ---------------------------------------------------------------------------
+// Proofread check stages (T227): glossary terms, script shares, report
+// assembly. The assembly mirrors buildProofreadReport, which stays the sync
+// public API for non-tool callers.
+// ---------------------------------------------------------------------------
+
+interface ProofreadSeed {
+  text: string
+  options: StatProofreadOptions
+}
+
+interface ProofreadRun extends ProofreadSeed {
+  termIssues: ProofreadIssue[]
+}
+
+interface ProofreadMeasured extends ProofreadRun {
+  cyrillicShare: number
+  untranslatedShare: number
+  shareIssues: ProofreadIssue[]
+}
+
+const termsStage = defineStage(
+  'terms',
+  (seed: ProofreadSeed): ProofreadRun => ({
+    ...seed,
+    termIssues: checkTermConsistency(seed.text, seed.options.glossary),
+  }),
+)
+const sharesStage = defineStage('shares', (run: ProofreadRun): ProofreadMeasured => {
+  const { cyrillicShare, untranslatedShare, issues } = checkTranslatedShare(run.text, run.options)
+  return { ...run, cyrillicShare, untranslatedShare, shareIssues: issues }
+})
+const proofreadReportStage = defineStage('report', proofreadReport)
 
 // ---------------------------------------------------------------------------
 // Tool factory + default instance
@@ -276,16 +328,25 @@ export function createStatProofread(options: StatProofreadOptions = {}): Tool<st
       }),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
-      const text = env.item
-      const report = buildProofreadReport(text, {
-        ...options,
-        minCyrillicShare:
-          options.minCyrillicShare ??
-          resolveTunedNum('MIN_CYRILLIC_RATIO', MIN_CYRILLIC_RATIO, env, ctx),
-        maxUntranslatedShare:
-          options.maxUntranslatedShare ??
-          resolveTunedNum('MAX_UNTRANSLATED_SHARE', MAX_UNTRANSLATED_SHARE, env, ctx),
-      })
+      const report = await runToolStages<ProofreadSeed, ProofreadReport>(
+        { ctx, toolName: 'stat-proofread', exchangeId: env.id },
+        'stat-proofread',
+        {
+          text: env.item,
+          options: {
+            ...options,
+            minCyrillicShare:
+              options.minCyrillicShare ??
+              resolveTunedNum('MIN_CYRILLIC_RATIO', MIN_CYRILLIC_RATIO, env, ctx),
+            maxUntranslatedShare:
+              options.maxUntranslatedShare ??
+              resolveTunedNum('MAX_UNTRANSLATED_SHARE', MAX_UNTRANSLATED_SHARE, env, ctx),
+          },
+        },
+        termsStage,
+        sharesStage,
+        proofreadReportStage,
+      )
       if (!report.ok && options.fix === 'llm') {
         throw new StatProofreadError(report)
       }

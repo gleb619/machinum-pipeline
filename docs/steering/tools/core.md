@@ -10,6 +10,19 @@
 - `forbiddenCharDetector` — finds zero-width chars, forbidden control chars
 - `typoFinder` — detects common Chinese/English typos, mixed scripts
 
+Each multi-check tool runs its checks as a named stage chain (`stage-chain.ts` → `runToolStages`), so
+every check has its own metric row and a failing check names itself in `StageError`:
+`chapter-validator` = `frontmatter` → `h1` → `headings` → `code-blocks` → `links` → `report`
+(checks in `chapter-structure.ts`); `typo-finder` = `spell-check` → `suggestions` → `merge-warnings` →
+`report`; `markdown-formatter` = `bullets` → `tabs` → `fences` → `render` → `report`.
+`forbidden-char-detector` is single-phase and stays unwrapped. Same convention in
+`line-parity-linter` (`lint` → `escape-hatch` → `report`), `chapter-doc-linter` (`load-en` → `load-ru` →
+`lint` → `report`), `chapter-pairs-linter` (`pairs` → `lint` → `report`), `stat-proofread`
+(`terms` → `shares` → `report`), `languagetool-check` (`chunk` → `check` → `assemble` → `write` →
+`report`) and `chapter-quality` (`body` → `typos` → `forbidden` → `structure` → `leaks` → `foreign` →
+`quotes` → `tokens` → `report`, signals split into `chapter-signals.ts`). Pattern + rules:
+[tools/patterns.md](patterns.md).
+
 ### `chapter-doc.ts`
 
 Reads/writes chapter YAML-frontmatter documents (`.chapter-doc.yml`). Internal format for passing per-chapter metadata between tools. Exports: `readChapterDoc`, `writeChapterDoc`, `toChapterBody`, `chapterDoc` (composable tool: slots `build` + `emit` -> `chapters/en`), `ChapterDocNode`, `ChapterMetadata`.

@@ -1,4 +1,13 @@
-import { category, defineTool, itemArg, setVariable, tool, useCase, variableArg } from '@mt/core'
+import {
+  category,
+  defineStage,
+  defineTool,
+  itemArg,
+  setVariable,
+  tool,
+  useCase,
+  variableArg,
+} from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import {
   MAX_ISSUES_IN_ERROR,
@@ -9,6 +18,7 @@ import {
   UNTRANSLATED_MIN_LETTERS,
 } from '@mt/core'
 import { resolveTunedNum } from '../resolve-constants.js'
+import { runToolStages } from './stage-chain.js'
 
 /** Severity of a parity issue: `error` fails the check, `warn` is informational. */
 export type ParitySeverity = 'error' | 'warn'
@@ -331,6 +341,53 @@ export function applyLineParityEscapeHatch(
   }
 }
 
+// ---------------------------------------------------------------------------
+// Parity check stages (T227): measure, then apply the stability escape hatch.
+// ---------------------------------------------------------------------------
+
+interface ParitySeed {
+  en: string
+  ru: string
+  options: LineParityLinterOptions
+  previous?: LineParityReport
+}
+
+interface ParityMeasured extends ParitySeed {
+  /** Report before the escape hatch; this is what the next attempt compares against. */
+  raw: LineParityReport
+}
+
+interface ParityRun extends ParityMeasured {
+  final: LineParityReport
+}
+
+interface ParityOutcome {
+  raw: LineParityReport
+  final: LineParityReport
+}
+
+const parityLintStage = defineStage(
+  'lint',
+  (seed: ParitySeed): ParityMeasured => ({
+    ...seed,
+    raw: lintLineParity(seed.en, seed.ru, seed.options),
+  }),
+)
+const parityHatchStage = defineStage(
+  'escape-hatch',
+  (run: ParityMeasured): ParityRun => ({
+    ...run,
+    final:
+      run.previous && run.options.escapeHatch
+        ? applyLineParityEscapeHatch(run.raw, run.previous, run.options.escapeHatch)
+        : run.raw,
+  }),
+)
+const parityReportStage = defineStage(
+  'report',
+  (run: ParityRun): ParityOutcome => ({ raw: run.raw, final: run.final }),
+)
+
 /**
  * Tool factory: `{ en, ru }` in, same item out, `meta.parity` = {@link LineParityReport}.
  * On a hard error it throws a retryable {@link LineParityError} (engine retry), unless
@@ -369,20 +426,28 @@ export function createLineParityLinter(options: LineParityLinterOptions = {}) {
       }),
     ],
     async invoke(env, ctx: ToolContext) {
-      const previous = history.get(env)
-      const report = lintLineParity(env.item.en, env.item.ru, {
-        ...options,
-        minCyrillicRatio:
-          options.minCyrillicRatio ??
-          resolveTunedNum('MIN_CYRILLIC_RATIO', MIN_CYRILLIC_RATIO, env, ctx),
-      })
-      history.set(env, report)
-      const final =
-        previous && options.escapeHatch
-          ? applyLineParityEscapeHatch(report, previous, options.escapeHatch)
-          : report
-      if (!final.ok && options.throwOnError !== false) throw new LineParityError(final)
-      return setVariable(env, 'parity', final)
+      const outcome = await runToolStages<ParitySeed, ParityOutcome>(
+        { ctx, toolName: 'line-parity-linter', exchangeId: env.id },
+        'line-parity-linter',
+        {
+          en: env.item.en,
+          ru: env.item.ru,
+          previous: history.get(env),
+          options: {
+            ...options,
+            minCyrillicRatio:
+              options.minCyrillicRatio ??
+              resolveTunedNum('MIN_CYRILLIC_RATIO', MIN_CYRILLIC_RATIO, env, ctx),
+          },
+        },
+        parityLintStage,
+        parityHatchStage,
+        parityReportStage,
+      )
+      history.set(env, outcome.raw)
+      if (!outcome.final.ok && options.throwOnError !== false)
+        throw new LineParityError(outcome.final)
+      return setVariable(env, 'parity', outcome.final)
     },
   })
 }

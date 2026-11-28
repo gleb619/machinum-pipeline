@@ -43,6 +43,12 @@ per stage instead of only between tools. Custom/user tools stay on plain `define
   `chapter-part-splitter` (`normalization/chapter-split.ts`), `md-formatter` (`modification/md-formatter.ts`).
 - Tests: `src/core/stage-chain.test.ts`, `src/normalization/text-splitter.stages.test.ts`,
   `tests/md-formatter.test.ts`. Core API: [core/wrap.md](core/wrap.md).
+**Stage chains.** A tool whose work is a sequence of named checks runs them through core `wrap()` /
+`defineStage()` (`verification/stage-chain.ts` → `runToolStages`): each check gets its own
+`stepType: 'stage'` metric row and a failure names the stage in `StageError`, while declared domain
+errors keep their identity. Stages never touch the envelope; the Exchange boundary stays in `invoke`.
+Pattern + verification stage names: [tools/patterns.md](tools/patterns.md),
+[tools/core.md](tools/core.md).
 
 ## Sections
 
