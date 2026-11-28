@@ -25,6 +25,7 @@ fine-grained checkpoints.
 ## Time
 
 Planned: 4h
+Estimated: 1h
 
 ## Done when
 
