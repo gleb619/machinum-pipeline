@@ -6,11 +6,13 @@ import type { Exchange, ExchangeInput, Source, Target } from '@mt/core'
 import type { ParsedUri } from '@mt/core'
 import {
   ITEM_VARIABLE,
+  category,
   createExchange,
   mergeVariables,
   pathExists,
   toExchange,
   toPersisted,
+  useCase,
 } from '@mt/core'
 import { registerWaypointPair } from './registration.js'
 import { ResumableStagedWriter } from './resumable-writer.js'
@@ -336,11 +338,15 @@ registerWaypointPair({
     name: 'jsonl source',
     description: 'Reads envelopes from a JSONL file or glob pattern, one envelope per line.',
     schemes: ['jsonl'],
+    useCase: useCase('UC021'),
+    category: category(['storage']),
   },
   target: {
     factory: createJsonlTarget,
     name: 'jsonl target',
     description: 'Writes envelopes to a JSONL file, one JSON line per envelope.',
     schemes: ['jsonl'],
+    useCase: useCase('UC022'),
+    category: category(['storage']),
   },
 })

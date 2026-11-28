@@ -1,3 +1,4 @@
+import { category, useCase } from '@mt/core'
 import type { Exchange, ParsedUri, Target, TargetContext } from '@mt/core'
 import { registerWaypointPair } from './registration.js'
 
@@ -154,5 +155,7 @@ registerWaypointPair({
     name: 'console target',
     description: 'Renders each envelope to stdout or stderr as it arrives.',
     schemes: ['console'],
+    useCase: useCase('UC082'),
+    category: category(['sink']),
   },
 })

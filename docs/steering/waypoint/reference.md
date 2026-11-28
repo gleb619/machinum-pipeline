@@ -27,31 +27,80 @@
 
 ## Annotations
 
-Every scheme factory carries one sealed runtime `waypoint` annotation. The ID is the `ID`
-column above; source and target factories share it when they are one waypoint, while a side
-registered under its own ID gets its own row (`chapter://` is WT004 as target, WT018 as source).
-`meta.schemes` lists the URI schemes the factory serves and `meta.direction` is `source`,
-`target` or `both`. One ID may cover different scheme sets per direction — WT003 is the
-`hs://`/`http://` source and the `http://`/`https://` target. Each module annotates its factory
-right next to the registry call:
+Every scheme factory carries the same annotation triple as a tool: one sealed runtime
+`waypoint` annotation, one `useCase` annotation, and one `category` annotation. The
+`waypoint` ID is the `ID` column above; source and target factories share it when they
+are one waypoint, while a side registered under its own ID gets its own row (`chapter://`
+is WT004 as target, WT018 as source). `meta.schemes` lists the URI schemes the factory
+serves and `meta.direction` is `source`, `target` or `both`. One ID may cover different
+scheme sets per direction — WT003 is the `hs://`/`http://` source and the
+`http://`/`https://` target. The `useCase` ID is repeated in `waypoint().refs`, so
+`pnpm annotations --kind waypoint` shows a non-empty REFS column and grepping a `UC###`
+finds the waypoint that implements it.
+
+Category names are canonical and live in `packages/waypoint/src/annotation-categories.ts`
+(`WAYPOINT_CATEGORIES`):
+
+| Category | Meaning |
+|---|---|
+| `storage` | Persists envelopes to files/directories (`jsonl`, `md`, `chapter-output`, `schema-doc`, `book`, `review`, `chapter-input`) |
+| `transport` | Network I/O (`http`/`hs`/`https`) |
+| `buffer` | Process-local buffers and scoped views (`ephemeral`/`mem`, entity buffers, `batch://`) |
+| `generator` | Produces values without storage (`range`) |
+| `events` | Run-event stream (`events`, `emit`) |
+| `sink` | Consumes without persisting (`void`, `console`) |
+| `workspace` | Git worktree isolation (`git://…?via=…`) |
+
+Each module annotates its factory right next to the registry call. `registerWaypointPair`
+seals the triple for a source/target pair:
 
 ```typescript
 // packages/waypoint/src/jsonl.ts
+registerWaypointPair({
+  id: 'WT001',
+  source: {
+    factory: createJsonlSource,
+    name: 'jsonl source',
+    description: 'Streams JSONL envelopes from a file or glob pattern.',
+    schemes: ['jsonl'],
+    useCase: useCase('UC021'),
+    category: category(['storage']),
+  },
+  target: {
+    factory: createJsonlTarget,
+    name: 'jsonl target',
+    description: 'Writes envelopes to a JSONL file.',
+    schemes: ['jsonl'],
+    useCase: useCase('UC022'),
+    category: category(['storage']),
+  },
+})
+
+// consumer
+annotationsOf(createJsonlSource)
+// [{ kind: 'waypoint', id: 'WT001', refs: ['UC021'], … },
+//  { kind: 'useCase', id: 'UC021', … },
+//  { kind: 'category', categories: ['storage'], … }]
+```
+
+The explicit form is equivalent:
+
+```typescript
 annotate(
   createJsonlSource,
   waypoint('WT001', {
     name: 'jsonl source',
     description: 'Streams JSONL envelopes from a file or glob pattern.',
+    refs: ['UC021'],
     meta: { schemes: ['jsonl'], direction: 'source' },
   }),
+  useCase('UC021'),
+  category(['storage']),
 )
-registry.registerSource('jsonl', createJsonlSource)
-
-// consumer
-annotationsOf(createJsonlSource) // [{ kind: 'waypoint', id: 'WT001', … }]
 ```
 
-Scan the process-wide registry with `pnpm annotations --kind waypoint`. The
+Scan the process-wide registry with `pnpm annotations --kind waypoint`,
+`pnpm annotations --kind useCase` or `pnpm annotations --kind category`. The
 `entity-buffers.ts` family keeps one annotation per export with `meta.schemes` covering
 all seven buffers (`WT015`). `WT012` is retired: splitter subflows auto-publish their
 children into the `WT015` buffer instead of a separate write-side scheme.

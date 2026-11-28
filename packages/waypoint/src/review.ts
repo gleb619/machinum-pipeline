@@ -1,6 +1,6 @@
 import type { ParsedUri } from '@mt/core'
 import type { Exchange, Target, TargetContext } from '@mt/core'
-import { atomicWriteFile } from '@mt/core'
+import { atomicWriteFile, category, useCase } from '@mt/core'
 import { exchangeField } from './fields.js'
 import { registerWaypointPair } from './registration.js'
 import { resolveUriInContext } from './settings.js'
@@ -154,5 +154,7 @@ registerWaypointPair({
     name: 'review target',
     description: 'Renders the glossary pending-change review queue as a markdown worksheet.',
     schemes: ['review'],
+    useCase: useCase('UC082'),
+    category: category(['storage']),
   },
 })

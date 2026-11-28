@@ -8,34 +8,33 @@ Canonical IDs are the sealed `waypoint()` annotation IDs (`WT###`). The `WP###` 
 planned-scheme numbering so existing cross-references still resolve; rows are ordered by WT id. `WT012`
 is a retired id, not a scheme.
 
-Categories and use cases mirror the target annotation contract in
-[T218](../plans/T218-waypoint-usecase-category-annotations.md). Code currently seals only
-`waypoint()`; the `useCase()` and `category()` annotations are still pending (T218, Backlog).
-
-Existing UC rows detected in [uc.md](../../guiding/uc.md): `UC013`, `UC021`, `UC022`, `UC023`, `UC024`,
-`UC025`, `UC059`. `UC082` ("Use built-in URI waypoint schemes") does not exist yet — it is planned by
-T218 (highest existing id is `UC081`) — so those cells are marked *planned*.
+Every factory seals the same annotation triple as a tool: `waypoint()` + `useCase()` +
+`category()`, with the UC id repeated in `waypoint().refs`. `UC082` ("Use built-in URI waypoint
+schemes") is the generic row for built-in schemes without a dedicated capability use case; the
+specific rows are `UC013`, `UC021`, `UC022`, `UC023`, `UC024`, `UC025` and `UC059`. Category names
+come from `packages/waypoint/src/annotation-categories.ts` (`WAYPOINT_CATEGORIES`), and both
+invariants are enforced by `packages/waypoint/tests/annotations.test.ts`.
 
 | WP    | WT    | Scheme(s) | File | Src | Tgt | Lifestyle | Category | UC | Used in samples |
 |-------|-------|-----------|------|-----|-----|-----------|----------|----|-----------------|
 | WP001 | WT001 | `jsonl://` | `jsonl.ts` | ✓ | ✓ | resumable | storage | UC021 / UC022 | sample1-tutorial |
-| WP002 | WT002 | `md://` | `md.ts` | ✓ | ✓ | resumable | storage | UC082 (planned) | sample1-tutorial, sample2-practical |
-| WP003 | WT003 | `hs://` / `http://` / `https://` | `http-server.ts` / `http-target.ts` | ✓ | ✓ (`http`, `https`) | long-lived (source) | transport | UC023 / UC082 (planned) | sample1-tutorial (`pipe02`) |
+| WP002 | WT002 | `md://` | `md.ts` | ✓ | ✓ | resumable | storage | UC082 | sample1-tutorial, sample2-practical |
+| WP003 | WT003 | `hs://` / `http://` / `https://` | `http-server.ts` / `http-target.ts` | ✓ | ✓ (`http`, `https`) | long-lived (source) | transport | UC023 / UC082 | sample1-tutorial (`pipe02`) |
 | WP004 | WT004 | `chapter://` | `chapter-output.ts` | — | ✓ | resumable | storage | UC059 | — (sample1 registers this target under its own `@ru` alias) |
-| WP005 | WT005 | `schema-doc://` | `schema-doc.ts` | ✓ | ✓ | resumable | storage | UC082 (planned) | — (schema docs use `md://` write intents; source reads a dir of `chapter<N>.schema.md` or one file) |
+| WP005 | WT005 | `schema-doc://` | `schema-doc.ts` | ✓ | ✓ | resumable | storage | UC082 | — (schema docs use `md://` write intents; source reads a dir of `chapter<N>.schema.md` or one file) |
 | WP006 | WT006 | `git://` (`?via=<inner>` worktree, `?inner=` in-place) | `git-worktree.ts` / `git-inplace.ts` | ✓ | ✓ | resumable | workspace | UC024 / UC025 | sample1-tutorial (`pipe11`, `pipe13-slots`), sample2-practical (`slots.git`) |
-| WP008 | WT007 | `range://` | `range.ts` | ✓ | — | resumable | generator | UC082 (planned) | sample1-tutorial (`pipe06`) |
-| WP009 | WT008 | `void://` | `void.ts` | — | ✓ | — | sink | UC082 (planned) | sample1-tutorial (`pipe01`/`pipe03`/`pipe04`), sample2-practical |
-| WP013 | WT009 | `console://` | `console.ts` | — | ✓ | — | sink | UC082 (planned) | sample1-tutorial (`consolePreviewPipeline`) |
-| —     | WT010 | `events://` | `events.ts` | ✓ | ✓ | long-lived (source) | events | UC082 (planned) | sample1-tutorial (`pipe04`: `events://chapterReady`) |
-| WP010 | WT011 | `review://` | `review.ts` | — | ✓ | — | storage | UC082 (planned) | — |
+| WP008 | WT007 | `range://` | `range.ts` | ✓ | — | resumable | generator | UC082 | sample1-tutorial (`pipe06`) |
+| WP009 | WT008 | `void://` | `void.ts` | — | ✓ | — | sink | UC082 | sample1-tutorial (`pipe01`/`pipe03`/`pipe04`), sample2-practical |
+| WP013 | WT009 | `console://` | `console.ts` | — | ✓ | — | sink | UC082 | sample1-tutorial (`consolePreviewPipeline`) |
+| —     | WT010 | `events://` | `events.ts` | ✓ | ✓ | long-lived (source) | events | UC082 | sample1-tutorial (`pipe04`: `events://chapterReady`) |
+| WP010 | WT011 | `review://` | `review.ts` | — | ✓ | — | storage | UC082 | — |
 | WP012 | WT012 | — (retired) | — | — | — | — | — | — | auto-publish replaces the former write-side scheme |
-| WP007 | WT013 | `ephemeral://` / `mem://` | `ephemeral.ts` | ✓ | ✓ | resumable | buffer | UC082 (planned) | — |
+| WP007 | WT013 | `ephemeral://` / `mem://` | `ephemeral.ts` | ✓ | ✓ | resumable | buffer | UC082 | — |
 | —     | WT014 | `batch://group\|members\|return` | `batch-scope.ts` | ✓ | ✓ (`return` only) | resumable | buffer | UC013 | sample1-tutorial, sample2-practical |
-| WP011 | WT015 | `batches://` … `words://` | `entity-buffers.ts` | ✓ | ✓ (`batches` only) | resumable | buffer | UC082 (planned) | sample1-tutorial (`pipe05`: `paragraphs://`, `chunks://`, `tokens://`, `lines://`, `words://`) |
-| —     | WT016 | `book://` | `book.ts` | — | ✓ | — | storage | UC082 (planned) | sample2-practical (`assemble`) |
-| —     | WT017 | `emit://` | `emit.ts` | — | ✓ | — | events | UC082 (planned) | sample1-tutorial (`pipe04`: `emit://chapterReady`) |
-| —     | WT018 | `chapter://` | `chapter-input.ts` | ✓ | — | resumable | storage | UC082 (planned) | — (sample1 registers this source for its own `my-target://` alias) |
+| WP011 | WT015 | `batches://` … `words://` | `entity-buffers.ts` | ✓ | ✓ (`batches` only) | resumable | buffer | UC082 | sample1-tutorial (`pipe05`: `paragraphs://`, `chunks://`, `tokens://`, `lines://`, `words://`) |
+| —     | WT016 | `book://` | `book.ts` | — | ✓ | — | storage | UC082 | sample2-practical (`assemble`) |
+| —     | WT017 | `emit://` | `emit.ts` | — | ✓ | — | events | UC082 | sample1-tutorial (`pipe04`: `emit://chapterReady`) |
+| —     | WT018 | `chapter://` | `chapter-input.ts` | ✓ | — | resumable | storage | UC082 | — (sample1 registers this source for its own `my-target://` alias) |
 
 `WT015` covers the seven entity-buffer schemes (`batches`, `chapters`, `paragraphs`, `chunks`, `tokens`,
 `lines`, `words`). All but `batches` are source-only ladder rungs; `batches` is the non-ladder package

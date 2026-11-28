@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Exchange, ParsedUri, Target, TargetContext } from '@mt/core'
-import { atomicWriteFile } from '@mt/core'
+import { atomicWriteFile, category, useCase } from '@mt/core'
 import { exchangeField } from './fields.js'
 import { registerWaypointPair } from './registration.js'
 import { resolveUriInContext } from './settings.js'
@@ -87,5 +87,7 @@ registerWaypointPair({
     name: 'book target',
     description: 'Writes book.md + book.json (TOC, warnings) atomically under a directory.',
     schemes: ['book'],
+    useCase: useCase('UC082'),
+    category: category(['storage']),
   },
 })

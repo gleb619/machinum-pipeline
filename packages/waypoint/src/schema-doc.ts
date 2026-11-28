@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import type { SourceContext, TargetContext } from '@mt/core'
 import type { Exchange, ExchangeInput, Source, Target } from '@mt/core'
 import type { ParsedUri } from '@mt/core'
-import { atomicWriteFile } from '@mt/core'
+import { atomicWriteFile, category, useCase } from '@mt/core'
 import matter from 'gray-matter'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
@@ -328,11 +328,15 @@ registerWaypointPair({
     name: 'schema-doc source',
     description: 'Reads a schema document and parses its metadata, summary, entities and schema.',
     schemes: ['schema-doc'],
+    useCase: useCase('UC082'),
+    category: category(['storage']),
   },
   target: {
     factory: createSchemaDocTarget,
     name: 'schema-doc target',
     description: 'Writes per-chapter schema documents to <dir>/chapter<N>.schema.md.',
     schemes: ['schema-doc'],
+    useCase: useCase('UC082'),
+    category: category(['storage']),
   },
 })

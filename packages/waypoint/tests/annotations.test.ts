@@ -2,6 +2,7 @@ import type { Annotation } from '@mt/core'
 import { annotationsOf, listAnnotations, registry, resetAnnotationRegistry } from '@mt/core'
 import { beforeEach, describe, expect, it } from 'vitest'
 import * as wp from '../src/index.js'
+import { WAYPOINT_CATEGORIES } from '../src/index.js'
 import '@mt/waypoint'
 
 const CREATE_FACTORY = /^create[A-Za-z0-9]*(?:Source|Target)$/
@@ -83,6 +84,60 @@ describe('waypoint annotations', () => {
         .map(([name, factory]) => directionOf(waypointAnnotation(factory, name), name)),
     )
     expect([...directions].sort()).toEqual(['source', 'target'])
+  })
+
+  it('annotates every exported factory with exactly one category from WAYPOINT_CATEGORIES', () => {
+    const categorySet = new Set<string>(WAYPOINT_CATEGORIES)
+    for (const [name, factory] of exportedFactories()) {
+      const categories = annotationsOf(factory).filter(
+        (annotation) => annotation.kind === 'category',
+      )
+      expect(
+        categories.length,
+        `${name}: expected exactly one 'category' annotation, got ${categories.length}`,
+      ).toBe(1)
+
+      const [annotation] = categories
+      if (!annotation || annotation.kind !== 'category') continue
+
+      expect(
+        annotation.categories.length,
+        `${name}: category annotation must list at least one category`,
+      ).toBeGreaterThan(0)
+
+      for (const categoryName of annotation.categories) {
+        expect(
+          categoryName,
+          `${name}: category '${categoryName}' does not match /^[a-z][a-z0-9-]*$/`,
+        ).toMatch(/^[a-z][a-z0-9-]*$/)
+        expect(
+          categorySet.has(categoryName),
+          `${name}: category '${categoryName}' is not in WAYPOINT_CATEGORIES (${WAYPOINT_CATEGORIES.join(', ')})`,
+        ).toBe(true)
+      }
+    }
+  })
+
+  it('annotates every exported factory with exactly one useCase listed in the waypoint refs', () => {
+    for (const [name, factory] of exportedFactories()) {
+      const annotation = waypointAnnotation(factory, name)
+      const useCases = annotationsOf(factory).filter((entry) => entry.kind === 'useCase')
+      expect(
+        useCases.length,
+        `${name}: expected exactly one 'useCase' annotation, got ${useCases.length}`,
+      ).toBe(1)
+
+      const [useCaseAnnotation] = useCases
+      if (!useCaseAnnotation || !('id' in useCaseAnnotation)) continue
+      expect(
+        useCaseAnnotation.id,
+        `${name}: useCase annotation id '${useCaseAnnotation.id}' does not match /^UC\\d{3,}$/`,
+      ).toMatch(/^UC\d{3,}$/)
+      expect(
+        annotation.refs,
+        `${name}: useCase annotation '${useCaseAnnotation.id}' is not included in waypoint annotation refs [${annotation.refs.join(', ')}]`,
+      ).toContain(useCaseAnnotation.id)
+    }
   })
 
   it('covers every registered source and target scheme', () => {

@@ -1,3 +1,4 @@
+import { category, useCase } from '@mt/core'
 import type {
   BatchScope,
   Exchange,
@@ -85,11 +86,15 @@ registerWaypointPair({
     name: 'batch scope source',
     description: 'Reads the enclosing batch scope as one group exchange or as individual members.',
     schemes: ['batch'],
+    useCase: useCase('UC013'),
+    category: category(['buffer']),
   },
   target: {
     factory: createBatchReturnTarget,
     name: 'batch return target',
     description: 'Commits written envelopes back to the enclosing batch scope.',
     schemes: ['batch'],
+    useCase: useCase('UC013'),
+    category: category(['buffer']),
   },
 })

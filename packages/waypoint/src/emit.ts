@@ -1,4 +1,4 @@
-import { emitEvent } from '@mt/core'
+import { category, emitEvent, useCase } from '@mt/core'
 import type { Exchange, ParsedUri, Target, TargetContext } from '@mt/core'
 import { registerWaypointPair } from './registration.js'
 
@@ -101,5 +101,7 @@ registerWaypointPair({
     description:
       'Publishes every envelope as a custom event on the process-wide bus so an events:// source can subscribe.',
     schemes: ['emit'],
+    useCase: useCase('UC082'),
+    category: category(['events']),
   },
 })

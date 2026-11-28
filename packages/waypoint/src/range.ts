@@ -1,3 +1,4 @@
+import { category, useCase } from '@mt/core'
 import type { ExchangeInput, ParsedUri } from '@mt/core'
 import type { Source, SourceContext } from '@mt/core'
 import { registerWaypointPair } from './registration.js'
@@ -75,5 +76,7 @@ registerWaypointPair({
     name: 'range source',
     description: 'Generates an inclusive integer range from a range://start..end URI.',
     schemes: ['range'],
+    useCase: useCase('UC082'),
+    category: category(['generator']),
   },
 })

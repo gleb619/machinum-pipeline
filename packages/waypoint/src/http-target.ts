@@ -1,5 +1,5 @@
 import type { Exchange, ParsedUri, RetryPolicy, Target, TargetContext } from '@mt/core'
-import { parseRetryAfterMs, withRetry } from '@mt/core'
+import { category, parseRetryAfterMs, useCase, withRetry } from '@mt/core'
 import { parseBoolean, parseNonNegativeInt, parsePositiveInt } from './parse-options.js'
 import { registerWaypointPair } from './registration.js'
 
@@ -415,5 +415,7 @@ registerWaypointPair({
     name: 'http target',
     description: 'Sends envelopes to an HTTP endpoint, one request per exchange.',
     schemes: ['http', 'https'],
+    useCase: useCase('UC082'),
+    category: category(['transport']),
   },
 })

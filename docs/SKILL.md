@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (embed/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.50.0 | 2026-11-27 -->
+<!-- skill-version: 1.51.0 | 2026-11-28 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters}.md -->
 
 # mt (machinum-pipeline) for coding agents
@@ -291,13 +291,21 @@ const myTool = defineTool({
   ],
 })
 
-annotate(myWaypointFactory, waypoint('WT900', { meta: { schemes: ['mine'], direction: 'source' } }))
+annotate(
+  myWaypointFactory,
+  waypoint('WT900', { refs: ['UC900'], meta: { schemes: ['mine'], direction: 'source' } }),
+  useCase('UC900'),
+  category(['storage']),
+)
 
 annotationsOf(myTool)            // annotations on one value
 listAnnotations('useCase')       // process-wide registry, optionally filtered by kind
 ```text
 
 - `annotate(target, ...annotations)` returns the same value; at most one annotation per kind.
+- Built-in tools carry `tool()` + `useCase()` + `category()`; built-in waypoint factories carry the
+  same triple with `WAYPOINT_CATEGORIES` names (`storage`, `transport`, `buffer`, `generator`,
+  `events`, `sink`, `workspace`).
 - `tool(id, spec?)`, `waypoint(id, spec?)`, `useCase(id, spec?)`, `filter(id, spec?)` validate the ID
   (`^PREFIX\d{3,}$`) and freeze the record. `category([...], spec?)` takes a non-empty list of lowercase
   kebab-case names (deduped, frozen) and has no `id`. `spec` accepts `name`, `description`, `refs` and

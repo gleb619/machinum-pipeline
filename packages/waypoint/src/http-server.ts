@@ -1,5 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { type SourceContext, acquireListener, newExchangeId, registry } from '@mt/core'
+import {
+  type SourceContext,
+  acquireListener,
+  category,
+  newExchangeId,
+  registry,
+  useCase,
+} from '@mt/core'
 import type { Exchange, ExchangeInput, RunEvent, Source } from '@mt/core'
 import type { ParsedUri } from '@mt/core'
 import { parseSizeOption } from './parse-options.js'
@@ -379,6 +386,8 @@ registerWaypointPair({
     name: 'http source',
     description: 'Reads envelopes via HTTP POST on a long-lived local server.',
     schemes: ['hs', 'http'],
+    useCase: useCase('UC023'),
+    category: category(['transport']),
     registerSchemes: ['http', 'hs'],
   },
 })

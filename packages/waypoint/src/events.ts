@@ -1,4 +1,4 @@
-import { subscribeBusRuns, subscribeEvent } from '@mt/core'
+import { category, subscribeBusRuns, subscribeEvent, useCase } from '@mt/core'
 import type {
   BusEvent,
   Exchange,
@@ -252,11 +252,15 @@ registerWaypointPair({
     description:
       'Subscribes to a bus channel: run lifecycle events or custom events published with emitEvent().',
     schemes: ['events'],
+    useCase: useCase('UC082'),
+    category: category(['events']),
   },
   target: {
     factory: createEventsTarget,
     name: 'events target',
     description: 'Logs run lifecycle events through the run logger via a subscription.',
     schemes: ['events'],
+    useCase: useCase('UC082'),
+    category: category(['events']),
   },
 })

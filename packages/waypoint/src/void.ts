@@ -1,3 +1,4 @@
+import { category, useCase } from '@mt/core'
 import type { ParsedUri } from '@mt/core'
 import type { Exchange, Target, TargetContext } from '@mt/core'
 import { registerWaypointPair } from './registration.js'
@@ -38,5 +39,7 @@ registerWaypointPair({
     name: 'void target',
     description: 'Discards every envelope written to it, like /dev/null.',
     schemes: ['void'],
+    useCase: useCase('UC082'),
+    category: category(['sink']),
   },
 })

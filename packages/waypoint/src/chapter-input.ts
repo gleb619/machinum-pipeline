@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { basename, sep } from 'node:path'
 import type { ExchangeInput, ParsedUri, Source, SourceContext } from '@mt/core'
-import { chapterHeadingNumber, chapterSelection } from '@mt/core'
+import { category, chapterHeadingNumber, chapterSelection, useCase } from '@mt/core'
 import { chapterNumFromFileName } from './chapter-files.js'
 import type { WalkedFile } from './file-walk.js'
 import { walkFiles } from './file-walk.js'
@@ -209,5 +209,7 @@ registerWaypointPair({
     description:
       'Reads a chapter corpus (directory or single `.md` file): numbered chapter files (normalized or authored naming) decide the corpus, with a heading fallback only when no name carries a number; non-chapter documents are skipped.',
     schemes: ['chapter'],
+    useCase: useCase('UC082'),
+    category: category(['storage']),
   },
 })

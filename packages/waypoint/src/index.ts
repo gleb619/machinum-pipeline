@@ -51,6 +51,7 @@ export {
 } from './git-worktree.js'
 export { createBookTarget } from './book.js'
 export { gitSlotTemplateSource, metricsSlotTemplateSource } from './slot-templates.js'
+export { WAYPOINT_CATEGORIES, type WaypointCategory } from './annotation-categories.js'
 
 // Side-effect imports — register schemes with the URI registry
 import './jsonl.js'

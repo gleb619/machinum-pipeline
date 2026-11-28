@@ -3,7 +3,7 @@ import { isAbsolute, join, relative } from 'node:path'
 import type { TargetContext } from '@mt/core'
 import type { Exchange, MdOutputEntry, Target } from '@mt/core'
 import type { ParsedUri } from '@mt/core'
-import { MD_OUTPUTS_VARIABLE, atomicWriteFile } from '@mt/core'
+import { MD_OUTPUTS_VARIABLE, atomicWriteFile, category, useCase } from '@mt/core'
 import { assertChapterNum, chapterFileName, discoverChapterFiles } from './chapter-files.js'
 import { exchangeField } from './fields.js'
 import { mdOutputsRejectionError } from './md-outputs.js'
@@ -121,5 +121,7 @@ registerWaypointPair({
     name: 'chapter-output target',
     description: 'Writes chapters to <base-dir>/<lang>/chapter<N>.md files atomically.',
     schemes: ['chapter'],
+    useCase: useCase('UC059'),
+    category: category(['storage']),
   },
 })

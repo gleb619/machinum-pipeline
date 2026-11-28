@@ -87,6 +87,7 @@
 | UC079 | Release pipeline and CI gates            | —          | — |
 | UC080 | Explain a pipeline without running it      | —          | [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe03-tools-multitool.ts) (nested subflows) |
 | UC081 | Show project info (effective config + state) | —        | [sample2-practical](../../samples/sample2-practical) (`mt info` script, see [samples.md](samples.md)) |
+| UC082 | Use built-in URI waypoint schemes | [WT001](../steering/waypoint/reference.md) … [WT018](../steering/waypoint/reference.md) | [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe02-waypoints.ts), [sample2-practical](../../samples/sample2-practical) |
 | UC084 | Build a book glossary occurrence index | [TL261](../steering/tools.md) | [sample2-practical](../../samples/sample2-practical/pipelines/preparation.ts) (`glossaryIndex`) |
 | UC085 | Define and use programmatic aliases (tools, waypoints, schemes) | —          | — |
 
@@ -105,10 +106,16 @@
 
 ## Runtime annotations
 
-The engine exposes one annotation mechanism with three sealed kinds: `tool` (`TL###`), `waypoint`
-(`WT###`) and `useCase` (`UC###`). Annotate a runtime value with `annotate()` and read it back with
-`annotationsOf()` / `listAnnotations(kind?)`; the IDs are the stable references used by the tables in
-this document and in [tools.md](../steering/tools.md) / [waypoint.md](../steering/waypoint.md).
+The engine exposes one annotation mechanism with five sealed kinds: `tool` (`TL###`), `waypoint`
+(`WT###`), `useCase` (`UC###`) and `filter` (`FT###`) carry IDs, while `category([...])` carries a
+non-empty list of lowercase kebab-case names. Annotate a runtime value with `annotate()` and read it
+back with `annotationsOf()` / `listAnnotations(kind?)`; the IDs are the stable references used by the
+tables in this document and in [tools.md](../steering/tools.md) /
+[waypoint.md](../steering/waypoint.md).
+
+`@mt/tools` exports and `@mt/waypoint` factories follow the same contract: each carries exactly one
+`useCase()` whose ID is repeated in the primary annotation's `refs`, plus exactly one `category()`
+drawn from `TOOL_CATEGORIES` / `WAYPOINT_CATEGORIES` respectively.
 Use-case IDs are machine-readable: `pnpm annotations --kind useCase` (add `--json` for tooling) lists
 every `UC###` registered by the built `@mt/core`, `@mt/waypoint` and `@mt/tools` modules.
 
@@ -211,6 +218,7 @@ every `UC###` registered by the built `@mt/core`, `@mt/waypoint` and `@mt/tools`
 | UC079 | Release pipeline and CI gates | Maintainer | Gate every PR (lint, typecheck, test without GPU, binary smoke, shellcheck, hadolint + image build, skill drift) and publish a tagged release | GitHub Actions enabled; tag `vX.Y.Z` equals `packages/mt/package.json` version | Release with `mt-<target>` binaries + `SHA256SUMS`; image `ghcr.io/gleb619/machinum-pipeline:{X.Y.Z,X.Y,latest}` (amd64+arm64) | 1. PR runs `.github/workflows/ci.yml`. 2. Push tag `vX.Y.Z`. 3. `release.yml` builds, smokes, uploads assets, pushes the image. 4. `test:gpu` stays a manual pre-merge gate |
 | UC080 | Explain a pipeline without running it | Author/Operator/Agent | Understand exactly what a declared pipeline will do before spending time or API budget on a run | Pipeline file + `mt.json` (+ `imports`); no run state or `.env`/vault needed | Markdown or JSON explanation of the dataflow, per-step effective retry/onError (project fallbacks shown separately), nested scopes, lifecycle hooks, events, checkpoint node and log paths. The module is imported (top-level code runs), but no `GlobalContext`/`.env`/vault is loaded and no Runner/source/tool/target/hook starts; no run id or `.mt/runs/<runId>/` is created | 1. `mt explain ./pipelines/x.ts` 2. CLI loads the same runnable `mt run` would 3. Walks `pipeline.steps` recursively 4. Prints flow + runtime artifact map (per-step concurrency, declared envDefaults/LLM pick, warnings for duplicate ids). Add `--json` for agents/tools (`stdout` is one parseable document; import-time module output goes to stderr), `--pipeline <name>` to select an export |
 | UC081 | Show project info (effective config + state) | Operator/Agent | Check the effective mt.json and .mt state/size/run health in one read-only command | mt.json and/or .mt | Masked effective config + state sizes/run status/timings | 1. `mt info` 2. CLI reads mt.json/imports + DEFAULT_MT_CONFIG and scans .mt/runs 3. Prints masked config + run/size summary; `--json` for agents |
+| UC082 | Use built-in URI waypoint schemes | Author/Operator | Move envelopes between files, network endpoints, process-local buffers, generators and sinks without writing a custom Source/Target | Scheme registered by `import '@mt/waypoint'` | Pipeline reads/writes through the canonical `xx://` scheme; the factory carries `waypoint()`, `useCase()` and `category()` annotations | 1. `.from('jsonl://…')` / `.to('md://…')` 2. URI registry resolves the scheme 3. Factory creates the Source/Target 4. Runner streams envelopes |
 | UC084 | Build a book glossary occurrence index | Author/Operator | Keep a per-chapter "terms so far" prompt block small and accurate instead of injecting the book-wide glossary into every chapter | `chapters/glossary.json` + `chapters/en/chapter<N>.md` | `chapters/glossary-index.json` mapping every active term to its occurrence chapters, first chapter and total count; hallucinated/ignored/empty-`ru` terms dropped; rerun is byte-identical | 1. Run the glossary stage 2. Run the glossary-index stage (`createGlossaryIndexTool`) 3. Translation reads `renderPriorTerms(index, N)` for chapter N |
 | UC085 | Define and use programmatic aliases | Author | Give a tool a second name or a waypoint/scheme a shorthand without duplicating implementations or editing mt.json | Alias target registered (Tool instance, URI, or canonical scheme) | Alias resolves through the same registry as its target; aliases are transparent and duplicate conflicts fail at definition time | 1. Declare built-in aliases in `packages/*/src/builtin-aliases.ts` or call `define*Alias()` in the project module 2. `.to(target)` + optional `.describe()` 3. `.register()` 4. Use the returned Tool facade, `@name` or shorthand scheme 5. Inspect with `resolveToolAlias` / `listToolAliases` / `schemeAliases` |
 

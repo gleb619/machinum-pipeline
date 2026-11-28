@@ -1,3 +1,4 @@
+import { category, useCase } from '@mt/core'
 import type { SourceContext, TargetContext } from '@mt/core'
 import type { Exchange, Source, Target } from '@mt/core'
 import type { ParsedUri } from '@mt/core'
@@ -109,12 +110,16 @@ registerWaypointPair({
     name: 'ephemeral source',
     description: 'Reads envelopes from a process-local in-memory buffer.',
     schemes: EPHEMERAL_SCHEMES,
+    useCase: useCase('UC082'),
+    category: category(['buffer']),
   },
   target: {
     factory: createEphemeralTarget,
     name: 'ephemeral target',
     description: 'Writes envelopes to a process-local in-memory buffer.',
     schemes: EPHEMERAL_SCHEMES,
+    useCase: useCase('UC082'),
+    category: category(['buffer']),
   },
 })
 // The named forms back the scheme aliases — annotated, but registered by the caller.
@@ -123,6 +128,8 @@ annotateWaypoint(createNamedEphemeralSource, {
   name: 'named ephemeral source',
   description: 'Reads envelopes from a process-local in-memory buffer.',
   schemes: ['ephemeral'],
+  useCase: useCase('UC082'),
+  category: category(['buffer']),
   direction: 'source',
 })
 annotateWaypoint(createNamedEphemeralTarget, {
@@ -130,5 +137,7 @@ annotateWaypoint(createNamedEphemeralTarget, {
   name: 'named ephemeral target',
   description: 'Writes envelopes to a process-local in-memory buffer.',
   schemes: ['ephemeral'],
+  useCase: useCase('UC082'),
+  category: category(['buffer']),
   direction: 'target',
 })

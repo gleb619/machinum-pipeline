@@ -1,4 +1,4 @@
-import { registry } from '@mt/core'
+import { category, registry, useCase } from '@mt/core'
 import type { ExchangeInput, ParsedUri, Source, SourceContext, Target } from '@mt/core'
 import {
   createGitSource as createCoreGitSource,
@@ -76,6 +76,8 @@ annotateWaypoint(createGitSource, {
   description:
     'Reads the inner source inside a git worktree (git://…?via=<scheme>) or in place (git://?inner=<endpoint>).',
   schemes: ['git'],
+  useCase: useCase('UC024'),
+  category: category(['workspace']),
   direction: 'source',
 })
 annotateWaypoint(createGitTarget, {
@@ -84,6 +86,8 @@ annotateWaypoint(createGitTarget, {
   description:
     'Writes through the inner target inside a git worktree (git://…?via=<scheme>) or in the working tree with a scoped commit (git://?inner=<endpoint>&commit=on-close).',
   schemes: ['git'],
+  useCase: useCase('UC025'),
+  category: category(['workspace']),
   direction: 'target',
 })
 
@@ -93,6 +97,8 @@ annotateWaypoint(createGitWorktreeSource, {
   description:
     'Worktree-mode git source (git://<path>?via=<scheme>); the git scheme dispatches here.',
   schemes: ['git'],
+  useCase: useCase('UC024'),
+  category: category(['workspace']),
   direction: 'source',
 })
 annotateWaypoint(createGitWorktreeTarget, {
@@ -100,6 +106,8 @@ annotateWaypoint(createGitWorktreeTarget, {
   name: 'git worktree target',
   description: 'Worktree-mode git target (git://<path>?via=<scheme>&commit=on-close).',
   schemes: ['git'],
+  useCase: useCase('UC025'),
+  category: category(['workspace']),
   direction: 'target',
 })
 

@@ -6,7 +6,9 @@ import {
   BATCH_MEMBERS_VARIABLE,
   ITEM_VARIABLE,
   MD_OUTPUTS_VARIABLE,
+  category,
   createExchange,
+  useCase,
 } from '@mt/core'
 import type {
   Exchange,
@@ -452,11 +454,15 @@ registerWaypointPair({
     name: 'md source',
     description: 'Reads a markdown file or directory of markdown files as envelopes.',
     schemes: ['md'],
+    useCase: useCase('UC082'),
+    category: category(['storage']),
   },
   target: {
     factory: createMdTarget,
     name: 'md target',
     description: 'Writes markdown to a single file or one atomic chapter file per envelope.',
     schemes: ['md'],
+    useCase: useCase('UC082'),
+    category: category(['storage']),
   },
 })

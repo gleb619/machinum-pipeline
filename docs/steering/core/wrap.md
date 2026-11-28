@@ -90,11 +90,13 @@ export const chapterValidator = defineTool({
   lib or `experimentalDecorators`.
 - **Optional on user code** — `annotations` and `args` are optional on `defineTool`: user-defined tools need no
   annotation or argument declarations at all. `args?: readonly ToolArg[]` allows tools to declare their input/output shapes (`item`, `meta`, `variable`) so tools like `mt tools call --info` can display help text; prefer the `itemArg` / `metaArg` / `variableArg` wrappers (see [`tool-args.ts`](#tool-argsts--ergonomic-toolarg-constructors)).
-- **Coverage** — `@mt/tools` annotates every exported tool, `@mt/waypoint` every scheme factory,
-  `@mt/filters` every builtin filter and alias (`FT###`), and CLI/engine entry points carry their
-  `UC###`. `pnpm annotations` (repo-dev only, not part of the `mt` binary) lists the registry —
+- **Coverage** — `@mt/tools` annotates every exported tool with `tool()` + `useCase()` +
+  `category()`, and `@mt/waypoint` gives every scheme factory the same triple (`waypoint()` +
+  `useCase()` + `category()`, with the UC id in `waypoint().refs`). `@mt/filters` annotates every
+  builtin filter and alias (`FT###`), and CLI/engine entry points carry their `UC###`.
+  `pnpm annotations` (repo-dev only, not part of the `mt` binary) lists the registry —
   `--kind filter` for the filter set, `pnpm filters` for the catalogue; package tests enforce
-  coverage and ID uniqueness.
+  coverage, category membership (`TOOL_CATEGORIES` / `WAYPOINT_CATEGORIES`) and ID uniqueness.
 
 ### `tool-args.ts` — ergonomic `ToolArg` constructors
 

@@ -17,6 +17,9 @@ import '@mt/waypoint'
 
 This registers: `jsonl://`, `md://`, `hs://` / `http://` (source) and `http://` / `https://` (target), `chapter://`, `schema-doc://`, `git://`, `range://`, `void://`, `mem://` (alias of `ephemeral://`), `console://`, `review://`, `events://`, `emit://`.
 
+Every scheme factory carries the same annotation triple as a tool — `waypoint()` + `useCase()` +
+`category()`; see [reference → Annotations](waypoint/reference.md#annotations).
+
 ## Sections
 
 - [reference](waypoint/reference.md) — URI scheme reference, annotations, source/target shape, atomicity

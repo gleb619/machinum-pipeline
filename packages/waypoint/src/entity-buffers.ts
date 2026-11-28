@@ -1,5 +1,5 @@
 import type { BufferWriter, ParsedUri, Source, Target } from '@mt/core'
-import { registry } from '@mt/core'
+import { category, registry, useCase } from '@mt/core'
 import {
   appendNamedBuffer,
   createNamedEphemeralSource,
@@ -111,6 +111,8 @@ annotateWaypoint(createEntityBufferSource, {
   name: 'entity buffer source',
   description: 'Reads/writes typed in-memory entity buffers (batches and Structure Ladder rungs).',
   schemes: [...ENTITY_BUFFER_SCHEMES],
+  useCase: useCase('UC082'),
+  category: category(['buffer']),
   direction: 'source',
 })
 annotateWaypoint(createEntityBufferTarget, {
@@ -118,6 +120,8 @@ annotateWaypoint(createEntityBufferTarget, {
   name: 'entity buffer target',
   description: 'Reads/writes typed in-memory entity buffers (batches and Structure Ladder rungs).',
   schemes: [...ENTITY_BUFFER_SCHEMES],
+  useCase: useCase('UC082'),
+  category: category(['buffer']),
   direction: 'target',
 })
 
