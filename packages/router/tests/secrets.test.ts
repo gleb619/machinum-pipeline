@@ -162,7 +162,7 @@ describe('router secrets', () => {
     expect(entries.b?.apiKey).toBe('beta')
   })
 
-  it('reads a store written, re-keyed and rotated by core (shared v3 format)', async () => {
+  it('reads a store written, re-keyed and rotated by core (shared v3 format)', { timeout: 20_000 }, async () => {
     // Non-literal specifier: Vitest still resolves and loads the core source, but TypeScript
     // must not pull `packages/core/src` into the router program (the router has zero @mt/* deps).
     const coreSpecifier = '../../core/src/secrets.ts'

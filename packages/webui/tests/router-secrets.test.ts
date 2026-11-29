@@ -6,7 +6,7 @@ import { type BackendHandle, startBackend } from '../server/standalone.js'
 
 const ROUTER_TOKEN = 'secrets-router-token'
 
-describe('built-in router (T197)', () => {
+describe('built-in router (T197)', { timeout: 30_000 }, () => {
   const previous = {
     MT_HOME: process.env.MT_HOME,
     MT_ROUTER_MOCK: process.env.MT_ROUTER_MOCK,

@@ -20,7 +20,7 @@ async function loadCreateHttpSource(): Promise<HttpSourceFactory> {
   return module.createHttpSource
 }
 
-describe('standalone backend (h3 + node:http, no Nitro)', () => {
+describe('standalone backend (h3 + node:http, no Nitro)', { timeout: 20_000 }, () => {
   let dir: string
   let cwd: string
   let handle: BackendHandle

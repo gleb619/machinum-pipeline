@@ -28,12 +28,18 @@ const failingTool = defineTool<string, string>({
 
 describe('runToolCli (UC011)', () => {
   let projectRoot: string
+  const previousVault = process.env.MT_VAULT
 
   beforeAll(async () => {
     projectRoot = await mkdtemp(join(tmpdir(), 'mt-tool-cli-'))
+    // runToolCli loads the global context, which merges the user-level vault; a
+    // plaintext key on the developer machine must not fail these tests.
+    process.env.MT_VAULT = join(projectRoot, 'no-such-vault.json')
   })
 
   afterAll(async () => {
+    if (previousVault === undefined) Reflect.deleteProperty(process.env, 'MT_VAULT')
+    else process.env.MT_VAULT = previousVault
     await rm(projectRoot, { recursive: true, force: true })
   })
 

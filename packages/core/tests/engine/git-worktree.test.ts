@@ -15,7 +15,7 @@ import { setupGitRepo } from './git-worktree-helpers.js'
 // Each test spawns ~25 real `git` processes: a few ms each with a warm page cache,
 // but 300ms+ under `pnpm test` parallelism, which alone pushes one test past the 5s
 // default. Nothing here waits on a lock, so widen both bounds instead of retrying.
-describe('git-worktree engine', { timeout: 30_000 }, () => {
+describe('git-worktree engine', { timeout: 90_000 }, () => {
   let repoRoot: string
 
   // The hook runs `setupGitRepo`, which is itself a handful of git spawns on the

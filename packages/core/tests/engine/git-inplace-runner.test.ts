@@ -40,7 +40,7 @@ function git(cwd: string, args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' })
 }
 
-describe('Runner + git:// in-place target', () => {
+describe('Runner + git:// in-place target', { timeout: 90_000 }, () => {
   let repo: string
 
   beforeEach(() => {

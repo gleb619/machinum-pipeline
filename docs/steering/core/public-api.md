@@ -29,11 +29,14 @@ Re-exports everything needed by consumers:
 - Intra-tool stages: `defineStage`, `wrap`, `StageError` + `Stage`, `StageFn`, `WrappedChain`,
   `StageInterceptor`, `StageHookEvent`, `StageResultEvent`, `StageOutcome` (see [wrap.ts](wrap.md#wrapts--intra-tool-stages-metricscheckpoints-inside-a-tool))
 - Event bus: `emitEvent`, `subscribeEvent`, `BusEvent`, `BusEventListener` (see [event-bus.ts](engine.md#event-busts--process-wide-publishsubscribe))
-- Pipeline inspection: `buildExplanation`, `PipelineExplanation`, `ExplainedPipeline`, `ExplainedStep`,
+- Pipeline inspection: `buildExplanation`, `BuildExplanationOptions`, `ExplainContext`, `createExplainContext`,
+  `PipelineExplanation`, `ExplainedPipeline`, `ExplainedStep`,
   `ExplainedRunnable`, `ExplainedRuntime` (the model behind `mt explain` and the webui graph);
-  `buildPipelineGraph`, `PipelineGraph`, `PipelineGraphNode`, `PipelineGraphEdge`, `PipelineNodeKind`;
-  `loadRunnable`, `collectPipelines`, `Runnable`, `LoadRunnableOptions` (see
-  [pipeline-explanation.ts](engine.md#pipeline-explanationts--pipeline-inspection-model))
+  `buildPipelineGraph`, `PipelineGraph`, `PipelineGraphNode`, `PipelineGraphEdge`, `PipelineGraphBranch`,
+  `PipelineGraphContainer`, `PipelineNodeKind` (see
+  [pipeline-graph.ts](engine.md#pipeline-graphts--ui-graph));
+  `loadRunnable`, `collectPipelines`, `Runnable`, `LoadRunnableOptions`, `CollectPipelinesOptions` (see
+  [runnable-loader.ts](engine.md#runnable-loaderts--load-a-pipeline-or-process-module))
 - Declared filters: `parseFiltersConfig`, `registerConfiguredFilters`, `resetConfiguredFilterCache`,
   `ConfiguredFilter`, `ConfiguredModuleFilter`, `ConfiguredBuiltinFilter` (see
   [configured-filters.ts](engine.md#configured-filtersts--mtjson-filters))

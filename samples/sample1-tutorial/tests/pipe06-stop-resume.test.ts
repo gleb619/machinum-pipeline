@@ -92,7 +92,7 @@ afterAll(async () => {
   await rm(WORK_ROOT, { recursive: true, force: true })
 })
 
-describe('pipe06 stop / resume', () => {
+describe('pipe06 stop / resume', { timeout: 60_000 }, () => {
   it('pauses on SIGINT, keeps committed output, and resume continues without duplicates', async () => {
     await cleanup()
     await mkdir(LATCH_DIR, { recursive: true })

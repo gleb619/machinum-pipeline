@@ -16,6 +16,10 @@ describe('loadGlobalContext', () => {
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'mt-config-'))
+    // Never merge the developer machine's user-level vault: a plaintext key there
+    // fails validation and must not decide these tests (same class as the keepass/mcp isolation).
+    trackEnv('MT_VAULT')
+    process.env.MT_VAULT = join(dir, 'no-such-vault.json')
   })
 
   afterEach(async () => {
@@ -175,12 +179,19 @@ describe('parseEnvFile', () => {
 
 describe('mt.json imports', () => {
   let dir: string
+  const envBackup: Record<string, string | undefined> = {}
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'mt-imports-'))
+    // Same isolation as the loadGlobalContext describe: never merge the developer
+    // machine's user-level vault into these tmp projects.
+    if (!('MT_VAULT' in envBackup)) envBackup.MT_VAULT = process.env.MT_VAULT
+    process.env.MT_VAULT = join(dir, 'no-such-vault.json')
   })
 
   afterEach(async () => {
+    if (envBackup.MT_VAULT === undefined) delete process.env.MT_VAULT
+    else process.env.MT_VAULT = envBackup.MT_VAULT
     await rm(dir, { recursive: true, force: true })
   })
 

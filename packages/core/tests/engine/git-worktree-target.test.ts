@@ -10,7 +10,7 @@ import { registry } from '../../src/uri.js'
 import { makeTargetContext, mockTarget, setupGitRepo } from './git-worktree-helpers.js'
 
 // Real `git worktree` add/commit/merge: the 5 s default times out when the host is loaded.
-describe('GitWorktreeTarget', { timeout: 20_000 }, () => {
+describe('GitWorktreeTarget', { timeout: 90_000 }, () => {
   let repoRoot: string
 
   beforeEach(() => {

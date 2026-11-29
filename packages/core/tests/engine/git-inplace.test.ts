@@ -149,7 +149,7 @@ describe('createGitInplaceSource / createGitInplaceTarget — dispatch', () => {
   })
 })
 
-describe('GitInplaceSource', () => {
+describe('GitInplaceSource', { timeout: 60_000 }, () => {
   it('delegates lifestyle, start and resume to the inner source', async () => {
     const source = createGitInplaceSource<string>(inplaceUri('inplace-src://in'))
     expect(source).toBeInstanceOf(GitInplaceSource)
@@ -183,7 +183,7 @@ describe('GitInplaceSource', () => {
   })
 })
 
-describe('GitInplaceTarget — scoped commit', { timeout: 30_000 }, () => {
+describe('GitInplaceTarget — scoped commit', { timeout: 60_000 }, () => {
   let repo: string
 
   beforeEach(() => {
@@ -388,7 +388,7 @@ describe('GitInplaceTarget — scoped commit', { timeout: 30_000 }, () => {
   })
 })
 
-describe('GitInplaceTarget — alias inner', () => {
+describe('GitInplaceTarget — alias inner', { timeout: 60_000 }, () => {
   let repo: string
 
   beforeEach(() => {

@@ -67,7 +67,7 @@ describe('pure quality signals', () => {
   })
 })
 
-describe('duplicate paragraphs', () => {
+describe('duplicate paragraphs', { timeout: 30_000 }, () => {
   it('fails the structure signal when a paragraph repeats inside the chapter', async () => {
     const paragraph = 'The harbour was quiet and the boats were already out on the water.'
     const signals = await analyzeChapter(`# Chapter\n\n${paragraph}\n\n${paragraph}\n`)

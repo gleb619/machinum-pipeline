@@ -13,7 +13,6 @@ import type { GenderFlipEntry } from './term-timeline.js'
 /**
  * Work mode of a translation unit. Backward-compatible alias of the global
  * {@link PromptWorkMode} (`src/core/prompt-blocks.ts`); new code should use `PromptWorkMode`.
- *
  * - `plain` — raw translated text, 1 line in → 1 line out (default, backward compatible).
  * - `xml` — input lines wrapped as `<result><id>N</id><origin>…</origin></result>`, the model replies with
  *   `<result><id>N</id><translated>…</translated></result>` blocks.
@@ -34,10 +33,7 @@ export interface TranslationPromptInput {
   entities?: string
   /** Pre-rendered recurring-term block. Context only; empty/absent renders `''`. */
   vocabulary?: string
-  /**
-   * Pre-rendered "terms established in earlier chapters" block (EN → RU). Context only;
-   * empty/absent renders `''`.
-   */
+  /** Pre-rendered "terms established in earlier chapters" block (EN → RU). Context only; absent renders `''`. */
   priorTerms?: string
   sourceLang?: string
   targetLang?: string

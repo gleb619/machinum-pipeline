@@ -35,7 +35,9 @@ describe('background run drain', () => {
     const run = trackBackgroundRun(50)
 
     const drained = drainActiveRuns()
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    // One macrotask yield, not a fixed sleep: under host load a 10 ms sleep can
+    // stretch past the 50 ms settle timer and make the assertion order-dependent.
+    await new Promise((resolve) => setImmediate(resolve))
     expect(run.settled()).toBe(false)
 
     await drained
@@ -54,7 +56,7 @@ describe('background run drain', () => {
       serverDone = true
     })
 
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    await new Promise((resolve) => setImmediate(resolve))
     expect(serverDone).toBe(false)
 
     await server

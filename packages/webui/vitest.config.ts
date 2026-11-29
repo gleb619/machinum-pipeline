@@ -4,10 +4,13 @@ export default defineConfig({
   test: {
     globals: true,
     // Never read the developer's real vault in tests; router tests point MT_HOME at a temp dir.
+    // MT_SERVE_TOKEN: a token exported on the developer machine would 401 every /api/* call below;
+    // the token-guard tests set it themselves inside the test body.
     env: {
       MT_VAULT: '/nonexistent/mt-webui-test-vault.json',
       MT_ROUTER_VAULT: 'false',
       MT_ROUTER_VAULT_POLL_MS: '0',
+      MT_SERVE_TOKEN: '',
     },
     watch: false,
     bail: 1,

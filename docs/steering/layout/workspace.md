@@ -6,7 +6,7 @@
 
 ### 10.9 Workspace: tabs, accordion, and the sidebar
 
-**Status: planned** (web in §10.8 step 1, TUI in step 6 / phase 3).
+**Status: shipped** (web in §10.8 step 1; TUI in step 6 / phase 3).
 
 One navigation state for both skins. The web renders it as a horizontal **tab strip**, the TUI as a vertical
 **accordion**. They are the same `tabs[] + activeId`, so no screen gets a "web-only" or "sidebar-only" home.

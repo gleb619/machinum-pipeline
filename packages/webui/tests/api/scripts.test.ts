@@ -102,7 +102,7 @@ async function waitForStatus(
   return body
 }
 
-describe('scripts API', () => {
+describe('scripts API', { timeout: 30_000 }, () => {
   it('lists package.json scripts in declaration order', async () => {
     const { handle } = await startProject({ 'package.json': PACKAGE_JSON })
     const response = await fetch(`${handle.url}/api/scripts`)

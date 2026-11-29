@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { handleToolsCall } from '../src/handlers.js'
 
 /**
@@ -19,6 +19,17 @@ vi.mock('@mt/tools', () => {
 })
 
 const created: string[] = []
+
+// Isolate from the developer machine: loadGlobalContext merges the user-level ~/.mt/vault.json,
+// whose entries (e.g. a plaintext key) must never decide an mcp test result.
+const ORIGINAL_MT_VAULT = process.env.MT_VAULT
+beforeAll(() => {
+  process.env.MT_VAULT = join(tmpdir(), `mt-mcp-invoke-no-vault-${process.pid}.json`)
+})
+afterAll(() => {
+  if (ORIGINAL_MT_VAULT === undefined) delete process.env.MT_VAULT
+  else process.env.MT_VAULT = ORIGINAL_MT_VAULT
+})
 
 afterEach(async () => {
   vi.restoreAllMocks()

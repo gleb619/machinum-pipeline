@@ -173,12 +173,17 @@ describe('runner crash resume (UC015/UC016)', () => {
 
     // jsonl-style target: writes land in a temp file, published only on close().
     // No checkpoint() hook — the engine must treat nothing as committed mid-run.
+    // Unique tag per open, like production targets pass the run id: the abandoned
+    // runner and the resumed runner must not share one staging file (a fresh open
+    // sweeps stale tmp siblings, which would unstage a still-live writer's file).
+    let opens = 0
     registry.registerTarget('tmpfile-target', (uri) => {
       let writer: AtomicStreamWriter | null = null
       const target: Target<unknown> = {
         uri: uri.raw,
         async open() {
-          writer = await AtomicStreamWriter.open(filePath, 'test')
+          opens += 1
+          writer = await AtomicStreamWriter.open(filePath, `test-${opens}`)
         },
         async write(env: Envelope<unknown>) {
           if (!writer) throw new Error('not open')

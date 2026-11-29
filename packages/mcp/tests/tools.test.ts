@@ -3,12 +3,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RunStateData } from '@mt/core'
 import { Store } from '@mt/core'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { activeRuns, handleToolsCall, handleToolsList } from '../src/handlers.js'
 
 const PIPELINE_FILE = './pipelines/noop.ts'
 
 const created: string[] = []
+
+// Isolate from the developer machine: loadGlobalContext merges the user-level ~/.mt/vault.json,
+// whose entries (e.g. a plaintext key) must never decide an mcp test result.
+const ORIGINAL_MT_VAULT = process.env.MT_VAULT
+beforeAll(() => {
+  process.env.MT_VAULT = join(tmpdir(), `mt-mcp-test-no-vault-${process.pid}.json`)
+})
+afterAll(() => {
+  if (ORIGINAL_MT_VAULT === undefined) delete process.env.MT_VAULT
+  else process.env.MT_VAULT = ORIGINAL_MT_VAULT
+})
 
 /** How long cleanup waits for a background run before deleting its project anyway. */
 const DRAIN_TIMEOUT_MS = 10_000

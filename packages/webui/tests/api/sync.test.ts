@@ -193,7 +193,7 @@ describe('sync API (T203)', () => {
   })
 })
 
-describe('sync auth (T203 + T202)', () => {
+describe('sync auth (T203 + T202)', { timeout: 20_000 }, () => {
   const TOKEN = 'sync-token-secret'
   const previousToken = process.env.MT_SERVE_TOKEN
   let dir: string

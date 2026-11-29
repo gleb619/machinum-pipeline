@@ -139,6 +139,7 @@ function pad(value: number): string {
   return String(value).padStart(2, '0')
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function copyError(): Promise<void> {
   if (!error.value) return
   const ok = await copyText(error.value)

@@ -21,10 +21,10 @@ Every top-level section states its status directly under the heading. A section 
 | Router panel (§4) | `shipped` | `shipped` | `shipped` (`/api/dashboard`, `/api/pool`, `/api/logs`) | `@mt/components`, `@mt/tui` |
 | Workers (§2) | `shipped` | `planned` | `shipped` (`/api/workers`) | `@mt/components`, `@mt/tui` |
 | Run detail tab (§10.10) | `planned` | `planned` | `shipped` (`/api/runs/:id`, `/items`, `/events`) | `@mt/components`, `@mt/tui` |
-| Studio shell: sidebar, toolbar, splitter, status bar (§10.1–§10.8) | `planned` | `planned` (phase 3) | — | `@mt/components`, `@mt/tui` |
-| Workspace tabs / accordion, deep links, restore (§10.9) | `planned` | `planned` (phase 3) | — | `@mt/components`, `@mt/tui` |
+| Studio shell: sidebar, toolbar, splitter, status bar (§10.1–§10.8) | `shipped` | `planned` (phase 3) | — | `@mt/components`, `@mt/tui` |
+| Workspace tabs / accordion, deep links, restore (§10.9) | `shipped` | `planned` (phase 3) | — | `@mt/components`, `@mt/tui` |
 | Stop run (§10.3) | `shipped` | `planned` | `shipped` (`/api/runs/:id/stop`) | `@mt/webui` |
-| Save editor buffer (§10.3–§10.4) | `planned` | — | `API needed` | `@mt/webui` |
+| Save editor buffer (§10.3–§10.4) | `shipped` | — | `shipped` (`PUT /api/pipelines/source`) | `@mt/webui` |
 | State colours / theme tokens (§5, [colors.md](../colors.md)) | `shipped` | `shipped` | — | `@mt/components` |
 
 ## 1. Data source
@@ -34,8 +34,8 @@ Every top-level section states its status directly under the heading. A section 
 | What | Endpoint | Used by |
 |---|---|---|
 | Pipelines | `GET /api/pipelines` → `{ path, declared }[]` | Pipelines screen |
-| Pipeline source | `GET /api/pipelines/source?declared=<declared>` → `{ declared, path, text }` (planned, T268) | Editor pane (§10.4) |
-| Pipeline graph | `GET /api/pipelines/graph?declared=<declared>` → `{ declared, pipelines }` (planned, T268) | Graph pane (§10.5) |
+| Pipeline source | `GET /api/pipelines/source?declared=<declared>` → `{ declared, path, text }` (shipped, T268; `PUT` writes it back) | Editor pane (§10.4) |
+| Pipeline graph | `GET /api/pipelines/graph?declared=<declared>` → `{ declared, pipelines }` (shipped, T268) | Graph pane (§10.5) |
 | Runs | `GET /api/runs` → `{ id, state, started? }[]` | Runs screen |
 | Start | `POST /api/runs/start` `{ pipeline: declared }` → `{ runId }` | `Run` button |
 | Pause | `POST /api/runs/:id/pause` | `Pause` button |
@@ -63,19 +63,22 @@ Fixed names, fixed order. Same labels in both skins.
 | 3 | **Router** | cost totals, pool status, recent calls (same-origin built-in router) | shipped |
 | 4 | **Run detail** | one run: metadata, steps, live events (§10.10) | planned |
 | 5 | **Workers** | registered `mt worker` peers: name, tags, online/lost, mirrored runs | shipped (web), TUI planned |
+| 6 | **Settings** | singleton theme/settings screen (`view:settings`, §10.9) | shipped (web) |
 
 Rules:
 
 - Title: `Mt — Pipeline Admin` (web `<title>` + h1; TUI header line).
-- Sidebar order (and the order of tabs in a fresh workspace) is Pipelines, Runs, Router, Workers. Default screen on
-  open: **Pipelines**. These four are singleton *view tabs*; Run detail opens as a document tab, not a fifth sidebar
+- Sidebar order (and the order of tabs in a fresh workspace) is Pipelines, Runs, Router, Workers; Settings is
+  pinned at the rail bottom (§10.2). Default screen on
+  open: **Pipelines**. These five are singleton *view tabs*; Run detail opens as a document tab, not a sixth sidebar
   entry. Open order, not this list, orders the live tab strip — see §10.9.
 - No extra top-level screens without adding a row here first.
 
 ## 3. Page skeleton
 
-**Status: shipped legacy; replaced by §10.9 in the Studio shell.** These header tabs are the shipped tab bar. The
-toast row moves with them: under the header here, under the tab strip in §10.1.
+**Status: legacy-and-removed** — the §10 Studio shell replaced the header tab bar with the workspace tab strip
+(§10.9); this section stays as the historical spec of the old shell. The toast row moves with them: it sat under
+the header here, it sits under the tab strip in §10.1.
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
@@ -93,7 +96,7 @@ toast row moves with them: under the header here, under the tab strip in §10.1.
 Zones, top to bottom, identical in both skins:
 
 1. **Header** — title left, tab switcher right. Active tab = bright/bold; inactive = blue link colour. The tab
-   switcher is shipped legacy; §10.9 owns the target tab model.
+   switcher is legacy-and-removed (replaced by the §10.9 workspace tab strip); §10.9 owns the tab model.
 2. **Toast** — one row under the header, only when a message exists; dismiss with `×` (web click, TUI `Esc`).
    Success = green; message starting `Error` = red. One toast at a time; a new action clears the old one.
 3. **Body** — scrollable list for the active screen.

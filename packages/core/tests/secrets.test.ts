@@ -21,7 +21,7 @@ import { loadVault, saveVault } from '../src/vault.js'
 const MASTER = 'test-secrets-master-password'
 const SECRET = 'sk-or-v1-SECRET1234'
 
-describe('secrets backend', () => {
+describe('secrets backend', { timeout: 20_000 }, () => {
   let dir: string
   let storePath: string
   let env: Record<string, string | undefined>

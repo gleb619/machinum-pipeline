@@ -9,9 +9,10 @@ One component library, two hosts: the same Vue components run in the web admin (
 `packages/components` build) and inside the VS Code extension (`packages/vscode`, webview) so pipeline `.ts` files
 can be worked on locally in VS Code too. See §11.
 
-Source of truth today: `packages/components/src/App.vue` and its `views/` (every label in `src/lib/contract.ts`).
-§10 describes the target **Studio** shell (IDE-style layout); until it lands, §1–§9 describe the shipped tabbed
-shell. Where this file differs from `App.vue`, `App.vue` is a bug to fix (or this file is stale — fix one of them).
+Source of truth today: the shipped **Studio** shell — `packages/components/src/App.vue`, its `shell/`,
+`views/` and `panes/` (every label in `src/lib/contract.ts`). §1–§9 stay valid inside the new shell; §10
+describes the Studio shell itself (statuses per the implementation matrix). Where this file differs from the
+code, the code wins — fix this file.
 
 Colour, shadow and theme token values live in [colors.md](colors.md); this contract only says which token applies
 where.

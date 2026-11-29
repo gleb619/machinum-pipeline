@@ -18,6 +18,11 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
+    // Never merge the developer machine's user-level vault into tmp projects:
+    // a plaintext key there fails validation and breaks unrelated tests.
+    env: {
+      MT_VAULT: '/nonexistent/mt-cli-test-vault.json',
+    },
     watch: false,
     bail: 1,
   },

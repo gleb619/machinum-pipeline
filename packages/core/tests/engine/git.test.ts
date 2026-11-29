@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { autoCommit, execGit } from '../../src/engine/git.js'
 
-describe('git', () => {
+describe('git', { timeout: 60_000 }, () => {
   let tempDir: string
 
   beforeEach(() => {

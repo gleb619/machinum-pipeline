@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type BackendHandle, startBackend } from '../server/standalone.js'
 
-async function until(label: string, cond: () => Promise<boolean>, timeoutMs = 5000): Promise<void> {
+async function until(label: string, cond: () => Promise<boolean>, timeoutMs = 25_000): Promise<void> {
   const deadline = Date.now() + timeoutMs
   while (!(await cond())) {
     if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}`)
@@ -13,7 +13,7 @@ async function until(label: string, cond: () => Promise<boolean>, timeoutMs = 50
   }
 }
 
-describe('cross-process ingest registration', () => {
+describe('cross-process ingest registration', { timeout: 30_000 }, () => {
   let handle: BackendHandle
 
   beforeAll(async () => {

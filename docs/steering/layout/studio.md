@@ -4,7 +4,7 @@
 
 ## 10. Studio shell (target layout)
 
-**Status: planned.** Web ships first; the TUI adopts the same workspace tabs/accordion contract in phase 3 (§10.8,
+**Status: shipped** (web). The TUI adopts the same workspace tabs/accordion contract in phase 3 (§10.8,
 §10.9) — the shell is not web-only. The TUI has no editor or graph pane, so §10.4–§10.6 apply to web only. §1–§9
 stay valid: screens, labels, colours and states are reused inside the new shell.
 
@@ -47,7 +47,7 @@ Zones (names fixed, same wording in code and docs):
 | middle | **Splitter** | draggable divider between editor and graph |
 | bottom | **Status bar** | run state, step, counts, router cost, cursor position |
 
-The §3 toast row sits just under the tab strip, above the panes; in the shipped §3 shell it stays under the header.
+The §3 toast row sits just under the tab strip, above the panes; in the legacy §3 shell it stayed under the header.
 Header tabs from §2 become **workspace tabs** (§10.9): each screen is one singleton view tab and the sidebar rail is
 a shortcut that opens-or-focuses it. The sidebar panel lists documents
 (pipelines, runs); clicking a row opens a document tab. Run detail is a document tab too. Default view on open:
@@ -120,8 +120,8 @@ Keys: `Ctrl+Enter` run, `Ctrl+S` save, `Ctrl+B` sidebar, `Ctrl+J` focus graph, `
 - Theme follows the page theme: `vs` when the document theme is light (the default), `vs-dark` when
   `html[data-theme='dark']`; the theme is read from the same source as the rest of the app (no separate editor
   setting in v1). Language `typescript`; type definitions of `@mt/core` DSL fed as extra lib so `definePipeline()`
-  completes. Read from `GET /api/pipelines/source?declared=<declared>` (planned; `declared` is a path with
-  slashes, so it travels as a query parameter, never as one URL segment); v1 may be read-only.
+  completes. Read from `GET /api/pipelines/source?declared=<declared>` (`declared` is a path with
+  slashes, so it travels as a query parameter, never as one URL segment).
 - Editor owns the source of truth; graph never writes back. Saves respect
   `settings.ui.editor.autosave`; the workspace-header actions and `Ctrl/Cmd+S` always save immediately. The old pane footer is gone.
 - Run / Replay at the cursor live in the same header actions (`Ctrl/Cmd+Enter` runs, `Ctrl/Cmd+Shift+Enter`
@@ -214,14 +214,14 @@ then the active run's info, log tail and errors (T402). See [webui/live](../webu
 
 ### 10.8 Delivery order
 
-1. Shell: workspace store (open-or-focus, preview, close, restore) + tab strip, toolbar, sidebar rail/expand, splitter,
-   status bar; existing screens as view tabs (no Monaco/Flow yet).
-2. Monaco editor pane, lazy-loaded, read-only source from API.
-3. Graph API (`/graph`) + Vue Flow read-only render + dagre layout.
-4. Run wiring: toolbar buttons, node run-state via SSE, status bar, stop endpoint.
-5. Save/edit loop and node↔editor reveal; label tests per §8.
+1. ~~Shell: workspace store (open-or-focus, preview, close, restore) + tab strip, toolbar, sidebar rail/expand, splitter,
+   status bar; existing screens as view tabs (no Monaco/Flow yet).~~ **Delivered** (T266/T304/T305).
+2. ~~Monaco editor pane, lazy-loaded, read-only source from API.~~ **Delivered** (T267).
+3. ~~Graph API (`/graph`) + Vue Flow read-only render + dagre layout.~~ **Delivered** (T268/T269).
+4. Run wiring: toolbar buttons, node run-state via SSE, status bar, stop endpoint. `planned` (T270).
+5. Save/edit loop and node↔editor reveal; label tests per §8. `planned`.
 6. **TUI parity (phase 3).** Views column + accordion (§10.9), Run detail panes (§10.10), toolbar actions bound to
-   the §7 keys.
+   the §7 keys. `planned`.
 
 Pitfalls: tab ids derived from the click instead of the target (duplicate tabs); `activeTab` state duplicated per
 screen instead of one workspace store; Monaco worker config in production builds; `fitView` before nodes are measured; re-layout on every

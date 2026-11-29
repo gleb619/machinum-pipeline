@@ -11,27 +11,23 @@ Main execution loop. Methods: `start()`, `pause()`, `resume()`, `unpause()`. Man
 The constructor takes optional `RunnerOptions`: `pipelineFile` (the source file relative to the
 project root) and `pipelineName` (its named export) are recorded in `state.json`, so
 `mt resume <runId>` can reload the right pipeline without the operator remembering it. `runId`
-replays an explicit engine run id (used by `mt worker` children). `resume()` rejects the run with a
-clear `pipelineId mismatch` error when the loaded pipeline's `id` differs from the one the run was
-started with.
+replays an explicit engine run id (used by `mt worker` children). `resume()` rejects with a clear
+`pipelineId mismatch` error when the loaded pipeline's `id` differs from the run's.
 
-One recursive builder drives every level of nesting:
-
-```text
-buildStream(pipeline, input, runContext) → AsyncIterable<Exchange>
-```
+One recursive builder, `buildStream(pipeline, input, runContext) → AsyncIterable<Exchange>`, drives
+every level of nesting.
 
 `input` is the stream entering the step chain (`null` at the top level). Each step either
 replaces or extends that stream: `source` starts a new one, `tool`/`batch`/`flatmap`/
 `split`/`tap`/`filter`/`fork`/`subflow` map it, `target` consumes it into a sink. `filter` is the
 engine-internal keep/drop pass (`filterStream()`) — it shrinks the stream, never fans out, and carries
 `{ filter, kept, dropped }` stats on its `step-done` event ([filters.md](../filters.md)). `fork` and `subflow` call
-`buildStream` again with the child pipeline, so nested pipelines support **every** DSL op — not
+`buildStream` again with the child pipeline, so nested pipelines support **every** DSL op, not
 just tools. Nested runs extend the checkpoint path (`<stepId>/fork-<n>`, `<stepId>/subflow`) and
 inherit the run context (same `runId`, logger scoped to the node).
 
 **Run event log** — every run appends one JSON line per event to `.mt/runs/<runId>/events.jsonl`
-through `Store.append` (append-only, never temp+rename). The backend tails this file for SSE
+through `Store.append` (append-only, never temp+rename); the backend tails this file for SSE
 (UC015/UC029), so it must exist for every normal run.
 
 | `RunEventType` | Emitted when | extra field |
@@ -62,14 +58,13 @@ and never thrown — a bad listener can never fail a run.
 appended by the **Runner** (not by the DSL, whose private `withVoidTarget()` helper is for nested
 children only): `registry.resolveTarget('void://')` when the scheme is registered (`@mt/waypoint`),
 otherwise the built-in discard target in `src/void-target.ts` — core cannot depend on
-`@mt/waypoint`. The discard target counts the envelopes it accepted; `checkpoint()` returns that
-count. Only the root pipeline is patched — nested fork/subflow/batch children keep their own
-contract.
+`@mt/waypoint`. The discard target counts accepted envelopes; `checkpoint()` returns that count.
+Only the root pipeline is patched — nested fork/subflow/batch children keep their own contract.
 
 **Per-step log files** — the runner mirrors its step-scoped log lines to
 `.mt/runs/<runId>/logs/<stepId>.log`. Those writes are best-effort: a failed write (ENOSPC,
-EACCES, a run dir removed mid-run) is swallowed, never surfaces as an unhandled rejection and
-never affects the run. The console copy of the message is unaffected.
+EACCES, a run dir removed mid-run) is swallowed, never surfaces as an unhandled rejection and never
+affects the run.
 
 **Log line format (`src/logging.ts`)** — every human-readable runtime log line (console,
 `run.log`, `logs/<stepId>.log`) is built by `formatLogLine()`:
@@ -85,11 +80,11 @@ JSONL alternative: `{"ts","level","message","meta"?}`, with raw newlines kept in
 string. `setLogFormat('json')` switches the process-wide `log` singleton, which `mt run --json`
 and `mt resume --json` call before importing a pipeline module.
 
-The Runner carries the selected format in `RunnerOptions.logFormat` and uses it for both the
-console and `logs/<stepId>.log` lines, so a `ctx.run.logger` call from a tool, source or target
-stays JSONL in both sinks. `DuplexLogger` applies the same format to the CLI's `run.log`; it does
-not receive engine lines. Text remains the default, including for library callers that build a
-`Runner` without `logFormat`. Do not hand-build `[timestamp] [LEVEL]` strings.
+The Runner carries the format in `RunnerOptions.logFormat` and uses it for the console and
+`logs/<stepId>.log` lines, so a `ctx.run.logger` call from a tool, source or target stays JSONL in
+both sinks. `DuplexLogger` applies the same format to the CLI's `run.log`; it does not receive
+engine lines. Text remains the default, including for library callers that build a `Runner`
+without `logFormat`. Do not hand-build `[timestamp] [LEVEL]` strings.
 
 ### `event-bus.ts` — process-wide publish/subscribe
 
@@ -275,9 +270,14 @@ It imports the module (top-level code runs), nothing else.
 ### `pipeline-graph.ts` — UI graph
 
 `buildPipelineGraph(explained)` maps one `ExplainedPipeline` to `{ name, nodes, edges }` purely, with
-no I/O. Node ids are `<pipelineId>#<1-based step>`; edges are consecutive. `kind` is the seven-value
-UI vocabulary while `step` keeps the engine type (`batch` → `subflow`, `split` → `flatMap`,
-`filter` → `tool`); `loc` is reserved and never emitted. Nested pipelines are one node each (v1).
+no I/O. Node ids are `<pipelineId>#<1-based step>`; edges are consecutive. `kind` is the UI vocabulary
+(`source | tool | flatMap | tap | subflow | fork | target | events`); `step` keeps the engine type
+(`batch` → `subflow`, `split` → `flatMap`, `filter` → `tool`). Policy fields (`retry`, `onError`,
+`concurrency`, `cacheable`, `idempotent`, `parallel`) appear only when the explanation carries them.
+Nested scopes stay nested on the wire: a `fork` node carries `branches[]` (lane per child pipeline with
+`entry`/`exit`, ids prefixed by the fork node id); a `subflow`/`batch` node carries a `container` with the
+child `nodes`/`edges` (ids prefixed `<ownerId>::`, recursively). `loc` is emitted when the step records a
+call site, so the UI can reveal the editor line.
 
 ### `runnable-loader.ts` — load a pipeline or process module
 
@@ -288,13 +288,12 @@ the pipelines a module offers. `LoadRunnableOptions.cacheBust` is passed through
 ### `configured-filters.ts` — `mt.json` filters
 
 `parseFiltersConfig(config)` turns `mt.json -> filters` entries (builtin names and module paths) into
-`ConfiguredFilter[]`; `registerConfiguredFilters(projectRoot)` installs them once per process and
-`resetConfiguredFilterCache()` clears that memo. Moved from `packages/cli/src/utils/filters-config.ts`,
-which now re-exports it.
+`ConfiguredFilter[]`; `registerConfiguredFilters(projectRoot)` installs them once per process,
+`resetConfiguredFilterCache()` clears that memo. Moved from `packages/cli/src/utils/filters-config.ts` (now a re-export).
 
 ### `module-loader.ts` — pipeline module imports
 
 `importPipelineModule(filePath, { cacheBust })` is the one seam for importing user pipeline
 modules: the single-file binary installs a loader via `setPipelineModuleLoader()`, everything else
 uses `import()`. With `cacheBust` the specifier gets a URL **fragment** (`#mt=<key>`) so an edited
-file is re-imported; a query string would be swallowed by bundlers as loader options.
+file is re-imported (a query string would be swallowed by bundlers as loader options).

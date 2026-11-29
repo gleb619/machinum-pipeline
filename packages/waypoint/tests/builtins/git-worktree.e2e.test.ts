@@ -11,7 +11,7 @@ import '../../src/jsonl.js'
 
 // Real `git worktree` add/commit/rebase/merge through a full Runner pass:
 // the 5 s default times out when the host is loaded.
-describe('UC024/UC025 — git:// worktree + commit=on-close (e2e)', { timeout: 30_000 }, () => {
+describe('UC024/UC025 — git:// worktree + commit=on-close (e2e)', { timeout: 60_000 }, () => {
   let repoRoot: string
 
   function git(args: string[], cwd = repoRoot): string {
