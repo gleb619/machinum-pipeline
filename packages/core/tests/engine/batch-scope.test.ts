@@ -2,7 +2,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { definePipeline } from '../../src/dsl.js'
+import { definePipeline, defineProcess } from '../../src/dsl.js'
 import { Runner } from '../../src/engine/runner.js'
 import {
   batchMembersOf,
@@ -226,6 +226,31 @@ describe('batch scope', () => {
       .to(outTarget) as Pipeline
     await new Runner(p, global(root, { MT_BATCH_SIZE: '3' })).start()
     expect(sizes).toEqual([3, 3, 1])
+    expect(outputs).toHaveLength(7)
+  })
+
+  it('a bare batch:// falls back to MT_BATCH_SIZE from defineProcess env defaults', async () => {
+    inputs.push(...chapters(7))
+    const sizes: number[] = []
+    const nested = definePipeline({ id: 'nested-process-env' })
+      .use(
+        tool('count', (ex) => {
+          sizes.push(itemsOf(ex).length)
+          return ex
+        }),
+      )
+      .to(ret) as Pipeline
+
+    const p = defineProcess()
+      .config({ env: { MT_BATCH_SIZE: '2' } })
+      .pipeline(
+        definePipeline({ id: 'outer-process-env' })
+          .from(inSource)
+          .subflow('batch://', nested)
+          .to(outTarget) as Pipeline,
+      )
+    await new Runner(p, global(root)).start()
+    expect(sizes).toEqual([2, 2, 2, 1])
     expect(outputs).toHaveLength(7)
   })
 
