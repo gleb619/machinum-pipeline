@@ -1,5 +1,4 @@
 import type { ReportedTerm } from '@mt/core'
-import { extractXmlResultEntries } from '../../core/prompt-blocks.js'
 import { LineParityError, lintLineParity } from '../../verification/line-parity-linter.js'
 import { stripTerms } from '../term-tagger.js'
 import type { Glossary } from '../term-tagger.js'
@@ -10,7 +9,7 @@ import {
   parseReportedTerms,
 } from '../translation-prompt.js'
 import type { TranslateWorkMode } from '../translation-prompt.js'
-import { parseReply } from '../translation-reply.js'
+import { assertCompleteBlockIdSet, blockReplyEntries, parseReply } from '../translation-reply.js'
 import { DEFAULT_TRANSLATE_MAX_TOKENS } from './config.js'
 import { debugDump } from './debug.js'
 
@@ -171,14 +170,17 @@ function candidateLine(value: string): string | undefined {
 
 /**
  * Extracts the `<id>…<translated>` pairs of an `xml` block reply, keyed by the id the reply
- * carries (never by document position, so a reordered, duplicated or missing entry cannot shift
- * the later lines). A reply with no `<id>` at all falls back to document order. Missing,
- * duplicated and multi-line entries stay `undefined` so the other lines of a partial reply can
- * still be kept.
+ * carries (never by document position, so a reordered entry cannot shift the later lines).
+ * Reordering is the only deviation this tolerates: the caller must have passed
+ * {@link assertCompleteBlockIdSet} first, because a merged source line makes the model renumber
+ * its ids, and a renumbered id k then truthfully points at nothing — it carries source k+1. With
+ * the ids checked, missing, duplicated and multi-line entries stay `undefined` so the other lines
+ * of a partial reply can still be kept.
+ * A reply with no `<id>` at all falls back to document order.
  */
 function blockCandidates(reply: string, count: number): Array<string | undefined> {
+  const entries = blockReplyEntries(reply)
   const cleaned = cleanTranslation(reply)
-  const entries = extractXmlResultEntries(cleaned, 'translated')
   const byId = new Map<number, string>()
   const duplicate = new Set<number>()
   for (const entry of entries) {
@@ -216,7 +218,11 @@ function passingBlockLines(block: readonly LineJob[], reply: string): Map<number
 /**
  * Translates one block of consecutive lines in `xml` mode. One retry of the whole block, then a
  * per-line request for every line the block still did not return; lines that passed are kept.
- * A line whose per-line reply also fails parity throws the retryable {@link LineParityError}.
+ * A reply whose ids are not exactly `1..block.length` is rejected as a whole
+ * ({@link assertCompleteBlockIdSet}): its entries are renumbered and therefore shifted, so none of
+ * them may be kept and the whole window goes per-line — `fallbackLines` of the stats line is the
+ * visible symptom. A line whose per-line reply also fails parity throws the retryable
+ * {@link LineParityError}.
  */
 export async function translateBlock(
   block: readonly LineJob[],
@@ -264,6 +270,16 @@ export async function translateBlock(
     // The block reply is raw here (blockCandidates needs it to recover partial replies), so the
     // report is read straight from it — a retry repeats the report, the caller dedupes.
     opts.onTerms?.(parseReportedTerms(reply))
+    try {
+      assertCompleteBlockIdSet(reply, block.length)
+    } catch (err) {
+      debugDump(
+        opts.chapter,
+        'block-id-set-reject',
+        `${err instanceof Error ? err.message : String(err)}\n--- reply ---\n${reply}\n`,
+      )
+      throw err
+    }
     debugDump(
       opts.chapter,
       'block-candidates',
@@ -277,8 +293,9 @@ export async function translateBlock(
       if (!passed.has(index)) passed.set(index, ru)
     }
   }
-  // A truncated reply throws LlmError, a garbled one yields no/missing ids: retry the block once
-  // before paying for per-line requests.
+  // A truncated reply throws LlmError, a garbled one yields no ids, a merged one an id set that is
+  // not 1..N (BlockIdSetError): retry the block once before paying for per-line requests. A second
+  // rejection leaves `passed` empty, so the whole window falls back to per-line requests.
   try {
     await attempt()
   } catch {

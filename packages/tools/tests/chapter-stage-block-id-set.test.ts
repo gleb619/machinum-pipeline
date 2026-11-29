@@ -1,0 +1,148 @@
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+
+import {
+  BlockIdSetError,
+  assertCompleteBlockIdSet,
+  blockReplyEntries,
+} from '../src/normalization/translation-reply.js'
+import {
+  type TranslateChapterStats,
+  type TranslateLinesOptions,
+  translateTaggedChapter,
+} from '../src/normalization/translation-stage.js'
+
+/**
+ * Fixtures are the byte-exact `output.content` of the two ch11 block replies of the 2026-11 terms
+ * A/B run (`machinum-sft-loop/s35/arm-{on,off}/run-sample/.mt/cache`):
+ *
+ * - `ch11-on-arm-ids-1-14.txt` (`ba82dd83…`) — 14 `<result>` entries, ids 1-14 contiguous, for a
+ *   15-line block: the model merged two sources and renumbered, so id 7 already carries source
+ *   line 8. Accepted as-is, the chapter kept its line count and shipped the shift.
+ * - `ch11-off-arm-ids-1-15.txt` (`e1302ce6…`) — the same chapter with ids 1-15, the good render.
+ */
+const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), 'fixtures/block-id-set')
+const shortIdsReply = readFileSync(resolve(fixtures, 'ch11-on-arm-ids-1-14.txt'), 'utf-8')
+const completeIdsReply = readFileSync(resolve(fixtures, 'ch11-off-arm-ids-1-15.txt'), 'utf-8')
+
+/** One `<result>` entry per given id. */
+const replyWithIds = (ids: readonly number[]): string =>
+  ids.map((id) => `<result><id>${id}</id><translated>Текст ${id}</translated></result>`).join('\n')
+
+const SOURCES = Array.from({ length: 15 }, (_, i) => `Source line ${i + 1}.`)
+const CHAPTER = ['# Chapter 11', '', ...SOURCES].join('\n')
+
+const blockOptions = (
+  over: Partial<TranslateLinesOptions> & Pick<TranslateLinesOptions, 'ask' | 'askRaw'>,
+): TranslateLinesOptions => ({
+  glossary: { terms: [] },
+  summary: '',
+  titleRu: 'Глава 11',
+  concurrency: 1,
+  blockLines: 15,
+  ...over,
+})
+
+describe('block reply id set', () => {
+  it('reads the real ch11 replies as the run did: 14 ids on, 15 ids off', () => {
+    expect(blockReplyEntries(shortIdsReply).map((e) => e.key)).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+    ])
+    expect(blockReplyEntries(completeIdsReply).map((e) => e.key)).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+    ])
+  })
+
+  it('rejects the ch11 ON-arm reply: 14 ids for a 15-line block, retryably', () => {
+    expect(() => assertCompleteBlockIdSet(shortIdsReply, 15)).toThrow(BlockIdSetError)
+    try {
+      assertCompleteBlockIdSet(shortIdsReply, 15)
+      expect.unreachable('the short id set must be rejected')
+    } catch (err) {
+      expect((err as BlockIdSetError).retryable).toBe(true)
+      expect((err as Error).message).toContain('missing id(s) 15')
+    }
+  })
+
+  it('accepts the ch11 OFF-arm reply for the same 15-line block', () => {
+    expect(() => assertCompleteBlockIdSet(completeIdsReply, 15)).not.toThrow()
+  })
+
+  it('rejects a duplicated id, a gap in the middle, and ids that are not 1-based', () => {
+    expect(() => assertCompleteBlockIdSet(replyWithIds([1, 2, 2, 3]), 3)).toThrow(/duplicate id 2/)
+    expect(() => assertCompleteBlockIdSet(replyWithIds([1, 2, 4, 5]), 5)).toThrow(
+      /missing id\(s\) 3/,
+    )
+    expect(() => assertCompleteBlockIdSet(replyWithIds([0, 1, 2]), 3)).toThrow(
+      /id 0 outside 1\.\.3/,
+    )
+    expect(() => assertCompleteBlockIdSet(replyWithIds([1, 2, 3, 4]), 3)).toThrow(
+      /id 4 outside 1\.\.3/,
+    )
+  })
+
+  it('accepts a complete set in any order, and a reply that carries no ids at all', () => {
+    expect(() => assertCompleteBlockIdSet(replyWithIds([3, 1, 2]), 3)).not.toThrow()
+    expect(() => assertCompleteBlockIdSet('<translated>Первый</translated>', 1)).not.toThrow()
+  })
+
+  it('has a terms report to read even from the rejected reply', () => {
+    expect(shortIdsReply).toContain('<terms>')
+  })
+})
+
+describe('block stage on a rejected reply', () => {
+  it('re-requests the block once, then translates every line of the window per line', async () => {
+    const linePrompts: string[] = []
+    let blocks = 0
+    let stats: TranslateChapterStats | undefined
+    const ru = await translateTaggedChapter(
+      CHAPTER,
+      blockOptions({
+        ask: async (_system, user) => {
+          linePrompts.push(user)
+          const at = SOURCES.findIndex((line) => user.includes(line))
+          return `Перевод ${at + 1}.`
+        },
+        askRaw: async () => {
+          blocks += 1
+          return shortIdsReply
+        },
+        onStats: (s) => {
+          stats = s
+        },
+      }),
+    )
+    expect(blocks).toBe(2)
+    expect(linePrompts).toHaveLength(15)
+    expect(stats).toEqual({ lines: 15, calls: 17, fallbackLines: 15 })
+    expect(ru.split('\n')).toEqual([
+      '# Глава 11',
+      '',
+      ...SOURCES.map((_, i) => `Перевод ${i + 1}.`),
+    ])
+    // the merged entry that caused the shift never reaches the chapter
+    const merged = (blockReplyEntries(shortIdsReply)[6]?.value ?? '').trim()
+    expect(merged.length).toBeGreaterThan(0)
+    expect(ru).not.toContain(merged)
+  })
+
+  it('keeps every line of a complete-id reply and sends no per-line request', async () => {
+    let lines = 0
+    const ru = await translateTaggedChapter(
+      CHAPTER,
+      blockOptions({
+        ask: async () => {
+          lines += 1
+          return 'Не должен вызываться'
+        },
+        askRaw: async () => completeIdsReply,
+      }),
+    )
+    expect(lines).toBe(0)
+    expect(ru.split('\n')).toHaveLength(17)
+    expect(ru).not.toContain('<result>')
+  })
+})

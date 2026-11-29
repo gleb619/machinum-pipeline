@@ -1,5 +1,10 @@
 import type { ReportedTerm } from '@mt/core'
-import { StructuredReplyParseError, parseStructuredReply } from '../core/prompt-blocks.js'
+import {
+  StructuredReplyParseError,
+  extractXmlResultEntries,
+  parseStructuredReply,
+} from '../core/prompt-blocks.js'
+import type { StructuredReplyEntry } from '../core/prompt-blocks.js'
 import { cleanTranslation, parseReportedTerms } from './translation-prompt.js'
 import type { TranslateWorkMode } from './translation-prompt.js'
 
@@ -64,4 +69,72 @@ export function parseReply(reply: string, mode: TranslateWorkMode = 'plain'): Pa
   const terms = parseReportedTerms(reply)
   if (mode === 'plain') return { clean: cleanTranslation(reply), terms }
   return { clean: parseTranslationReply(reply, mode).lines.join('\n'), terms }
+}
+
+// ---------------------------------------------------------------------------
+// Block replies (xml mode, several source lines per request)
+// ---------------------------------------------------------------------------
+
+/**
+ * Thrown when an `xml` block reply cannot be mapped onto its block line by line. `retryable` so
+ * the engine retries the step, like every other reply-parse failure here.
+ */
+export class BlockIdSetError extends Error {
+  readonly retryable = true
+  constructor(message: string) {
+    super(`block reply id set error: ${message}`)
+    this.name = 'BlockIdSetError'
+  }
+}
+
+/**
+ * The `<result>` entries an `xml` block reply carries, after the reply's metadata is removed
+ * ({@link cleanTranslation}): one per block holding both an `<id>` and a `<translated>` child, in
+ * document order, values untrimmed. Empty when the reply carries no ids at all.
+ */
+export function blockReplyEntries(reply: string): StructuredReplyEntry[] {
+  return extractXmlResultEntries(cleanTranslation(reply), 'translated')
+}
+
+/**
+ * Rejects a block reply whose `<id>`s are not exactly the set `1..count` (`count` = the number of
+ * source lines in the block): a missing, duplicated or out-of-range id throws a retryable
+ * {@link BlockIdSetError}, so none of that reply's entries may be used.
+ *
+ * Why the whole reply, not just the lines with no id: the model merges two source lines into one
+ * entry and then renumbers, so the ids it returns are not a subset of the truth. The measured
+ * chapter-11 reply of the 2026-11 terms run came back with ids 1-14 for 15 lines and id 7 already
+ * carrying source line 8. Keying by the reply's own id only protects against reordering; the
+ * shift survives into the finished chapter while its line count stays correct, so no count-parity
+ * or per-line linter downstream can see it.
+ *
+ * A reply with no `<id>` at all stays silent: it makes no id claim, so its document order is the
+ * caller's to interpret.
+ */
+export function assertCompleteBlockIdSet(reply: string, count: number): void {
+  const entries = blockReplyEntries(reply)
+  if (entries.length === 0) return
+  const seen = new Set<number>()
+  for (const { key } of entries) {
+    if (key < 1 || key > count) {
+      throw new BlockIdSetError(
+        `id ${key} outside 1..${count} (${entries.length} entries for ${count} lines)`,
+      )
+    }
+    if (seen.has(key)) {
+      throw new BlockIdSetError(
+        `duplicate id ${key} (${entries.length} entries for ${count} lines)`,
+      )
+    }
+    seen.add(key)
+  }
+  if (seen.size !== count) {
+    const missing: number[] = []
+    for (let id = 1; id <= count; id++) {
+      if (!seen.has(id)) missing.push(id)
+    }
+    throw new BlockIdSetError(
+      `missing id(s) ${missing.join(', ')} (${seen.size} of ${count} lines covered)`,
+    )
+  }
 }

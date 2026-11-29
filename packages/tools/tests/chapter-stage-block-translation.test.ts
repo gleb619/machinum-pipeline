@@ -53,7 +53,7 @@ describe('block translation', () => {
     ])
   })
 
-  it('falls back per line for exactly the dropped id: 2 blocks + 1 retry + 1 line', async () => {
+  it('rejects a block with a missing id outright: whole window retried, then per line', async () => {
     const blockCalls: string[] = []
     const lineCalls: string[] = []
     let stats: TranslateChapterStats | undefined
@@ -69,7 +69,8 @@ describe('block translation', () => {
       },
       askRaw: async (_s, user) => {
         blockCalls.push(user)
-        // the first block keeps dropping id 2 on both attempts
+        // the first block keeps dropping id 2 on both attempts: ids 1..3 with a hole cannot be
+        // told from a merged source line that renumbered itself, so no entry of it is trusted
         if (user.includes('First line of the chapter.')) {
           return [1, 3]
             .map((id) => `<result><id>${id}</id><translated>Блок ${id}</translated></result>`)
@@ -82,11 +83,16 @@ describe('block translation', () => {
       },
     })
     expect(blockCalls).toHaveLength(3) // block 1, its retry, block 2
-    expect(lineCalls).toHaveLength(1)
-    expect(lineCalls[0]).toContain('Second line of the chapter.')
+    expect(lineCalls).toHaveLength(3)
+    expect(lineCalls[0]).toContain('First line of the chapter.')
+    expect(lineCalls[2]).toContain('Third line of the chapter.')
     expect(lineCalls[0]).not.toContain('<context>')
-    expect(stats).toEqual({ lines: 6, calls: 4, fallbackLines: 1 })
-    expect(ru.split('\n').slice(2, 5)).toEqual(['Блок 1', 'Отдельный перевод', 'Блок 3'])
+    expect(stats).toEqual({ lines: 6, calls: 6, fallbackLines: 3 })
+    expect(ru.split('\n').slice(2, 5)).toEqual([
+      'Отдельный перевод',
+      'Отдельный перевод',
+      'Отдельный перевод',
+    ])
     expect(ru.split('\n').slice(5)).toEqual(['Блок 1', 'Блок 2', 'Блок 3'])
   })
 
@@ -122,8 +128,9 @@ describe('block translation', () => {
     expect(ru).toContain('12')
   })
 
-  it('maps a reply with a duplicated id by id, so the later lines keep their place', async () => {
+  it('rejects a reply with a duplicated id: the whole window goes per line', async () => {
     const lineCalls: string[] = []
+    let blocks = 0
     const ru = await translateTaggedChapter(
       ['# Chapter 1', '', ...SIX_LINES.slice(0, 3)].join('\n'),
       {
@@ -136,18 +143,22 @@ describe('block translation', () => {
           lineCalls.push(user)
           return 'Отдельный перевод'
         },
-        askRaw: async () =>
-          [
+        askRaw: async () => {
+          blocks += 1
+          return [
             '<result><id>1</id><translated>Первый</translated></result>',
             '<result><id>2</id><translated>Второй</translated></result>',
             '<result><id>2</id><translated>Второй повтор</translated></result>',
             '<result><id>3</id><translated>Третий</translated></result>',
-          ].join('\n'),
+          ].join('\n')
+        },
       },
     )
-    expect(lineCalls).toHaveLength(1)
-    expect(lineCalls[0]).toContain('Second line of the chapter.')
-    expect(ru).toBe('# Глава 1\n\nПервый\nОтдельный перевод\nТретий')
+    // a duplicated id means the entry count no longer matches the lines, so which line is which
+    // is unknown: the retry gets the same reply and every line is re-requested on its own
+    expect(blocks).toBe(2)
+    expect(lineCalls).toHaveLength(3)
+    expect(ru).toBe('# Глава 1\n\nОтдельный перевод\nОтдельный перевод\nОтдельный перевод')
   })
 
   it('rejects a candidate with an inline newline and recovers it per line', async () => {

@@ -161,10 +161,10 @@ Building blocks of the `sample2-practical` / `pipe08` translate stage (EN->RU, l
   `chaptersUri` (default `@chapters`) and resolve at invoke time via `resolveChaptersDir`.
 - Block translation (roadmap step 9): `createChapterBodyTranslator({ blockLines, maxTokens })` sends `blockLines`
   consecutive body lines per `xml` request (reply `<result><id>N</id><translated>…</translated></result>`);
-  default `blockLines: 1` keeps the historical per-line path. A block is tried twice; lines still missing or
-  failing the single-line parity check then get one per-line request each (`fallbackLines` in the stats line).
-  Passed replies are memoised under the per-line prompt key, so resumed runs re-send nothing. A reply with
-  `finishReason: 'length'` throws a retryable `LlmError`.
+  default `blockLines: 1` keeps the historical per-line path. A block is tried twice and is only trusted when its ids are exactly `1..blockLines`: a merged
+  source line renumbers the rest, so a short set ships a chapter that is shifted yet count-parity-clean (T315). A rejected reply keeps no line: its window,
+  like any line still missing or failing the single-line parity check, gets one per-line request (`fallbackLines` in the stats line). Passed replies are
+  memoised under the per-line prompt key, so resumed runs re-send nothing. A reply with `finishReason: 'length'` throws a retryable `LlmError`.
   The factory resolves its knobs itself (`resolveTranslateBodyConfig`, exported): per field, first defined
   wins — **tool option > env > mt.json > default**. Env layer: `MT_TRANSLATE_BLOCK_LINES`,
   `MT_TRANSLATE_CONCURRENCY`, `MT_TRANSLATE_MAX_TOKENS`, `MT_TRANSLATE_TERMS` (an absent variable falls
