@@ -68,6 +68,7 @@ export interface RunEventLine {
  * Terminal escape sequences: CSI (`ESC [ … final-byte`), OSC (`ESC ] … BEL`/ST) and the
  * two-character feeds. Run logs carry colour codes from the worker, so a row never shows them.
  */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: stripping terminal escapes is the point
 const ANSI_PATTERN = /\x1B\[[0-9;?]*[ -/]*[@-~]|\x1B\][^\x07]*(?:\x07|\x1B\\)|\x1B[@-Z\\-_]/g
 
 /** Remove terminal escape sequences so a coloured payload renders as plain text. */
