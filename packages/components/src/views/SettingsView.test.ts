@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { AUTOSAVE_MODES, type UiSettings } from '../lib/ui-settings'
+import { THEME_ATTRIBUTE, THEME_STORAGE_KEY } from '../theme'
 import SettingsView from './SettingsView.vue'
 
 function settings(overrides: Partial<UiSettings> = {}): UiSettings {
@@ -260,5 +261,35 @@ describe('SettingsView', () => {
     expect(storage).toContain('mt.json')
     expect(storage).toContain('settings.ui')
     expect(storage).toContain("localStorage['mt-ui-settings']")
+  })
+})
+
+describe('SettingsView appearance', () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute(THEME_ATTRIBUTE)
+    localStorage.clear()
+  })
+
+  it('starts on light and offers both themes', () => {
+    const wrapper = mountSettings()
+
+    expect(input(wrapper, 'settings-theme-light').checked).toBe(true)
+    expect(input(wrapper, 'settings-theme-dark').checked).toBe(false)
+  })
+
+  it('flips the document theme and stores the choice', async () => {
+    const wrapper = mountSettings()
+
+    await wrapper.get('[data-testid="settings-theme-dark"]').setValue()
+
+    expect(document.documentElement.getAttribute(THEME_ATTRIBUTE)).toBe('dark')
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark')
+    expect(input(wrapper, 'settings-theme-dark').checked).toBe(true)
+  })
+
+  it('shows the admin URL read-only', () => {
+    const wrapper = mountSettings()
+
+    expect(wrapper.get('[data-testid="settings-admin-url"]').text()).toBe(window.location.origin)
   })
 })

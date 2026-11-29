@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { GraphErrorPolicy } from '../graph/api'
 import {
   AUTOSAVE_LABELS,
@@ -12,6 +12,7 @@ import {
   clampMaxOpenTabs,
   isAutosaveMode,
 } from '../lib/ui-settings'
+import { type Theme, applyTheme, readTheme } from '../theme'
 import { VIEW_NAMES, VIEW_TITLES, type ViewName } from '../workspace/routes'
 
 /**
@@ -52,6 +53,24 @@ const MODE_LABELS: Readonly<Record<UiMode, string>> = {
   editor: 'Editor',
   split: 'Split',
   flow: 'Flow',
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const THEME_OPTIONS: readonly { value: Theme; label: string; description: string }[] = [
+  { value: 'light', label: 'Light', description: 'Warm paper background (default).' },
+  { value: 'dark', label: 'Dark', description: 'Deep ink background for low-light sessions.' },
+]
+
+/** Theme is a document attribute, not `settings.ui`: it is applied before paint and kept locally. */
+const theme = ref<Theme>(readTheme())
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const adminUrl = typeof window === 'undefined' ? '' : window.location.origin
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onThemeChange(next: Theme): void {
+  theme.value = next
+  applyTheme(next)
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -245,6 +264,44 @@ function onPolicyConcurrencyChange(event: Event): void {
 
 <template>
   <div data-testid="settings-view" class="space-y-3">
+    <section class="rounded-lg border border-gray-300 bg-gray-100/70 p-3">
+      <h3 class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Appearance</h3>
+      <div class="mt-2 space-y-2 text-xs">
+        <label
+          v-for="option in THEME_OPTIONS"
+          :key="option.value"
+          class="flex cursor-pointer items-start gap-2"
+        >
+          <input
+            type="radio"
+            name="settings-theme"
+            :data-testid="`settings-theme-${option.value}`"
+            :value="option.value"
+            :checked="theme === option.value"
+            class="mt-0.5 h-3.5 w-3.5 accent-blue-500"
+            @change="onThemeChange(option.value)"
+          />
+          <span class="flex flex-col">
+            <span class="text-gray-700">{{ option.label }}</span>
+            <span class="text-gray-400">{{ option.description }}</span>
+          </span>
+        </label>
+
+        <div class="flex items-center gap-2 border-t border-gray-300 pt-2">
+          <span class="w-32 shrink-0 text-gray-500">Admin URL</span>
+          <code
+            data-testid="settings-admin-url"
+            class="min-w-0 flex-1 truncate font-mono text-gray-600"
+            >{{ adminUrl }}</code
+          >
+        </div>
+      </div>
+      <p class="mt-2 text-[11px] text-gray-500">
+        Theme is stored in <code class="font-mono text-gray-600">localStorage['mt-theme']</code>;
+        light is the default.
+      </p>
+    </section>
+
     <section class="rounded-lg border border-gray-300 bg-gray-100/70 p-3">
       <h3 class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Workspace</h3>
       <div class="mt-2 space-y-2 text-xs">
