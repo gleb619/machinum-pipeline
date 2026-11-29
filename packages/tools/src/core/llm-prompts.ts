@@ -1,5 +1,6 @@
 import { isAbsolute, resolve } from 'node:path'
 import type { ToolContext } from '@mt/core'
+import { PLACEHOLDER } from '../constants.js'
 import { listBundledPrompts, loadBundledPrompt } from './bundled-prompts.js'
 import { readTextFileSync } from './fs-read.js'
 import { readCtx } from './llm-config.js'
@@ -33,8 +34,6 @@ export class PromptNotFoundError extends Error {
     this.name = 'PromptNotFoundError'
   }
 }
-
-const PLACEHOLDER = /\{\{\s*([A-Za-z_][\w.-]*)\s*\}\}/g
 
 function stringify(v: unknown): string {
   if (typeof v === 'string') return v
@@ -77,6 +76,7 @@ export function listPrompts(): PromptTemplate[] {
   return [...registry.values()]
 }
 
+// constants-allow: typed with a module-local type
 const DEFAULTS: PromptTemplate[] = [
   {
     name: 'translate.system',

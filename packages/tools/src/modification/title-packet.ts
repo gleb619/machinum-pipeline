@@ -13,6 +13,7 @@ import {
 } from '@mt/core'
 import type { Exchange, ExchangeMeta, ToolContext } from '@mt/core'
 
+import { DEFAULT_SCHEMA_DIR, HEADING_FILE_RE, WORD_RE } from '../constants.js'
 import {
   type BatchEntry,
   createBatchApply,
@@ -42,9 +43,6 @@ export interface ChapterTitle {
   chapter: number
   title: string
 }
-
-const DEFAULT_SCHEMA_DIR = 'chapters/schema'
-const HEADING_FILE_RE = /^chapter(\d+)(?:\.schema)?\.md$/i
 
 export interface SchemaTitlesOptions {
   /** Project-relative directory holding `chapter<N>.schema.md`. Default `chapters/schema`. */
@@ -179,8 +177,6 @@ export function createSchemaTitles(options: SchemaTitlesOptions = {}) {
     },
   })
 }
-
-const WORD_RE = /\p{L}+(?:['’]\p{L}+)?/gu
 
 /** Deterministic word-level dictionary translation (no LLM, no network). */
 export function dictionaryTranslateTitle(text: string, dictionary: Record<string, string>): string {

@@ -24,3 +24,9 @@ Core is the engine library — it contains all types, the DSL, the URI registry,
 Core ships the vault file and the built-in `secrets:` backend only. The optional `vlt:` / `keepass:`
 secret backends live in [`@mt/plugins`](plugins.md) and are reachable here solely through
 `registerSecretResolver()` — `core/` must never import them.
+
+## Constants
+
+Static module-level values live in [`constants.ts`](structure.md#per-package-constantsts);
+`index.ts` pins the original public constant surface. Keep new internal values out of the
+public re-export list.

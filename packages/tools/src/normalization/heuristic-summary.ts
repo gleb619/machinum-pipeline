@@ -10,6 +10,7 @@ export interface HeuristicSummaryOptions {
   sentences?: number
 }
 
+// constants-allow: value derived from runtime/module state
 const STOP = new Set(
   (
     'a an the and or but if then than so as at by for from in into of on onto to with without ' +

@@ -1,7 +1,6 @@
 import { annotate, annotationsOf, useCase } from './annotation.js'
+import { TOOL_ALIAS_PATTERN } from './constants.js'
 import type { Tool } from './types.js'
-
-const TOOL_ALIAS_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 /** One programmatic tool alias. */
 export interface ToolAliasEntry {

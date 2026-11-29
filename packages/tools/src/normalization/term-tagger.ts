@@ -10,6 +10,7 @@ import {
 } from '@mt/core'
 import type { Exchange, ReportedTermType } from '@mt/core'
 import { WORD_CHAR_CLASS } from '@mt/core'
+import { TAG_RE } from '../constants.js'
 import { exField } from './fields.js'
 import type { RuGender, RuGrammar } from './ru-grammar.js'
 
@@ -90,8 +91,6 @@ export interface Glossary {
   /** RU values the human rejected: auto-merge never applies or re-queues them. */
   rejected?: string[]
 }
-
-const TAG_RE = /<term id="[^"]*">([\s\S]*?)<\/term>/g
 
 /** Inverse of {@link tagTerms}: drops every `<term id="..">..</term>` wrapper, keeping the text. */
 export function stripTerms(text: string): string {

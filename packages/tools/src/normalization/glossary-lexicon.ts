@@ -6,6 +6,7 @@
  */
 
 /** Weekday names (lower-cased): capitalised by the date, never a proper name on their own. */
+// constants-allow: value derived from runtime/module state
 const WEEKDAY_WORDS: readonly string[] = 'Monday Tuesday Wednesday Thursday Friday Saturday Sunday'
   .split(' ')
   .map((word) => word.toLowerCase())
@@ -51,6 +52,7 @@ export const COMMON_WORDS: ReadonlySet<string> = new Set(
  * covered by `smile` and `boxes` by `box`. The irregular forms the inflections cannot derive
  * (`became`, `chosen`) are in the list themselves.
  */
+// constants-allow: value derived from runtime/module state
 const FREQUENT_BASE_WORDS = (
   'able about above accept across act add adult advance afraid after afternoon again against ' +
   'age ago agree air alarm alive allow almost alone along already also although always among ' +

@@ -11,6 +11,7 @@ import {
   withItem,
 } from '@mt/core'
 import type { Exchange, ExchangeMeta, ToolContext } from '@mt/core'
+import { SEARCH_ID_FIELDS, SEARCH_TEXT_FIELDS, SEARCH_TITLE_FIELDS } from '../constants.js'
 import { atomicWriteFile, ensureParentDir } from '../core/fs-write.js'
 import { tokenizeIndexText } from './tokenize-index.js'
 
@@ -92,10 +93,6 @@ export interface BuildSearchIndexOptions {
   /** Clock override for deterministic tests. */
   now?: () => Date
 }
-
-const TEXT_FIELDS = ['text', 'body', 'content', 'markdown', 'summary'] as const
-const TITLE_FIELDS = ['title', 'name', 'chapterTitle'] as const
-const ID_FIELDS = ['id', 'chapterId', 'docId', 'slug'] as const
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -214,11 +211,12 @@ export function normalizeSearchDoc(
   }
 
   const text =
-    stringField(record, TEXT_FIELDS) ??
+    stringField(record, SEARCH_TEXT_FIELDS) ??
     (typeof record.item === 'string' ? record.item : undefined) ??
     ''
-  const id = stringField(record, ID_FIELDS) ?? fallbackId
-  const title = stringField(record, TITLE_FIELDS) ?? (text.trim() === '' ? '' : firstLine(text))
+  const id = stringField(record, SEARCH_ID_FIELDS) ?? fallbackId
+  const title =
+    stringField(record, SEARCH_TITLE_FIELDS) ?? (text.trim() === '' ? '' : firstLine(text))
   const explicitSource = asRecord(record.source)
   return {
     id,

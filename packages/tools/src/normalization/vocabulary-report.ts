@@ -9,6 +9,19 @@ import {
   withItem,
 } from '@mt/core'
 import type { Exchange } from '@mt/core'
+import {
+  APOSTROPHE,
+  CHAPTER_TOP_K,
+  NOISE_TOP_UNIGRAMS,
+  PHRASE_MIN_COUNT,
+  PHRASE_MIN_DF,
+  POSSESSIVE,
+  PROPER_MIN_RATIO,
+  RARE_MAX_COUNT,
+  RARE_MIN_COUNT,
+  VOCAB_VERSION,
+  WORD_TOKEN,
+} from '../constants.js'
 import { compactArrays } from '../core/json-format.js'
 import { appendMdOutput } from '../core/md-outputs.js'
 import { chapterNumberOf } from './glossary-extractor.js'
@@ -40,25 +53,10 @@ export const VOCAB_MIN_COUNT = 2
 /** Highest document frequency a `rare-repeat` unigram may have. */
 export const VOCAB_MAX_DF = 3
 
-const VOCAB_VERSION = 1
-/** A term is a proper noun when this share of its mid-sentence mentions is capitalised. */
-const PROPER_MIN_RATIO = 0.8
-const RARE_MIN_COUNT = 3
-const RARE_MAX_COUNT = 12
-const PHRASE_MIN_COUNT = 3
-const PHRASE_MIN_DF = 2
-/** R4: a phrase made only of this many most frequent unigrams says nothing new. */
-const NOISE_TOP_UNIGRAMS = 100
-/** Per-chapter lists must be complete: `df` counts chapters, not a truncated top-K. */
-const CHAPTER_TOP_K = 1_000_000
-/** A possessive ending: `doyle's` -> `doyle`. */
-const POSSESSIVE = /['’]s$/u
-/** Any apostrophe inside a token: a possessive (`doyle's`) or a contraction (`isn't`). */
-const APOSTROPHE = /['’]/u
-
 export type VocabKind = 'proper' | 'rare-repeat' | 'phrase'
 
 /** Emitted order of the kinds. */
+// constants-allow: typed with a module-local type
 const KIND_ORDER: readonly VocabKind[] = ['proper', 'rare-repeat', 'phrase']
 
 export interface VocabTerm {
@@ -148,9 +146,6 @@ function isStopEdge(token: string, stopwords: ReadonlySet<string>): boolean {
   const lower = token.toLowerCase()
   return stopwords.has(lower) || stopwords.has(stem(lower))
 }
-
-/** Case-preserving unicode word token (same shape as the counter's, case kept). */
-const WORD_TOKEN = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu
 
 /**
  * Folds a term to its canonical form: a possessive loses its ending (`cormac doyle's` ->

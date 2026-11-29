@@ -1,5 +1,6 @@
 import { defineStage } from '@mt/core'
 import type { Stage, ToolContext } from '@mt/core'
+import { DUPLICATE_MIN_CHARS, DUPLICATE_PREVIEW_CHARS } from '../constants.js'
 import { readChapterDoc } from '../modification/chapter-doc.js'
 
 // ---------------------------------------------------------------------------
@@ -129,11 +130,6 @@ function checkBrokenLinks(text: string): string[] {
 
   return errors
 }
-
-/** Paragraphs shorter than this repeat naturally (dialogue beats, scene breaks). */
-const DUPLICATE_MIN_CHARS = 40
-/** Duplicate findings stay readable in logs and reports. */
-const DUPLICATE_PREVIEW_CHARS = 60
 
 /** Lowercase, strip punctuation/whitespace so a reflowed copy still matches. */
 function normalizeParagraph(paragraph: string): string {

@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
+import { SCHEMA } from './constants.js'
 import type { MetricsEvent, MetricsRunSummary, MetricsStore } from './metrics.js'
 
 /**
@@ -60,38 +61,6 @@ export interface MetricsQuery {
   readonly outcome?: 'ok' | 'error'
   readonly limit?: number
 }
-
-const SCHEMA = `
-CREATE TABLE IF NOT EXISTS metrics_events (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  run_id        TEXT NOT NULL,
-  pipeline_id   TEXT NOT NULL,
-  step_type     TEXT NOT NULL,
-  step_name     TEXT NOT NULL,
-  tool_name     TEXT NOT NULL,
-  exchange_id   TEXT NOT NULL,
-  started_at    TEXT NOT NULL,
-  duration_ms   REAL NOT NULL,
-  outcome       TEXT NOT NULL,
-  error_message TEXT,
-  candidate_id  TEXT,
-  tokens        REAL,
-  score         REAL
-);
-CREATE INDEX IF NOT EXISTS idx_metrics_events_run_id ON metrics_events (run_id);
-CREATE INDEX IF NOT EXISTS idx_metrics_events_tool_name ON metrics_events (tool_name);
-CREATE INDEX IF NOT EXISTS idx_metrics_events_started_at ON metrics_events (started_at);
-
-CREATE TABLE IF NOT EXISTS metrics_runs (
-  run_id      TEXT PRIMARY KEY,
-  pipeline_id TEXT NOT NULL,
-  started_at  TEXT NOT NULL,
-  ended_at    TEXT,
-  duration_ms REAL,
-  ok_count    INTEGER NOT NULL DEFAULT 0,
-  error_count INTEGER NOT NULL DEFAULT 0
-);
-`
 
 /**
  * SQLite-backed {@link MetricsStore} for one metrics DB (`.mt/metrics.db` by default).

@@ -1,3 +1,4 @@
+import { KNOWN_INPUT_KEYS } from '../../constants.js'
 import { ITEM_VARIABLE, replaceVariable, setVariable, withMeta } from '../../exchange.js'
 import type { Envelope, Exchange, ExchangeMeta, RunnerSeed } from '../../types.js'
 import type { EnvelopeStream } from './types.js'
@@ -11,7 +12,6 @@ import type { EnvelopeStream } from './types.js'
  */
 
 /** Input object keys that change how the seed is interpreted; anything else = `{ item: input }`. */
-const KNOWN_INPUT_KEYS = new Set(['item', 'meta', 'variables'])
 
 interface NormalizedSeed {
   variables: Array<[string, unknown]>

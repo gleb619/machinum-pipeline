@@ -1,6 +1,7 @@
 import { category, defineTool, itemArg, tool, variableArg } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { MAX_SCHEMA_LINES } from '@mt/core'
+import { DIAGRAM_KEYWORD_RE, EDGE_RE } from '../../constants.js'
 import { roundTripIssue, stripCodeFence } from './doc.js'
 import type { ChapterSource } from './doc.js'
 import { runExtractor } from './extractor.js'
@@ -16,10 +17,8 @@ export const SCHEMA_USER_PROMPT =
   'Describe the structure of this chapter as a mermaid graph with at most 12 nodes.\n\n' +
   '# {{title}}\n\n{{body}}'
 
-const DIAGRAM_KEYWORD_RE =
-  /^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|journey|gantt|pie|mindmap)\b/
-const EDGE_RE = /-->|-\.->|==>|---/
 /** Back-compat alias of the shared schema line cap. */
+// constants-allow: value derived from runtime/module state
 const MAX_LINES = MAX_SCHEMA_LINES
 
 /** Strips a stray mermaid fence and rejects answers that are not a diagram. */
@@ -71,6 +70,7 @@ export function fallbackDiagram(source: ChapterSource): string {
   return `graph TD\n    ${titleText} --> Next`
 }
 
+// constants-allow: typed with a module-local type
 const SPEC: ExtractorSpec<string> = {
   key: 'schema',
   defaults: () => ({

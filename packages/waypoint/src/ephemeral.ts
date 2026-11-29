@@ -7,6 +7,7 @@ import { annotateWaypoint, registerWaypointPair } from './registration.js'
 import { resumeFrom } from './resume.js'
 
 /** `ephemeral` plus its built-in aliases (`mem`). */
+// constants-allow: value derived from runtime/module state
 const EPHEMERAL_SCHEMES = schemeAliases('ephemeral')
 
 /**

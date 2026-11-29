@@ -17,7 +17,7 @@
     "lint:size": "pnpm lint:size:md && pnpm lint:size:ts",
     "lint:size:md": "tsx scripts/lint-file-size.ts --kind md",
     "lint:size:ts": "tsx scripts/lint-file-size.ts --kind ts",
-    "lint:ownership": "vitest run scripts/package-ownership.test.ts",
+    "lint:ownership": "vitest run scripts/package-ownership.test.ts scripts/constants-ownership.test.ts",
     "lint:vue-watch": "tsx scripts/lint-no-vue-watch.ts",
     "format": "biome check --write .",
     "check:install": "tsx scripts/check-install.ts",

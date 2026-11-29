@@ -7,6 +7,7 @@ import {
   STAT_FREQ_MIN_WORD_LENGTH,
   STAT_FREQ_TOP_K,
 } from '@mt/core'
+import { ABBREVIATIONS, PUNCTUATION } from '../constants.js'
 import { atomicWriteFile, ensureParentDir } from '../core/fs-write.js'
 import { resolveTunedNum } from '../resolve-constants.js'
 import { INDEX_STOPWORDS, tokenizeWords } from './tokenize-index.js'
@@ -93,37 +94,8 @@ export interface StatFreqOptions {
 }
 
 /** Sentence boundary: terminal punctuation plus optional closing quotes and a space. */
+// constants-allow: name collides with a different constants.ts export
 const SENTENCE_END = /[.!?…]+["»')\]]*\s+/gu
-
-/** The terminal punctuation (with closing quotes) of a sentence end. */
-const PUNCTUATION = /^[.!?…]+["»')\]]*/
-
-/** Words that end in a dot without ending the sentence. */
-const ABBREVIATIONS = new Set([
-  'mr',
-  'mrs',
-  'ms',
-  'dr',
-  'prof',
-  'sr',
-  'jr',
-  'st',
-  'vs',
-  'etc',
-  'e.g',
-  'i.e',
-  'fig',
-  'vol',
-  'no',
-  'др',
-  'см',
-  'стр',
-  'рис',
-  'табл',
-  'т.д',
-  'т.п',
-  'т.к',
-])
 
 /** True when the text ends with a known abbreviation (so it is not a sentence end). */
 function endsWithAbbreviation(text: string): boolean {

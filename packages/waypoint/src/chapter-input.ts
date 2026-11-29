@@ -10,6 +10,7 @@ import {
   useCase,
 } from '@mt/core'
 import { chapterNumFromFileName } from './chapter-files.js'
+import { AUTHORED_CHAPTER_RE, FRONTMATTER_RE } from './constants.js'
 import type { WalkedFile } from './file-walk.js'
 import { walkFiles } from './file-walk.js'
 import { registerWaypointPair } from './registration.js'
@@ -43,18 +44,10 @@ import { resolveUriInContext } from './settings.js'
  */
 
 /** Authored chapter names: `chapter-1.md`, `chapter_1_en.md`, `chapter 1.en.md`. */
-const AUTHORED_CHAPTER_RE = /^chapter[-_ ]?(\d+)(?:[._-]([a-z]{2,3}))?\.md$/i
 
 /** Values accepted by `chapter://...?split=<value>`. */
 export const CHAPTER_SPLIT_VALUES = ['chunks'] as const
 export type ChapterSplitValue = (typeof CHAPTER_SPLIT_VALUES)[number]
-
-/**
- * A YAML frontmatter block is `---` … `---` at the very start of the file. The closing
- * delimiter must be its own line, so body separators after it stay intact — a body that
- * merely starts with a separator line but has no closing block is left untouched.
- */
-const FRONTMATTER_RE = /^(?:\uFEFF)?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/
 
 /** A discovered chapter; `text` is set only when recognition had to read the file. */
 interface ChapterDoc {

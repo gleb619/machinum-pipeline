@@ -1,3 +1,9 @@
+import {
+  INVALID_PLACEHOLDER_RE,
+  SINGLE_BRACE_VAR_RE,
+  TRIPLE_BRACE_RE,
+  VALID_PLACEHOLDER_RE,
+} from '../constants.js'
 import { PromptVariableError, renderTemplate } from '../core/llm-prompts.js'
 import { PROMPT_WORK_MODES, type PromptWorkMode } from '../core/prompt-blocks.js'
 import { TRANSLATE_ALLOWED_TEMPLATE_VARS } from '../normalization/translation-prompt.js'
@@ -13,12 +19,6 @@ export interface PromptLintOptions {
   /** Placeholder names allowed in the template; every other `{{var}}` is flagged. */
   allowedVars?: readonly string[]
 }
-
-// {{name}} — the same shape the renderer interpolates (llm-prompts.ts PLACEHOLDER).
-const VALID_PLACEHOLDER_RE = /\{\{\s*([a-zA-Z_][\w.-]*)\s*\}\}/g
-const INVALID_PLACEHOLDER_RE = /\{\{[^{}]*\}\}/g
-const TRIPLE_BRACE_RE = /\{\{\{[^{}]*\}\}\}?/g
-const SINGLE_BRACE_VAR_RE = /\{[a-zA-Z][a-zA-Z0-9._-]*\}/g
 
 interface TextSegment {
   text: string

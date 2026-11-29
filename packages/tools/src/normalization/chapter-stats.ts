@@ -20,6 +20,7 @@ import {
   withItem,
 } from '@mt/core'
 import type { Exchange } from '@mt/core'
+import { VERSION } from '../constants.js'
 import { appendMdOutput } from '../core/md-outputs.js'
 
 /**
@@ -72,7 +73,7 @@ export interface StatsArtifact {
   oversize: number[]
 }
 
-const VERSION = 1
+// constants-allow: value derived from runtime/module state
 const FACTOR = DEFAULT_THRESHOLD_FACTOR
 
 /** Round to four decimals so a rerun serializes byte-identically. */

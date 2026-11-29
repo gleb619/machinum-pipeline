@@ -1,4 +1,5 @@
 import { DEFAULT_MT_CONFIG } from '../config.js'
+import { CREDENTIAL_PATTERN } from '../constants.js'
 import type { ErrorPolicy } from '../contexts.js'
 import { resolveRetryPolicy } from '../engine/retry.js'
 import type { PartialRetryPolicy } from '../engine/retry.js'
@@ -65,8 +66,6 @@ function resolveConcurrency(value: number | undefined): number {
   }
   return value
 }
-
-const CREDENTIAL_PATTERN = /(?:key|token|secret|password|passwd|credential|auth)/i
 
 /**
  * Copy env defaults with credential-looking values masked, in Markdown and JSON alike.

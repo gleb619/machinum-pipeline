@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { FRAME, INTERNAL_FRAME } from '../constants.js'
 import type { StepLoc } from '../types.js'
 
 /**
@@ -6,14 +7,6 @@ import type { StepLoc } from '../types.js'
  * `packages/core/src/dsl` directory (including this file) and runtime internals. Everything
  * else is a user frame — the `.from()` / `.use()` / `.to()` call site we want.
  */
-const INTERNAL_FRAME =
-  /[\\/]core[\\/](?:src|dist)[\\/]dsl(?:[\\/]|\.ts$)|^node:|^internal[\\/]|[\\/]node_modules[\\/]/
-
-/**
- * `at fn (path:line:column)` and `at path:line:column` — the function-name part is optional
- * and may contain spaces, the path is greedy so Windows drive colons and spaces survive.
- */
-const FRAME = /^\s*at\s+(?:(?:async\s+)?[^(]*?\s+\()?(.+):(\d+):(\d+)\)?\s*$/
 
 /**
  * Capture the first user frame of the current call stack as a {@link StepLoc}.

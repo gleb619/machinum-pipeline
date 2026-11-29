@@ -27,6 +27,7 @@ import {
   withItem,
 } from '@mt/core'
 import type { ComposableTool, Exchange, Tool, ToolContext } from '@mt/core'
+import { CANDIDATE_ALLOW_PAID_ENV, CANDIDATE_FREE_SUFFIX } from '../constants.js'
 import type { SchemaDocLlmCall } from '../normalization/schema/llm.js'
 import type { CandidateSpec } from '../normalization/scored-stage.js'
 import type { LlmProvider } from './llm-config.js'
@@ -56,6 +57,7 @@ export const LLM_TOOLS = ['router', 'openrouter-free', 'openrouter-pool', 'ollam
 export type LlmTool = (typeof LLM_TOOLS)[number]
 
 /** Model per backend, used when neither `MT_LLM_MODEL` nor mt.json sets one. */
+// constants-allow: typed with a module-local type
 const DEFAULT_MODELS: Record<LlmTool, string> = {
   router: 'openai/gpt-4o-mini',
   'openrouter-free': 'openrouter/free',
@@ -70,6 +72,7 @@ const DEFAULT_MODELS: Record<LlmTool, string> = {
  * fails in `resolveLlmConfig` instead of silently re-routing the picked backend. `mock` is
  * offline and has no provider.
  */
+// constants-allow: typed with a module-local type
 const TOOL_PROVIDERS: Partial<Record<LlmTool, LlmProvider>> = {
   router: 'router',
   'openrouter-free': 'openrouter',
@@ -168,9 +171,6 @@ export const CANDIDATE_TOOLS = ['router', 'ollama'] as const
 
 /** Env var carrying a full candidates JSON object (`{"<stage>": [...]}`); wins over the file. */
 export const CANDIDATES_ENV = 'MT_CANDIDATES_JSON'
-
-const CANDIDATE_FREE_SUFFIX = ':free'
-const CANDIDATE_ALLOW_PAID_ENV = 'MT_ALLOW_PAID'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

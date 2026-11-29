@@ -8,6 +8,7 @@ import {
   SUMMARY_MIN_BODY_WORDS,
   SUMMARY_OUTPUT_RESERVE,
 } from '@mt/core'
+import { NOTE_LINE, SUMMARY_BULLET_LINE, SUMMARY_OUTPUT_BLOCK } from '../../constants.js'
 import { loadBundledPrompt } from '../../core/bundled-prompts.js'
 import type { ChunkMode, ChunkModeOptions } from '../../core/chunk-processor.js'
 import { composePromptBlocks } from '../../core/prompt-blocks.js'
@@ -34,12 +35,6 @@ export const SUMMARY_SYSTEM_PROMPT =
 export const SUMMARY_USER_PROMPT = 'Summarise this chapter.\n\n# {{title}}\n\n{{body}}'
 
 /**
- * Output contract of the summary tool: a brief bullet list (the chapter summary is context, not
- * a deliverable). The notes tool keeps the exhaustive `summary.output.bullets` contract.
- */
-const SUMMARY_OUTPUT_BLOCK = 'summary.output.brief'
-
-/**
  * Default system prompt of the summary family: the bundled `summary.system` block + the global
  * `llm.format.plain` input block + an output contract from `packages/tools/prompts/*.md`
  * (`summary.output.brief` by default). Falls back to the legacy inline
@@ -56,8 +51,6 @@ export { DEFAULT_NOTE_COUNT, MIN_TERM_COVERAGE, MIN_TERMS_FOR_COVERAGE }
 export type SummaryChunkMode = ChunkMode
 /** The chunk options every summary tool accepts. */
 export type SummaryChunkOptions = ChunkModeOptions
-
-const SUMMARY_BULLET_LINE = /^-\s+\S/
 
 /**
  * The reply as the `summary` variable stores it: a plain paragraph. The default prompt asks
@@ -140,6 +133,7 @@ function summaryConcurrency(env: Exchange<string>, ctx: ToolContext): number | u
  * chunk modes split the body and join the per-chunk summaries; the loop guard falls back to
  * the chapter body when the reply is neither a paragraph nor a bullet list.
  */
+// constants-allow: typed with a module-local type
 const SUMMARY_SPEC: ExtractorSpec<string> = {
   key: 'summary',
   defaults: () => ({
@@ -267,11 +261,10 @@ export interface NotesSummaryOptions extends SchemaDocLlmOptions {
 }
 
 /** The bullet-note prompts ported from machinum-llm `SummarySystem.ST` / `Summary.ST`. */
+// constants-allow: typed with a module-local type
 const NOTES_DEFAULTS: SchemaDocLlmOptions = {
   userPrompt: loadBundledPrompt('summary.user'),
 }
-
-const NOTE_LINE = /^-\s+\S/
 
 /**
  * Strict notes validator: the answer may be fenced, but every non-empty line inside it must

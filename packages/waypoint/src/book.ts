@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Exchange, ParsedUri, Target, TargetContext } from '@mt/core'
 import { atomicWriteFile, category, itemOf, useCase } from '@mt/core'
+import { VAR_BOOK } from './constants.js'
 import { exchangeField } from './fields.js'
 import { registerWaypointPair } from './registration.js'
 import { resolveUriInContext } from './settings.js'
@@ -10,7 +11,6 @@ import { resolveUriInContext } from './settings.js'
  * Variable the `book-compiler` tool publishes (title, TOC, warnings).
  * Mirrors `VAR_BOOK` in `@mt/tools` — the waypoint package cannot import tools.
  */
-const VAR_BOOK = 'book'
 
 interface BookTargetTocEntry {
   number: number | undefined

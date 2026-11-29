@@ -2,6 +2,14 @@ import { createDecipheriv, createHash, scryptSync } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import {
+  SECRET_AAD_PREFIX,
+  SECRET_KDF_N,
+  SECRET_KDF_P,
+  SECRET_KDF_R,
+  SECRET_MAXMEM,
+  STORE_VERSION,
+} from '../constants.js'
 
 /**
  * Router-local encrypted secrets store backend. Deliberate sync duplicate of
@@ -30,14 +38,8 @@ function warnDefaultPassword(): void {
   console.warn(DEFAULT_SECRET_WARNING)
 }
 
+// constants-allow: value derived from runtime/module state
 const KEYRING_AAD = Buffer.from('mt-secrets-v3-keyring', 'ascii')
-const SECRET_AAD_PREFIX = 'mt-secrets-v3-secret'
-const SECRET_KDF_N = 16384
-const SECRET_KDF_R = 8
-const SECRET_KDF_P = 1
-const SECRET_MAXMEM = 64 * 1024 * 1024
-/** Keep in sync with `STORE_VERSION` in `packages/core/src/secrets/crypto.ts`. */
-const STORE_VERSION = 3
 
 type Env = Record<string, string | undefined>
 

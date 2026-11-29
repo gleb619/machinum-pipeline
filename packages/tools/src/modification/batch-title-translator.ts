@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { annotate, category, defineTool, itemArg, itemOf, tool, withItem } from '@mt/core'
 import type { ToolContext } from '@mt/core'
+import { TITLE_ENV_KEY, TITLE_SETTINGS_KEY } from '../constants.js'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { readCtx } from '../core/llm-config.js'
 import { LlmError } from '../core/llm-errors.js'
@@ -36,9 +37,6 @@ export interface BatchTitleTranslatorOptions extends ChaptersDirOptions {
 
 /** Output budget of the single title-batch request when no layer sets one. */
 export const DEFAULT_TITLE_MAX_TOKENS = 4096
-
-const TITLE_SETTINGS_KEY = 'translate.title.maxTokens'
-const TITLE_ENV_KEY = 'MT_TRANSLATE_TITLE_MAX_TOKENS'
 
 /**
  * Resolves the title batch budget: option > env `MT_TRANSLATE_TITLE_MAX_TOKENS` >

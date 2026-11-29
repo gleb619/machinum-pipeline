@@ -85,7 +85,10 @@ describe('router stays standalone (architectural)', () => {
     expect(specifiers.length).toBeGreaterThan(0)
     for (const specifier of specifiers) {
       expect(
-        specifier.startsWith('node:') || specifier.startsWith('./'),
+        specifier.startsWith('node:') ||
+          specifier.startsWith('./') ||
+          // `server/constants.ts` is a dependency-free leaf: it keeps the reader standalone.
+          specifier === '../constants.js',
         `vault-reader.ts must not import '${specifier}'`,
       ).toBe(true)
     }

@@ -10,6 +10,7 @@ import {
   withItem,
 } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
+import { DEFAULT_ENTRY_VARIABLE, DEFAULT_PACKET_VARIABLE } from '../constants.js'
 
 /**
  * Generic batch-package pipeline: collect one keyed value per member of a batch package
@@ -31,9 +32,6 @@ export interface BatchEntry {
   key: string
   value: string
 }
-
-const DEFAULT_ENTRY_VARIABLE = 'entries'
-const DEFAULT_PACKET_VARIABLE = 'packet'
 
 function memberKey(member: Exchange<unknown>, index: number): string {
   const batchIndex = member.meta?.batchIndex

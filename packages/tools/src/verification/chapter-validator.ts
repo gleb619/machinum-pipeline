@@ -14,6 +14,7 @@ import type { Exchange, ToolContext } from '@mt/core'
 import { spellCheckDocument } from 'cspell-lib'
 import { remark } from 'remark'
 import remarkGfm from 'remark-gfm'
+import { ZERO_WIDTH_RANGES } from '../constants.js'
 import { type ChapterReport, structureStages } from './chapter-structure.js'
 import { runToolStages } from './stage-chain.js'
 
@@ -59,11 +60,6 @@ interface ForbiddenEntry {
   pos: number
   line: number
 }
-
-const ZERO_WIDTH_RANGES: [number, number][] = [
-  [0x200b, 0x200d],
-  [0xfeff, 0xfeff],
-]
 
 function isZeroWidth(codePoint: number): boolean {
   return ZERO_WIDTH_RANGES.some(([lo, hi]) => codePoint >= lo && codePoint <= hi)

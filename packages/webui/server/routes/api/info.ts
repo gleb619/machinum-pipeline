@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { DEFAULT_MT_CONFIG, pathExists, readMtConfig } from '@mt/core'
 import { defineEventHandler } from 'h3'
+import { MASKED, RECENT_RUNS, SECRET_KEY } from '../../constants.js'
 import { sendJsonError } from '../../utils/declared-pipeline.js'
 import { serveRootOf } from '../../utils/sync-root.js'
 
@@ -14,9 +15,6 @@ import { serveRootOf } from '../../utils/sync-root.js'
  * values masked, `.mt` state sizes and top-level entries, run summary plus recent runs, secrets
  * paths/presence (never contents) and the runtime. A malformed config is a 500, not a blank page.
  */
-
-const MASKED = '***'
-const RECENT_RUNS = 10
 
 type Plain = Record<string, unknown>
 
@@ -254,9 +252,6 @@ function timeOf(run: RunEntry): number {
   const started = Date.parse(run.startedAt)
   return Number.isFinite(started) ? started : Date.parse(run.updatedAt) || 0
 }
-
-const SECRET_KEY =
-  /(?:^|_)(api_?keys?|tokens?|secrets?|passwords?|passwd|credentials?|private_key|auth|authorization|bearer|access_key|client_secret|(?:[a-z0-9]+_)*keys?)(?:_|$)/i
 
 function isCredentialKey(key: string): boolean {
   const normalized = key

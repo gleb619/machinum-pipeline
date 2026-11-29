@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { atomicWriteFile } from './atomic.js'
+import { SECRET_REF_PREFIXES } from './constants.js'
 import { readJsonOrThrow } from './json-file.js'
 import { SecretStoreMissingError, isStoreRef, resolveSecretValue } from './secrets.js'
 import type { LoadVaultOptions, ResolvedVaultRef, Vault, VaultEntry, VaultRef } from './types.js'
@@ -103,8 +104,6 @@ function searchDirs(root: string): string[] {
   }
   return dirs.reverse()
 }
-
-const SECRET_REF_PREFIXES = ['vlt:', 'keepass:', 'secrets:'] as const
 
 /** True when a key value is a secret reference (`vlt:`, `keepass:` or `secrets:`). */
 export function isSecretRef(value: string): boolean {

@@ -64,6 +64,7 @@ export interface LlmNameRelation {
   confidence: number
 }
 
+// constants-allow: typed with a module-local type
 const CATEGORY_TYPES: Array<[RegExp, GlossaryTermType]> = [
   [/^(character|person|people|protagonist|antagonist|npc)$/i, 'character'],
   [/^(location|place|city|country|region|town|village|island|kingdom|realm)$/i, 'place'],

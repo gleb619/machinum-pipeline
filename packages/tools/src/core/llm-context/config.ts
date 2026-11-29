@@ -19,6 +19,7 @@ function stratList(v: unknown): StrategySpec[] | undefined {
   return undefined
 }
 
+// constants-allow: typed with a module-local type
 const LAST_MESSAGE_VALUES: readonly LastMessageStrategy[] = [
   'off',
   'truncate',

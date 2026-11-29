@@ -145,3 +145,168 @@ export const FREQUENT_TERMS_LIMIT = 20
 export const QUALITY_SOURCE_URI = '@normalized'
 export const QUALITY_CHAPTERS_SUBDIR = 'normalized'
 export const QUALITY_CHAPTERS_URI = '@chapters'
+
+// ---------------------------------------------------------------------------
+// Migrated module-level constants (T312)
+// ---------------------------------------------------------------------------
+
+export const PROVIDER_DEFAULT_MODEL: Record<string, string> = {
+  ollama: 'deepseek-v4.1-flash:cloud',
+  openrouter: 'openai/gpt-4o-mini',
+  openai: 'gpt-4o-mini',
+  anthropic: 'claude-haiku-4-5',
+  router: 'openai/gpt-4o-mini',
+  custom: 'gpt-4o-mini',
+}
+
+export const PROVIDER_DEFAULT_BASE_URL: Record<string, string> = {
+  openrouter: 'https://openrouter.ai/api/v1',
+  openai: 'https://api.openai.com/v1',
+  anthropic: 'https://api.anthropic.com',
+}
+
+export const TOOL_SUMMARY: Record<string, string> = {
+  mt_init: 'scaffold mt.json, .mt/ and pipelines/ in the project',
+  mt_run: 'run a pipeline file and return its run id/state',
+  mt_explain: 'describe a pipeline file without running it',
+  mt_info: 'show effective project config, vault entries (masked) and recent runs',
+  mt_list: 'list declared pipelines and/or recent runs',
+}
+
+export const MT_TOOLS = ['mt_init', 'mt_run', 'mt_explain', 'mt_info', 'mt_list'] as const
+
+export const PI_AGENT_PACKAGE: string = '@mariozechner/pi-coding-agent'
+
+export const PI_AI_PACKAGE: string = '@mariozechner/pi-ai'
+
+export const CATEGORY_PATTERN = Object.freeze(/^[a-z][a-z0-9-]*$/)
+
+export const TMP_MARKER = '.tmp.'
+
+export const CHAPTER_HEADING_RE = /^#\s*(?:Chapter|Глава)\s+(\d+)\b/im
+
+export const SAFE_PROJECT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
+
+export const RESERVED_KEYS = new Set(['kind', 'use', 'from', 'describe'])
+
+export const MODULE_EXTENSIONS = new Set(['.ts', '.mts', '.cts', '.js', '.mjs', '.cjs'])
+
+export const BATCH_MODES = new Set(['', 'tumbling', 'slide', 'members'])
+
+/** Query keys accepted by `batch://...` (`batchSize` is the documented alias of `size`). */
+export const BATCH_QUERY_KEYS = new Set(['size', 'batchSize', 'slide'])
+
+export const DEFAULT_RETRY = { max: 3, backoffMs: 1000, strategy: 'exp' as const }
+
+export const DEFAULT_ON_ERROR: 'fail-run' | 'skip-item' | 'dead-letter' = 'fail-run'
+
+export const INTERNAL_FRAME =
+  /[\\/]core[\\/](?:src|dist)[\\/]dsl(?:[\\/]|\.ts$)|^node:|^internal[\\/]|[\\/]node_modules[\\/]/
+
+/**
+ * `at fn (path:line:column)` and `at path:line:column` — the function-name part is optional
+ * and may contain spaces, the path is greedy so Windows drive colons and spaces survive.
+ */
+export const FRAME = /^\s*at\s+(?:(?:async\s+)?[^(]*?\s+\()?(.+):(\d+):(\d+)\)?\s*$/
+
+export const KNOWN_INPUT_KEYS = new Set(['item', 'meta', 'variables'])
+
+export const STEP_CHECKPOINT_TYPES = new Set([
+  'source',
+  'tool',
+  'flatmap',
+  'tap',
+  'filter',
+  'target',
+])
+
+/** Events kept per channel — a late subscriber still sees what was published. */
+export const HISTORY_LIMIT = 100
+
+export const URI_WITH_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//
+
+export const FALLBACK_ROUTE = '*'
+
+export const SCHEMA = `
+CREATE TABLE IF NOT EXISTS metrics_events (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id        TEXT NOT NULL,
+  pipeline_id   TEXT NOT NULL,
+  step_type     TEXT NOT NULL,
+  step_name     TEXT NOT NULL,
+  tool_name     TEXT NOT NULL,
+  exchange_id   TEXT NOT NULL,
+  started_at    TEXT NOT NULL,
+  duration_ms   REAL NOT NULL,
+  outcome       TEXT NOT NULL,
+  error_message TEXT,
+  candidate_id  TEXT,
+  tokens        REAL,
+  score         REAL
+);
+CREATE INDEX IF NOT EXISTS idx_metrics_events_run_id ON metrics_events (run_id);
+CREATE INDEX IF NOT EXISTS idx_metrics_events_tool_name ON metrics_events (tool_name);
+CREATE INDEX IF NOT EXISTS idx_metrics_events_started_at ON metrics_events (started_at);
+
+CREATE TABLE IF NOT EXISTS metrics_runs (
+  run_id      TEXT PRIMARY KEY,
+  pipeline_id TEXT NOT NULL,
+  started_at  TEXT NOT NULL,
+  ended_at    TEXT,
+  duration_ms REAL,
+  ok_count    INTEGER NOT NULL DEFAULT 0,
+  error_count INTEGER NOT NULL DEFAULT 0
+);
+`
+
+export const NATIVE_ADDON_PATTERNS = [
+  /invalid ELF header/i,
+  /was compiled against a different Node\.js version/i,
+  /NODE_MODULE_VERSION/,
+  /dlopen/i,
+  /Failed to load native binding/i,
+  /native binding/i,
+  /\.node['"]/,
+]
+
+export const PACKAGE_RESOLUTION_PATTERNS = [/Cannot find package/i, /Cannot find module/i]
+
+export const CREDENTIAL_PATTERN = /(?:key|token|secret|password|passwd|credential|auth)/i
+
+// -- Chapters ----------------------------------------------------------------
+
+export const CHAPTER_FILE_RE = /^chapter[-_ ]?(\d+)(?:[._-]([a-z]{2,3}))?\.md$/i
+
+export const SUFFIX_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789'
+
+export const SECRET_AAD_PREFIX = 'mt-secrets-v3-secret'
+
+export const STORE_VERSION = 3
+
+export const SECRET_KDF_N = 16384
+
+export const SECRET_KDF_R = 8
+
+export const SECRET_KDF_P = 1
+
+export const SECRET_MAXMEM = 64 * 1024 * 1024
+
+export const SUPPLIED_KEY_SALT = 'mt-secrets-v3-supplied-key:'
+
+export const MIN_PASSPHRASE_LENGTH = 12
+
+export const KID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+
+export const BINDING_KEYS = new Set(['from', 'pipelines', 'exclude', 'enabled'])
+
+export const SLOT_HOLE_SCHEME = 'slot://'
+
+export const CODE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts']
+
+export const RESOLVE_EXTENSIONS = [...CODE_EXTENSIONS, '.json']
+
+export const TOOL_ALIAS_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+
+export const NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]*$/
+
+export const SECRET_REF_PREFIXES = ['vlt:', 'keepass:', 'secrets:'] as const

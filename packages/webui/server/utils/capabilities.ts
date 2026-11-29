@@ -1,9 +1,8 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { CACHE_TTL_MS, PROBE_TIMEOUT_MS } from '../constants.js'
 
 const execFileAsync = promisify(execFile)
-const CACHE_TTL_MS = 60_000
-const PROBE_TIMEOUT_MS = 2_000
 
 export interface HealthCapabilities {
   chrome: boolean

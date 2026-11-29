@@ -13,6 +13,7 @@ interface RouterOptions {
   help: boolean
 }
 
+// constants-allow: per-command help block stays in its command file
 const USAGE = `Usage: mt router [options]
 
 Start the API-only OpenRouter-compatible gateway.

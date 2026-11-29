@@ -7,6 +7,7 @@
  * in the binary. Everything else (Node, `tsx`, ...) uses the plain dynamic import.
  */
 import { pathToFileURL } from 'node:url'
+import { NATIVE_ADDON_PATTERNS, PACKAGE_RESOLUTION_PATTERNS } from './constants.js'
 
 /** Options for {@link importPipelineModule}. */
 export interface ImportPipelineOptions {
@@ -50,23 +51,11 @@ export async function importPipelineModule(
   return (await import(url.href)) as Record<string, unknown>
 }
 
-const NATIVE_ADDON_PATTERNS = [
-  /invalid ELF header/i,
-  /was compiled against a different Node\.js version/i,
-  /NODE_MODULE_VERSION/,
-  /dlopen/i,
-  /Failed to load native binding/i,
-  /native binding/i,
-  /\.node['"]/,
-]
-
 /** True when the failure comes from loading a compiled native addon. */
 export function isNativeAddonError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
   return NATIVE_ADDON_PATTERNS.some((pattern) => pattern.test(message))
 }
-
-const PACKAGE_RESOLUTION_PATTERNS = [/Cannot find package/i, /Cannot find module/i]
 
 /** True when the failure is a package that could not be resolved. */
 export function isPackageResolutionError(error: unknown): boolean {

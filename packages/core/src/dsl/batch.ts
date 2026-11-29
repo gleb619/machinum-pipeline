@@ -1,13 +1,10 @@
 import { DEFAULT_BATCH_SIZE } from '../constants.js'
+import { BATCH_MODES, BATCH_QUERY_KEYS } from '../constants.js'
 import type { BatchOptions, Pipeline } from '../types.js'
 import { registry } from '../uri.js'
 import { isPipeline, withSteps } from './pipeline-utils.js'
 
 /** Batch modes accepted as the `batch://` authority segment. */
-const BATCH_MODES = new Set(['', 'tumbling', 'slide', 'members'])
-
-/** Query keys accepted by `batch://...` (`batchSize` is the documented alias of `size`). */
-const BATCH_QUERY_KEYS = new Set(['size', 'batchSize', 'slide'])
 
 /** `batch://` views that stay child-internal; `members` is also a subflow-source shorthand. */
 export const BATCH_CHILD_ONLY_VIEWS = new Set(['group', 'return'])

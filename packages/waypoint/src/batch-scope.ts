@@ -9,6 +9,7 @@ import type {
   Target,
   TargetContext,
 } from '@mt/core'
+import { SOURCE_VIEWS } from './constants.js'
 import { registerWaypointPair } from './registration.js'
 
 /**
@@ -28,8 +29,6 @@ import { registerWaypointPair } from './registration.js'
  * they fail fast. The sources define no `resume()`: scope state is in-memory, so a resumed run
  * re-forms the group and replays the nested pipeline for it.
  */
-
-const SOURCE_VIEWS = ['group', 'members'] as const
 
 function scopeOf(run: RunContext, uri: string): BatchScope {
   const scope = run.batchScope

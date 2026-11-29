@@ -215,6 +215,52 @@ my-book-project/
 └── .mt/             # Runtime state (gitignored)
 ```
 
+## Per-package `constants.ts`
+
+Each guarded package has exactly one constants module. It is the only home for module-level
+**static** values: immutable literals, defaults, regexes and `readonly` arrays/sets that are
+shared across modules or encode a default (including env fallbacks).
+
+| Package | Constants file |
+|---|---|
+| `@mt/core` | `packages/core/src/constants.ts` |
+| `@mt/tools` | `packages/tools/src/constants.ts` |
+| `@mt/cli` | `packages/cli/src/constants.ts` |
+| `@mt/waypoint` | `packages/waypoint/src/constants.ts` |
+| `@mt/router` | `packages/router/server/constants.ts` |
+| `@mt/webui` | `packages/webui/server/constants.ts` |
+| `@mt/mcp` | `packages/mcp/src/constants.ts` |
+| `@mt/plugins` | `packages/plugins/src/constants.ts` |
+| `@mt/tui` | `packages/tui/src/constants.ts` |
+
+Rules:
+
+- One export = one value. Duplicates across modules collapse to a single export; never keep a
+  second copy in another package (import layers forbid cross-package imports anyway).
+- Literal tuples use `as const`; arrays and sets use `readonly`/`ReadonlySet`; exported
+  declarations are `const` and immutable.
+- Section headers group related values (timeouts, limits, regexes, …). Keep the existing
+  text/token sections in `@mt/core` intact.
+- Public API is unchanged. `@mt/core`'s `index.ts` pins its original constant surface
+  explicitly, so new internal constants in `constants.ts` are not re-exported by accident.
+  A moved public symbol would need a design + approval first (API-change gate).
+- Test fixtures, expected values, function-local values, runtime-derived values, `USAGE` help
+  blocks and secret values stay where they are.
+
+Out-of-scope local declarations must carry an escape hatch on the line directly above:
+
+```ts
+// constants-allow: single-use at point of use
+const FALLBACK_HEADING = 'Chapter'
+```
+
+Accepted reasons: single-use at the point of use, value derived from runtime/module state,
+typed with a module-local type, structural map (for example `TRANSITIONS`), or a name that
+would collide with a different constants export. `scripts/constants-ownership.test.ts` fails
+on any module-level `const SCREAMING_CASE` outside `constants.ts` without that comment, and
+checks the `LIFECYCLE_TYPES` / `SAFE_PROJECT_ID` dedupes. It runs through
+`pnpm lint:ownership`.
+
 ## Key Architecture Rules
 
 - `core/` has zero external runtime dependencies beyond TypeScript stdlib (sole exception: `better-sqlite3` for the metrics store — lazily loaded, optional at runtime; see [core.md](steering/core/engine.md#metricsts--metrics-storets--run-metrics-sqlite-wal)). `@mt/integrations` depends on `core/`, never the reverse; it also has zero vendor SDKs (plain `fetch` + Node stdlib). The CLI imports it for its registration side effect only.

@@ -1,6 +1,7 @@
 import type { BigIntStats } from 'node:fs'
 import { readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { URI_WITH_SCHEME } from './constants.js'
 import { getVariable } from './exchange.js'
 import type { Exchange, RunContext } from './types.js'
 import { registry } from './uri.js'
@@ -50,8 +51,6 @@ export interface GateEventPayload {
   skip: boolean
   chapters: { total: number; failing: number }
 }
-
-const URI_WITH_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//
 
 interface CacheEntry {
   mtimeNs: bigint

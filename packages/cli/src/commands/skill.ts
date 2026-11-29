@@ -1,9 +1,8 @@
 import { access, mkdir } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { annotate, atomicWriteFile, useCase } from '@mt/core'
+import { FILE_NAME } from '../constants.js'
 import { SKILL_MD, SKILL_SOURCE, SKILL_VERSION } from '../generated/skill-content.js'
-
-const FILE_NAME = 'SKILL.md'
 
 /** Agent skill folders (relative to cwd) used by `--install --target`. Keep this table small. */
 export const SKILL_TARGETS = {
@@ -15,6 +14,7 @@ export const SKILL_TARGETS = {
 
 type SkillTarget = keyof typeof SKILL_TARGETS
 
+// constants-allow: per-command help block stays in its command file
 const USAGE = `Usage: mt skill [options]
 
 Print the bundled agent skill (SKILL.md) for this mt version to stdout.

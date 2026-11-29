@@ -8,6 +8,7 @@ import '@mt/filters'
 import { runLifecycleScript } from './utils/lifecycle.js'
 import { ensureSlotScaffold, logSlotScaffold } from './utils/slot-scaffold.js'
 
+// constants-allow: per-command help block stays in its command file
 const USAGE = `Usage: mt install
 
 Run the project's install lifecycle script (mt.json scripts.install) — a

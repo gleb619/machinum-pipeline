@@ -18,6 +18,7 @@ export const METADATA_USER_PROMPT =
   'tokenCount={{tokenCount}} charLength={{charLength}}\n\n' +
   '# {{title}}\n\n{{body}}'
 
+// constants-allow: typed with a module-local type
 const FIELD_LABELS: Record<keyof SchemaDocMetadata, string> = {
   chapter: 'chapter',
   wordCount: 'wordCount',
@@ -71,6 +72,7 @@ function truthOf(run: ExtractorRun): SchemaDocMetadata {
   return metadataGroundTruth(run.env, run.source, run.item)
 }
 
+// constants-allow: typed with a module-local type
 const SPEC: ExtractorSpec<SchemaDocMetadata> = {
   key: 'metadata',
   defaults: () => ({

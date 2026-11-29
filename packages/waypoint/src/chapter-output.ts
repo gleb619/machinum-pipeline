@@ -11,6 +11,7 @@ import {
   chapterNumFromFileName,
   discoverChapterFiles,
 } from './chapter-files.js'
+import { LANG_SEGMENT_RE } from './constants.js'
 import { exchangeField } from './fields.js'
 import { mdOutputsRejectionError } from './md-outputs.js'
 import { registerWaypointPair } from './registration.js'
@@ -52,8 +53,6 @@ import { resolveUriInContext } from './settings.js'
  *
  * Template: chapters/{lang}/chapter{num}.md
  */
-
-const LANG_SEGMENT_RE = /^[\p{L}\p{N}_-]+$/u
 
 function assertSafeLang(lang: unknown): asserts lang is string | undefined {
   if (lang === undefined || lang === null || lang === '') return

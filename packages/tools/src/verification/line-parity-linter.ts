@@ -18,6 +18,7 @@ import {
   PARITY_REL_TOLERANCE,
   UNTRANSLATED_MIN_LETTERS,
 } from '@mt/core'
+import { FOREIGN_SCRIPT, LETTER } from '../constants.js'
 import { resolveTunedNum } from '../resolve-constants.js'
 import { runToolStages } from './stage-chain.js'
 
@@ -77,16 +78,8 @@ export interface LineParityInput {
   terms?: ReportedTerm[]
 }
 
+// constants-allow: name collides with a different constants.ts export
 const CYRILLIC = /[Ѐ-ӿ]/g
-const LETTER = /\p{L}/gu
-/**
- * Scripts that never belong in a Russian translation. A low-bit quantised multilingual model
- * occasionally emits a token in the wrong writing system — 板甲 ("deck") inside «палубный…
- * магазина» on one chapter of a 21-chapter run — and it is invisible to every ratio-based check
- * because the line is otherwise Russian.
- */
-const FOREIGN_SCRIPT =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Thai}\p{Script=Devanagari}]/gu
 
 function count(re: RegExp, s: string): number {
   return s.match(re)?.length ?? 0

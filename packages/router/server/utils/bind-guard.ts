@@ -1,4 +1,4 @@
-const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i
+import { LOOPBACK } from '../constants.js'
 
 export function isLoopbackHost(host: string): boolean {
   return LOOPBACK.test(host.trim())

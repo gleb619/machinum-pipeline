@@ -1,6 +1,5 @@
+import { KNOWN_KEYS } from '../constants.js'
 import type { ChapterDocNode, ChapterDocWarning } from './chapter-doc.js'
-
-const KNOWN_KEYS = new Set(['number', 'series', 'warnings'])
 
 /**
  * Fluent frontmatter accessor/mutator for a {@link ChapterDocNode}.

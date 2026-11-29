@@ -1,4 +1,5 @@
 import type { NitroApp } from 'nitropack'
+import { DEFAULT_INTERVAL_MS } from '../constants.js'
 import { rotateLogs } from '../utils/log-rotator.js'
 import { getRouterConfig } from '../utils/router-config.js'
 
@@ -7,7 +8,6 @@ export interface StartLogRotationOptions {
   intervalMs?: number
 }
 
-const DEFAULT_INTERVAL_MS = 600_000
 let activeTimer: ReturnType<typeof setInterval> | undefined
 
 /**

@@ -4,6 +4,7 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineEventHandler, getRequestHeader, setHeader, setResponseStatus } from 'h3'
+import { COMPILER_OPTIONS, TYPING_PACKAGES } from '../../../constants.js'
 import { sendJsonError } from '../../../utils/declared-pipeline.js'
 
 /**
@@ -25,28 +26,6 @@ import { sendJsonError } from '../../../utils/declared-pipeline.js'
  */
 
 /** Workspace packages whose declarations the editor needs. `@mt/common` is pulled in by tools. */
-const TYPING_PACKAGES = ['@mt/core', '@mt/common', '@mt/tools', '@mt/waypoint', '@mt/filters']
-
-/**
- * Mirrors `tsconfig.base.json` (plus the `paths` bridge explained above). Two intentional
- * differences: the TS build bundled with Monaco 0.58 stops at `ES2020`, so `ESNext` (a superset,
- * `lib.esnext.full.d.ts`) stands in for the repo's `ES2022`, and it has no
- * `noUncheckedIndexedAccess` flag at all.
- */
-const COMPILER_OPTIONS = {
-  target: 'ESNext',
-  module: 'ESNext',
-  moduleResolution: 'NodeJs',
-  strict: true,
-  noImplicitAny: true,
-  skipLibCheck: true,
-  esModuleInterop: true,
-  allowJs: false,
-  noEmit: true,
-  types: [] as string[],
-  baseUrl: 'file:///',
-  paths: { '@mt/*': ['node_modules/@mt/*/dist/index.d.ts'] },
-}
 
 export interface EditorTypingFile {
   /** Path relative to the virtual editor root, e.g. `node_modules/@mt/core/dist/index.d.ts`. */

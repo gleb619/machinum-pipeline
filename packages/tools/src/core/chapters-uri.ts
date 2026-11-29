@@ -1,6 +1,7 @@
 import { isAbsolute, resolve } from 'node:path'
 import { registry } from '@mt/core'
 import type { ToolContext } from '@mt/core'
+import { URI_WITH_SCHEME } from '../constants.js'
 
 /**
  * Chapter-directory options shared by the chapter tools.
@@ -18,8 +19,6 @@ export interface ChaptersDirOptions {
 
 /** Default chapter-directory alias. */
 export const DEFAULT_CHAPTERS_URI = '@chapters'
-
-const URI_WITH_SCHEME = /^[a-zA-Z][a-zA-Z0-9+\-.]*:\/\//
 
 /**
  * Resolve the chapter directory at invoke time: `chaptersDir` wins, else expand

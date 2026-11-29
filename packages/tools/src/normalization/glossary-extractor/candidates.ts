@@ -1,4 +1,5 @@
 import { BRACKET_TERM_MAX_WORDS, GLOSSARY_ALWAYS_CAP_MIN_COUNT, GLOSSARY_MIN_COUNT } from '@mt/core'
+import { BRACKET, MULTI, SINGLE } from '../../constants.js'
 import {
   CONCEPT_WORDS,
   ITEM_WORDS,
@@ -51,11 +52,6 @@ export function slugify(term: string): string {
     .replace(/^-+|-+$/g, '')
   return s === '' ? 'term' : s
 }
-
-const BRACKET = /\[([^[\]\n]{2,60})\]/g
-const MULTI =
-  /\b[A-Z][a-z]+(?:[-'][A-Z][a-z]+)*(?:\s+(?:(?:of(?:\s+the)?|de|von|van|la|le)\s+)?[A-Z][a-z]+(?:[-'][A-Z][a-z]+)*){1,3}/g
-const SINGLE = /\b[A-Z][a-z]{2,}\b/g
 
 function isSentenceStart(line: string, index: number): boolean {
   const before = line.slice(0, index).replace(/["'(\[*_\s]+$/u, '')

@@ -21,6 +21,7 @@ export function disposeAgentRuntimes(): void {
   runtimes.clear()
 }
 
+// constants-allow: typed with a module-local type
 const MODES: readonly AgentMode[] = ['assist', 'book']
 
 function readMode(args: Record<string, unknown>): AgentMode {

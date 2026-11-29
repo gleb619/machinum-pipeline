@@ -1,10 +1,9 @@
 import { category, defineTool, emitEvent, itemArg, itemOf, metaArg, tool, withMeta } from '@mt/core'
 import type { AroundInterceptor, Tool, ToolContext } from '@mt/core'
+import { SUMMARY_FIELDS } from '../constants.js'
 
 /** Longest commit message {@link gitMessageCreator} produces (a git subject line). */
 export const COMMIT_MESSAGE_MAX_LENGTH = 100
-
-const SUMMARY_FIELDS = ['title', 'summary', 'heading', 'name', 'id'] as const
 
 function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim()

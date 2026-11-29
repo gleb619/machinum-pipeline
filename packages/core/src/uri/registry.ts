@@ -587,6 +587,7 @@ export class UriRegistry {
  * copy and the Runner answers "No source registered". The symbol is process-global on purpose;
  * the class surface is identical in both copies.
  */
+// constants-allow: value derived from runtime/module state
 const REGISTRY_KEY = Symbol.for('mt.uriRegistry')
 const shared = globalThis as typeof globalThis & { [REGISTRY_KEY]?: UriRegistry }
 export const registry: UriRegistry = shared[REGISTRY_KEY] ?? new UriRegistry()

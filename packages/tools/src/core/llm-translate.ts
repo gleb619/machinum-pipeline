@@ -1,4 +1,5 @@
 import { annotate, category, tool, useCase } from '@mt/core'
+import { DESCRIPTION } from '../constants.js'
 import type { TranslateInput, TranslateOutput, TranslateTextOptions } from './translate-text.js'
 import {
   type TranslateToolLike,
@@ -8,9 +9,6 @@ import {
 
 export type LlmTranslateInput = TranslateInput
 export type LlmTranslateOutput = TranslateOutput
-
-const DESCRIPTION =
-  'Translates text with an LLM using overridable prompt templates (translate.system / translate.user).'
 
 /**
  * Direct-to-LLM translation gate (no router `/api/translate`). Same shared

@@ -9,6 +9,7 @@ import remarkParse from 'remark-parse'
 import remarkStringify from 'remark-stringify'
 import type { Options as StringifyOptions } from 'remark-stringify'
 import { unified } from 'unified'
+import { SKIP_TYPES } from '../constants.js'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -41,8 +42,6 @@ export function remarkWrapProse(options: { width: number; mode: WrapMode }) {
     visit(tree, options, false)
   }
 }
-
-const SKIP_TYPES = new Set(['link', 'inlineCode', 'code', 'heading', 'table', 'tableCell'])
 
 function visit(
   node: Nodes | RootContent,

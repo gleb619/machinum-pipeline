@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { PI_AGENT_PACKAGE, PI_AI_PACKAGE } from '../constants.js'
 import { resolveAgentConfig } from './config.js'
 import { buildSystemPrompt } from './prompt.js'
 import { createAgentTools } from './tools.js'
@@ -13,9 +14,6 @@ import type {
   PiSession,
   PiSessionEvent,
 } from './types.js'
-
-const PI_AGENT_PACKAGE: string = '@mariozechner/pi-coding-agent'
-const PI_AI_PACKAGE: string = '@mariozechner/pi-ai'
 
 /** Load Pi lazily so `@mt/core` works when the optional dependencies are absent. */
 export async function loadPiModules(): Promise<PiModules> {

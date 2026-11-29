@@ -6,6 +6,16 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync, inflateRawSync } from 'node:zlib'
 import { createConsoleLogger, tmpPathFor } from '@mt/core'
+import {
+  GO_ARCH,
+  TAR_BLOCK,
+  VLT_INSTALL_HINT,
+  VLT_REPO,
+  VLT_STATIC_BUILD_HINT,
+  ZIP_CENTRAL_HEADER,
+  ZIP_EOCD,
+  ZIP_LOCAL_HEADER,
+} from './constants.js'
 
 const logger = createConsoleLogger()
 
@@ -25,17 +35,6 @@ const logger = createConsoleLogger()
  */
 
 export const VLT_REF_PREFIX = 'vlt:'
-
-const VLT_REPO = 'ladzaretti/vlt-cli'
-const VLT_INSTALL_HINT =
-  'vlt binary not found. Install it with `mt vault vlt-install`, or run: ' +
-  'curl -sSL https://raw.githubusercontent.com/ladzaretti/vlt-cli/main/install.sh | bash'
-
-const VLT_STATIC_BUILD_HINT =
-  'Build a static binary instead: ' +
-  'docker run --rm -v ~/.mt/bin:/out golang:1.24 bash -c ' +
-  "'git clone --depth 1 https://github.com/ladzaretti/vlt-cli /src && cd /src && " +
-  "CGO_ENABLED=0 make build && cp bin/vlt bin/vltd /out/'"
 
 type Env = Record<string, string | undefined>
 
@@ -167,8 +166,6 @@ export async function resolveVltValue(value: string, env: Env = process.env): Pr
   if (!binary) throw new Error(VLT_INSTALL_HINT)
   return runVltShow(binary, name)
 }
-
-const GO_ARCH: Record<string, string> = { x64: 'amd64', arm64: 'arm64', ia32: '386' }
 
 interface GithubAsset {
   name: string
@@ -314,11 +311,6 @@ async function downloadAsset(url: string): Promise<Buffer> {
   if (buf.length === 0) throw new Error('vlt install: downloaded asset is empty')
   return buf
 }
-
-const TAR_BLOCK = 512
-const ZIP_LOCAL_HEADER = 0x04034b50
-const ZIP_CENTRAL_HEADER = 0x02014b50
-const ZIP_EOCD = 0x06054b50
 
 /** Extract `vlt`/`vltd` from a release archive (tar.gz or zip). Stdlib only. */
 function extractBinaries(assetName: string, archive: Buffer): Array<[string, Buffer]> {

@@ -292,3 +292,5 @@ packages/webui/
 ## Running
 
 `pnpm dev --filter=@mt/webui` (Nitro hot reload), `pnpm build --filter=@mt/webui` (tsc -> `dist/standalone.js`), or `mt serve [--detach]` from the single-file binary.
+
+Static module-level values live in [`server/constants.ts`](structure.md#per-package-constantsts); poll intervals, limits and route patterns belong there.

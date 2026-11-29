@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { SECRET_REF_PREFIXES } from '../constants.js'
 import { isKeepassRef, keepassSignature, resolveKeepassValue } from './keepass.js'
 import { isStoreRef, resolveSecretValue, secretsSignature } from './secrets.js'
 import { VLT_REF_PREFIX, resolveVltValueSync } from './vlt.js'
@@ -56,8 +57,6 @@ export function vaultSignature(paths: string[]): string {
     })
     .join('|')}|kp:${keepassSignature()}|emb:${secretsSignature()}`
 }
-
-const SECRET_REF_PREFIXES = ['vlt:', 'keepass:', 'secrets:']
 
 /** Key values must be secret refs; plaintext is rejected (same rule as core). */
 function isSecretRef(value: string): boolean {

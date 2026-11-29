@@ -15,6 +15,7 @@ import {
   useCase,
   writeMasterKeyFile,
 } from '@mt/core'
+import { SOURCE_LABEL } from '../constants.js'
 
 type Env = NodeJS.ProcessEnv
 
@@ -128,14 +129,6 @@ export async function ensureProjectMasterKey(
   }
   await writeMasterKeyFile(path)
   return { status: 'created', path }
-}
-
-const SOURCE_LABEL: Record<string, string> = {
-  env: 'MT_SECRETS_PASSWORD',
-  'env-file': 'MT_SECRETS_PASSWORD_FILE',
-  project: 'project master.key',
-  user: 'user master.key',
-  default: 'built-in default (obfuscation only, public password)',
 }
 
 export async function masterKeyStatusCommand(env: Env): Promise<void> {

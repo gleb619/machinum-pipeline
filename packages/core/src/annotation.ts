@@ -1,3 +1,4 @@
+import { CATEGORY_PATTERN } from './constants.js'
 import type {
   AnnotationFactories,
   AnnotationKindFactory,
@@ -7,6 +8,7 @@ import type {
   CategoryFactory,
   IdAnnotation,
 } from './types.js'
+
 /**
  * Runtime annotations — one common mechanism, four sealed kinds.
  *
@@ -46,7 +48,6 @@ export const ANNOTATION_KEY: unique symbol = Symbol.for('mt.annotation')
 
 const attached = new WeakMap<object, readonly Annotation[]>()
 const registry: AnnotationRecord[] = []
-const CATEGORY_PATTERN = Object.freeze(/^[a-z][a-z0-9-]*$/)
 
 function freezeSpec(spec: AnnotationSpec | undefined): {
   name?: string

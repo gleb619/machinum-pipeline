@@ -1,3 +1,4 @@
+import { MIN_PASSPHRASE_LENGTH, SUPPLIED_KEY_SALT } from '../constants.js'
 import type {
   AddSecretKeyOptions,
   GenerateSecretKeyOptions,
@@ -66,9 +67,6 @@ export async function generateSecretKey(
   })
   return { path, kid, active }
 }
-
-const SUPPLIED_KEY_SALT = 'mt-secrets-v3-supplied-key:'
-const MIN_PASSPHRASE_LENGTH = 12
 
 /**
  * Turn user-supplied encryption-key text into 32 bytes. Accepted: 64 hex characters, or

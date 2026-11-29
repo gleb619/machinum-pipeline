@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { registry } from '@mt/core'
 import type { ToolContext } from '@mt/core'
+import { DEFAULT_STATS_FILE, DEFAULT_STATS_URI, URI_WITH_SCHEME } from '../constants.js'
 import type { StatsArtifact } from './chapter-stats.js'
 
 /** Stats artefact location options shared by the split and quality tools. */
@@ -22,10 +23,6 @@ export function readStats(path: string, owner = 'split'): StatsArtifact {
   }
   return stats
 }
-
-const DEFAULT_STATS_URI = '@schema'
-const DEFAULT_STATS_FILE = 'stats.json'
-const URI_WITH_SCHEME = /^[a-zA-Z][a-zA-Z0-9+\-.]*:\/\//
 
 function withStatsFile(dir: string, statsFile: string): string {
   const name = basename(dir)

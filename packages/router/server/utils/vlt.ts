@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { constants, accessSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { VLT_INSTALL_HINT } from '../constants.js'
 
 /**
  * Router-local vlt backend. Deliberate duplicate of `packages/core/src/vlt.ts`
@@ -18,10 +19,6 @@ import { join } from 'node:path'
  */
 
 export const VLT_REF_PREFIX = 'vlt:'
-
-const VLT_INSTALL_HINT =
-  'vlt binary not found. Install it with `mt vault vlt-install`, or run: ' +
-  'curl -sSL https://raw.githubusercontent.com/ladzaretti/vlt-cli/main/install.sh | bash'
 
 type Env = Record<string, string | undefined>
 

@@ -1,5 +1,6 @@
 import { chapterSelection } from '@mt/core'
 import type { ToolContext } from '@mt/core'
+import { TRANSLATE_BODY_SETTINGS, TRANSLATE_BUDGET_SETTINGS } from '../../constants.js'
 import { estimateReasoningReserve } from '../../core/chunk-processor.js'
 import { readCtx, resolveLlmConfigFromCtx } from '../../core/llm-config.js'
 
@@ -64,12 +65,8 @@ export interface TranslateBodyConfig {
   terms?: boolean
 }
 
-const TRANSLATE_BODY_SETTINGS = 'translate.body'
-
 /** RU-text approximation of one LLM token, used to convert char budgets into token budgets. */
 export const TRANSLATE_CHARS_PER_TOKEN = 3.5
-
-const TRANSLATE_BUDGET_SETTINGS = 'translate.budget'
 
 /** Default `translate.budget.maxChars`: model context expressed in RU chars. */
 export const DEFAULT_TRANSLATE_BUDGET_MAX_CHARS = 12000

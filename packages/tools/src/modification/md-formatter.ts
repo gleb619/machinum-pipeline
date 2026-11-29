@@ -16,6 +16,7 @@ import type { Options as StringifyOptions } from 'remark-stringify'
 /** Variable holding per-exchange `FormatOptions` overrides. */
 export const VAR_MD_FORMAT_OPTIONS = 'mdFormatOptions'
 
+import { WIDTH_MAX, WIDTH_MIN } from '../constants.js'
 import {
   DEFAULT_EXCLUDES,
   type OrderedListStyle,
@@ -74,15 +75,13 @@ export interface MdFormatterOutput {
 // Defaults
 // ---------------------------------------------------------------------------
 
+// constants-allow: typed with a module-local type
 const DEFAULT_OPTIONS: Required<FormatOptions> = {
   width: 100,
   wrapMode: 'preserve',
   orderedList: 'ascending',
   excludes: [...DEFAULT_EXCLUDES],
 }
-
-const WIDTH_MIN = 80
-const WIDTH_MAX = 120
 
 // ---------------------------------------------------------------------------
 // Helpers

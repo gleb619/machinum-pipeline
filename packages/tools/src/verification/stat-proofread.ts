@@ -17,6 +17,7 @@ import {
   MIN_CYRILLIC_RATIO,
   WORD_CHAR_CLASS,
 } from '@mt/core'
+import { LATIN, LETTER } from '../constants.js'
 import type { Glossary, TermMatcher } from '../normalization/term-tagger.js'
 import { compileTermMatcher } from '../normalization/term-tagger.js'
 import { resolveTunedNum } from '../resolve-constants.js'
@@ -74,9 +75,8 @@ export interface StatProofreadOptions {
 // Helpers
 // ---------------------------------------------------------------------------
 
+// constants-allow: name collides with a different constants.ts export
 const CYRILLIC = /[\u0400-\u04FF]/g
-const LATIN = /[a-zA-Z]/g
-const LETTER = /\p{L}/gu
 
 function count(re: RegExp, s: string): number {
   return s.match(re)?.length ?? 0

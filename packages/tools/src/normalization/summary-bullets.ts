@@ -1,8 +1,8 @@
+import { SUMMARY_MAX_BODY_RATIO } from '../constants.js'
 import { chapterBodyOf } from './chapter-stats.js'
 import { splitSentences } from './heuristic-summary.js'
 
 /** R6: a summary longer than this share of its chapter is a silent whole-chapter copy. */
-const SUMMARY_MAX_BODY_RATIO = 0.25
 
 function wordsOf(text: string): number {
   return text.split(/\s+/).filter(Boolean).length

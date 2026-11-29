@@ -2,6 +2,18 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { atomicWriteFile, readMtConfig } from '@mt/core'
 import { type H3Event, defineEventHandler, readBody, setResponseStatus } from 'h3'
+import {
+  DRAWER_SIZES,
+  KEEP_ALIVE_TABS,
+  MAX_EXPLORER_EXPANDED,
+  MAX_EXPLORER_PATH_LENGTH,
+  MAX_OPEN_TABS,
+  MAX_SPLIT,
+  MIN_SPLIT,
+  MODES,
+  VIEWS,
+  VIEW_MODES,
+} from '../../../constants.js'
 import { serveRootOf } from '../../../utils/sync-root.js'
 
 /**
@@ -15,31 +27,6 @@ import { serveRootOf } from '../../../utils/sync-root.js'
  * The route mirrors the client field rules from `components/lib/ui-settings.ts`; the two lists
  * must stay in sync.
  */
-
-const MODES = ['editor', 'split', 'flow'] as const
-const VIEWS = [
-  'explorer',
-  'pipelines',
-  'runs',
-  'router',
-  'workers',
-  'settings',
-  'info',
-  'tools',
-  'waypoints',
-  'filters',
-  'annotations',
-  'lab',
-  'vault',
-  'skill',
-  'mcp',
-] as const
-const MIN_SPLIT = 25
-const MAX_SPLIT = 75
-const VIEW_MODES = ['pretty', 'diff', 'raw'] as const
-const DRAWER_SIZES = ['sm', 'md', 'xl'] as const
-const KEEP_ALIVE_TABS = { min: 1, max: 20 } as const
-const MAX_OPEN_TABS = { min: 0, max: 100 } as const
 
 type Mode = (typeof MODES)[number]
 type View = (typeof VIEWS)[number]
@@ -64,10 +51,6 @@ interface UiPatch {
   }
   policies?: Record<string, unknown>
 }
-
-/** Explorer persistence cap: expanded dirs beyond this are dropped, not rejected. */
-const MAX_EXPLORER_EXPANDED = 200
-const MAX_EXPLORER_PATH_LENGTH = 512
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

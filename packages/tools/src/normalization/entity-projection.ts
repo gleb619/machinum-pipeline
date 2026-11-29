@@ -8,6 +8,7 @@ import {
   variableArg,
   withItem,
 } from '@mt/core'
+import { JSON_WIDTH, ORGANISATION, VERSION } from '../constants.js'
 import { appendMdOutput } from '../core/md-outputs.js'
 import { chapterNumberOf } from './glossary-extractor.js'
 import { compileTermMatcher, countTerms } from './term-tagger.js'
@@ -23,12 +24,8 @@ import type { Glossary, GlossaryTermType } from './term-tagger.js'
 export type EntityKind = 'character' | 'place' | 'organisation' | 'asset' | 'other'
 
 /** Book-wide kind order of `entities.json` (then `-count`, then code-point name). */
+// constants-allow: typed with a module-local type
 const KIND_ORDER: readonly EntityKind[] = ['character', 'place', 'organisation', 'asset', 'other']
-
-/** A glossary `term` is an organisation only when the model described it as one. */
-const ORGANISATION = /organi[sz]ation|authority|company|agency|crew/i
-
-const VERSION = 1
 
 /**
  * One projected entity. Named `ProjectedEntity` (not `NerEntity`) because the root barrel
@@ -166,9 +163,6 @@ export function projectEntities(
 
   return { entities, chapters: chapterEntities, dropped }
 }
-
-/** The repo formatter (Biome) wraps JSON at 100 columns. */
-const JSON_WIDTH = 100
 
 /**
  * Numeric array in the repo formatter's shape: `JSON.stringify` always breaks it one value per

@@ -9,6 +9,7 @@ import type { RunState } from '../types.js'
 /**
  * Valid state transitions.
  */
+// constants-allow: typed with a module-local type
 const TRANSITIONS: Record<RunState, RunState[]> = {
   pending: ['running'],
   running: ['checkpoint', 'done', 'failed', 'paused'],

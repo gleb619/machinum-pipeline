@@ -1,9 +1,9 @@
 import { category, emitEvent, itemOf, useCase } from '@mt/core'
 import type { Exchange, ParsedUri, Target, TargetContext } from '@mt/core'
+import { LIFECYCLE_TYPES } from './constants.js'
 import { registerWaypointPair } from './registration.js'
 
 /** Lifecycle names are reserved for the Runner — an emit channel must not shadow one. */
-const LIFECYCLE_TYPES = new Set(['started', 'step-done', 'paused', 'resumed', 'done', 'failed'])
 
 /** Shape of the payload published on the bus. */
 export type EmitPayload = 'item' | 'items' | 'envelope' | 'meta'

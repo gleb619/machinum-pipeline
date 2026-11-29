@@ -1,5 +1,19 @@
 import type { Exchange, ParsedUri, RetryPolicy, Target, TargetContext } from '@mt/core'
 import { category, itemOf, parseRetryAfterMs, useCase, withRetry } from '@mt/core'
+import {
+  ALLOWED_CONTENT_TYPES,
+  ALLOWED_METHODS,
+  CONTROL_PARAMS,
+  DEFAULT_BACKOFF_MS,
+  DEFAULT_MAX_BACKOFF_MS,
+  DEFAULT_RETRIES,
+  DEFAULT_TIMEOUT_MS,
+  ENV_NAME_PATTERN,
+  HEADER_NAME_PATTERN,
+  HEADER_PARAM_PREFIX,
+  MASKED,
+  SECRET_QUERY_KEY_PATTERN,
+} from './constants.js'
 import { parseBoolean, parseNonNegativeInt, parsePositiveInt } from './parse-options.js'
 import { registerWaypointPair } from './registration.js'
 
@@ -27,42 +41,13 @@ import { registerWaypointPair } from './registration.js'
  */
 
 /** Default per-request timeout in ms. */
-const DEFAULT_TIMEOUT_MS = 30_000
-/** Default number of retries for network errors, 429 and 5xx. */
-const DEFAULT_RETRIES = 3
-/** Base backoff in ms — doubled per attempt (`exp` strategy). */
-const DEFAULT_BACKOFF_MS = 100
-/** Ceiling for a single wait (computed backoff or `Retry-After`). */
-const DEFAULT_MAX_BACKOFF_MS = 30_000
 
-/** Verbs the target may send. Body-less verbs are rejected at parse time. */
-const ALLOWED_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'] as const
 type HttpTargetMethod = (typeof ALLOWED_METHODS)[number]
 
-/** Body shapes the target may send. */
-const ALLOWED_CONTENT_TYPES = ['json', 'item', 'text'] as const
 type HttpTargetContentType = (typeof ALLOWED_CONTENT_TYPES)[number]
 
-/** Query parameters the target consumes itself — never forwarded to the server. */
-const CONTROL_PARAMS = new Set(['method', 'bearer', 'timeoutMs', 'retries', 'batch', 'contentType'])
-
-/** Prefix of the static extra-header parameters (`header.X-Foo=bar`). */
-const HEADER_PARAM_PREFIX = 'header.'
-
-/** Shape of an environment variable name — the canonical `bearer=` reference. */
-const ENV_NAME_PATTERN = /^[A-Z_][A-Z0-9_]*$/
-
-/** RFC 7230 token characters — the legal characters in a header name. */
-const HEADER_NAME_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/
-
-/** Replacement written over every masked value. */
-const MASKED = '***'
-
-/** Query keys whose value is a credential and must never reach a log line. */
-const SECRET_QUERY_KEY_PATTERN =
-  /(?:^|_)(?:api_?keys?|tokens?|secrets?|passwords?|passwd|credentials?|auth|authorization|bearer|access_key|client_secret|signature|sig|keys?)(?:_|$)/i
-
 /** Free-form values that look like a credential and must never reach a log line. */
+// constants-allow: typed with a module-local type
 const CREDENTIAL_VALUE_PATTERNS: readonly RegExp[] = [
   /\bsk-[A-Za-z0-9_-]{8,}\b/,
   /^(?:Bearer|Basic|Digest)\s+\S+/i,

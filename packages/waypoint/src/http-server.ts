@@ -10,6 +10,12 @@ import {
 } from '@mt/core'
 import type { Exchange, ExchangeInput, RunEvent, Source } from '@mt/core'
 import type { ParsedUri } from '@mt/core'
+import {
+  DEFAULT_MAX_BODY_BYTES,
+  DEFAULT_MAX_BUFFER,
+  MIRRORED_LIFECYCLE_TYPES,
+  RETRY_AFTER_SECONDS,
+} from './constants.js'
 import { parseSizeOption } from './parse-options.js'
 import { registerWaypointPair } from './registration.js'
 
@@ -35,14 +41,6 @@ import { registerWaypointPair } from './registration.js'
  *   - `http://host:port/path?query`  (legacy)
  *   - `hs://host:port/path?query`    ("http server" shorthand)
  */
-const DEFAULT_MAX_BODY_BYTES = 1024 * 1024
-const DEFAULT_MAX_BUFFER = 1000
-
-/** Lifecycle events mirrored from the run event log to `/events` subscribers. */
-const MIRRORED_LIFECYCLE_TYPES = new Set(['paused', 'resumed', 'done', 'failed'])
-
-/** Seconds a producer should wait before retrying a 503 (buffer full). */
-const RETRY_AFTER_SECONDS = 1
 
 function normalizeIngestPath(path: string): string {
   if (path === '' || path === '/') return '/'

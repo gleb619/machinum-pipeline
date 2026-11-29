@@ -1,3 +1,4 @@
+import { SENTENCE_END } from '../constants.js'
 import type { LanguageToolMatch, NormalizedIssue } from './languagetool.js'
 
 /**
@@ -60,8 +61,6 @@ function splitParagraphSpans(text: string): Span[] {
 
   return spans
 }
-
-const SENTENCE_END = /[.!?](?:\s|$)/g
 
 /** Sentence spans inside `[from, to)`; the terminator (and its trailing space) stays. */
 function splitSentenceSpans(text: string, from: number, to: number): Span[] {

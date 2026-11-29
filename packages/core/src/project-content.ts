@@ -1,6 +1,7 @@
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { chapterHeadingNumber } from './chapters.js'
+import { CHAPTER_FILE_RE } from './constants.js'
 import { Chapter } from './types/domain.js'
 
 /**
@@ -238,10 +239,6 @@ async function locateBook(projectRoot: string, requested: string): Promise<Locat
     `Book not found: ${requested} (looked for ${looked}, and no chapters under ${requested})`,
   )
 }
-
-// -- Chapters ----------------------------------------------------------------
-
-const CHAPTER_FILE_RE = /^chapter[-_ ]?(\d+)(?:[._-]([a-z]{2,3}))?\.md$/i
 
 /** Chapter summary lines: title + identity, no bodies. */
 async function listBookChapters(

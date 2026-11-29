@@ -1,4 +1,5 @@
 import { extname, isAbsolute, relative, resolve } from 'node:path'
+import { MODULE_EXTENSIONS, RESERVED_KEYS } from './constants.js'
 import { FILTER_NAME_PATTERN } from './filter-uri.js'
 import { filters, resolveFilter } from './filters.js'
 import { importPipelineModule } from './module-loader.js'
@@ -32,9 +33,9 @@ export type { ConfiguredBuiltinFilter, ConfiguredFilter, ConfiguredModuleFilter 
  * Two projects loaded in one process therefore cannot see each other's filters.
  */
 
-const RESERVED_KEYS = new Set(['kind', 'use', 'from', 'describe'])
-const MODULE_EXTENSIONS = new Set(['.ts', '.mts', '.cts', '.js', '.mjs', '.cjs'])
+// constants-allow: value derived from runtime/module state
 const APPLIES_TO = new Set<FilterAppliesTo>(['number', 'string', 'exchange'])
+// constants-allow: value derived from runtime/module state
 const PARAM_TYPES = new Set<FilterParamSpec['type']>(['string', 'number', 'boolean', 'range'])
 
 function configError(detail: string): Error {

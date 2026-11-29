@@ -16,6 +16,7 @@ import {
 import type { Exchange, ToolContext } from '@mt/core'
 import matter from 'gray-matter'
 
+import { ATX_HEADING_RE, FENCE_RE } from '../constants.js'
 import { VAR_MD_OUTPUTS, mdOutputEmitter } from '../core/md-outputs.js'
 import { withDeclaredArgs } from './composable-args.js'
 
@@ -98,9 +99,6 @@ export function parseCsvRows(code: string): string[][] {
 export function formatCsv(rows: string[][]): string {
   return rows.map((row) => row.join(',')).join('\n')
 }
-
-const ATX_HEADING_RE = /^#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/
-const FENCE_RE = /^[ \t]*(`{3,}|~{3,})/
 
 /**
  * Rewrite body ATX headings as bold text. schema-doc sections are H2, so an

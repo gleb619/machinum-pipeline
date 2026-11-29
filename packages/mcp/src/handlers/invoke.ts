@@ -16,6 +16,7 @@ import {
   loadGlobalContext,
   toExchange,
 } from '@mt/core'
+import { BUILTIN_TOOLS_PACKAGE } from '../constants.js'
 import type { ToolMatch, ToolResolution } from './types.js'
 import { errorMessage, isPipeline, isTool, toolsOf } from './util.js'
 
@@ -24,7 +25,6 @@ import { errorMessage, isPipeline, isTool, toolsOf } from './util.js'
  * `@mt/mcp` does not depend on `@mt/tools` — the import is resolved at runtime
  * and skipped when the package is not installed.
  */
-const BUILTIN_TOOLS_PACKAGE = '@mt/tools'
 
 /** Scan the tool steps of every pipeline declared in `mt.json`. */
 async function findDeclaredTools(

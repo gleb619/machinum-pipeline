@@ -32,3 +32,9 @@ Adding a target for a single writer would widen the public URI surface without b
 - [git](waypoint/git.md) — `git://` worktree vs in-place modes, scoped commit, `?onNoGit=`, slot holes
 - [aliases](waypoint/aliases.md) — `md://` dir mode, adding a scheme, URI/scheme aliases, tests
 - [wp-index](waypoint/wp-index.md) — WP index (scheme catalogue), structure ladder, `defineWaypoint`
+
+## Constants
+
+Static module-level values live in [`src/constants.ts`](structure.md#per-package-constantsts).
+`LIFECYCLE_TYPES` is shared by `emit.ts` and `events.ts`; `MIRRORED_LIFECYCLE_TYPES` remains a
+separate narrower set in `http-server.ts`.

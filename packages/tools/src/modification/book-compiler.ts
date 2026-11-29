@@ -14,6 +14,7 @@ import {
   wrap,
 } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
+import { FNV64_MASK, FNV64_OFFSET, FNV64_PRIME } from '../constants.js'
 import { readNumber as finiteNumber } from '../core/values.js'
 import { readChapterDoc, termsOfBody, toChapterBody } from './chapter-doc.js'
 import type { ChapterBodyInput, ChapterDoc } from './chapter-doc.js'
@@ -63,10 +64,6 @@ export type BookCompilerInput = BookCompilerOptions | ChapterInput[] | ChapterIn
 
 /** Variable carrying the compiled book document (TOC + warnings) to the `book://` target. */
 export const VAR_BOOK = 'book'
-
-const FNV64_OFFSET = 0xcbf29ce484222325n
-const FNV64_PRIME = 0x100000001b3n
-const FNV64_MASK = 0xffffffffffffffffn
 
 /** 64-bit FNV-1a hash, hex encoded. */
 function fnv1a64(text: string): string {

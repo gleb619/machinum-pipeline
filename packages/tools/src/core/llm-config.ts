@@ -89,6 +89,7 @@ export const DEFAULT_ROUTER_URL = 'http://localhost:7777'
 export const DEFAULT_RETRY: RetryPolicy = { max: 3, backoffMs: 1000, strategy: 'exp' }
 export const DEFAULT_TIMEOUT_MS = 120_000
 
+// constants-allow: typed with a module-local type
 const DEFAULT_MODEL: Record<LlmProvider, string> = {
   router: 'openai/gpt-4o-mini',
   openrouter: 'openai/gpt-4o-mini',
@@ -98,6 +99,7 @@ const DEFAULT_MODEL: Record<LlmProvider, string> = {
   custom: 'openai/gpt-4o-mini',
 }
 
+// constants-allow: typed with a module-local type
 const DEFAULT_BASE_URL: Partial<Record<LlmProvider, string>> = {
   openrouter: 'https://openrouter.ai/api/v1',
   openai: 'https://api.openai.com/v1',

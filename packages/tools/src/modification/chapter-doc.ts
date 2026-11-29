@@ -26,6 +26,7 @@ import type {
 } from '@mt/core'
 import matter from 'gray-matter'
 
+import { DOC_BOOK_ID, DOC_CHAPTER_ID } from '../constants.js'
 import { VAR_MD_OUTPUTS, appendMdOutput } from '../core/md-outputs.js'
 import { toReportedTerms } from '../normalization/translation-prompt.js'
 import { serializeFrontmatter } from './chapter-doc-frontmatter.js'
@@ -57,9 +58,6 @@ export interface ChapterDoc {
 
 /** Body content accepted by tools: markdown, domain chapter, or tree/body view. */
 export type ChapterBodyInput = string | Chapter | ChapterNode | ChapterBody
-
-const DOC_CHAPTER_ID = 'chapter-doc'
-const DOC_BOOK_ID = 'chapter-doc'
 
 /** Chapter docs have no chunk layer: the whole body is a single chunk so `---` lines stay plain lines. */
 function chapterDocChunks(text: string): string[] {

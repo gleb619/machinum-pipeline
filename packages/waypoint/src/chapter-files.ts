@@ -2,10 +2,10 @@ import { mkdirSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { atomicWriteFile } from '@mt/core'
+import { CHAPTER_FILE_RE, CHAPTER_KEY_RE } from './constants.js'
 import { walkFiles } from './file-walk.js'
 
 /** Chapter file base names look like `chapter42.md`. */
-const CHAPTER_FILE_RE = /^chapter(\d+)\.md$/i
 
 /**
  * File name of the chapter with the given number, or of the given routing key
@@ -104,12 +104,6 @@ export function assertChapterNum(chapterNum: unknown, label: string): asserts ch
     )
   }
 }
-
-/**
- * Safe single path segment for the legacy `meta.chapter` routing key
- * (`chapter1-counts.md`). Separators and `..` would escape the target root.
- */
-const CHAPTER_KEY_RE = /^[\p{L}\p{N}_-]+$/u
 
 /**
  * Validate a legacy `meta.chapter` routing key. A number is held to the same

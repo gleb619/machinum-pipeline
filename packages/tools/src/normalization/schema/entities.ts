@@ -80,6 +80,7 @@ function mergeEntities(lists: readonly SchemaEntity[][]): SchemaEntity[] {
   return merged.slice(0, MAX_ENTITIES)
 }
 
+// constants-allow: typed with a module-local type
 const SPEC: ExtractorSpec<SchemaEntity[]> = {
   key: 'entities',
   defaults: () => ({

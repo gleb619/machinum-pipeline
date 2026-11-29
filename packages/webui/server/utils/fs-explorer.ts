@@ -2,6 +2,7 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { normalizeSyncPath } from '@mt/core'
 import { type H3Event, setResponseStatus } from 'h3'
+import { EXCLUDED_SEGMENTS } from '../constants.js'
 import { PathOutsideRootError, resolveInsideRoot } from './resolve-inside-root.js'
 
 /**
@@ -18,8 +19,6 @@ export const MAX_TREE_ENTRIES = 500
 
 /** Largest file body served to the viewer; longer files arrive cut with `truncated: true`. */
 export const MAX_FILE_BYTES = 256 * 1024
-
-const EXCLUDED_SEGMENTS = new Set(['.git', 'node_modules', '.pnpm-store'])
 
 /** Route-level failure with an HTTP status; anything else propagates as a 500. */
 export class FsExplorerError extends Error {

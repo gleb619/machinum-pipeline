@@ -11,6 +11,7 @@ import {
   withItem,
 } from '@mt/core'
 import type { Exchange, Tool } from '@mt/core'
+import { PINNABLE_MODEL_SOURCES } from '../constants.js'
 import { type LlmClient, createLlmClient } from './llm-client.js'
 import {
   type LlmConfigLayer,
@@ -151,12 +152,6 @@ function pinnedClient(
     },
   }
 }
-
-/**
- * Sources of a resolved model that leave the sticky pin in charge: nothing above the preset
- * defaults chose a model, so `candidates` own it.
- */
-const PINNABLE_MODEL_SOURCES = new Set(['preset-defaults', 'default'])
 
 /**
  * Build an `openrouterPool` gate: like `openrouterFree`, but the first call pins ONE free model

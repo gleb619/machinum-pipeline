@@ -12,6 +12,7 @@ import {
 import type { Exchange } from '@mt/core'
 import { exField } from './fields.js'
 
+import { KNOWN_INDELINABLES, SIBILANT_RE, VELAR_SIBILANT_RE } from '../constants.js'
 import { atomicWriteFile, ensureParentDir } from '../core/fs-write.js'
 import { readGlossaryFile, serializeGlossary } from './glossary-extractor.js'
 import type { Glossary, GlossaryTerm } from './term-tagger.js'
@@ -46,6 +47,7 @@ export interface RuGrammar {
   endings: RuEndings
 }
 
+// constants-allow: typed with a module-local type
 const F_1_A_ENDINGS: RuEndings = {
   nominative: { singular: 'а', plural: 'ы' },
   genitive: { singular: 'ы', plural: '' },
@@ -55,6 +57,7 @@ const F_1_A_ENDINGS: RuEndings = {
   prepositional: { singular: 'е', plural: 'ах' },
 }
 
+// constants-allow: typed with a module-local type
 const F_1_YA_ENDINGS: RuEndings = {
   nominative: { singular: 'я', plural: 'и' },
   genitive: { singular: 'и', plural: '' },
@@ -64,6 +67,7 @@ const F_1_YA_ENDINGS: RuEndings = {
   prepositional: { singular: 'е', plural: 'ях' },
 }
 
+// constants-allow: typed with a module-local type
 const M_2_HARD_ENDINGS: RuEndings = {
   nominative: { singular: '', plural: 'ы' },
   genitive: { singular: 'а', plural: 'ов' },
@@ -73,6 +77,7 @@ const M_2_HARD_ENDINGS: RuEndings = {
   prepositional: { singular: 'е', plural: 'ах' },
 }
 
+// constants-allow: typed with a module-local type
 const M_2_SOFT_ENDINGS: RuEndings = {
   nominative: { singular: 'ь', plural: 'и' },
   genitive: { singular: 'я', plural: 'ей' },
@@ -82,6 +87,7 @@ const M_2_SOFT_ENDINGS: RuEndings = {
   prepositional: { singular: 'е', plural: 'ях' },
 }
 
+// constants-allow: typed with a module-local type
 const N_2_O_ENDINGS: RuEndings = {
   nominative: { singular: 'о', plural: 'а' },
   genitive: { singular: 'а', plural: '' },
@@ -91,6 +97,7 @@ const N_2_O_ENDINGS: RuEndings = {
   prepositional: { singular: 'е', plural: 'ах' },
 }
 
+// constants-allow: typed with a module-local type
 const N_2_E_ENDINGS: RuEndings = {
   nominative: { singular: 'е', plural: 'я' },
   genitive: { singular: 'я', plural: 'ей' },
@@ -100,6 +107,7 @@ const N_2_E_ENDINGS: RuEndings = {
   prepositional: { singular: 'е', plural: 'ях' },
 }
 
+// constants-allow: typed with a module-local type
 const N_2_IE_ENDINGS: RuEndings = {
   nominative: { singular: 'ие', plural: 'ия' },
   genitive: { singular: 'ия', plural: 'ий' },
@@ -109,6 +117,7 @@ const N_2_IE_ENDINGS: RuEndings = {
   prepositional: { singular: 'ии', plural: 'иях' },
 }
 
+// constants-allow: typed with a module-local type
 const F_3_ENDINGS: RuEndings = {
   nominative: { singular: 'ь', plural: 'и' },
   genitive: { singular: 'и', plural: 'ей' },
@@ -118,6 +127,7 @@ const F_3_ENDINGS: RuEndings = {
   prepositional: { singular: 'и', plural: 'ях' },
 }
 
+// constants-allow: typed with a module-local type
 const INDECLINABLE_ENDINGS: RuEndings = {
   nominative: { singular: '', plural: '' },
   genitive: { singular: '', plural: '' },
@@ -126,23 +136,6 @@ const INDECLINABLE_ENDINGS: RuEndings = {
   instrumental: { singular: '', plural: '' },
   prepositional: { singular: '', plural: '' },
 }
-
-/** Common borrowed/indeclinable words ending in a vowel. */
-const KNOWN_INDELINABLES = new Set([
-  'пальто',
-  'кафе',
-  'кино',
-  'метро',
-  'такси',
-  'шоссе',
-  'бюро',
-  'жюри',
-  'пенсне',
-  'какао',
-])
-
-const VELAR_SIBILANT_RE = /[кгхжчшщц]$/
-const SIBILANT_RE = /[жчшщц]$/
 
 function mapEndings(stem: string, endings: RuEndings): RuEndings {
   const velarSibilant = VELAR_SIBILANT_RE.test(stem)
@@ -278,6 +271,7 @@ export interface RuGrammarReport {
   issues: RuGrammarIssue[]
 }
 
+// constants-allow: name collides with a different constants.ts export
 const WORD_RE = /[a-zA-Zа-яёА-ЯЁ]+/gu
 
 function extractWords(text: string): string[] {

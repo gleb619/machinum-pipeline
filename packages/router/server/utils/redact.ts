@@ -1,3 +1,12 @@
+import {
+  BEARER,
+  KEEPASS_REF,
+  MASK,
+  MIN_SECRET_LENGTH,
+  SECRET_REF,
+  SK_KEY,
+  VLT_REF,
+} from '../constants.js'
 import { getRouterConfig } from './router-config.js'
 import { effectiveApiKeys, effectiveUpstreamSpecs } from './vault-upstreams.js'
 
@@ -6,15 +15,6 @@ import { effectiveApiKeys, effectiveUpstreamSpecs } from './vault-upstreams.js'
  * values (env, code, vault, router token) are replaced literally; unknown credentials are caught by
  * generic patterns (`Bearer <token>`, `sk-...`).
  */
-
-const MASK = '***'
-const MIN_SECRET_LENGTH = 4
-const BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]{6,}/gi
-const SK_KEY = /\bsk-[A-Za-z0-9_-]{6,}/g
-// Vault secret refs are not secrets themselves, but they name the secret — scrub them too.
-const VLT_REF = /\bvlt:[A-Za-z0-9._-]+/g
-const KEEPASS_REF = /\bkeepass:(?:\/\/)?[^\s,;]+/g
-const SECRET_REF = /\bsecrets:(?:\/\/)?[^\s,;]+/g
 
 function knownSecrets(): string[] {
   const secrets = new Set<string>()

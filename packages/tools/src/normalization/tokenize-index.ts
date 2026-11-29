@@ -1,3 +1,5 @@
+import { WORD } from '../constants.js'
+
 /**
  * Shared word tokenizer and stopword list for the offline text tools (T147, T423).
  *
@@ -5,9 +7,6 @@
  * agree on what a word is, so the regex, the lowercasing and the built-in stopword list live
  * here and every caller imports them. Pure and dependency-free.
  */
-
-/** Unicode word token: letters/digits, apostrophes kept inside a word. */
-const WORD = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu
 
 /** Built-in stopwords: English + Russian function words. */
 export const INDEX_STOPWORDS: ReadonlySet<string> = new Set(

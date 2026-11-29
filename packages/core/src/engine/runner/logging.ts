@@ -63,6 +63,7 @@ function writeLog(
 }
 
 /** Severity order used by {@link RunLogLevel}; `silent` sits past every emitted level. */
+// constants-allow: typed with a module-local type
 const RUN_LOG_RANK: Readonly<Record<RunLogLevel, number>> = {
   debug: 0,
   info: 1,

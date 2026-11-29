@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+import { STEP_CHECKPOINT_TYPES } from '../../constants.js'
 import { publishBusEvent } from '../../event-bus.js'
 import {
   type MetricsRecorder,
@@ -45,7 +46,6 @@ import { applyEnvDefaults } from './streams-helpers.js'
 import type { EnvelopeStream } from './types.js'
 
 /** Step kinds that get their own flat checkpoint child (the nesting steps own nested nodes). */
-const STEP_CHECKPOINT_TYPES = new Set(['source', 'tool', 'flatmap', 'tap', 'filter', 'target'])
 
 /** One tracked open target, with the cursor state a durable commit may clamp. */
 interface OpenTarget {

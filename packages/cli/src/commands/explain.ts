@@ -11,6 +11,7 @@ import type {
 // URI schemes must be registered here: core's explanation resolves them, but the webui deliberately
 // does not import @mt/waypoint, so nothing else registers them for the CLI.
 import '@mt/waypoint'
+import { CREDENTIAL_PATTERN } from '../constants.js'
 // Side effect: registers the builtin `@mt/filters` set before `loadGlobalContext()`.
 import '../utils/filters-config.js'
 
@@ -207,8 +208,6 @@ function formatRetry(retry: RetryPolicy): string {
   const cap = retry.maxBackoffMs !== undefined ? `, maxBackoffMs=${retry.maxBackoffMs}` : ''
   return `${retry.strategy}(max=${retry.max}, backoffMs=${retry.backoffMs}${cap})`
 }
-
-const CREDENTIAL_PATTERN = /(?:key|token|secret|password|passwd|credential|auth)/i
 
 /** Render non-secret env defaults; a value that looks like a credential is replaced by its key. */
 function formatEnvDefaults(envDefaults: Record<string, string>): string {

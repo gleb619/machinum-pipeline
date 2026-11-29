@@ -1,6 +1,7 @@
 import { type Server, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { type H3Error, type H3Event, createApp, createRouter, toNodeListener } from 'h3'
+import { BUILTIN_ROUTER_PATHS } from './constants.js'
 import auth from './middleware/auth.js'
 import rateLimit from './middleware/rate-limit.js'
 import { startLogRotation } from './plugins/log-rotation.js'
@@ -37,17 +38,6 @@ export interface RouterHandle {
   mock: boolean
   close(): Promise<void>
 }
-
-/** Router routes built into `mt serve`; `/api/health` intentionally belongs to the admin API. */
-const BUILTIN_ROUTER_PATHS = [
-  '/api/chat/completions',
-  '/api/translate',
-  '/api/pool',
-  '/api/models',
-  '/api/dashboard',
-  '/api/logs',
-  '/api/router/health',
-] as const
 
 /** True when a request path belongs to the router API mounted inside `mt serve`. */
 export function isRouterApiPath(path: string): boolean {

@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { HISTORY_LIMIT } from './constants.js'
 import { log } from './logging.js'
 
 /**
@@ -28,9 +29,6 @@ export interface BusEvent {
  * logged and never reaches the publisher.
  */
 export type BusEventListener = (event: BusEvent) => void | Promise<void>
-
-/** Events kept per channel — a late subscriber still sees what was published. */
-const HISTORY_LIMIT = 100
 
 /** One subscriber of a channel. */
 interface Subscriber {

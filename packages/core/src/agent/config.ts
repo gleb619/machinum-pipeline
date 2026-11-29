@@ -1,3 +1,4 @@
+import { PROVIDER_DEFAULT_BASE_URL, PROVIDER_DEFAULT_MODEL } from '../constants.js'
 import type { VaultEntry } from '../types/vault.js'
 import { loadVault } from '../vault.js'
 import type { AgentConfigOptions, PiAgentModel, ResolvedAgentConfig } from './types.js'
@@ -14,21 +15,6 @@ export class AgentConfigError extends Error {
     super(message)
     this.name = 'AgentConfigError'
   }
-}
-
-const PROVIDER_DEFAULT_MODEL: Record<string, string> = {
-  ollama: 'deepseek-v4.1-flash:cloud',
-  openrouter: 'openai/gpt-4o-mini',
-  openai: 'gpt-4o-mini',
-  anthropic: 'claude-haiku-4-5',
-  router: 'openai/gpt-4o-mini',
-  custom: 'gpt-4o-mini',
-}
-
-const PROVIDER_DEFAULT_BASE_URL: Record<string, string> = {
-  openrouter: 'https://openrouter.ai/api/v1',
-  openai: 'https://api.openai.com/v1',
-  anthropic: 'https://api.anthropic.com',
 }
 
 function nonEmpty(value: string | undefined): string | undefined {

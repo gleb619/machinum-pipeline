@@ -358,7 +358,8 @@ export {
   stripSeparators,
   whitespaceStrategy,
 } from './text-split.js'
-export * from './constants.js'
+
+export * from './constants-public.js'
 
 export type { TokenCountFn } from './text-split.js'
 export {

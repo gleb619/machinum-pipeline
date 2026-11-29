@@ -9,6 +9,7 @@ import {
 
 const logger = createConsoleLogger()
 
+// constants-allow: per-command help block stays in its command file
 const USAGE = `Usage: mt remote sync [--push|--pull] [--dry-run] [--prune] [--force] [--watch]
                        [--url <url>] [--token-ref <ENV_OR_REF>] [--run <runId>]
                        [--allow-version-mismatch]

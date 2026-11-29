@@ -11,6 +11,7 @@ import {
 } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { DECORATIVE_LINE_RE, MAX_TITLE_LINE_LENGTH } from '@mt/core'
+import { CLOUDFLARE_EMAIL, CONTROL, INVISIBLE, ODD_SPACES, USELESS } from '../constants.js'
 
 export interface TextNormalizerOptions {
   /** Drop lines made only of decorative symbols (`***`, `~~~`, `---`, ...). Default: true. */
@@ -26,18 +27,6 @@ export interface TextNormalizerOptions {
   /** Dedupe adjacent repeated chapter-title lines. Default: false. */
   dedupeTitleLines?: boolean
 }
-
-/** Zero-width / invisible formatting characters. */
-const INVISIBLE = /[­᠎​-‏‪-‮⁠-⁤﻿]/g
-/** Control characters except tab and newline (handled separately). */
-// biome-ignore lint/suspicious/noControlCharactersInRegex: stripping control chars is the point
-const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g
-/** Exotic unicode spaces (NBSP, en/em/thin space, ideographic space ...). */
-const ODD_SPACES = /[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000\t]/g
-/** Stray symbols with no place in prose. */
-const USELESS = /[*~^■-◿★☆※♦❖✽✦✧]+/g
-/** Common Cloudflare email-obfuscation placeholder. */
-const CLOUDFLARE_EMAIL = /\[\s*email\s+protected\s*\]/i
 
 function unifyQuotes(line: string): string {
   return line.replace(/[“”„‟«»″]/g, '"').replace(/[‘’‚‛′ʼ]/g, "'")

@@ -1,3 +1,4 @@
+import { DEFAULT_ON_ERROR, DEFAULT_RETRY } from '../constants.js'
 import { itemOf } from '../exchange.js'
 import { parseFilterUri } from '../filter-uri.js'
 import { tryResolveFilter } from '../filters.js'
@@ -49,8 +50,6 @@ import {
 /**
  * Default retry configuration
  */
-const DEFAULT_RETRY = { max: 3, backoffMs: 1000, strategy: 'exp' as const }
-const DEFAULT_ON_ERROR: 'fail-run' | 'skip-item' | 'dead-letter' = 'fail-run'
 
 /**
  * DSL builder for defining a pipeline.

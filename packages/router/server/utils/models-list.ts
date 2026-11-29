@@ -1,3 +1,4 @@
+import { CACHE_TTL_MS, LIVE_TIMEOUT_MS } from '../constants.js'
 import { DEFAULT_UPSTREAM, type Upstream, type UpstreamRegistry } from './upstream.js'
 
 /**
@@ -16,8 +17,6 @@ export interface ModelEntry {
 /** Alias that always routes to OpenRouter's free pool. */
 export const FREE_ALIAS = 'openrouter/free'
 
-const CACHE_TTL_MS = 60_000
-const LIVE_TIMEOUT_MS = 2_000
 const cache = new Map<string, { at: number; ids: string[] }>()
 
 export function clearModelsCache(): void {

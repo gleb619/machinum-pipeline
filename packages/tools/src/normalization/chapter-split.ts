@@ -381,6 +381,7 @@ export interface ChapterFrontmatterParts {
   body: string
 }
 
+// constants-allow: name collides with a different constants.ts export
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/
 
 /**

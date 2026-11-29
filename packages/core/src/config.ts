@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { loadConfiguredFilters } from './configured-filters.js'
+import { SAFE_PROJECT_ID } from './constants.js'
 import type { ErrorPolicy, RetryStrategy } from './contexts.js'
 import { formatLogLine } from './logging.js'
 import type { GlobalContext, MtConfig, RemoteSyncConfig, RetryPolicy, Settings } from './types.js'
@@ -276,8 +277,6 @@ function readConfigFileSync(
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
-
-const SAFE_PROJECT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 
 /**
  * Validate the `remote` section after parsing/merging. A malformed sync scope must fail

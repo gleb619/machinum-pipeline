@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type ToolContext, createExchange, defineStage, getVariable, itemOf } from '@mt/core'
 import { spellCheckDocument } from 'cspell-lib'
+import { LEAK_CITATION, LEAK_LINE, LEAK_TAG } from '../constants.js'
 import { countTextTokens } from '../normalization/token-counter.js'
 import { chapterValidator, forbiddenCharDetector, typoFinder } from './chapter-validator.js'
 import { runToolStages } from './stage-chain.js'
@@ -40,6 +41,7 @@ export type QualityReason =
   | 'quotes'
   | 'tokens'
 
+// constants-allow: typed with a module-local type
 const REASON_ORDER: readonly QualityReason[] = [
   'typos',
   'forbidden',
@@ -233,10 +235,6 @@ export async function findTypos(text: string, ctx?: ToolContext): Promise<string
   }
   return spellCheck(text)
 }
-
-const LEAK_LINE = /^(?:TL;DR|Translator'?s? note|Source:|https?:\/\/)/i
-const LEAK_TAG = /<[a-z]+>/
-const LEAK_CITATION = /\[\d+\]/
 
 /** Lines carrying metadata, translator notes, URLs or HTML-ish markup. */
 export function leakLines(text: string): number {

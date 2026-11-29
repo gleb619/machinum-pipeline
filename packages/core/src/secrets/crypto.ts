@@ -1,4 +1,12 @@
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto'
+import {
+  SECRET_AAD_PREFIX,
+  SECRET_KDF_N,
+  SECRET_KDF_P,
+  SECRET_KDF_R,
+  SECRET_MAXMEM,
+  STORE_VERSION,
+} from '../constants.js'
 
 /**
  * Store format v3 (keyring, envelope encryption): the master password (scrypt) unlocks a
@@ -13,13 +21,8 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:
  * Errors name the path and entry only — never a password, encryption key or secret value.
  */
 
+// constants-allow: value derived from runtime/module state
 const KEYRING_AAD = Buffer.from('mt-secrets-v3-keyring', 'ascii')
-const SECRET_AAD_PREFIX = 'mt-secrets-v3-secret'
-const STORE_VERSION = 3
-const SECRET_KDF_N = 16384
-const SECRET_KDF_R = 8
-const SECRET_KDF_P = 1
-const SECRET_MAXMEM = 64 * 1024 * 1024
 
 export interface KeyRecord {
   /** base64 256-bit encryption key */

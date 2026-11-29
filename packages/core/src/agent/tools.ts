@@ -26,6 +26,7 @@ interface ToolSpec {
   parameters: (type: PiTypeBuilder) => unknown
 }
 
+// constants-allow: typed with a module-local type
 const SPECS: readonly ToolSpec[] = [
   {
     name: 'mt_init',

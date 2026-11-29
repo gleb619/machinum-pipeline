@@ -16,6 +16,7 @@ import { get_encoding } from 'tiktoken'
 export const VAR_TOKEN_COUNT = 'tokenCount'
 export const VAR_TOKEN_COUNTS = 'tokenCounts'
 
+// constants-allow: value derived from runtime/module state
 const ENCODING = TOKEN_ENCODING
 
 type Encoder = ReturnType<typeof get_encoding>

@@ -15,6 +15,7 @@ import {
   wrap,
 } from '@mt/core'
 import type { ComposableTool, Exchange, Tool, ToolContext } from '@mt/core'
+import { PARAGRAPH_MEMO_MAX_ENTRIES } from '../constants.js'
 import type { ChunkModeOptions } from '../core/chunk-processor.js'
 import { resolveProcessLlm } from '../core/llm-install.js'
 import type { LruCache } from '../core/lru-cache.js'
@@ -358,9 +359,6 @@ export interface ParagraphTranslatorOptions extends ChunkModeOptions {
    */
   concurrency?: number
 }
-
-/** Max entries kept in the per-tool paragraph memo (LRU eviction). */
-const PARAGRAPH_MEMO_MAX_ENTRIES = 512
 
 function paragraphMemoKey(
   req: TranslateInput,

@@ -1,9 +1,8 @@
 import { defineEventHandler } from 'h3'
+import { LIMITED_PATHS } from '../constants.js'
 import { clientIdFrom } from '../utils/client-id.js'
 import { getDailyCost } from '../utils/cost-tracker.js'
 import { getRouterConfig } from '../utils/router-config.js'
-
-const LIMITED_PATHS = new Set(['/api/chat/completions', '/api/translate'])
 
 export default defineEventHandler(async (event) => {
   const path = event.path.split('?')[0] ?? ''

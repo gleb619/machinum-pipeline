@@ -1,10 +1,9 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { isSecretRef, readMtConfig, resolveSecretValue } from '@mt/core'
 import { resolveKeepassValue, resolveVltValue } from '@mt/plugins'
+import { BEARER, LOOPBACK } from '../constants.js'
 
 type Env = Record<string, string | undefined>
-
-const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i
 
 /** True for `localhost`, `127.0.0.0/8`, `::1` and `[::1]`. */
 export function isLoopbackHost(host: string): boolean {
@@ -25,8 +24,6 @@ export function assertSafeServeBind(host: string, token: string | undefined): vo
     ].join(' '),
   )
 }
-
-const BEARER = /^Bearer\s+(.+)$/i
 
 /**
  * Constant-time bearer comparison. Both sides are SHA-256 digested first, so the

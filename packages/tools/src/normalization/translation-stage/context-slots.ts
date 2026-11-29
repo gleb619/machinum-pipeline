@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import type { ToolContext } from '@mt/core'
+import { GLOSSARY_BLOCK_HEADER } from '../../constants.js'
 import { parseGlossary } from '../glossary-extractor.js'
 import { GLOSSARY_INDEX_FILE, readGlossaryIndex, renderPriorTerms } from '../glossary-index.js'
 import { countTextTokens } from '../token-counter.js'
@@ -76,8 +77,6 @@ async function loadPriorTerms(chaptersDir: string, chapter: number): Promise<str
   const index = readGlossaryIndex(join(chaptersDir, GLOSSARY_INDEX_FILE))
   return index === undefined ? '' : renderPriorTerms(index, chapter)
 }
-
-const GLOSSARY_BLOCK_HEADER = 'Glossary (translate these terms exactly as given, never alter them):'
 
 /**
  * Accounting rendering of the glossary slot: one `term = ru` line per pinned term, a bare

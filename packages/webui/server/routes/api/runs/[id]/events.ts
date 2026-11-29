@@ -12,8 +12,10 @@ import { readNewLines } from '../../../../utils/read-lines.js'
 import { projectRootFor, runDirOf } from '../../../../utils/run-dir.js'
 import { serveRootOf } from '../../../../utils/sync-root.js'
 import { ingestRunEvents } from '../../../../utils/worker-run-record.js'
+import { MAX_EVENT_BYTES } from '../../../../constants.js'
 
-const MAX_EVENT_BYTES = 5 * 1024 * 1024
+
+
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')

@@ -1,5 +1,6 @@
 import { category, defineTool, itemArg, itemOf, setVariable, tool, variableArg } from '@mt/core'
 import type { Exchange } from '@mt/core'
+import { CAPITALIZED, COMPROMISE_SELECTORS, HONORIFIC, QUOTED } from '../constants.js'
 import { ORG_WORDS, PLACE_WORDS, isCommonWord } from './glossary-lexicon.js'
 import type { NerBackend as CandidateNerBackend, NerCandidate, NerKind } from './ner-candidates.js'
 
@@ -80,19 +81,6 @@ export function createNamedEntityRecognizer(
     },
   }
 }
-
-// --- heuristic backend (always available, no deps) ------------------------------------------
-
-/** Honorific + name: `Dr. Aris Thorne`, `Lady Mara`. */
-const HONORIFIC =
-  /\b(?:Mr|Mrs|Ms|Mx|Dr|Prof|Sir|Dame|Lady|Lord|King|Queen|Prince|Princess|Captain|Sergeant|Master)\.?\s+([A-Z][\p{Ll}]+(?:['’-][\p{Ll}]+)*(?:\s+[A-Z][\p{Ll}]+(?:['’-][\p{Ll}]+)*){0,2})/gu
-
-/** Capitalised word sequence: `Arin Vale`, `Iron Keep`, `Marta`. */
-const CAPITALIZED =
-  /\b[A-Z][\p{Ll}]+(?:['’-][\p{Ll}]+)*(?:(?:\s+(?:of(?:\s+the)?|de|von|van|der|den|la|le)\s+|\s+)[A-Z][\p{Ll}]+(?:['’-][\p{Ll}]+)*){0,3}/gu
-
-/** Quoted name: `"Arin"`, `'Marta'`, `“the Iron Keep”`. */
-const QUOTED = /"([^"\n]{2,40})"|'([^'\n]{2,40})'|“([^”\n]{2,40})”/g
 
 /** True when the match sits inside a `[bracketed]` system message. */
 function insideBrackets(text: string, index: number): boolean {
@@ -186,12 +174,6 @@ interface CompromiseDoc {
     json(options: { offset: true; terms: { offset: true } }): CompromiseMatchJson[]
   }
 }
-
-const COMPROMISE_SELECTORS: Array<[selector: string, type: string]> = [
-  ['#Person+', 'person'],
-  ['#Place+', 'place'],
-  ['#Organization+', 'organization'],
-]
 
 /**
  * `compromise` NLP backend (pure JS, no model files). The library is imported lazily on the

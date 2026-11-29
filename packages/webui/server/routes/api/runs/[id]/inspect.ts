@@ -5,6 +5,8 @@ import type { DebugSnapshot } from '@mt/core/types.js'
 import { createError, defineEventHandler, getQuery, getRouterParam } from 'h3'
 import { projectRootFor, runDirOf } from '../../../../utils/run-dir.js'
 import { readRunTrace } from '../../../../utils/run-trace.js'
+import { LOG_TAIL, LOG_CONTENT_LIMIT } from '../../../../constants.js'
+
 
 /**
  * `GET /api/runs/:id/inspect` — the JSON form of `mt inspect <runId>`.
@@ -14,9 +16,8 @@ import { readRunTrace } from '../../../../utils/run-trace.js'
  * `logs/<stepId>.log` per step and usually no `run.log`, so the tail is merged across both.
  */
 
-const LOG_TAIL = 20
-/** Total body budget the `logFiles[].content` fields may consume (1 MB). */
-const LOG_CONTENT_LIMIT = 1024 * 1024
+
+
 
 interface DeadLetterSummary {
   timestamp: string

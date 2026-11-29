@@ -1,3 +1,4 @@
+import { NAME_PATTERN } from './constants.js'
 import type { ToolArg } from './types.js'
 
 /** Shared configuration for the `ToolArg` smart constructors. */
@@ -25,8 +26,6 @@ export interface VariableArgConfig {
   default?: string
   direction?: 'in' | 'out'
 }
-
-const NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]*$/
 
 function assertDescription(description: string): void {
   if (typeof description !== 'string' || description.trim() === '') {

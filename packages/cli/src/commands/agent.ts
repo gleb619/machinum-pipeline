@@ -2,15 +2,13 @@ import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { annotate, createAgentRuntime, useCase } from '@mt/core'
 import type { AgentEvent, AgentMode, AgentRuntime, AgentRuntimeOptions } from '@mt/core'
+import { OUTPUT_LIMIT, REPL_COMMANDS } from '../constants.js'
 import { createStderrLogger } from './utils/standalone-tool-context.js'
 
+// constants-allow: typed with a module-local type
 const MODES: readonly AgentMode[] = ['assist', 'book']
 
-/** Tool output is a log line, so it is clipped instead of printed in full. */
-const OUTPUT_LIMIT = 500
-
-const REPL_COMMANDS = ['.exit', '.quit']
-
+// constants-allow: per-command help block stays in its command file
 const USAGE = `Usage: mt agent [options]
 
 Run the mt agent over this project (Pi session + mt tools).

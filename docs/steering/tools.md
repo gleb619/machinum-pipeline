@@ -73,3 +73,9 @@ labels and a report cannot be influenced by them.
 - [patterns](tools/patterns.md) — key patterns (incl. staging a tool with `defineStage()`/`wrap()`), tests, dependencies
 - [tl-index](tools/tl-index.md) — TL index (planned-tool spec)
 - [implemented](tools/implemented.md) — implemented tool index (TL201+), eval harness, book-stage tools
+
+## Constants
+
+Static module-level values live in [`src/constants.ts`](structure.md#per-package-constantsts).
+`LanguageTool` defaults and resolved tuning constants already live there; add new shared
+defaults to the matching section instead of declaring them in a tool file.

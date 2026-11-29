@@ -214,6 +214,7 @@ export function applyRelations(glossary: Glossary, relations: GlossaryRelations)
   return { ...glossary, terms }
 }
 
+// constants-allow: typed with a module-local type
 const TYPE_ORDER: GlossaryTermType[] = ['character', 'place', 'item', 'skill', 'term']
 
 /** Sorts the terms by category then name (like the machinum-llm `joinNames`). */

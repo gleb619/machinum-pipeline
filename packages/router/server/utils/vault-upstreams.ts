@@ -28,6 +28,7 @@ export interface VaultUpstreams {
   names: string[]
 }
 
+// constants-allow: typed with a module-local type
 const EMPTY: VaultUpstreams = { openRouterKeys: [], specs: [], names: [] }
 
 function entryKeys(entry: VaultEntry): string[] {

@@ -1,3 +1,14 @@
+import {
+  SEARCH_MAX_FUZZY_CANDIDATES,
+  SEARCH_MAX_FUZZY_MATCHES,
+  SEARCH_MAX_LIMIT,
+  SEARCH_MAX_PREFIX_EXPANSIONS,
+  SEARCH_MAX_TERM_LENGTH,
+  SEARCH_QUERY_STOPWORDS,
+  SEARCH_QUERY_WORD,
+  SEARCH_SNIPPET_LEAD,
+  SEARCH_SNIPPET_WINDOW,
+} from '../constants.js'
 import type { SearchIndex, SearchIndexDocument } from './search-index.js'
 
 /**
@@ -43,34 +54,11 @@ export interface SearchQueryResult {
   docCount: number
 }
 
-const MAX_LIMIT = 200
-const MAX_PREFIX_EXPANSIONS = 32
-const MAX_FUZZY_CANDIDATES = 64
-const MAX_FUZZY_MATCHES = 8
-const MAX_TERM_LENGTH = 24
-const SNIPPET_WINDOW = 160
-const SNIPPET_LEAD = 60
-
-/** Same word shape as the indexer; duplicated because the backend cannot import @mt/tools. */
-const QUERY_WORD = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu
-
-/** Query-side stopwords (the index never stores them). Kept compact on purpose. */
-const QUERY_STOPWORDS = new Set(
-  (
-    'a an and are as at be been but by can could did do does for from had has have he her his how i if in ' +
-    'into is it its just me more most my no not now of on or our out she should so some than that the ' +
-    'their them then there these they this to up us very was we were what when where which who why will ' +
-    'with would you your ' +
-    'а без бы был была были было быть в вас во вот все вы где да для до его ее если есть еще же за из или ' +
-    'им их к как когда кто ли между меня мне много может можно мы на над надо нас не нет ни но ну о об он ' +
-    'она они от по под при с сам свое себя со так там тебя тем то того тоже только тот тут ты у уже хотя ' +
-    'чего чем через что чтобы эти этого этой этом этот я'
-  ).split(' '),
-)
-
 /** Lowercased query tokens with stopwords removed. */
 export function tokenizeQuery(text: string): string[] {
-  return (text.toLowerCase().match(QUERY_WORD) ?? []).filter((token) => !QUERY_STOPWORDS.has(token))
+  return (text.toLowerCase().match(SEARCH_QUERY_WORD) ?? []).filter(
+    (token) => !SEARCH_QUERY_STOPWORDS.has(token),
+  )
 }
 
 const trigramsOf = (term: string): string[] => {
@@ -109,7 +97,7 @@ export function damerauLevenshtein(a: string, b: string, max: number): number {
 
 /** Index terms sharing trigrams with the query term, kept only within edit distance 2. */
 function fuzzyMatches(queryTerm: string, trigrams: Record<string, string[]>): string[] {
-  if (queryTerm.length < 3 || queryTerm.length > MAX_TERM_LENGTH) return []
+  if (queryTerm.length < 3 || queryTerm.length > SEARCH_MAX_TERM_LENGTH) return []
   const shared = new Map<string, number>()
   for (const trigram of trigramsOf(queryTerm)) {
     for (const term of trigrams[trigram] ?? []) {
@@ -119,11 +107,11 @@ function fuzzyMatches(queryTerm: string, trigrams: Record<string, string[]>): st
   const candidates = [...shared.entries()]
     .filter(([term]) => Math.abs(term.length - queryTerm.length) <= 2)
     .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
-    .slice(0, MAX_FUZZY_CANDIDATES)
+    .slice(0, SEARCH_MAX_FUZZY_CANDIDATES)
   const matches: string[] = []
   for (const [term] of candidates) {
     if (Number.isFinite(damerauLevenshtein(queryTerm, term, 2))) matches.push(term)
-    if (matches.length >= MAX_FUZZY_MATCHES) break
+    if (matches.length >= SEARCH_MAX_FUZZY_MATCHES) break
   }
   return matches
 }
@@ -142,8 +130,8 @@ function snippetFor(text: string, preferred: readonly string[]): SearchSnippet {
     if (found >= 0 && (at < 0 || found < at)) at = found
   }
   if (at < 0) at = 0
-  const start = Math.max(0, at - SNIPPET_LEAD)
-  const end = Math.min(flat.length, start + SNIPPET_WINDOW)
+  const start = Math.max(0, at - SEARCH_SNIPPET_LEAD)
+  const end = Math.min(flat.length, start + SEARCH_SNIPPET_WINDOW)
   const head = start > 0 ? '…' : ''
   const tail = end < flat.length ? '…' : ''
   const body = flat.slice(start, end)
@@ -196,7 +184,7 @@ function expandTerms(
         if (a.length !== b.length) return a.length - b.length
         return a < b ? -1 : 1
       })
-      .slice(0, MAX_PREFIX_EXPANSIONS)
+      .slice(0, SEARCH_MAX_PREFIX_EXPANSIONS)
     if (ordered.length > 0) {
       expansions.push({ queryTerm, terms: ordered })
       continue
@@ -259,7 +247,7 @@ export function querySearchIndex(
   options: SearchQueryOptions = {},
 ): SearchQueryResult {
   const started = performance.now()
-  const limit = Math.min(MAX_LIMIT, Math.max(1, options.limit ?? 20))
+  const limit = Math.min(SEARCH_MAX_LIMIT, Math.max(1, options.limit ?? 20))
   const offset = Math.max(0, options.offset ?? 0)
   const budgetMs = Math.max(0, options.budgetMs ?? 20)
   const docs = index.documents

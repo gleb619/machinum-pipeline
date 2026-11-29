@@ -1,10 +1,11 @@
+import { CHAPTER_HEADING_RE } from './constants.js'
+
 /**
  * The chapter contract shared by the `chapter://` source and the `@mt/tools` stages.
  * It lives in core because `@mt/waypoint` may not import `@mt/tools`.
  */
 
 /** One chapter heading: `# Chapter N` or `# Глава N`. */
-const CHAPTER_HEADING_RE = /^#\s*(?:Chapter|Глава)\s+(\d+)\b/im
 
 /** Chapter number from a `# Chapter N` / `# Глава N` heading; `undefined` when the document has none. */
 export function chapterHeadingNumber(markdown: string): number | undefined {

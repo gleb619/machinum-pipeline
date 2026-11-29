@@ -18,6 +18,7 @@ import {
 } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import matter from 'gray-matter'
+import { VERSION } from '../constants.js'
 import { DEFAULT_CHAPTERS_URI, resolveChaptersDir } from '../core/chapters-uri.js'
 import { compactArrays } from '../core/json-format.js'
 import { appendMdOutput } from '../core/md-outputs.js'
@@ -70,6 +71,7 @@ export type {
 } from './chapter-signals.js'
 
 /** A hard signal: any chapter tripping one forces the preprocess branch. */
+// constants-allow: typed with a module-local type
 const HARD_REASONS: readonly QualityReason[] = ['forbidden', 'structure', 'leaks']
 
 export interface QualitySummary {
@@ -95,6 +97,7 @@ export interface ChapterQualityFields {
 }
 
 /** Canonical key order of the `quality:` block (deterministic output). */
+// constants-allow: typed with a module-local type
 const QUALITY_FIELD_ORDER: readonly (keyof ChapterQualityFields)[] = [
   'bodyChars',
   'forbidden',
@@ -124,7 +127,6 @@ export interface QualityArtifact {
 /** Variable carrying one chapter's measured row between the two glue stages. */
 export const VAR_CHAPTER_QUALITY = 'chapterQuality'
 
-const VERSION = 1
 const qualityChaptersUri = QUALITY_CHAPTERS_URI || DEFAULT_CHAPTERS_URI
 
 function thresholdsOf(overrides?: Partial<QualityThresholds>): QualityThresholds {

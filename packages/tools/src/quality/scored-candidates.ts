@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { MAX_UNTRANSLATED_SHARE } from '@mt/core'
+import { CYRILLIC, CYRILLIC_WORD, METADATA_RESIDUE, NAME_ENDINGS, VOWELS } from '../constants.js'
 import type { ChapterSource } from '../normalization/schema/doc.js'
 import { validateSummary } from '../normalization/schema/summary.js'
 import type { Glossary } from '../normalization/term-tagger.js'
@@ -115,42 +116,18 @@ export interface PickResult {
   rejected: RejectedCandidate[]
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-const CYRILLIC = /[\u0400-\u04ff]/g
-const CYRILLIC_WORD = /[\u0400-\u04ff]+/gu
+// constants-allow: name collides with a different constants.ts export
 const WORD = /[\p{L}\p{N}]+/gu
-const METADATA_RESIDUE = /<\/?(?:terms|result)\b[^>]*>/i
 
-const VOWELS = new Set([...'аеёиоуыэюя'])
 /**
  * Noun/adjective case endings used by the glossary adherence matcher. Longest first;
  * deliberately no `ия` so a drifting name (`Надия`) does not collapse onto `Надя`.
  */
+// constants-allow: value derived from runtime/module state
 const MATCH_ENDINGS = (
   'ами ями ыми ими ого его ому ему ая яя ое ее ые ие ый ий ой ей ом ем ' +
   'ам ям ах ях ую юю ых их ым им а я у ю е и ы о ь й'
 ).split(' ')
-const NAME_ENDINGS = [
-  'ой',
-  'ей',
-  'ом',
-  'ем',
-  'ам',
-  'ям',
-  'ах',
-  'ях',
-  '',
-  'а',
-  'я',
-  'у',
-  'ю',
-  'е',
-  'и',
-  'ы',
-]
 
 function round6(n: number): number {
   return Math.round(n * 1_000_000) / 1_000_000

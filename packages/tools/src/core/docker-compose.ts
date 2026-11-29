@@ -58,6 +58,7 @@ interface ServicePreset {
   memLimit?: string
 }
 
+// constants-allow: typed with a module-local type
 const SERVICE_PRESETS: Record<DockerComposeService, ServicePreset> = {
   ollama: { image: 'ollama/ollama', port: 11434, volume: 'ollama_data' },
   qdrant: { image: 'qdrant/qdrant', port: 6333, volume: 'qdrant_data' },

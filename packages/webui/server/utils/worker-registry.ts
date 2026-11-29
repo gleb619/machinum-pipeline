@@ -3,6 +3,7 @@ import { appendFile, mkdir, readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { atomicWriteFile } from '@mt/core'
 import type { RunEvent, RunStateData } from '@mt/core'
+import { WORKER_ID } from '../constants.js'
 
 /** Default heartbeat TTL: a worker unheard from this long is `lost`, never silently failed. */
 export const WORKER_HEARTBEAT_TTL_MS = 60_000
@@ -50,8 +51,6 @@ interface WorkerRuntime {
 }
 
 const runtimes = new Map<string, WorkerRuntime>()
-
-const WORKER_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 
 export function isValidWorkerId(id: string): boolean {
   return WORKER_ID.test(id)

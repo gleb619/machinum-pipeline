@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { type WriteStream, createWriteStream, fsync } from 'node:fs'
 import { access, chmod, mkdir, open, readdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { TMP_MARKER } from './constants.js'
 
 /**
  * Atomic file I/O — the hard rule from CLAUDE.md: "File writes are atomic
@@ -11,7 +12,6 @@ import { basename, dirname, join } from 'node:path'
  */
 
 /** Marker prefix for temp siblings of a final path. */
-const TMP_MARKER = '.tmp.'
 
 /**
  * Build a temp path for `filePath`. The temp file is always a sibling so the

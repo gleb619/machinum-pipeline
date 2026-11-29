@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { category, defineTool, itemArg, itemOf, tool, withItem } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
+import { FRONTMATTER, HEADING_LINE, TITLE_LINE } from '../constants.js'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { atomicWriteFile } from '../core/fs-write.js'
 
@@ -28,10 +29,6 @@ export interface CreatePasteChapterTitleOptions extends ChaptersDirOptions {
   /** Log one line per pasted title. Default: true. */
   log?: boolean
 }
-
-const FRONTMATTER = /^---\n[\s\S]*?\n---/
-const TITLE_LINE = /^title:.*$/m
-const HEADING_LINE = /^#[ \t]+.*$/m
 
 /** Rewrites the title in `markdown`; returns the input unchanged when no heading exists. */
 export function pasteTitleIntoChapter(markdown: string, titleRu: string): string {

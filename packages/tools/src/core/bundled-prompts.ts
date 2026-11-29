@@ -3,6 +3,7 @@ import { BUNDLED_PROMPTS } from '../generated/prompts.js'
 /** Name of a prompt shipped inside the package (`summary.system`, `summary.user`, ...). */
 export type BundledPromptName = keyof typeof BUNDLED_PROMPTS
 
+// constants-allow: value derived from runtime/module state
 const PROMPTS: Record<string, string> = BUNDLED_PROMPTS
 
 /**

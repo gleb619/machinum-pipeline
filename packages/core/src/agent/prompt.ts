@@ -1,14 +1,5 @@
+import { MT_TOOLS, TOOL_SUMMARY } from '../constants.js'
 import type { AgentMode, ResolvedAgentConfig } from './types.js'
-
-const TOOL_SUMMARY: Record<string, string> = {
-  mt_init: 'scaffold mt.json, .mt/ and pipelines/ in the project',
-  mt_run: 'run a pipeline file and return its run id/state',
-  mt_explain: 'describe a pipeline file without running it',
-  mt_info: 'show effective project config, vault entries (masked) and recent runs',
-  mt_list: 'list declared pipelines and/or recent runs',
-}
-
-const MT_TOOLS = ['mt_init', 'mt_run', 'mt_explain', 'mt_info', 'mt_list'] as const
 
 /** Tools each mode exposes as mt custom tools. */
 export function agentToolNames(_mode: AgentMode): readonly string[] {

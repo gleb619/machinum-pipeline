@@ -7,6 +7,18 @@
  * `packages/waypoint/dist` exists.
  */
 import type { Lifecycle } from '@mt/core'
+import {
+  WAYPOINT_ALIASES_DOC,
+  WAYPOINT_GIT_DOC,
+  WAYPOINT_INDEX_DOC,
+  WAYPOINT_PIPE01,
+  WAYPOINT_PIPE02,
+  WAYPOINT_PIPE04,
+  WAYPOINT_PIPE05,
+  WAYPOINT_PIPE13,
+  WAYPOINT_REFERENCE_DOC,
+  WAYPOINT_TRANSLATE,
+} from '../constants.js'
 
 export interface WaypointScheme {
   /** Bare scheme without `://`, e.g. `jsonl`. */
@@ -25,17 +37,6 @@ export interface WaypointScheme {
   samples: string[]
 }
 
-const REFERENCE = 'docs/steering/waypoint/reference.md'
-const WP_INDEX = 'docs/steering/waypoint/wp-index.md'
-const GIT_DOC = 'docs/steering/waypoint/git.md'
-const ALIASES_DOC = 'docs/steering/waypoint/aliases.md'
-const PIPE01 = 'samples/sample1-tutorial/pipelines/pipe01-beginning.ts'
-const PIPE02 = 'samples/sample1-tutorial/pipelines/pipe02-waypoints.ts'
-const PIPE04 = 'samples/sample1-tutorial/pipelines/pipe04-forks.ts'
-const PIPE05 = 'samples/sample1-tutorial/pipelines/pipe05-chunks-ladder.ts'
-const PIPE13 = 'samples/sample1-tutorial/pipelines/pipe13-slots.ts'
-const TRANSLATE = 'samples/sample2-practical/pipelines/04-translation.ts'
-
 function buffer(scheme: string, description: string, samples: string[] = []): WaypointScheme {
   return {
     scheme,
@@ -46,7 +47,7 @@ function buffer(scheme: string, description: string, samples: string[] = []): Wa
     target: true,
     description,
     example: `${scheme}://default`,
-    docs: [REFERENCE, WP_INDEX],
+    docs: [WAYPOINT_REFERENCE_DOC, WAYPOINT_INDEX_DOC],
     samples,
   }
 }
@@ -62,8 +63,8 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     description:
       'Child-side views of a batch subflow: group packages, members as single items, or the return channel.',
     example: 'batch://group',
-    docs: [REFERENCE, WP_INDEX],
-    samples: [PIPE01],
+    docs: [WAYPOINT_REFERENCE_DOC, WAYPOINT_INDEX_DOC],
+    samples: [WAYPOINT_PIPE01],
   },
   buffer(
     'batches',
@@ -79,8 +80,8 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     description:
       'Writes the assembled book: book.md plus book.json (TOC and warnings) from the book variable.',
     example: 'book://./out/book',
-    docs: [REFERENCE],
-    samples: [TRANSLATE],
+    docs: [WAYPOINT_REFERENCE_DOC],
+    samples: [WAYPOINT_TRANSLATE],
   },
   {
     scheme: 'chapter',
@@ -92,8 +93,8 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     description:
       'Chapter-typed source and language-folder target (<dir>/<lang>/chapter<N>.md); the source stamps meta.chapterNum.',
     example: 'chapter://./en',
-    docs: [REFERENCE],
-    samples: [TRANSLATE],
+    docs: [WAYPOINT_REFERENCE_DOC],
+    samples: [WAYPOINT_TRANSLATE],
   },
   buffer(
     'chapters',
@@ -109,8 +110,8 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     target: true,
     description: 'Terminal sink: writes every envelope to stdout or stderr immediately.',
     example: 'console://?prefix=[preview] ',
-    docs: [REFERENCE],
-    samples: [PIPE01],
+    docs: [WAYPOINT_REFERENCE_DOC],
+    samples: [WAYPOINT_PIPE01],
   },
   {
     scheme: 'emit',
@@ -122,8 +123,8 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     description:
       'Publishes each envelope as a custom process-bus event; ?payload=item|items|envelope|meta.',
     example: 'emit://chapterReady',
-    docs: [REFERENCE],
-    samples: [PIPE04],
+    docs: [WAYPOINT_REFERENCE_DOC],
+    samples: [WAYPOINT_PIPE04],
   },
   {
     scheme: 'ephemeral',
@@ -134,7 +135,7 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     target: true,
     description: 'Process-local in-memory buffer; the target clears its namespace on open.',
     example: 'ephemeral://default',
-    docs: [REFERENCE, ALIASES_DOC],
+    docs: [WAYPOINT_REFERENCE_DOC, WAYPOINT_ALIASES_DOC],
     samples: [],
   },
   {
@@ -147,8 +148,8 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     description:
       'Source subscribes to a custom or lifecycle bus channel (?only=, ?limit=, ?timeout=); target writes run-scoped lifecycle lines.',
     example: 'events://chapterReady',
-    docs: [REFERENCE],
-    samples: [PIPE04],
+    docs: [WAYPOINT_REFERENCE_DOC],
+    samples: [WAYPOINT_PIPE04],
   },
   {
     scheme: 'git',
@@ -160,8 +161,8 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     description:
       'Git endpoints: worktree mode via ?via=<scheme> or in-place mode via ?inner=<endpoint>, with an optional scoped commit.',
     example: 'git://?via=md&branch=main',
-    docs: [REFERENCE, GIT_DOC],
-    samples: [PIPE13],
+    docs: [WAYPOINT_REFERENCE_DOC, WAYPOINT_GIT_DOC],
+    samples: [WAYPOINT_PIPE13],
   },
   {
     scheme: 'hs',
@@ -172,8 +173,8 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     target: false,
     description: 'Long-lived HTTP POST endpoint that turns each request body into an envelope.',
     example: 'hs://localhost:9877/?count=3',
-    docs: [REFERENCE],
-    samples: [PIPE02],
+    docs: [WAYPOINT_REFERENCE_DOC],
+    samples: [WAYPOINT_PIPE02],
   },
   {
     scheme: 'http',
@@ -185,8 +186,8 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     description:
       'Source listens for HTTP POSTs; target sends one outbound HTTP request per envelope.',
     example: 'http://localhost:9877/',
-    docs: [REFERENCE],
-    samples: [PIPE02],
+    docs: [WAYPOINT_REFERENCE_DOC],
+    samples: [WAYPOINT_PIPE02],
   },
   {
     scheme: 'https',
@@ -197,7 +198,7 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     target: true,
     description: 'Outbound HTTPS client target: one request per envelope.',
     example: 'https://example.com/ingest',
-    docs: [REFERENCE],
+    docs: [WAYPOINT_REFERENCE_DOC],
     samples: [],
   },
   {
@@ -209,8 +210,8 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     target: true,
     description: 'JSONL file source (glob supported) and append-style JSONL target.',
     example: 'jsonl://./input/*.jsonl',
-    docs: [REFERENCE],
-    samples: [PIPE01],
+    docs: [WAYPOINT_REFERENCE_DOC],
+    samples: [WAYPOINT_PIPE01],
   },
   buffer('lines', 'Typed line buffer; ladder rung below paragraphs.'),
   {
@@ -223,8 +224,8 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     description:
       'Markdown file or directory source/target; source ?split= and target ?series=true use registered splitters.',
     example: 'md://./chapters/',
-    docs: [REFERENCE, ALIASES_DOC],
-    samples: [PIPE05],
+    docs: [WAYPOINT_REFERENCE_DOC, WAYPOINT_ALIASES_DOC],
+    samples: [WAYPOINT_PIPE05],
   },
   {
     scheme: 'mem',
@@ -235,10 +236,12 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     target: true,
     description: 'Alias of ephemeral:// for process-local in-memory buffers.',
     example: 'mem://default',
-    docs: [REFERENCE, ALIASES_DOC],
+    docs: [WAYPOINT_REFERENCE_DOC, WAYPOINT_ALIASES_DOC],
     samples: [],
   },
-  buffer('paragraphs', 'Typed paragraph buffer; ladder rung between chunks and lines.', [PIPE05]),
+  buffer('paragraphs', 'Typed paragraph buffer; ladder rung between chunks and lines.', [
+    WAYPOINT_PIPE05,
+  ]),
   {
     scheme: 'range',
     id: 'WT007',
@@ -249,8 +252,8 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     description:
       'Integer generator from <start>..<end> with a ?step= magnitude and derived direction.',
     example: 'range://1..10',
-    docs: [REFERENCE],
-    samples: [PIPE13],
+    docs: [WAYPOINT_REFERENCE_DOC],
+    samples: [WAYPOINT_PIPE13],
   },
   {
     scheme: 'review',
@@ -261,7 +264,7 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     target: true,
     description: 'Glossary pending-proposal review queue written as a markdown worksheet.',
     example: 'review://./out/review.md',
-    docs: [REFERENCE],
+    docs: [WAYPOINT_REFERENCE_DOC],
     samples: [],
   },
   {
@@ -274,7 +277,7 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     description:
       'Per-chapter schema-doc files: source reads chapter<N>.schema.md files, target writes one per chapter.',
     example: 'schema-doc://./docs/',
-    docs: [REFERENCE],
+    docs: [WAYPOINT_REFERENCE_DOC],
     samples: [],
   },
   buffer('tokens', 'Typed token buffer; alternate ladder branch next to words.'),
@@ -287,8 +290,8 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     target: true,
     description: 'Discards everything, like /dev/null.',
     example: 'void://',
-    docs: [REFERENCE],
-    samples: [PIPE01],
+    docs: [WAYPOINT_REFERENCE_DOC],
+    samples: [WAYPOINT_PIPE01],
   },
   buffer('words', 'Typed word buffer; the deepest ladder rung.'),
 ]

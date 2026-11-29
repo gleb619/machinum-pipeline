@@ -108,6 +108,7 @@ async function glossaryFromUri(glossaryUri: string, ctx: ToolContext): Promise<G
   return (await readGlossaryFile(join(chaptersDir, 'glossary.json'))) ?? { terms: [] }
 }
 
+// constants-allow: typed with a module-local type
 const GENDER_LABEL: Record<RuGender, string> = {
   m: 'male',
   f: 'female',

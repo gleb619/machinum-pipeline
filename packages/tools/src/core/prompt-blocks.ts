@@ -1,3 +1,4 @@
+import { PROPERTIES_LINE_RE, XML_ID_RE, XML_RESULT_BLOCK_RE } from '../constants.js'
 import { getDefaultPrompt, renderTemplate } from './llm-prompts.js'
 
 // ---------------------------------------------------------------------------
@@ -62,10 +63,6 @@ export class StructuredReplyParseError extends Error {
     this.name = 'StructuredReplyParseError'
   }
 }
-
-const XML_RESULT_BLOCK_RE = /<result>([\s\S]*?)<\/result>/g
-const XML_ID_RE = /<id>\s*(\d+)\s*<\/id>/
-const PROPERTIES_LINE_RE = /^(\d+)\s*=(.*)$/
 
 /** Removes reasoning blocks, XML declarations and code fences around a model reply. */
 function stripReplyNoise(reply: string): string {

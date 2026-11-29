@@ -8,6 +8,7 @@
 
 import { basename, extname, isAbsolute, relative, resolve } from 'node:path'
 import { readMtConfig } from './config.js'
+import { BINDING_KEYS, MODULE_EXTENSIONS } from './constants.js'
 import { RAW_PIPELINE } from './dsl/pipeline-utils.js'
 import { importPipelineModule } from './module-loader.js'
 import { DEFAULT_SLOT, type SlotTemplateOptions, applyTemplates, canBindTemplate } from './slots.js'
@@ -37,9 +38,6 @@ export interface SlotBindings {
   readonly defaultSlot: string
   readonly bindings: readonly LoadedSlotBinding[]
 }
-
-const MODULE_EXTENSIONS = new Set(['.ts', '.mts', '.cts', '.js', '.mjs', '.cjs'])
-const BINDING_KEYS = new Set(['from', 'pipelines', 'exclude', 'enabled'])
 
 /** Looks like a pipeline without materializing a builder's `.steps` (which rejects holes). */
 interface PipelineShaped {

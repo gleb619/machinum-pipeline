@@ -5,6 +5,7 @@
 
 export type StateName = 'running' | 'paused' | 'done' | 'failed' | 'pending'
 
+// constants-allow: typed with a module-local type
 const STATE_ANSI: Readonly<Record<StateName, string>> = {
   running: '92',
   paused: '93',
@@ -13,6 +14,7 @@ const STATE_ANSI: Readonly<Record<StateName, string>> = {
   pending: '90',
 }
 
+// constants-allow: typed with a module-local type
 const DEFAULT_STATE: StateName = 'pending'
 
 /** SGR parameters for a state; unknown states are dim (`90`). */

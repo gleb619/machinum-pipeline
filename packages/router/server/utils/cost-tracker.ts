@@ -1,5 +1,6 @@
 import { appendFile, mkdir, readFile, readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { LOG_DATE_RE } from '../constants.js'
 import { ANONYMOUS_CLIENT } from './client-id.js'
 import { redact, redactError } from './redact.js'
 import { getRouterConfig } from './router-config.js'
@@ -25,8 +26,6 @@ export interface DailyUsage {
   /** Per-client totals (client id -> calls/cost); never contains keys. */
   clients: Record<string, { calls: number; cost: number }>
 }
-
-const LOG_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 /**
  * Reject anything but a real `YYYY-MM-DD` calendar day. `getLogPath` builds a filesystem path from

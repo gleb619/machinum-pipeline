@@ -22,6 +22,7 @@ import {
   setResponseStatus,
   toNodeListener,
 } from 'h3'
+import { MIME } from './constants.js'
 import agentAbortRoute from './routes/api/agent/sessions/[id]/abort.js'
 import agentEventsRoute from './routes/api/agent/sessions/[id]/events.js'
 import agentPromptRoute from './routes/api/agent/sessions/[id]/prompt.js'
@@ -111,23 +112,6 @@ export interface BackendHandle {
   port: number
   url: string
   close(): Promise<void>
-}
-
-const MIME: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.webmanifest': 'application/manifest+json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.ico': 'image/x-icon',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.map': 'application/json',
-  '.txt': 'text/plain; charset=utf-8',
 }
 
 type UiLookup = (urlPath: string) => string | undefined

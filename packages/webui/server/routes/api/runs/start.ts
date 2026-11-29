@@ -447,6 +447,7 @@ async function dispatchToWorker(
 }
 
 /** Every level accepted by `RunnerOptions.logLevel`. */
+// constants-allow: typed with a module-local type
 const RUN_LOG_LEVELS: readonly RunLogLevel[] = ['debug', 'info', 'warn', 'error', 'silent']
 
 /**

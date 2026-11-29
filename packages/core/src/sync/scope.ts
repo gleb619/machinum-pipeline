@@ -3,6 +3,7 @@ import type { Dirent } from 'node:fs'
 import { lstat, readFile, readdir } from 'node:fs/promises'
 import { basename, isAbsolute, join, posix, resolve } from 'node:path'
 import { DEFAULT_MT_CONFIG, readMtConfig } from '../config.js'
+import { CODE_EXTENSIONS, RESOLVE_EXTENSIONS, SAFE_PROJECT_ID } from '../constants.js'
 import type { SyncOutputScopeOptions, SyncScopeOptions } from '../types.js'
 
 /** Default source scope: every pipeline module plus the project config. */
@@ -43,10 +44,6 @@ export const MAX_REQUEST_BYTES = 64 * 1024 * 1024
 
 /** A single mirrored project may occupy at most this much space. */
 export const MAX_PROJECT_BYTES = 500 * 1024 * 1024
-
-const CODE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts']
-const RESOLVE_EXTENSIONS = [...CODE_EXTENSIONS, '.json']
-const SAFE_PROJECT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 
 function normalizePattern(pattern: string): string {
   return pattern.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '')

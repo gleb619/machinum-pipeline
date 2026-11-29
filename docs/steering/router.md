@@ -298,3 +298,5 @@ node packages/router/.output/server/index.mjs  # Run built output
 
 `mt router` takes no `--token` flag: the router token comes from `MT_ROUTER_TOKEN` only. Binding to a
 non-loopback host without that token is refused before the socket opens.
+
+Static module-level values live in [`server/constants.ts`](structure.md#per-package-constantsts); ports, timeouts, rate-limit windows and header names belong there.

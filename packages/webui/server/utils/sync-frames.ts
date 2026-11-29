@@ -1,7 +1,6 @@
 import type { IncomingMessage } from 'node:http'
 import { MAX_REQUEST_BYTES } from '@mt/core'
-
-const MAX_HEADER_BYTES = 64 * 1024
+import { MAX_HEADER_BYTES } from '../constants.js'
 
 export interface SyncFrameHeader {
   path: string

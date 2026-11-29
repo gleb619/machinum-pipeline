@@ -1,3 +1,4 @@
+import { LOCATIVE, PROPER } from '../constants.js'
 import { ORG_WORDS, PLACE_WORDS, isCommonWord } from './glossary-lexicon.js'
 import type { GlossaryChapter } from './term-tagger.js'
 import { mapProse } from './term-tagger.js'
@@ -32,13 +33,6 @@ export interface NerBackend {
   /** Extracts the entity candidates of a corpus. */
   extract(chapters: GlossaryChapter[]): NerCandidate[] | Promise<NerCandidate[]>
 }
-
-/** Capitalised word sequence: `Arin Vale`, `Iron Keep`, `Marta`. */
-const PROPER = /\b[A-Z][\p{Ll}]+(?:['’-][\p{Ll}]+)*(?:\s+[A-Z][\p{Ll}]+(?:['’-][\p{Ll}]+)*){0,3}/gu
-
-/** Locative phrase: `into the Iron Keep`, `at Kiln`. */
-const LOCATIVE =
-  /\b(?:in|into|inside|at|from|near|toward|towards|outside|behind|beyond|across|through|around|along|beside|within)\s+(?:the\s+|a\s+|an\s+)?([A-Z][\p{Ll}]+(?:['’-][\p{Ll}]+)*(?:\s+[A-Z][\p{Ll}]+(?:['’-][\p{Ll}]+)*){0,2})/gu
 
 /** True when the match sits inside a `[bracketed]` system message. */
 function insideBrackets(text: string, index: number): boolean {

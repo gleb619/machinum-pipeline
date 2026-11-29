@@ -1,6 +1,7 @@
 import { Readable } from 'node:stream'
 
 import { createError, defineEventHandler, getHeader, readBody, sendStream } from 'h3'
+import { MOCK_RESPONSE } from '../../../constants.js'
 import { isMockMode } from '../../../plugins/mock-mode.js'
 import { clientIdFrom } from '../../../utils/client-id.js'
 import { logCall } from '../../../utils/cost-tracker.js'
@@ -15,22 +16,6 @@ function toNodeReadable(stream: ReadableStream<any> | null): Readable {
   }
   // @ts-expect-error - Node.js stream type incompatibility
   return Readable.fromWeb(stream)
-}
-
-const MOCK_RESPONSE = {
-  id: 'mock-1',
-  choices: [
-    {
-      message: {
-        role: 'assistant' as const,
-        content: 'Mock response from Mt Router',
-      },
-    },
-  ],
-  usage: {
-    prompt_tokens: 0,
-    completion_tokens: 0,
-  },
 }
 
 interface OpenRouterResponse {

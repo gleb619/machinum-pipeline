@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { atomicWriteFile } from '@mt/core'
 import { defineEventHandler, getMethod, readBody, setResponseHeader } from 'h3'
+import { MAX_SOURCE_BYTES } from '../../../constants.js'
 import {
   DeclaredPipelineError,
   resolveDeclaredPipeline,
@@ -8,7 +9,6 @@ import {
 } from '../../../utils/declared-pipeline.js'
 
 /** Largest accepted editor buffer. Keeps a runaway request from filling the project disk. */
-const MAX_SOURCE_BYTES = 2 * 1024 * 1024
 
 interface SaveSourceBody {
   text?: unknown

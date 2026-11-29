@@ -9,6 +9,7 @@ export type PartialRetryPolicy = {
   maxBackoffMs?: number
 }
 
+// constants-allow: typed with a module-local type
 const STRATEGIES: readonly RetryStrategy[] = ['fixed', 'linear', 'exp']
 
 /** Ceiling used when a policy declares no `maxBackoffMs`. */

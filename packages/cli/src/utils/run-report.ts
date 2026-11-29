@@ -1,4 +1,5 @@
 import { open, stat } from 'node:fs/promises'
+import { MAX_BATCH_LINES } from '../constants.js'
 import type { RemoteRunLogger } from './remote-run.js'
 import { postRunEvents } from './worker-client.js'
 
@@ -10,8 +11,6 @@ export interface RunReporterOptions {
   logger: RemoteRunLogger
   intervalMs?: number
 }
-
-const MAX_BATCH_LINES = 500
 
 /**
  * Tail the child's local `events.jsonl` and forward new complete lines to the main

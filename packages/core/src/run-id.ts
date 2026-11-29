@@ -1,4 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto'
+import { SUFFIX_ALPHABET } from './constants.js'
 
 /**
  * Human-friendly run identity.
@@ -26,6 +27,7 @@ export const RUN_ID_COLORS = [
 export type RunIdColor = (typeof RUN_ID_COLORS)[number]
 
 /** RFC 1952 CRC-32 table (polynomial 0xedb88320). */
+// constants-allow: value derived from runtime/module state
 const CRC32_TABLE: readonly number[] = (() => {
   const table: number[] = []
   for (let index = 0; index < 256; index++) {
@@ -60,8 +62,6 @@ function dateStamp(now: Date): string {
   const day = now.getUTCDate().toString().padStart(2, '0')
   return `${year}${month}${day}`
 }
-
-const SUFFIX_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789'
 
 /** Four random lowercase alphanumerics. */
 function randomSuffix(): string {

@@ -1,8 +1,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DEBUG_DIR } from '../../constants.js'
 
 /** Root of the `MT_TRANSLATE_DEBUG=1` dumps (block prompt, raw reply, parsed candidates). */
-const DEBUG_DIR = '/tmp/mt-translate-debug'
+
 let debugSeq = 0
 
 /**

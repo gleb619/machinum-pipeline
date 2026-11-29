@@ -29,6 +29,7 @@ import {
   seedAutoIndex,
   writeChapterFile,
 } from './chapter-files.js'
+import { PATH_SEPARATOR_RE } from './constants.js'
 import { exchangeField } from './fields.js'
 import { walkFiles } from './file-walk.js'
 import { mdOutputsRejectionError } from './md-outputs.js'
@@ -36,8 +37,6 @@ import { registerWaypointPair } from './registration.js'
 import { ResumableStagedWriter } from './resumable-writer.js'
 import { resumeFrom } from './resume.js'
 import { resolveUriInContext } from './settings.js'
-
-const PATH_SEPARATOR_RE = /[\\/]/
 
 /**
  * File mode stages into `<final>.tmp.<runId>`; the offsets sidecar records the byte

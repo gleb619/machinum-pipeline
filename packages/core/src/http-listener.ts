@@ -6,6 +6,7 @@ import {
   createServer,
 } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { FALLBACK_ROUTE } from './constants.js'
 import { createConsoleLogger } from './logging.js'
 import type { ListenerLease } from './types.js'
 
@@ -33,7 +34,6 @@ interface ListenerEntry {
   readonly routes: Map<string, RouteEntry>
 }
 
-const FALLBACK_ROUTE = '*'
 const logger = createConsoleLogger()
 
 /** Live listeners keyed by `<host>:<actual-port>`. */

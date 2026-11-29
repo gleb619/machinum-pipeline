@@ -1,3 +1,5 @@
+import { CONTEXT_RE } from '../constants.js'
+
 /** Structured LLM error classes. Messages never contain credentials. */
 
 export interface LlmErrorOptions {
@@ -86,9 +88,6 @@ export class LlmParseError extends LlmError {
     this.content = content
   }
 }
-
-const CONTEXT_RE =
-  /context[_ ]length|maximum context|context window|too many tokens|prompt is too long|reduce the length|token limit/i
 
 /** Map an HTTP failure to a typed error. Message format keeps the legacy `Chat completion failed: <status> <body>`. */
 export function classifyHttpError(

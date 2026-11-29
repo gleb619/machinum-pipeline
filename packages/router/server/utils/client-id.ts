@@ -1,7 +1,7 @@
 import { type H3Event, getHeader } from 'h3'
+import { MAX_LEN } from '../constants.js'
 
 export const ANONYMOUS_CLIENT = 'anonymous'
-const MAX_LEN = 64
 
 /**
  * Sanitise a raw `X-MT-Client` value: keep `[A-Za-z0-9._-]`, replace the rest with `_`, cap at 64

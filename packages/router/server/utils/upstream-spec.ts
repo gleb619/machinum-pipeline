@@ -1,3 +1,5 @@
+import { KINDS } from '../constants.js'
+
 /** Upstream config shapes + env parsing. No router-config import, so config can depend on it. */
 
 export type UpstreamKind = 'openrouter' | 'ollama' | 'openai-compat'
@@ -12,8 +14,6 @@ export interface UpstreamSpec {
   models?: string[]
   defaultModel?: string
 }
-
-const KINDS: readonly string[] = ['openrouter', 'ollama', 'openai-compat']
 
 /** Parses `MT_ROUTER_UPSTREAMS` (JSON array) and `MT_ROUTER_OLLAMA_URL`. Invalid entries are skipped. */
 export function upstreamSpecsFromEnv(env: NodeJS.ProcessEnv = process.env): UpstreamSpec[] {

@@ -7,14 +7,13 @@
  * hole with the host's real endpoint and returns an ordinary `Pipeline`.
  */
 
+import { SLOT_HOLE_SCHEME } from './constants.js'
 import { RAW_PIPELINE, isPipeline } from './dsl/pipeline-utils.js'
 import type { Pipeline, PipelineInterceptor, PipelineStep, RetryPolicy } from './types.js'
 import { registry } from './uri.js'
 
 /** Slot name used when a hole or a host endpoint does not select one. */
 export const DEFAULT_SLOT = 'main'
-
-const SLOT_HOLE_SCHEME = 'slot://'
 
 export interface SlotTemplateOptions {
   /** Slot name for holes/endpoints that omit `?slot=` (default `'main'`). */

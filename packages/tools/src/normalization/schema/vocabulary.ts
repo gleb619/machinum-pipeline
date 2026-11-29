@@ -20,7 +20,9 @@ export const VOCABULARY_USER_PROMPT =
   '# {{title}}\n\n{{body}}'
 
 /** Back-compat local aliases of the shared vocabulary limits. */
+// constants-allow: value derived from runtime/module state
 const DEFAULT_LIMIT = VOCABULARY_DEFAULT_LIMIT
+// constants-allow: value derived from runtime/module state
 const MAX_LIMIT = VOCABULARY_MAX_LIMIT
 
 function validateVocabulary(

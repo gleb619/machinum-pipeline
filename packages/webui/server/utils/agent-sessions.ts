@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { createError } from 'h3'
+import { SESSION_ID } from '../constants.js'
 
 /**
  * In-memory agent sessions behind `/api/agent/*` (T394).
@@ -55,8 +56,6 @@ export const AGENT_SESSION_IDLE_MS = 600_000
 export const AGENT_SSE_HEARTBEAT_MS = 25_000
 /** Buffered events kept for replay; older ones fall off the front. */
 export const AGENT_EVENT_BUFFER = 500
-
-const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 
 interface Subscriber {
   onEvent: (entry: SequencedAgentEvent) => void

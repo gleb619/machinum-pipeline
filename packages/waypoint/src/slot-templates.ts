@@ -1,3 +1,5 @@
+import { CORE, TOOLS } from './constants.js'
+
 /**
  * Slot template sources written once by `mt init` (see `docs/plans/slot-scheme.md` §1, §5).
  *
@@ -9,8 +11,6 @@
 
 // Specifiers are interpolated so the assembled `mt` package (packages/mt/scripts/assemble.mjs)
 // does not rewrite them inside these template strings: they are the project's imports, not ours.
-const CORE = '@mt/core'
-const TOOLS = '@mt/tools'
 
 /**
  * `slots/git.ts`: `gitPipe` is the git flow (message tool + timing interceptor + in-place

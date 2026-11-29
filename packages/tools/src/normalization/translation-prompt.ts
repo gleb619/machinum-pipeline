@@ -1,5 +1,6 @@
 import type { ReportedTerm as CoreReportedTerm } from '@mt/core'
 import { z } from 'zod'
+import { TERMS_BLOCK_RE, TERMS_OPENER_RE, TERM_ID_RE } from '../constants.js'
 import {
   PROMPT_WORK_MODES,
   type PromptWorkMode,
@@ -75,10 +76,6 @@ export interface TranslationPrompt {
    */
   lockedTerms: GlossaryTerm[]
 }
-
-const TERM_ID_RE = /<term id="([^"]*)">/g
-const TERMS_BLOCK_RE = /<terms>([\s\S]*?)<\/terms>/gi
-const TERMS_OPENER_RE = /<terms>/gi
 
 /** One term reported by the model in a `<terms>` block. Core owns the shape (`ChapterBody.terms`). */
 export type ReportedTerm = CoreReportedTerm

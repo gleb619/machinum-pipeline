@@ -1,5 +1,6 @@
 import { category, defineTool, itemArg, itemOf, metaArg, tool, withItem, withMeta } from '@mt/core'
 import type { Exchange, ExchangeMeta, ToolContext } from '@mt/core'
+import { CHARS_PER_TOKEN } from '../constants.js'
 import { readCount, readNumber } from '../core/values.js'
 
 /**
@@ -20,9 +21,6 @@ export const DEFAULT_LICENCE_NOTE =
 /** Default intended-use note when none is supplied. */
 export const DEFAULT_INTENDED_USE =
   'Fine-tuning a text model for the machinum-pipeline protocol (translation, proofreading, summaries, glossary and schema extraction). Not for general chat or unrelated domains.'
-
-/** Average characters per token used for the estimate when no token count is given. */
-const CHARS_PER_TOKEN = 4
 
 /** Statistics a dataset card can be built from; every field is optional and may come from meta. */
 export interface DatasetCardStats {

@@ -13,13 +13,13 @@ import {
   readMtConfig,
 } from '@mt/core'
 import type { MtConfig, PipelineGraph } from '@mt/core'
+import { DISK_MAX_BYTES, DISK_MAX_FILES, DISK_VERSION, MODULE_CACHE_MAX } from '../constants.js'
 import { withProjectRootEnv } from './project-root-env.js'
 
 /** Bump when the on-disk shape or the explained graph shape changes. */
-const DISK_VERSION = 2
+
+// constants-allow: value derived from runtime/module state
 const DISK_DIR = join('.mt', 'cache', 'graph')
-const DISK_MAX_FILES = 20
-const DISK_MAX_BYTES = 2 * 1024 * 1024
 
 interface Fingerprint {
   pipelineMtimeMs: number
@@ -85,7 +85,7 @@ const inFlight = new Map<string, { fingerprint: string; promise: Promise<CacheEn
  * must reuse the namespace instead of importing it again per export.
  */
 const moduleCache = new Map<string, Promise<Record<string, unknown>>>()
-const MODULE_CACHE_MAX = 8
+
 /** Request generation per key: a slower older build must not overwrite a newer result. */
 const latestBuild = new Map<string, number>()
 let buildCounter = 0

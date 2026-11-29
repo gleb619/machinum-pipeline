@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { category, defineTool, itemArg, itemOf, metaArg, tool, withItem, withMeta } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
+import { ID_LENGTH } from '../constants.js'
 import { errorMessage } from '../core/values.js'
 
 /**
@@ -21,9 +22,6 @@ import { errorMessage } from '../core/values.js'
 
 /** Minimum share of paragraphs that must pair 1:1 before the tool gives up. */
 export const MIN_PARALLEL_ALIGNMENT = 0.6
-
-/** Id prefix length (hex characters of the sha1 digest). */
-const ID_LENGTH = 12
 
 /** A chapter pair: markdown of the same chapter in both languages. */
 export interface ParallelChapter {

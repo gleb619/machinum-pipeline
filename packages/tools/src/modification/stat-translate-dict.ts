@@ -1,6 +1,7 @@
 import { annotate, category, defineTool, itemOf, tool } from '@mt/core'
 import type { ComposableTool, Envelope, Tool } from '@mt/core'
 import { z } from 'zod'
+import { DEFAULT_BATCH_SIZE, DEFAULT_TARGET_LANG, SOURCE_LANG } from '../constants.js'
 import { atomicWriteFile, ensureParentDir } from '../core/fs-write.js'
 import type { LlmConfigLayer } from '../core/llm-config.js'
 import {
@@ -50,14 +51,6 @@ const outputSchema = z.object({
     }),
   ),
 })
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-const SOURCE_LANG = 'English'
-const DEFAULT_TARGET_LANG = 'ru'
-const DEFAULT_BATCH_SIZE = 20
 
 function isUntranslated(term: GlossaryTerm): boolean {
   return term.ru === null || term.ru.trim() === ''
