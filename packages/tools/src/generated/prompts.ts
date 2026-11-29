@@ -20,7 +20,7 @@ export const BUNDLED_PROMPTS = {
   'glossary.user':
     'Your Task:\nAnalyze given context of web novel chapter text and generate a glossary of key terms, concepts, and entities in strict\nJSON format.\n\nOnly output the JSON. Do not include any explanation, comments, notes, examples, thoughts, or formatting outside the\nJSON.\n\nTerms already in the glossary (reuse them: do NOT repeat them in the output, but you may list them in `references`):\n{{known}}\n\nCandidate terms detected in the text (extract these; you may add other important terms you find):\n{{candidates}}\n\nText to Analyze:\n<context>\n{{text}}\n</context>',
   'llm.format.plain':
-    '## Input format (plain mode)\n\nThe text is provided as a single unit (one line or paragraph). Process it as ONE unit of the target\nlanguage: keep it as ONE line or paragraph, preserving its content 1:1 — no merging, splitting,\ndropping or reordering.',
+    '## Input format (plain mode)\n\nThe text is provided as a single unit (one line or paragraph). Translate it into the target language, preserving its\nline structure 1:1: one output line per input line — no merging, splitting, dropping or reordering.',
   'llm.format.properties':
     '## Input format (properties mode)\n\nThe text is organized into lines/paragraphs. Each line is provided as a `N=text` pair, where `N` is\nthe 1-based line number and `text` is the original line (including notes, comments, formatting).\n\nProcess the text of every pair; the line number `N` is the identifier of the line and must be kept\nunchanged in the reply.',
   'llm.format.xml':
@@ -46,7 +46,7 @@ export const BUNDLED_PROMPTS = {
   'summary.user':
     'Your Task:\nAnalyze given context of web novel text and generate **exactly {{count}}** plain text summary notes following these\nrules:\n\n* Extract key facts, events, quotes, and significant details\n* Maintain logical flow and coherence\n* Use strict plain text formatting:\n    * Each item starts with a dash and space\n    * One item per line\n    * No numbering or additional formatting\n* Ensure accuracy — never fabricate details\n* Keep language concise and grammatically correct\n* Combine notes from all chunks into one cohesive summary\n\nText to Analyze:\n<context>\n{{text}}\n</context>\n\nProvide **exactly {{count}}** plain text summary notes without any additional commentary or explanations.',
   'translate.output.plain':
-    '## Output contract (plain mode)\n\nOutput only the translation of the given unit: no explanations, no notes, no examples, no thoughts, no markdown code\nfences. Keep it as ONE line or paragraph.',
+    "## Output contract (plain mode)\n\nOutput only the translation of the given unit: no explanations, no notes, no examples, no thoughts, no markdown code\nfences. Preserve the unit's line structure: one output line per input line — never merge two input lines into one,\nnever split one input line into several, and never drop or reorder lines.",
   'translate.output.properties':
     '## Output contract (properties mode)\n\nOutput only the translated pairs, one per line, in the form `N=translation` — the original line number, `=`, and the\n{{targetLang}} translation, with nothing else on the line. Do not add any explanation, comments, notes, examples,\nthoughts or formatting. Output exactly one line per input line and never change the line numbers.',
   'translate.output.xml':

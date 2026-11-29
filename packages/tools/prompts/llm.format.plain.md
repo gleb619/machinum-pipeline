@@ -1,5 +1,4 @@
 ## Input format (plain mode)
 
-The text is provided as a single unit (one line or paragraph). Process it as ONE unit of the target
-language: keep it as ONE line or paragraph, preserving its content 1:1 — no merging, splitting,
-dropping or reordering.
+The text is provided as a single unit (one line or paragraph). Translate it into the target language, preserving its
+line structure 1:1: one output line per input line — no merging, splitting, dropping or reordering.

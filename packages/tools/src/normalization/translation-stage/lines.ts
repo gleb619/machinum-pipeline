@@ -129,14 +129,17 @@ export async function translateLine(
   if (hit !== undefined) return hit
   stats.calls += 1
   // plain mode: the model sometimes splits a long line: join it back (empty/bracket/other
-  // faults still fail); other modes already return exactly one line per input line
+  // faults still fail); other modes and multi-line units keep the reply's own line structure
   const reply = await opts.ask(prompt.systemPrompt, prompt.userPrompt)
   // The prompt asks for the translation plus one trailing `<terms>` report block, and the
   // model obeys literally: without this cleanup the block lands in the chapter text. An `ask`
   // that already parsed the reply reports `[]` here, so the block is never counted twice.
   const { clean, terms } = parseReply(reply)
   opts.onTerms?.(terms)
-  const ru = opts.mode === undefined || opts.mode === 'plain' ? joinReplyLines(clean) : clean
+  // Only a single-line unit may be joined back: models split one long line, but a multi-line
+  // unit keeps its reply as-is so its own line structure stays intact for the parity check.
+  const plainJoin = (opts.mode === undefined || opts.mode === 'plain') && !job.text.includes('\n')
+  const ru = plainJoin ? joinReplyLines(clean) : clean
   // parity is checked against the source line, not the (mode-wrapped) user prompt
   const verdict = lintLineParity(stripTerms(job.text), ru, {
     cyrillicSeverity: 'warn',
