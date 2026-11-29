@@ -1,9 +1,17 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { defineStage, defineTool, getVariable, withItem, wrap } from '@mt/core'
+import {
+  defineStage,
+  defineTool,
+  getVariable,
+  itemArg,
+  variableArg,
+  withItem,
+  wrap,
+} from '@mt/core'
 import type { Exchange, ReportedTerm, ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
-import { appendMdOutput } from '../core/md-outputs.js'
+import { VAR_MD_OUTPUTS, appendMdOutput } from '../core/md-outputs.js'
 import { dedupeReportedTerms } from '../normalization/translation-prompt.js'
 import type { LineParityInput } from '../verification/line-parity-linter.js'
 import { termsFrontmatter } from './chapter-doc-frontmatter.js'
@@ -202,6 +210,29 @@ export function createTranslateOutputs(options: TranslateOutputsOptions) {
     name: 'translate-outputs',
     version: '1.1.0',
     description: `Emits ${ruDir}/chapter<N>.md${writeTitles ? ` and ${titlesFile}` : ''} (parts of one chapter assembled in order).`,
+    args: [
+      itemArg({
+        type: 'object',
+        description:
+          '`{ en, ru, terms? }` translated pair; a batch (`items`) is one pair per chapter part',
+      }),
+      variableArg({
+        name: 'chapterNums',
+        type: 'array',
+        description: 'chapter number of each pair, in pair order',
+      }),
+      variableArg({
+        name: 'titlesRu',
+        type: 'array',
+        description: 'RU title of each pair, in pair order',
+      }),
+      variableArg({
+        name: VAR_MD_OUTPUTS,
+        type: 'array',
+        direction: 'out',
+        description: `\`${ruDir}/chapter<N>.md\`${writeTitles ? ` and ${titlesFile}` : ''} md:// write intents`,
+      }),
+    ],
     invoke: (env, ctx) => translateOutputsChain({ env, layout }, ctx),
   })
 }

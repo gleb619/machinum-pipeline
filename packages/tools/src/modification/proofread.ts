@@ -1,4 +1,15 @@
-import { category, defineStage, defineTool, setVariable, tool, useCase, wrap } from '@mt/core'
+import {
+  category,
+  defineStage,
+  defineTool,
+  itemArg,
+  metaArg,
+  setVariable,
+  tool,
+  useCase,
+  variableArg,
+  wrap,
+} from '@mt/core'
 import type { Annotation, Envelope, Tool, ToolContext } from '@mt/core'
 
 import { loadBundledPrompt } from '../core/bundled-prompts.js'
@@ -364,12 +375,52 @@ function createProofreadVariantTool(
   options: ProofreadOptions & ProofreadChunkOptions = {},
 ): Tool<string, string> {
   const { chunkMode = 'shrink', ...proofOptions } = options
+  const itemDescription =
+    variant.metaKey === 'proofreadXml'
+      ? 'paragraph XML (`<results>` with `<id>` + `<text>`) to proofread'
+      : variant.metaKey === 'proofreadProperties'
+        ? 'Java-properties text (`<id>=<text>` per line) to proofread'
+        : 'plain text to proofread; split into blank-line paragraphs'
+  const args = [
+    itemArg({ type: 'string', description: itemDescription }),
+    variableArg({
+      name: 'schemaDocLlm',
+      type: 'object',
+      description: 'LLM option overrides (model, temperature, maxTokens, routerUrl)',
+    }),
+    variableArg({
+      name: `${variant.optionKey}Prompt`,
+      type: 'string',
+      description: 'user prompt override',
+    }),
+    variableArg({
+      name: `${variant.optionKey}SystemPrompt`,
+      type: 'string',
+      description: 'system prompt override',
+    }),
+    metaArg({
+      name: variant.metaKey,
+      type: 'object',
+      description: 'written: LLM diagnostics (attempts, tokens, lastFailure, raw response)',
+    }),
+    ...(variant.chunksVariable
+      ? [
+          variableArg({
+            name: variant.chunksVariable,
+            type: 'object' as const,
+            direction: 'out' as const,
+            description: 'written: chunk record when the input was chunked',
+          }),
+        ]
+      : []),
+  ]
 
   return defineTool<string, string>({
     name: variant.name,
     version: variant.version,
     description: variant.description,
     annotations: variant.annotations,
+    args,
     invoke: (env, ctx) =>
       proofreadVariantChain({ env, variant, options: proofOptions, chunkMode }, ctx),
   })

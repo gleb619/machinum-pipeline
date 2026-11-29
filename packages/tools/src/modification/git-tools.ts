@@ -1,4 +1,4 @@
-import { category, defineTool, execGit, tool, withMeta } from '@mt/core'
+import { category, defineTool, execGit, itemArg, metaArg, tool, withMeta } from '@mt/core'
 import type { Exchange, ExchangeMeta, Tool, ToolContext } from '@mt/core'
 
 /** Options for {@link createGitStage} / the default `gitStage` tool. */
@@ -72,6 +72,22 @@ export function createGitStage(options: GitStageOptions = {}): Tool<string, stri
     version: '1.0.0',
     description:
       'Stages changes in a git repository (`git add`). Pathspecs from options, then `meta.gitPaths`, then `git add -A`. Sets `gitStaged` in envelope meta.',
+    args: [
+      itemArg({
+        required: false,
+        description: 'input is passed through unchanged; the tool operates on the repository',
+      }),
+      metaArg({
+        name: 'gitPaths',
+        type: 'string | string[]',
+        description: 'pathspecs to stage when the tool option carries none',
+      }),
+      metaArg({
+        name: 'gitStaged',
+        type: 'number',
+        description: 'written: number of staged files',
+      }),
+    ],
     annotations: [
       tool('TL258', {
         name: 'git-stage',
@@ -114,6 +130,17 @@ export function createGitReset(options: GitResetOptions = {}): Tool<string, stri
     version: '1.0.0',
     description:
       'Runs `git reset` (default `--mixed HEAD`). Resolves the repo root from options, project root, or cwd; throws outside a git repo. Sets `gitReset` in envelope meta.',
+    args: [
+      itemArg({
+        required: false,
+        description: 'input is passed through unchanged; the tool operates on the repository',
+      }),
+      metaArg({
+        name: 'gitReset',
+        type: 'string',
+        description: 'written: reset mode (`soft` | `mixed` | `hard`)',
+      }),
+    ],
     annotations: [
       tool('TL259', {
         name: 'git-reset',
@@ -152,6 +179,37 @@ export function createGitCommit(options: GitCommitOptions = {}): Tool<string, st
     version: '1.0.0',
     description:
       'Stages (pathspec-scoped) and commits. Message from options, `meta.commitMessage`, or generated `mt(<pipelineId>): <n> envelopes`. Sets `commit` (short hash) and `commitMessage` in envelope meta; `commit: null` when nothing to commit.',
+    args: [
+      itemArg({
+        required: false,
+        description: 'input is passed through unchanged; the tool operates on the repository',
+      }),
+      metaArg({
+        name: 'gitPaths',
+        type: 'string | string[]',
+        description: 'pathspecs to stage when the tool option carries none',
+      }),
+      metaArg({
+        name: 'commitMessage',
+        type: 'string',
+        description: 'commit message when the tool option carries none',
+      }),
+      metaArg({
+        name: 'message',
+        type: 'string',
+        description: 'legacy commit message fallback',
+      }),
+      metaArg({
+        name: 'commit',
+        type: 'string | null',
+        description: 'written: short commit hash, `null` when there was nothing to commit',
+      }),
+      metaArg({
+        name: 'commitMessage',
+        type: 'string',
+        description: 'written: the commit message that was used',
+      }),
+    ],
     annotations: [
       tool('TL260', {
         name: 'git-commit',

@@ -5,8 +5,10 @@ import {
   defineComposableTool,
   defineStage,
   defineTool,
+  itemArg,
   setVariable,
   tool,
+  variableArg,
   withItem,
   wrap,
 } from '@mt/core'
@@ -14,6 +16,7 @@ import type { Exchange, ToolContext } from '@mt/core'
 import { readNumber as finiteNumber } from '../core/values.js'
 import { readChapterDoc, termsOfBody, toChapterBody } from './chapter-doc.js'
 import type { ChapterBodyInput, ChapterDoc } from './chapter-doc.js'
+import { withDeclaredArgs } from './composable-args.js'
 
 /** Completeness/ordering findings reported by the validator. */
 export type BookWarningCode =
@@ -393,6 +396,19 @@ export const bookCompilerBuild = defineTool<BookCompilerInput, BookDoc>({
   version: '1.0.0',
   description: 'Assembles chapter inputs into a BookDoc with a generated table of contents.',
 
+  args: [
+    itemArg({
+      type: 'object',
+      description:
+        'chapters: a `ChapterDoc`/markdown/`Chapter` list, a single one, or `{ title?, chapters }`',
+    }),
+    variableArg({
+      name: VAR_BOOK,
+      type: 'object',
+      direction: 'out',
+      description: 'compiled BookDoc `{ title, chapters, toc, warnings }` read by `book://`',
+    }),
+  ],
   annotations: [
     tool('TL248', {
       name: 'book-compiler-build',
@@ -420,6 +436,15 @@ export const bookCompilerValidate = defineTool<BookDoc, BookDoc>({
   version: '1.0.0',
   description: 'Checks chapter numbering, ordering, titles and paragraph duplication.',
 
+  args: [
+    itemArg({ type: 'object', description: 'BookDoc whose chapters are validated' }),
+    variableArg({
+      name: VAR_BOOK,
+      type: 'object',
+      direction: 'out',
+      description: 'BookDoc with the deterministic warnings appended',
+    }),
+  ],
   annotations: [
     tool('TL249', {
       name: 'book-compiler-validate',
@@ -437,6 +462,7 @@ export const bookCompilerEmit = defineTool<BookDoc, string>({
   version: '1.0.0',
   description: 'Renders the compiled book as one markdown document with a table of contents.',
 
+  args: [itemArg({ type: 'object', description: 'BookDoc to render as markdown' })],
   annotations: [
     tool('TL250', {
       name: 'book-compiler-emit',
@@ -452,13 +478,27 @@ export const bookCompilerEmit = defineTool<BookDoc, string>({
 
 /** Slots: `build`, `validate`, `emit`. Override with `bookCompiler.with({ emit: myTool })`. */
 export const bookCompiler = annotate(
-  defineComposableTool<BookCompilerInput, string, 'build' | 'validate' | 'emit'>({
-    name: 'book-compiler',
-    version: '1.0.0',
-    description:
-      'Assembles chapters into one book with a table of contents and a completeness report.',
-    slots: { build: bookCompilerBuild, validate: bookCompilerValidate, emit: bookCompilerEmit },
-  }),
+  withDeclaredArgs(
+    defineComposableTool<BookCompilerInput, string, 'build' | 'validate' | 'emit'>({
+      name: 'book-compiler',
+      version: '1.0.0',
+      description:
+        'Assembles chapters into one book with a table of contents and a completeness report.',
+      slots: { build: bookCompilerBuild, validate: bookCompilerValidate, emit: bookCompilerEmit },
+    }),
+    [
+      itemArg({
+        type: 'object',
+        description: 'chapters: a `ChapterDoc`/markdown/`Chapter` list or `{ title?, chapters }`',
+      }),
+      variableArg({
+        name: VAR_BOOK,
+        type: 'object',
+        direction: 'out',
+        description: 'compiled BookDoc read by `book://`',
+      }),
+    ],
+  ),
   tool('TL251', {
     name: 'book-compiler',
     description:

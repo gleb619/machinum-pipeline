@@ -6,13 +6,17 @@ import {
   defineComposableTool,
   defineTool,
   getVariable,
+  itemArg,
+  metaArg,
   tool,
+  variableArg,
   withItem,
 } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import matter from 'gray-matter'
 
-import { mdOutputEmitter } from '../core/md-outputs.js'
+import { VAR_MD_OUTPUTS, mdOutputEmitter } from '../core/md-outputs.js'
+import { withDeclaredArgs } from './composable-args.js'
 
 export interface ChapterDocWarning {
   id: string | number
@@ -297,6 +301,37 @@ export const schemaDocBuild = defineTool<unknown, string>({
   name: 'schema-doc-build',
   version: '1.0.0',
   description: 'Builds schema-doc markdown from envelope metadata.',
+  args: [
+    itemArg({
+      type: 'object',
+      description: 'chapter input; a `# Title` line or an object with `title` provides the heading',
+    }),
+    metaArg({
+      name: 'chapterNum',
+      type: 'number',
+      description: 'chapter number for the metadata row',
+    }),
+    metaArg({
+      name: 'chapter',
+      type: 'number',
+      description: 'legacy chapter number fallback',
+    }),
+    variableArg({ name: 'summary', type: 'string', description: 'summary section text' }),
+    variableArg({
+      name: 'entities',
+      type: 'array',
+      description: '`{ index, name }[]` entities table',
+    }),
+    variableArg({ name: 'vocabulary', type: 'array', description: 'vocabulary words' }),
+    variableArg({ name: 'schema', type: 'string', description: 'mermaid schema diagram' }),
+    variableArg({ name: 'wordCount', type: 'number', description: 'word count metadata row' }),
+    variableArg({ name: 'tokenCount', type: 'number', description: 'token count metadata row' }),
+    variableArg({
+      name: 'charLength',
+      type: 'number',
+      description: 'character length metadata row (item length when absent)',
+    }),
+  ],
   annotations: [
     tool('TL230', {
       name: 'schema-doc-build',
@@ -355,13 +390,32 @@ export const schemaDocEmit = annotate(
  * Slots: `build`, `emit`. Override with `schemaDocWriter.with({ emit: myTool })`.
  */
 export const schemaDocWriter = annotate(
-  defineComposableTool<unknown, string, 'build' | 'emit'>({
-    name: 'schema-doc-writer',
-    version: '1.0.0',
-    description:
-      'Builds schema-doc markdown from envelope metadata. Sets the `mdOutputs` variable for writes.',
-    slots: { build: schemaDocBuild, emit: schemaDocEmit },
-  }),
+  withDeclaredArgs(
+    defineComposableTool<unknown, string, 'build' | 'emit'>({
+      name: 'schema-doc-writer',
+      version: '1.0.0',
+      description:
+        'Builds schema-doc markdown from envelope metadata. Sets the `mdOutputs` variable for writes.',
+      slots: { build: schemaDocBuild, emit: schemaDocEmit },
+    }),
+    [
+      itemArg({
+        type: 'object',
+        description: 'chapter input; a `# Title` line or an object with `title` sets the heading',
+      }),
+      metaArg({
+        name: 'chapterNum',
+        type: 'number',
+        description: 'chapter number for the metadata row and the emitted file name',
+      }),
+      variableArg({
+        name: VAR_MD_OUTPUTS,
+        type: 'array',
+        direction: 'out',
+        description: '`schema/chapter<N>.schema.md` md:// write intent',
+      }),
+    ],
+  ),
   tool('TL232', {
     name: 'schema-doc-writer',
     description: 'Builds and emits schema-doc markdown.',

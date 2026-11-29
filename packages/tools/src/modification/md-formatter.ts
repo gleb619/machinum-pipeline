@@ -1,4 +1,13 @@
-import { category, defineStage, defineTool, tool, useCase, wrap } from '@mt/core'
+import {
+  category,
+  defineStage,
+  defineTool,
+  itemArg,
+  tool,
+  useCase,
+  variableArg,
+  wrap,
+} from '@mt/core'
 import { getVariable, setVariables, withItem } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import type { Options as StringifyOptions } from 'remark-stringify'
@@ -204,6 +213,33 @@ function makeMdFormatter(defaults?: FormatOptions) {
     version: '1.0.0',
     description:
       'Reformats markdown with configurable line width and wrapping. Uses remark (GFM + frontmatter aware).',
+
+    args: [
+      itemArg({ type: 'string', description: 'markdown text to reformat' }),
+      variableArg({
+        name: VAR_MD_FORMAT_OPTIONS,
+        type: 'object',
+        description: 'per-envelope `{ width?, wrapMode?, orderedList?, excludes? }` overrides',
+      }),
+      variableArg({
+        name: 'mdFormatted',
+        type: 'boolean',
+        direction: 'out',
+        description: 'written: true when formatting succeeded',
+      }),
+      variableArg({
+        name: 'mdAlreadyFormatted',
+        type: 'boolean',
+        direction: 'out',
+        description: 'written: true when the input was already formatted',
+      }),
+      variableArg({
+        name: 'mdFormatError',
+        type: 'string',
+        direction: 'out',
+        description: 'written: error message when formatting failed and the item was kept',
+      }),
+    ],
 
     annotations: [
       tool('TL218', {

@@ -4,10 +4,12 @@ import {
   defineComposableTool,
   defineStage,
   defineTool,
+  itemArg,
   mapConcurrent,
   setVariables,
   tool,
   useCase,
+  variableArg,
   withItem,
   wrap,
 } from '@mt/core'
@@ -23,6 +25,7 @@ import {
   translateText,
 } from '../core/translate-text.js'
 import { type ChapterDoc, readChapterDoc, writeChapterDoc } from './chapter-doc.js'
+import { withDeclaredArgs } from './composable-args.js'
 
 // ---------------------------------------------------------------------------
 // Input / Output types
@@ -88,6 +91,7 @@ function processTranslateSlot(
     version: '1.0.0',
     description:
       'Invoke-time translator resolution: installed process LLM mocks / MT_LLM_TOOL, else the default translator.',
+    args: [itemArg({ type: 'object', description: 'chapter text for the resolved translator' })],
     async invoke(env, ctx) {
       const translator = resolveProcessLlm()?.translate ?? fallback
       return translator.invoke(env, ctx)
@@ -146,6 +150,7 @@ const titleExtract = defineTool<TitleTranslatorInput, TitleTranslatorState>({
   name: 'title-translator:extract',
   version: '1.0.0',
   description: 'Finds the chapter title (frontmatter, H1, or first line).',
+  args: [itemArg({ type: 'object', description: 'chapter text whose title is extracted' })],
   async invoke(env, _ctx) {
     return mapState(env, async (input) => {
       const base: TitleTranslatorState = { input, mode: 'none' }
@@ -188,6 +193,7 @@ function titleTranslateSlot(
     name: 'title-translator:translate',
     version: '1.0.0',
     description: 'Translates the extracted title via the configured translator.',
+    args: [itemArg({ type: 'object', description: 'state carrying the extracted `title`' })],
     async invoke(env, ctx) {
       return mapState(env, async (state) => {
         if (!state.title) return state
@@ -265,6 +271,11 @@ const titleAssemble = defineTool<TitleTranslatorState, TitleTranslatorOutput>({
   name: 'title-translator:assemble',
   version: '1.0.0',
   description: 'Rebuilds the chapter with the translated title.',
+  args: [
+    itemArg({ type: 'object', description: 'state with the translated title' }),
+    variableArg({ name: 'titleTranslated', direction: 'out', description: 'true when translated' }),
+    variableArg({ name: 'count', direction: 'out', description: 'processed title count' }),
+  ],
   invoke: (env, ctx) => titleAssembleChain(env, ctx),
 })
 
@@ -276,20 +287,31 @@ export function createTitleTranslator(
   options: TitleTranslatorOptions = {},
 ): ComposableTool<TitleTranslatorInput, TitleTranslatorOutput, TitleTranslatorSlot> {
   return annotate(
-    defineComposableTool<TitleTranslatorInput, TitleTranslatorOutput, TitleTranslatorSlot>({
-      name: 'title-translator',
-      version: '1.0.0',
-      description:
-        'Translates chapter titles. Reads from frontmatter or H1 heading. ' +
-        'Composable: slots extract/translate/assemble; swap the translator via `.with({ translate })`.',
-      slots: {
-        extract: titleExtract as Tool<never, unknown>,
-        translate: titleTranslateSlot(
-          options.translate ?? processTranslateSlot(translateText),
-        ) as Tool<never, unknown>,
-        assemble: titleAssemble as Tool<never, unknown>,
-      },
-    }),
+    withDeclaredArgs(
+      defineComposableTool<TitleTranslatorInput, TitleTranslatorOutput, TitleTranslatorSlot>({
+        name: 'title-translator',
+        version: '1.0.0',
+        description:
+          'Translates chapter titles. Reads from frontmatter or H1 heading. ' +
+          'Composable: slots extract/translate/assemble; swap the translator via `.with({ translate })`.',
+        slots: {
+          extract: titleExtract as Tool<never, unknown>,
+          translate: titleTranslateSlot(
+            options.translate ?? processTranslateSlot(translateText),
+          ) as Tool<never, unknown>,
+          assemble: titleAssemble as Tool<never, unknown>,
+        },
+      }),
+      [
+        itemArg({ type: 'object', description: 'chapter markdown, or a batch of them' }),
+        variableArg({
+          name: 'titleTranslated',
+          direction: 'out',
+          description: 'true when translated (array for a batch)',
+        }),
+        variableArg({ name: 'count', direction: 'out', description: 'processed title count' }),
+      ],
+    ),
     tool('TL241', {
       name: 'title-translator',
       description: 'Translates chapter titles through composable slots.',
@@ -354,6 +376,7 @@ const paragraphSplit = defineTool<ParagraphTranslatorInput, ParagraphTranslatorS
   name: 'paragraph-translator:split',
   version: '1.0.0',
   description: 'Splits the chapter body into paragraph texts.',
+  args: [itemArg({ type: 'object', description: 'chapter markdown whose body is split' })],
   async invoke(env, _ctx) {
     const input = env.item
     try {
@@ -446,6 +469,7 @@ function paragraphTranslateSlot(
     description:
       'Translates every paragraph via the configured translator (bounded concurrency, ' +
       'per-paragraph memo so retries skip already-translated paragraphs).',
+    args: [itemArg({ type: 'object', description: 'state carrying `paragraphs` + input' })],
     invoke: (env, ctx) => paragraphTranslateChain({ env, translator, memo, concurrency }, ctx),
   })
 }
@@ -492,6 +516,14 @@ const paragraphAssemble = defineTool<ParagraphTranslatorState, ParagraphTranslat
   name: 'paragraph-translator:assemble',
   version: '1.0.0',
   description: 'Rebuilds the chapter with the translated paragraphs.',
+  args: [
+    itemArg({ type: 'object', description: 'state with the translated paragraphs' }),
+    variableArg({
+      name: 'paragraphsTranslated',
+      direction: 'out',
+      description: 'translated paragraph count',
+    }),
+  ],
   invoke: (env, ctx) => paragraphAssembleChain(env, ctx),
 })
 
@@ -517,25 +549,39 @@ export function createParagraphTranslator(
   options: ParagraphTranslatorOptions = {},
 ): ComposableTool<ParagraphTranslatorInput, ParagraphTranslatorOutput, ParagraphTranslatorSlot> {
   return annotate(
-    defineComposableTool<
-      ParagraphTranslatorInput,
-      ParagraphTranslatorOutput,
-      ParagraphTranslatorSlot
-    >({
-      name: 'paragraph-translator',
-      version: '1.1.0',
-      description:
-        'Translates chapter body paragraphs. Preserves paragraph structure. ' +
-        'Composable: slots split/translate/assemble; swap the translator via `.with({ translate })`.',
-      slots: {
-        split: paragraphSplit as Tool<never, unknown>,
-        translate: paragraphTranslateSlot(
-          options.translate ?? processTranslateSlot(defaultParagraphTranslator(options)),
-          { concurrency: options.concurrency },
-        ) as Tool<never, unknown>,
-        assemble: paragraphAssemble as Tool<never, unknown>,
-      },
-    }),
+    withDeclaredArgs(
+      defineComposableTool<
+        ParagraphTranslatorInput,
+        ParagraphTranslatorOutput,
+        ParagraphTranslatorSlot
+      >({
+        name: 'paragraph-translator',
+        version: '1.1.0',
+        description:
+          'Translates chapter body paragraphs. Preserves paragraph structure. ' +
+          'Composable: slots split/translate/assemble; swap the translator via `.with({ translate })`.',
+        slots: {
+          split: paragraphSplit as Tool<never, unknown>,
+          translate: paragraphTranslateSlot(
+            options.translate ?? processTranslateSlot(defaultParagraphTranslator(options)),
+            { concurrency: options.concurrency },
+          ) as Tool<never, unknown>,
+          assemble: paragraphAssemble as Tool<never, unknown>,
+        },
+      }),
+      [
+        itemArg({
+          type: 'object',
+          description: '`{ text, targetLang, sourceLang? }` chapter markdown, or a batch of them',
+        }),
+        variableArg({
+          name: 'paragraphsTranslated',
+          type: 'number',
+          direction: 'out',
+          description: 'number of translated paragraphs',
+        }),
+      ],
+    ),
     tool('TL225', {
       name: 'paragraph-translator',
       description: 'Translates chapter paragraphs while preserving structure.',

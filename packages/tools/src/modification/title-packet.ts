@@ -1,6 +1,15 @@
 import { readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { defineTool, getVariable, setVariable, withItem, withMeta } from '@mt/core'
+import {
+  defineTool,
+  getVariable,
+  itemArg,
+  metaArg,
+  setVariable,
+  variableArg,
+  withItem,
+  withMeta,
+} from '@mt/core'
 import type { Exchange, ExchangeMeta, ToolContext } from '@mt/core'
 
 import {
@@ -128,6 +137,33 @@ export function createSchemaTitles(options: SchemaTitlesOptions = {}) {
     description:
       'Batch-aware: reads `{ chapter, title }` for each member from its schema doc ' +
       '(`chapter<N>.schema.md`). Emits a package payload `ChapterTitle[]` and sets `titles`.',
+    args: [
+      itemArg({
+        type: 'object',
+        description: 'batch package (member envelopes) or a single chapter envelope',
+      }),
+      metaArg({
+        name: 'chapterNum',
+        type: 'number',
+        description: 'chapter number selecting `<schemaDir>/chapter<N>.schema.md`',
+      }),
+      metaArg({
+        name: 'chapter',
+        type: 'number',
+        description: 'legacy chapter number fallback',
+      }),
+      metaArg({
+        name: 'filePath',
+        type: 'string',
+        description: 'member path; `chapter<N>` in the file name is the chapter-number fallback',
+      }),
+      variableArg({
+        name: 'titles',
+        type: 'array',
+        direction: 'out',
+        description: 'collected `ChapterTitle[]` (`{ chapter, title }` per member)',
+      }),
+    ],
     async invoke(env: Exchange<unknown>, ctx: ToolContext): Promise<Exchange<ChapterTitle[]>> {
       const collected = await collect.invoke(env, ctx)
       const titles = toChapterTitles(collected.item)
@@ -178,6 +214,18 @@ export function createDictionaryTitleTranslator(options: DictionaryTitleTranslat
     description:
       'Deterministic dictionary translation of chapter titles into a `<chapter><sep><title>` ' +
       'packet (no LLM). Sets the `titlePacket` variable.',
+    args: [
+      itemArg({
+        type: 'object',
+        description: '`ChapterTitle[]` package or a single `{ chapter, title }`',
+      }),
+      variableArg({
+        name: 'titlePacket',
+        type: 'string',
+        direction: 'out',
+        description: '`<chapter><sep><title>` packet, one line per title',
+      }),
+    ],
     async invoke(
       env: Exchange<ChapterTitle[] | ChapterTitle>,
       ctx: ToolContext,
@@ -206,6 +254,18 @@ export function createTitlePacketParser(options: TitlePacketParserOptions = {}) 
     version: '1.0.0',
     description:
       'Parses a `<chapter><sep><title>` packet into `ChapterTitle[]` (`item` + `translatedTitles`).',
+    args: [
+      itemArg({
+        type: 'string',
+        description: '`<chapter><sep><title>` packet, one line per title',
+      }),
+      variableArg({
+        name: 'translatedTitles',
+        type: 'array',
+        direction: 'out',
+        description: 'parsed `ChapterTitle[]`',
+      }),
+    ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<ChapterTitle[]>> {
       const parsed = await parse.invoke(env, ctx)
       const titles = toChapterTitles(parsed.item)
@@ -280,6 +340,47 @@ export function createApplyTranslatedTitle(options: ApplyTranslatedTitleOptions 
     description:
       'Per-item: replaces the H1 with the translated title from `translatedTitles` (matched by ' +
       '`meta.chapterNum`) and sets `meta.lang` for `chapter://`.',
+    args: [
+      itemArg({
+        type: 'string',
+        description: 'chapter markdown; its first H1 is replaced by the translated title',
+      }),
+      metaArg({
+        name: 'chapterNum',
+        type: 'number',
+        description: 'chapter number selecting the `translatedTitles` entry',
+      }),
+      metaArg({
+        name: 'chapter',
+        type: 'number',
+        description: 'legacy chapter number fallback',
+      }),
+      metaArg({
+        name: 'filePath',
+        type: 'string',
+        description: 'member path; `chapter<N>` in the file name is the chapter-number fallback',
+      }),
+      metaArg({
+        name: 'batchIndex',
+        type: 'number',
+        description: 'positional `translatedTitles` fallback when no chapter number matches',
+      }),
+      variableArg({
+        name: 'translatedTitles',
+        type: 'array',
+        description: 'parsed `ChapterTitle[]` to pick the title from',
+      }),
+      variableArg({
+        name: 'titles',
+        type: 'array',
+        description: 'fallback title entries when `translatedTitles` is absent',
+      }),
+      metaArg({
+        name: 'lang',
+        type: 'string',
+        description: 'written: language folder for `chapter://` writes',
+      }),
+    ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
       // Members in the `batch://members` view may carry either the parsed `ChapterTitle[]` (from
       // `titlePacketParser`) or the collected `titles`; normalize either into generic entries.

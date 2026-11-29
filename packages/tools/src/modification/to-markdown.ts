@@ -1,4 +1,13 @@
-import { category, defineStage, defineTool, tool, useCase, wrap } from '@mt/core'
+import {
+  category,
+  defineStage,
+  defineTool,
+  itemArg,
+  tool,
+  useCase,
+  variableArg,
+  wrap,
+} from '@mt/core'
 import { setVariable, withItem } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import type { Heading, Paragraph, Root, RootContent, Text } from 'mdast'
@@ -100,7 +109,18 @@ export const toMarkdown = defineTool<ToMarkdownInput, string>({
   version: '1.0.0',
   description:
     'Builds markdown from structured input (title + body). Uses remark with GFM and frontmatter support.',
-
+  args: [
+    itemArg({
+      type: 'object',
+      description: '`{ title?, body }`; a bare markdown string is used as the body',
+    }),
+    variableArg({
+      name: 'toMarkdown',
+      type: 'boolean',
+      direction: 'out',
+      description: 'marker set once the item is rendered markdown',
+    }),
+  ],
   annotations: [
     tool('TL245', {
       name: 'to-markdown',

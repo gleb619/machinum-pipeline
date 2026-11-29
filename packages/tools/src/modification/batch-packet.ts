@@ -1,4 +1,13 @@
-import { batchMembersOf, defineTool, getVariable, setVariable, withItem } from '@mt/core'
+import {
+  batchMembersOf,
+  defineTool,
+  getVariable,
+  itemArg,
+  metaArg,
+  setVariable,
+  variableArg,
+  withItem,
+} from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 
 /**
@@ -66,6 +75,23 @@ export function createBatchCollect(options: BatchCollectOptions) {
     description:
       'Batch-aware: collects one `{ key, value }` entry per package member via the supplied ' +
       '`read` fn. Payload `BatchEntry[]` + variable (default `entries`).',
+    args: [
+      itemArg({
+        type: 'object',
+        description: 'batch package (member envelopes) or a single member envelope',
+      }),
+      metaArg({
+        name: 'batchIndex',
+        type: 'number',
+        description: 'member key fallback when `keyOf` is not supplied',
+      }),
+      variableArg({
+        name: variable,
+        type: 'array',
+        direction: 'out',
+        description: 'collected `BatchEntry[]`, one `{ key, value }` per member',
+      }),
+    ],
     async invoke(env: Exchange<unknown>, ctx: ToolContext): Promise<Exchange<BatchEntry[]>> {
       const members = batchMembersOf(env) ?? [env]
       const entries: BatchEntry[] = []
@@ -107,6 +133,18 @@ export function createEntryTranslator(options: EntryTranslatorOptions = {}) {
     description:
       'Serializes `BatchEntry[]` into a `<key><sep><value>` packet (one line per entry) via the ' +
       'supplied `translate` fn. Sets the packet variable (default `packet`).',
+    args: [
+      itemArg({
+        type: 'object',
+        description: '`BatchEntry[]` (or a single entry) to serialize',
+      }),
+      variableArg({
+        name: variable,
+        type: 'string',
+        direction: 'out',
+        description: 'serialized `<key><sep><value>` packet, one entry per line',
+      }),
+    ],
     async invoke(env: Exchange<BatchEntry[] | BatchEntry>): Promise<Exchange<string>> {
       const entries = Array.isArray(env.item) ? env.item : [env.item]
       const lines: string[] = []
@@ -142,6 +180,18 @@ export function createEntryPacketParser(options: EntryPacketParserOptions = {}) 
     description:
       'Parses a `<key><sep><value>` packet into `BatchEntry[]` (`item` + variable, default ' +
       '`entries`). Malformed lines fail fast.',
+    args: [
+      itemArg({
+        type: 'string',
+        description: 'packet text, one `<key><sep><value>` per line',
+      }),
+      variableArg({
+        name: variable,
+        type: 'array',
+        direction: 'out',
+        description: 'parsed `BatchEntry[]`',
+      }),
+    ],
     async invoke(env: Exchange<string>): Promise<Exchange<BatchEntry[]>> {
       const text = typeof env.item === 'string' ? env.item : String(env.item)
       const entries: BatchEntry[] = []
@@ -213,6 +263,22 @@ export function createBatchApply(options: BatchApplyOptions) {
     description:
       'Per-item (on `batch://members`): patches the member with its entry from the entries ' +
       'variable via the supplied `apply` fn; unmatched members pass through.',
+    args: [
+      itemArg({
+        type: 'object',
+        description: 'one batch member; patched in place by `apply`',
+      }),
+      metaArg({
+        name: 'batchIndex',
+        type: 'number',
+        description: 'positional entry fallback when `byIndex` is enabled',
+      }),
+      variableArg({
+        name: variable,
+        type: 'array',
+        description: 'parsed `BatchEntry[]` looked up by `keyOf` / `batchIndex`',
+      }),
+    ],
     async invoke(env: Exchange<unknown>): Promise<Exchange<unknown>> {
       const raw = getVariable<BatchEntry[]>(env, variable)
       const entries = Array.isArray(raw) ? raw : []

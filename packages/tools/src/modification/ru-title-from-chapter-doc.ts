@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { category, defineTool, tool } from '@mt/core'
+import { category, defineTool, itemArg, metaArg, tool } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { readChapterDoc } from './chapter-doc.js'
@@ -24,6 +24,22 @@ export function createRuTitleFromChapterDoc(options: RuTitleFromChapterDocOption
     name: 'ru-title-from-chapter-doc',
     version: '1.0.0',
     description: 'Sets meta.titleRu from the existing ru chapter doc (frontmatter title, else H1).',
+    args: [
+      itemArg({
+        required: false,
+        description: 'input is passed through; the title is read from the ru chapter file',
+      }),
+      metaArg({
+        name: 'chapterNum',
+        type: 'number',
+        description: 'chapter number selecting `chapters/ru/chapter<N>.md`',
+      }),
+      metaArg({
+        name: 'titleRu',
+        type: 'string',
+        description: 'written: RU title read from the existing ru chapter doc',
+      }),
+    ],
     annotations: [
       tool('TL286', {
         name: 'ru-title-from-chapter-doc',

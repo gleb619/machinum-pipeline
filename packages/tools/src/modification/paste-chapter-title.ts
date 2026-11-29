@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { category, defineTool, tool, withItem } from '@mt/core'
+import { category, defineTool, itemArg, tool, withItem } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { atomicWriteFile } from '../core/fs-write.js'
@@ -73,6 +73,13 @@ export function createPasteChapterTitle(options: CreatePasteChapterTitleOptions)
     version: '1.0.0',
     description:
       'Pastes the translated RU title into chapters/ru/chapter<N>.md (frontmatter title + H1); no-op when the file is absent.',
+    args: [
+      itemArg({
+        type: 'object',
+        description:
+          '`{ chapterNum, titleRu }` (or a batch of them) naming the ru chapter and its title',
+      }),
+    ],
     annotations: [
       tool('TL284', {
         name: 'paste-chapter-title',

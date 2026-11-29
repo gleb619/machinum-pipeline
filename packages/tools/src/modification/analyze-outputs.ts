@@ -1,6 +1,16 @@
-import { category, defineStage, defineTool, getVariable, tool, withItem, wrap } from '@mt/core'
+import {
+  category,
+  defineStage,
+  defineTool,
+  getVariable,
+  itemArg,
+  tool,
+  variableArg,
+  withItem,
+  wrap,
+} from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
-import { appendMdOutput } from '../core/md-outputs.js'
+import { VAR_MD_OUTPUTS, appendMdOutput } from '../core/md-outputs.js'
 import { chapterNumberOf } from '../normalization/glossary-extractor.js'
 import { chapterTitle } from '../normalization/heuristic-summary.js'
 
@@ -139,6 +149,44 @@ export function createAnalyzeOutputs(options: AnalyzeOutputsOptions = {}) {
     name: 'analyze-outputs',
     version: '1.0.0',
     description: `Emits ${summaryDir}/chapter<N>.summary.md, ${taggedDir}/chapter<N>.md, ${glossaryFile} and ${graphFile}.`,
+    args: [
+      itemArg({
+        type: 'string[]',
+        required: false,
+        description: "batch chapter markdown; the item is replaced by `''`",
+      }),
+      variableArg({
+        name: 'summaryByItem',
+        type: 'array',
+        description: 'one summary per batched chapter (from `heuristic-summary`)',
+      }),
+      variableArg({
+        name: 'taggedItems',
+        type: 'array',
+        description: 'glossary-tagged chapter markdown, one per batched chapter',
+      }),
+      variableArg({
+        name: 'glossaryJson',
+        type: 'string',
+        description: 'serialized glossary written to the glossary file',
+      }),
+      variableArg({
+        name: 'glossaryGraphJson',
+        type: 'string',
+        description: 'serialized relation graph written when present',
+      }),
+      variableArg({
+        name: 'glossary',
+        type: 'object',
+        description: 'glossary used only for the logged term count',
+      }),
+      variableArg({
+        name: VAR_MD_OUTPUTS,
+        type: 'array',
+        direction: 'out',
+        description: 'summary, tagged, glossary and graph md:// write intents',
+      }),
+    ],
     annotations: [
       tool('TL201', {
         name: 'analyze-outputs',

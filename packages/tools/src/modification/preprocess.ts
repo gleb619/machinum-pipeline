@@ -7,13 +7,16 @@ import {
   defineTool,
   gateNeedsWork,
   getVariable,
+  itemArg,
+  metaArg,
   readGatePlan,
   setVariable,
   tool,
+  variableArg,
 } from '@mt/core'
 import { LlmError } from '../core/llm-errors.js'
 import { resolveProcessLlm } from '../core/llm-install.js'
-import { appendMdOutput } from '../core/md-outputs.js'
+import { VAR_MD_OUTPUTS, appendMdOutput } from '../core/md-outputs.js'
 import { LLM_TYPO_FIX_PROMPT, createLlmTypoFix } from '../normalization/llm-typo-fix.js'
 import type { RuGender } from '../normalization/ru-grammar.js'
 import type { SchemaDocLlmCall } from '../normalization/schema/llm.js'
@@ -249,6 +252,20 @@ export function createPreprocessChapterTool(options: PreprocessChapterToolOption
     version: '1.0.0',
     description:
       'Cleans one failed chapter with the merged typo/proofread/gender prompt; copies a passing chapter byte-identically.',
+    args: [
+      itemArg({ type: 'string', description: 'one chapter markdown (item is left unchanged)' }),
+      metaArg({
+        name: 'chapterNum',
+        type: 'number',
+        description: 'chapter number used to decide whether the gate needs work',
+      }),
+      variableArg({
+        name: VAR_PREPROCESS_ROW,
+        type: 'object',
+        direction: 'out',
+        description: 'report row `{ n, text, llmFixed, linesChanged, digitsEqual, calls }`',
+      }),
+    ],
     annotations: [
       tool('TL276', {
         name: 'preprocess-chapter',
@@ -287,6 +304,23 @@ export function createEmitCleanChapter() {
     name: 'emit-clean-chapter',
     version: '1.0.0',
     description: 'Writes the cleaned text of one chapter to chapters/clean/chapter<N>.md.',
+    args: [
+      itemArg({
+        required: false,
+        description: 'input is passed through; the cleaned text comes from the row variable',
+      }),
+      variableArg({
+        name: VAR_PREPROCESS_ROW,
+        type: 'object',
+        description: 'cleaned chapter row `{ n, text }`; absent = nothing emitted',
+      }),
+      variableArg({
+        name: VAR_MD_OUTPUTS,
+        type: 'array',
+        direction: 'out',
+        description: '`clean/chapter<N>.md` md:// write intent',
+      }),
+    ],
     annotations: [
       tool('TL277', {
         name: 'emit-clean-chapter',
@@ -314,6 +348,23 @@ export function createWritePreprocessReport(gate = 'preprocess') {
     name: 'write-preprocess-report',
     version: '1.0.0',
     description: 'Writes schema/preprocess-report.json from the measured chapter rows.',
+    args: [
+      itemArg({
+        required: false,
+        description: 'input is passed through; the rows come from the batch members',
+      }),
+      variableArg({
+        name: VAR_PREPROCESS_ROW,
+        type: 'object',
+        description: 'per-member chapter row collected into the report',
+      }),
+      variableArg({
+        name: VAR_MD_OUTPUTS,
+        type: 'array',
+        direction: 'out',
+        description: '`schema/preprocess-report.json` md:// write intent',
+      }),
+    ],
     annotations: [
       tool('TL278', {
         name: 'write-preprocess-report',

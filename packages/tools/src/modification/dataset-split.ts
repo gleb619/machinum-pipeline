@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { category, defineTool, tool, withItem, withMeta } from '@mt/core'
+import { category, defineTool, itemArg, metaArg, tool, withItem, withMeta } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { errorMessage } from '../core/values.js'
 
@@ -105,6 +105,32 @@ export const datasetSplit = defineTool<string, DatasetSplitOutput>({
   version: '1.0.0',
   description:
     'Deterministic hash split of JSONL into `{ train, val }` by `sha256(record) mod 100 < valPercent` (default 3); no randomness, stable across runs, counts in meta.',
+  args: [
+    itemArg({
+      type: 'string',
+      description: 'JSONL dataset text, one JSON record per line',
+    }),
+    metaArg({
+      name: 'recordsIn',
+      type: 'number',
+      description: 'written: non-blank input records',
+    }),
+    metaArg({
+      name: 'trainCount',
+      type: 'number',
+      description: 'written: records routed to train',
+    }),
+    metaArg({
+      name: 'valCount',
+      type: 'number',
+      description: 'written: records routed to validation',
+    }),
+    metaArg({
+      name: 'valPercent',
+      type: 'number',
+      description: 'written: validation share used for the split',
+    }),
+  ],
   annotations: [
     tool('TL256', {
       name: 'dataset-split',

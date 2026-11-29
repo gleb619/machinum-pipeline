@@ -2,9 +2,11 @@ import {
   category,
   defineStage,
   defineTool,
+  itemArg,
   mapConcurrent,
   setVariable,
   tool,
+  variableArg,
   withItem,
   wrap,
 } from '@mt/core'
@@ -207,6 +209,19 @@ export function createBrowserTranslate(
     version: '1.0.0',
     description:
       'Translates text through a headless Chrome page backed by the Google Translate web endpoint.',
+    args: [
+      itemArg({
+        type: 'object',
+        description:
+          '`{ text, targetLang?, sourceLang? }` or a batch of them; `targetLang` falls back to the tool option',
+      }),
+      variableArg({
+        name: 'browserTranslate',
+        type: 'object',
+        description: 'written: engine/model/ms and language info per item (array for a batch)',
+        direction: 'out',
+      }),
+    ],
     annotations: [
       tool('TL247', {
         name: 'browser-translate',

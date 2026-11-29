@@ -1,4 +1,4 @@
-import { category, defineTool, tool, withItem, withMeta } from '@mt/core'
+import { category, defineTool, itemArg, metaArg, tool, withItem, withMeta } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 
 /**
@@ -241,6 +241,28 @@ export const sftTriples = defineTool<string, string>({
   version: '1.0.0',
   description:
     'Normalises JSONL records (system/user/reply, `messages`, or chapter `pairs`) into canonical chat triples; drops empty-assistant and prompt-echo records and counts them in `meta.dropped`.',
+  args: [
+    itemArg({
+      type: 'string',
+      description:
+        'JSONL records: `{ system?, user, reply|assistant }`, `{ messages }`, or `{ chapter, pairs }`',
+    }),
+    metaArg({
+      name: 'recordsIn',
+      type: 'number',
+      description: 'written: non-blank input lines',
+    }),
+    metaArg({
+      name: 'recordsOut',
+      type: 'number',
+      description: 'written: emitted triples',
+    }),
+    metaArg({
+      name: 'dropped',
+      type: 'object',
+      description: 'written: drop counts keyed by reason',
+    }),
+  ],
   annotations: [
     tool('TL254', {
       name: 'sft-triples',

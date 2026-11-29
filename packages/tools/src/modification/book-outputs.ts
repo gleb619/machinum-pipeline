@@ -1,7 +1,7 @@
-import { category, defineTool, getVariable, tool, withItem } from '@mt/core'
+import { category, defineTool, getVariable, itemArg, tool, variableArg, withItem } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
-import { appendMdOutput } from '../core/md-outputs.js'
+import { VAR_MD_OUTPUTS, appendMdOutput } from '../core/md-outputs.js'
 import { chapterNumberOf } from '../normalization/glossary-extractor.js'
 import { assertSummaryIsShort } from '../normalization/summary-bullets.js'
 import { tagTerms } from '../normalization/term-tagger.js'
@@ -19,6 +19,33 @@ export const writeSummaries = defineTool<unknown, string>({
   version: '1.1.0',
   description:
     'Emits schema/chapter<N>.summary.md from the `summaryByItem` variable (or `summary` for one chapter).',
+  args: [
+    itemArg({
+      type: 'string[]',
+      description: "batched chapter markdown (one summary per chapter); item becomes `''`",
+    }),
+    variableArg({
+      name: 'summaryByItem',
+      type: 'array',
+      description: 'one summary per batched chapter (preferred over `summary`)',
+    }),
+    variableArg({
+      name: 'summary',
+      type: 'string',
+      description: 'summary used for a single-chapter batch',
+    }),
+    variableArg({
+      name: 'summaryLlm',
+      type: 'object',
+      description: 'LLM diagnostics (`lastFailure`) reported in the summary warning',
+    }),
+    variableArg({
+      name: VAR_MD_OUTPUTS,
+      type: 'array',
+      direction: 'out',
+      description: 'one `schema/chapter<N>.summary.md` write intent per chapter',
+    }),
+  ],
   annotations: [
     tool('TL268', {
       name: 'write-summaries',
@@ -54,6 +81,23 @@ export const writeGlossary = defineTool<unknown, string>({
   name: 'write-glossary',
   version: '1.0.0',
   description: 'Emits glossary.json from the `glossaryJson` variable.',
+  args: [
+    itemArg({
+      required: false,
+      description: "input is ignored; the item is replaced by `''`",
+    }),
+    variableArg({
+      name: 'glossaryJson',
+      type: 'string',
+      description: 'serialized glossary written as `glossary.json`',
+    }),
+    variableArg({
+      name: VAR_MD_OUTPUTS,
+      type: 'array',
+      direction: 'out',
+      description: '`glossary.json` md:// write intent',
+    }),
+  ],
   annotations: [
     tool('TL269', {
       name: 'write-glossary',
@@ -77,6 +121,23 @@ export const writeTitles = defineTool<unknown, string>({
   name: 'write-titles',
   version: '1.0.0',
   description: 'Emits titles.json from the translated title batch and the `chapters` variable.',
+  args: [
+    itemArg({
+      type: 'object',
+      description: 'translated title batch `{ text }[]`, one per chapter in source order',
+    }),
+    variableArg({
+      name: 'chapters',
+      type: 'array',
+      description: 'EN chapter markdown providing the chapter numbers and source titles',
+    }),
+    variableArg({
+      name: VAR_MD_OUTPUTS,
+      type: 'array',
+      direction: 'out',
+      description: '`titles.json` md:// write intent',
+    }),
+  ],
   annotations: [
     tool('TL270', {
       name: 'write-titles',
@@ -118,6 +179,12 @@ export function tagWithGlossary(chapters: string | { chaptersDir?: string; chapt
     name: 'tag-with-glossary',
     version: '1.0.0',
     description: 'Wraps glossary terms of every batched chapter in <term> tags.',
+    args: [
+      itemArg({
+        type: 'string | string[]',
+        description: 'chapter markdown, or a batch of it, whose glossary terms are tagged',
+      }),
+    ],
     annotations: [
       tool('TL271', {
         name: 'tag-with-glossary',
@@ -152,6 +219,12 @@ export const sortChapters = defineTool<unknown, string[]>({
   name: 'sort-chapters',
   version: '1.0.0',
   description: 'Sorts batched chapter markdown by chapter number.',
+  args: [
+    itemArg({
+      type: 'string[]',
+      description: 'batched chapter markdown; sorted by `# Chapter N` / `# Глава N`',
+    }),
+  ],
   annotations: [
     tool('TL272', {
       name: 'sort-chapters',

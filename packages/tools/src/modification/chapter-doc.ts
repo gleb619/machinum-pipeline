@@ -7,8 +7,11 @@ import {
   defineStage,
   defineTool,
   getVariable,
+  itemArg,
+  metaArg,
   setVariable,
   tool,
+  variableArg,
   withItem,
   wrap,
 } from '@mt/core'
@@ -22,10 +25,11 @@ import type {
 } from '@mt/core'
 import matter from 'gray-matter'
 
-import { appendMdOutput } from '../core/md-outputs.js'
+import { VAR_MD_OUTPUTS, appendMdOutput } from '../core/md-outputs.js'
 import { toReportedTerms } from '../normalization/translation-prompt.js'
 import { serializeFrontmatter } from './chapter-doc-frontmatter.js'
 import { ChapterMetadata } from './chapter-metadata.js'
+import { withDeclaredArgs } from './composable-args.js'
 import { formatString } from './md-formatter.js'
 import type { ChapterDocWarning } from './schema-doc.js'
 
@@ -426,6 +430,16 @@ export const chapterDocBuild = defineTool<ChapterDocToolInput, string>({
   version: '1.0.0',
   description: 'Serializes chapter metadata into YAML-frontmatter markdown.',
 
+  args: [
+    itemArg({ type: 'object', description: '`{ title, body, number?, series?, warnings? }`' }),
+    metaArg({ name: 'chapterNum', type: 'number', description: 'chapter number fallback' }),
+    metaArg({ name: 'chapter', type: 'number', description: 'legacy chapter-number fallback' }),
+    metaArg({ name: 'chapterSeries', type: 'string', description: 'series label fallback' }),
+    metaArg({ name: 'warnings', type: 'array', description: 'warnings fallback' }),
+    variableArg({ name: 'chapterSeries', description: 'series label fallback' }),
+    variableArg({ name: 'warnings', description: 'warnings fallback' }),
+    variableArg({ name: VAR_CHAPTER_DOC, direction: 'out', description: 'built ChapterDocNode' }),
+  ],
   annotations: [
     tool('TL064', {
       name: 'chapter-doc-build',
@@ -483,6 +497,13 @@ export const chapterDocEmit = defineTool<string, string>({
   name: 'chapter-doc-emit',
   version: '1.0.0',
   description: "Appends item markdown to the mdOutputs variable as 'chapter' in .",
+  args: [
+    itemArg({ type: 'string', description: 'chapter markdown written as `chapter<N>.md`' }),
+    metaArg({ name: 'chapterNum', type: 'number', description: 'chapter number fallback' }),
+    metaArg({ name: 'chapter', type: 'number', description: 'legacy chapter-number fallback' }),
+    variableArg({ name: VAR_CHAPTER_DOC, description: 'chapter doc number fallback' }),
+    variableArg({ name: VAR_MD_OUTPUTS, direction: 'out', description: 'md:// write intent' }),
+  ],
   annotations: [
     tool('TL203', {
       name: 'chapter-doc-emit',
@@ -496,13 +517,38 @@ export const chapterDocEmit = defineTool<string, string>({
 
 /** Slots: `build`, `emit`. Override with `chapterDoc.with({ emit: myTool })`. */
 export const chapterDoc = annotate(
-  defineComposableTool<ChapterDocToolInput, string, 'build' | 'emit'>({
-    name: 'chapter-doc',
-    version: '1.0.0',
-    description:
-      'Serializes chapter metadata (title, number, warnings, body) into YAML-frontmatter markdown.',
-    slots: { build: chapterDocBuild, emit: chapterDocEmit },
-  }),
+  withDeclaredArgs(
+    defineComposableTool<ChapterDocToolInput, string, 'build' | 'emit'>({
+      name: 'chapter-doc',
+      version: '1.0.0',
+      description:
+        'Serializes chapter metadata (title, number, warnings, body) into YAML-frontmatter markdown.',
+      slots: { build: chapterDocBuild, emit: chapterDocEmit },
+    }),
+    [
+      itemArg({
+        type: 'object',
+        description: '`{ title, body, number?, series?, warnings?, meta? }` chapter input',
+      }),
+      metaArg({
+        name: 'chapterNum',
+        type: 'number',
+        description: 'chapter number used for the build and the emitted file name',
+      }),
+      variableArg({
+        name: VAR_CHAPTER_DOC,
+        type: 'object',
+        direction: 'out',
+        description: 'built ChapterDocNode',
+      }),
+      variableArg({
+        name: VAR_MD_OUTPUTS,
+        type: 'array',
+        direction: 'out',
+        description: '`chapter<N>.md` md:// write intent',
+      }),
+    ],
+  ),
   tool('TL202', {
     name: 'chapter-doc',
     description: 'Serializes chapter metadata into YAML-frontmatter markdown.',

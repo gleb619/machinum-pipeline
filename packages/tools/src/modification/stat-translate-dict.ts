@@ -12,6 +12,7 @@ import {
   extractJson,
   llmEmit,
 } from '../core/llm-gate.js'
+import { gateArgs } from '../core/llm-gate/args.js'
 import type { Glossary, GlossaryTerm } from '../normalization/term-tagger.js'
 
 // ---------------------------------------------------------------------------
@@ -209,6 +210,7 @@ export function createStatTranslateDict(
     check: buildCheck(options),
     toOutput: buildToOutput(),
     metaFlags: { statTranslateDict: true },
+    args: gateArgs('`Glossary` JSON with untranslated `terms` to translate', 'statTranslateDict'),
   }
   const gate = createLlmGate<Glossary, Glossary>(gateOptions)
   return annotate(

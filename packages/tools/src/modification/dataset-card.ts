@@ -1,4 +1,4 @@
-import { category, defineTool, tool, withItem, withMeta } from '@mt/core'
+import { category, defineTool, itemArg, metaArg, tool, withItem, withMeta } from '@mt/core'
 import type { Exchange, ExchangeMeta, ToolContext } from '@mt/core'
 import { readCount, readNumber } from '../core/values.js'
 
@@ -232,6 +232,45 @@ export const datasetCard = defineTool<DatasetCardStats, string>({
   version: '1.0.0',
   description:
     'Renders a markdown dataset card from dataset stats (counts, chars, token estimate, source breakdown, licence, intended use) plus a fenced JSON stats block.',
+  args: [
+    itemArg({
+      type: 'object',
+      description:
+        'stats `{ name?, description?, records?, train?, val?, chars?, tokens?, sources?, licence?, intendedUse?, language? }`',
+    }),
+    metaArg({
+      name: 'recordsOut',
+      type: 'number',
+      description: 'record count fallback when the item has none',
+    }),
+    metaArg({
+      name: 'recordsIn',
+      type: 'number',
+      description: 'input record count fallback when the item has none',
+    }),
+    metaArg({ name: 'trainCount', type: 'number', description: 'train count fallback' }),
+    metaArg({ name: 'valCount', type: 'number', description: 'validation count fallback' }),
+    metaArg({ name: 'chars', type: 'number', description: 'character total fallback' }),
+    metaArg({ name: 'tokens', type: 'number', description: 'measured token count fallback' }),
+    metaArg({
+      name: 'sources',
+      type: 'object',
+      description: 'record count per source fallback',
+    }),
+    metaArg({ name: 'licence', type: 'string', description: 'licence note fallback' }),
+    metaArg({ name: 'intendedUse', type: 'string', description: 'intended-use note fallback' }),
+    metaArg({ name: 'language', type: 'string', description: 'language pair fallback' }),
+    metaArg({
+      name: 'cardRecords',
+      type: 'number',
+      description: 'written: record count rendered on the card',
+    }),
+    metaArg({
+      name: 'cardTokens',
+      type: 'number',
+      description: 'written: token count (measured or estimated) rendered on the card',
+    }),
+  ],
   annotations: [
     tool('TL257', {
       name: 'dataset-card',

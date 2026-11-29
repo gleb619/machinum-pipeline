@@ -1,4 +1,4 @@
-import { category, defineTool, emitEvent, tool, withMeta } from '@mt/core'
+import { category, defineTool, emitEvent, itemArg, metaArg, tool, withMeta } from '@mt/core'
 import type { AroundInterceptor, Tool, ToolContext } from '@mt/core'
 
 /** Longest commit message {@link gitMessageCreator} produces (a git subject line). */
@@ -54,6 +54,17 @@ export function createGitMessageCreator(): Tool<unknown, unknown> {
     version: '1.0.0',
     description:
       'Sets `meta.commitMessage` to `mt(<pipelineId>): <short item summary>` (deterministic, single line, <=100 chars). Passes the envelope through unchanged otherwise.',
+    args: [
+      itemArg({
+        required: false,
+        description: 'item summarized into the commit message (string, array or object)',
+      }),
+      metaArg({
+        name: 'commitMessage',
+        type: 'string',
+        description: 'written: `mt(<pipelineId>): <summary>`, at most 100 chars',
+      }),
+    ],
     annotations: [
       tool('TL282', {
         name: 'git-message-creator',

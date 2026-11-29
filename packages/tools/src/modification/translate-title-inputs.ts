@@ -1,4 +1,4 @@
-import { category, defineTool, getVariable, tool, withItem } from '@mt/core'
+import { category, defineTool, getVariable, itemArg, tool, variableArg, withItem } from '@mt/core'
 import { chapterNumberOf } from '../normalization/glossary-extractor.js'
 import { titleOf } from '../normalization/translation-stage.js'
 import type { PasteChapterTitleInput } from './paste-chapter-title.js'
@@ -15,6 +15,17 @@ export const titlesToPasteInputs = defineTool<{ text: string }, PasteChapterTitl
   name: 'titles-to-paste-inputs',
   version: '1.0.0',
   description: 'Maps the translated title batch onto paste-chapter-title inputs.',
+  args: [
+    itemArg({
+      type: 'object',
+      description: 'batch of `{ text }` translated titles, one per chapter, in source order',
+    }),
+    variableArg({
+      name: 'chapters',
+      type: 'array',
+      description: 'EN chapter markdown, one per chapter; supplies the chapter numbers',
+    }),
+  ],
   annotations: [
     tool('TL285', {
       name: 'titles-to-paste-inputs',
