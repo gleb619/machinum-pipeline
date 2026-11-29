@@ -65,6 +65,11 @@ agents — FF-merge only touches files the branch changes; stop and ask if they 
 
 A merge is allowed only when both gates are green. Any failure returns to the branch, never to main.
 
+**Post-merge** — after pulling/merging a branch that added dependencies, run `pnpm install` before
+anything else: `pnpm check:install` (first step of `pnpm typecheck`/`pnpm ci:local`) fails fast with
+`node_modules is stale — run pnpm install` when the lockfile no longer matches `node_modules`
+(`scripts/check-install.ts`, compares `pnpm-lock.yaml` with `node_modules/.pnpm/lock.yaml`).
+
 **GPU gate (`pnpm test:gpu`)** — `packages/tools/tests/it/*.it.test.ts` hits the real ollama server
 at `MT_OLLAMA_URL` (the project's GPU server; default `http://localhost:11434/v1`; health check + one short chat completion, plus the keyless path tools `router` provider -> in-process router (temp vault, `ollama` entry) -> same server). A globalSetup warmup loads the chat model into VRAM with `keep_alive` (borispc3 unloads it between requests, ~80 s cold chat) and the test timeout is 120 s. When the GPU is a remote server, its host-specific commands are kept in a gitignored local note. It is excluded from `pnpm test`
 and must be run explicitly before FF-merge. If the server is unreachable the tests **fail with a clear

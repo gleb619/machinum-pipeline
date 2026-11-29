@@ -106,7 +106,10 @@ pnpm lint:vue-watch     # no-watch gate (scripts/lint-no-vue-watch.ts): Vue `wat
                         #   on the same or previous line (reason >= 8 non-space chars); `--update-baseline`
                         #   lowers counts, raising needs `--force`
 pnpm format             # Biome auto-fix
-pnpm typecheck          # tsc across workspace + `pnpm typecheck:samples`
+pnpm typecheck          # install preflight (`pnpm check:install`: lockfile vs
+                        # node_modules/.pnpm/lock.yaml) + tsc across workspace + `pnpm typecheck:samples`
+pnpm check:install      # fail fast when node_modules is stale/missing after merging dep changes: prints
+                        # `node_modules is stale — run pnpm install`, exit 1 (first step of `pnpm typecheck`/`ci:local`)
 pnpm typecheck:samples  # tsc for every `samples/*` module (pipelines, lib, scripts, tests) via
                         # samples/tsconfig.base.json — strict + noUncheckedIndexedAccess, no emit
 pnpm test               # All tests (Vitest)
