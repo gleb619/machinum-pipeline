@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createExchange, getVariable, variable } from '@mt/core'
+import { createExchange, getVariable, itemOf, variable } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
@@ -63,8 +63,11 @@ describe('statTranslateDict', () => {
       term({ id: 'dogs', term: 'Dogs', type: 'character' }),
     ])
     const tool = createStatTranslateDict({ batchSize: 5 }).with({ call: mockAnswer() })
-    const out = await tool.invoke({ id: 'ex-test', variables: [], item: glossary, meta: {} }, CTX)
-    const result = out.item as Glossary
+    const out = await tool.invoke(
+      createExchange(glossary, { id: 'ex-test', meta: {}, variables: [] }),
+      CTX,
+    )
+    const result = itemOf(out) as Glossary
     expect(result.terms[0]).toEqual(glossary.terms[0])
     expect(result.terms[1]?.ru).toBe('Пер-silver-sword')
     expect(result.terms[2]?.ru).toBe('Пер-dogs')
@@ -83,8 +86,11 @@ describe('statTranslateDict', () => {
     )
     const glossary = makeGlossary(terms)
     const tool = createStatTranslateDict({ batchSize: 2 }).with({ call: mockAnswer() })
-    const out = await tool.invoke({ id: 'ex-test', variables: [], item: glossary, meta: {} }, CTX)
-    const result = out.item as Glossary
+    const out = await tool.invoke(
+      createExchange(glossary, { id: 'ex-test', meta: {}, variables: [] }),
+      CTX,
+    )
+    const result = itemOf(out) as Glossary
     expect(result.terms[0]?.ru).toBe('Пер-t0')
     expect(result.terms[1]?.ru).toBe('Пер-t1')
     expect(result.terms[2]?.ru).toBeNull()
@@ -109,8 +115,11 @@ describe('statTranslateDict', () => {
         })
       }),
     })
-    const out = await tool.invoke({ id: 'ex-test', variables: [], item: glossary, meta: {} }, CTX)
-    const result = out.item as Glossary
+    const out = await tool.invoke(
+      createExchange(glossary, { id: 'ex-test', meta: {}, variables: [] }),
+      CTX,
+    )
+    const result = itemOf(out) as Glossary
     expect(result.terms[0]?.ru).toBe('Пер-a')
     expect(result.terms[1]?.ru).toBe('Пер-b')
     expect(call).toBe(2)
@@ -122,7 +131,7 @@ describe('statTranslateDict', () => {
       call: mockLlmCall(() => JSON.stringify({ translations: [{ id: 'wrong', ru: 'X' }] })),
     })
     await expect(
-      tool.invoke({ id: 'ex-test', variables: [], item: glossary, meta: {} }, CTX),
+      tool.invoke(createExchange(glossary, { id: 'ex-test', meta: {}, variables: [] }), CTX),
     ).rejects.toThrow(/Returned ids do not match/)
   })
 
@@ -135,7 +144,7 @@ describe('statTranslateDict', () => {
       items: [g1, g2],
     }
     const out = await tool.invoke(env, CTX)
-    const results = out.item as unknown as Glossary[]
+    const results = itemOf(out) as unknown as Glossary[]
     expect(results).toHaveLength(2)
     expect(results[0]?.terms.find((t) => t.id === 'x')?.ru).toBe('Пер-x')
     expect(results[0]?.terms.find((t) => t.id === 'y')?.ru).toBe('Пер-y')
@@ -150,8 +159,11 @@ describe('statTranslateDict', () => {
     const outFile = join(dir, 'dict.json')
     const glossary = makeGlossary([term({ id: 'a', term: 'A' })])
     const tool = createStatTranslateDict({ outFile }).with({ call: mockAnswer() })
-    const out = await tool.invoke({ id: 'ex-test', variables: [], item: glossary, meta: {} }, CTX)
-    const result = out.item as Glossary
+    const out = await tool.invoke(
+      createExchange(glossary, { id: 'ex-test', meta: {}, variables: [] }),
+      CTX,
+    )
+    const result = itemOf(out) as Glossary
     expect(result.terms[0]?.ru).toBe('Пер-a')
 
     const written = JSON.parse(await readFile(outFile, 'utf-8')) as Glossary

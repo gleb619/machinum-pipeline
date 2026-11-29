@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange } from '../../src/exchange.js'
 import type { Envelope, Pipeline, PipelineStep, Tool } from '../../src/types.js'
 import type { GlobalContext, RetryPolicy } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -118,7 +119,7 @@ describe('Runner retry policy merge', () => {
     sourceItems.length = 0
     written.length = 0
     appendedLines.length = 0
-    sourceItems.push({ id: 'ex-test', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-test', meta: {}, variables: [] }))
   })
 
   it('a partial step override keeps the pipeline max (tool is still invoked)', async () => {

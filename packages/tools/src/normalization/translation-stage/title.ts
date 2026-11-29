@@ -2,6 +2,7 @@ import {
   category,
   defineTool,
   itemArg,
+  itemOf,
   setVariable,
   tool,
   useCase,
@@ -66,7 +67,7 @@ export function createGlossaryTitleTranslator(
           'createGlossaryTitleTranslator: no LLM backend - pass `call` or install a process LLM provider',
         )
       }
-      const title = env.item.text
+      const title = itemOf(env).text
       const glossary = await loadGlossaryOrEmpty(options.chaptersDir)
       const prompt = buildTranslationPrompt({
         text: tagTerms(title, glossary),
@@ -114,7 +115,7 @@ export const chaptersToTitleInputs = defineTool<
     }),
   ],
   async invoke(env) {
-    const chapters = env.items ?? [env.item as unknown as string]
+    const chapters = env.items ?? [itemOf(env) as unknown as string]
     const flat = chapters.flat() as string[]
     const items = flat.map((md) => {
       const heading = /^#\s+.+$/m.exec(md)?.[0] ?? '# Untitled'

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { defineTool } from '../src/dsl.js'
-import { getVariable, setVariable, withItem } from '../src/exchange.js'
+import { getVariable, itemOf, setVariable, withItem } from '../src/exchange.js'
 import { runToolCli } from '../src/tool-cli.js'
 import type { Exchange } from '../src/types/exchange.js'
 
@@ -12,8 +12,8 @@ const upperTool = defineTool<string, string>({
   version: '1.0.0',
   description: 'Uppercases the payload.',
   async invoke(ex: Exchange<string>): Promise<Exchange<string>> {
-    const output = withItem(ex, ex.item.toUpperCase())
-    return setVariable(output, 'length', ex.item.length)
+    const output = withItem(ex, itemOf(ex).toUpperCase())
+    return setVariable(output, 'length', itemOf(ex).length)
   },
 })
 

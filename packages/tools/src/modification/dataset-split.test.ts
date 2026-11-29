@@ -1,4 +1,4 @@
-import { createExchange } from '@mt/core'
+import { createExchange, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_VAL_PERCENT, datasetSplit, hashBucket, splitDataset } from './dataset-split.js'
@@ -92,16 +92,18 @@ describe('datasetSplit tool', () => {
   it('returns { train, val } and records the counts in meta', async () => {
     const out = await datasetSplit.invoke(createExchange(`${dataset(50).join('\n')}\n`), ctx)
 
-    expect(out.item.train.split('\n').filter((l) => l !== '')).toHaveLength(
-      out.meta.trainCount as number,
-    )
+    expect(
+      itemOf(out)
+        .train.split('\n')
+        .filter((l) => l !== ''),
+    ).toHaveLength(out.meta.trainCount as number)
     expect(out.meta).toMatchObject({ recordsIn: 50, valPercent: DEFAULT_VAL_PERCENT })
     expect((out.meta.trainCount as number) + (out.meta.valCount as number)).toBe(50)
   })
 
   it('passes an empty dataset through as two empty splits', async () => {
     const out = await datasetSplit.invoke(createExchange(''), ctx)
-    expect(out.item).toEqual({ train: '', val: '' })
+    expect(itemOf(out)).toEqual({ train: '', val: '' })
     expect(out.meta).toMatchObject({ recordsIn: 0, trainCount: 0, valCount: 0 })
   })
 })

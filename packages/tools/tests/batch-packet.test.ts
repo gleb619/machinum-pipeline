@@ -3,6 +3,7 @@ import {
   type ToolContext,
   createExchange,
   getVariable,
+  itemOf,
   setVariable,
   unbatchExchange,
   withBatchMembers,
@@ -23,8 +24,8 @@ const ctx = { run: { global: {} } } as unknown as ToolContext
 function packageOf(items: Exchange<unknown>[]): Exchange<unknown> {
   return withBatchMembers(
     createExchange(
-      items.map((m) => m.item),
-      { items: items.map((m) => m.item) },
+      items.map((m) => itemOf(m)),
+      { items: items.map((m) => itemOf(m)) },
     ),
     items,
   ) as Exchange<unknown>
@@ -44,10 +45,10 @@ describe('generic batch packet flow', () => {
     // 1. collect: package-as-one-item — grab the second paragraph of every member.
     const collect = createBatchCollect({
       keyOf: (member) => String(member.meta?.chapterNum),
-      read: (member) => paragraphs(String(member.item))[1],
+      read: (member) => paragraphs(String(itemOf(member)))[1],
     })
     const collected = await collect.invoke(pack, ctx)
-    expect(collected.item).toEqual([
+    expect(itemOf(collected)).toEqual([
       { key: '1', value: 'body para A' },
       { key: '2', value: 'body para B' },
     ])
@@ -57,12 +58,12 @@ describe('generic batch packet flow', () => {
       translate: (value) => value.toUpperCase(),
     })
     const packet = await translate.invoke(collected, ctx)
-    expect(packet.item).toBe('1\tBODY PARA A\n2\tBODY PARA B')
+    expect(itemOf(packet)).toBe('1\tBODY PARA A\n2\tBODY PARA B')
 
     // 3. parse the packet back into entries.
     const parse = createEntryPacketParser()
     const parsed = await parse.invoke(packet, ctx)
-    expect(parsed.item).toEqual([
+    expect(itemOf(parsed)).toEqual([
       { key: '1', value: 'BODY PARA A' },
       { key: '2', value: 'BODY PARA B' },
     ])
@@ -75,7 +76,7 @@ describe('generic batch packet flow', () => {
         return typeof chapter === 'number' ? String(chapter) : ''
       },
       apply: (member, entry) => {
-        const parts = paragraphs(String(member.item))
+        const parts = paragraphs(String(itemOf(member)))
         parts[1] = entry.value
         return withMeta(withItem(member, parts.join('\n\n')), { ...member.meta, lang: 'ru' })
       },
@@ -83,7 +84,7 @@ describe('generic batch packet flow', () => {
     const patched = await Promise.all(
       unbatchExchange(parsed).map((member) => apply.invoke(member, ctx)),
     )
-    expect(patched.map((m) => m.item)).toEqual([
+    expect(patched.map((m) => itemOf(m))).toEqual([
       'intro one\n\nBODY PARA A\n\ntail',
       'intro two\n\nBODY PARA B\n\ntail',
     ])
@@ -93,11 +94,11 @@ describe('generic batch packet flow', () => {
   it('collect defaults keys to meta.batchIndex / position', async () => {
     const members = [withMeta(createExchange('x'), {}), withMeta(createExchange('y'), {})]
     const pack = packageOf(members)
-    const collected = await createBatchCollect({ read: (member) => String(member.item) }).invoke(
+    const collected = await createBatchCollect({ read: (member) => String(itemOf(member)) }).invoke(
       pack,
       ctx,
     )
-    expect(collected.item.map((e) => e.key)).toEqual(['0', '1'])
+    expect(itemOf(collected).map((e) => e.key)).toEqual(['0', '1'])
   })
 
   it('apply passes members without a matching entry through', async () => {
@@ -110,7 +111,7 @@ describe('generic batch packet flow', () => {
       { key: '0', value: 'v' },
     ] satisfies BatchEntry[])
     const out = await apply.invoke(stamped, ctx)
-    expect(out.item).toBe('keep')
+    expect(itemOf(out)).toBe('keep')
     expect(getVariable(out, 'hit')).toBeUndefined()
   })
 

@@ -1,4 +1,4 @@
-import { createExchange, getVariable, setVariable } from '@mt/core'
+import { createExchange, getVariable, itemOf, setVariable } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LlmQuotaError, LlmRateLimitError, LlmRequestError } from '../src/core/llm-errors.js'
@@ -133,7 +133,7 @@ describe('openrouterPool re-pin', () => {
   it('re-pins to the next candidate on 404 and retries', async () => {
     const { client, gate, out } = await run([notFound()])
     expect(client.calls.map((c) => c.model)).toEqual(['m/one', 'm/two'])
-    expect((out.item as { content: string }).content).toBe('ok from m/two')
+    expect((itemOf(out) as { content: string }).content).toBe('ok from m/two')
     expect(poolMeta(out)).toMatchObject({ model: 'm/two', repins: 1 })
     // later calls stay on the new pin
     await gate.invoke(envOf({ prompt: 'y' }), ctx)

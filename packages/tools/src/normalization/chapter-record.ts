@@ -1,4 +1,4 @@
-import { category, defineTool, itemArg, metaArg, tool, withItem, withMeta } from '@mt/core'
+import { category, defineTool, itemArg, itemOf, metaArg, tool, withItem, withMeta } from '@mt/core'
 import type { FinderOutput, MarkdownFormatterOutput } from '../verification/chapter-validator.js'
 
 /** Raw JSONL line: `key` is the source URL, `value` is `Chapter N: Title\n<body lines>`. */
@@ -48,7 +48,7 @@ export const chapterRecordMapper = defineTool<RawChapter, string>({
     category(['normalizer']),
   ],
   async invoke(env) {
-    const rec = toChapterRecord(env.item)
+    const rec = toChapterRecord(itemOf(env))
     return withMeta(withItem(env, `${rec.title}\n${rec.body}`), { chapterNum: rec.chapterNum })
   },
 })
@@ -73,7 +73,7 @@ export const lineTextToMarkdown = defineTool<string, { text: string }>({
     category(['formatter']),
   ],
   async invoke(env) {
-    const [title = '', ...rest] = env.item.split('\n')
+    const [title = '', ...rest] = itemOf(env).split('\n')
     const paragraphs = rest.filter((l) => l !== '')
     return withItem(env, { text: `# ${title}\n\n${paragraphs.join('\n\n')}\n` })
   },
@@ -100,6 +100,6 @@ export const unwrapMarkdownText = defineTool<MarkdownFormatterOutput | FinderOut
     category(['normalizer']),
   ],
   async invoke(env) {
-    return withItem(env, env.item.text.replace(/\\([[\]])/g, '$1'))
+    return withItem(env, itemOf(env).text.replace(/\\([[\]])/g, '$1'))
   },
 })

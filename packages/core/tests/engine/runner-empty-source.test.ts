@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
+import { itemOf } from '../../src/exchange.js'
 import type { Envelope, Pipeline, Tool } from '../../src/types.js'
 import type { GlobalContext } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -69,7 +70,7 @@ describe('runner empty source', () => {
       version: '1.0.0',
       description: 'Test tool',
       invoke: vi.fn(async (env: Envelope<unknown>) => {
-        toolCalls.push(env.item)
+        toolCalls.push(itemOf(env))
         return env
       }),
     }
@@ -99,7 +100,7 @@ describe('runner empty source', () => {
       version: '1.0.0',
       description: 'Test tool',
       invoke: vi.fn(async (env: Envelope<unknown>) => {
-        toolCalls.push(env.item)
+        toolCalls.push(itemOf(env))
         return env
       }),
     }

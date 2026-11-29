@@ -1,4 +1,4 @@
-import { createExchange, getVariable, variable } from '@mt/core'
+import { createExchange, getVariable, itemOf, variable } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
 import { recordToMarkdown, toMarkdown } from '../src/modification/to-markdown.js'
@@ -33,8 +33,8 @@ describe('toMarkdown tool', () => {
       // ToolContext is unused by the tool; cast minimal shape.
       {} as import('@mt/core').ToolContext,
     )
-    expect(env.item).toContain('# T')
-    expect(env.item).toContain('B')
+    expect(itemOf(env)).toContain('# T')
+    expect(itemOf(env)).toContain('B')
     expect(env.meta).toEqual({ existing: true })
     expect(getVariable(env, 'toMarkdown')).toBe(true)
     expect(env.id).toBe('e1')

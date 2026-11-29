@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createExchange, defineTool, setVariable, withItem } from '@mt/core'
+import { createExchange, defineTool, itemOf, setVariable, withItem } from '@mt/core'
 import type { Exchange, Tool } from '@mt/core'
 import {
   type Glossary,
@@ -65,15 +65,15 @@ export function translateChapter(llm: LlmChoice, mode: TranslateWorkMode): Tool<
     version: '1.0.0',
     description: `Glossary-aware chapter translation, work mode '${mode}'.`,
     async invoke(env: Exchange<string>, ctx) {
-      const heading = /^#\s+.+$/m.exec(env.item)?.[0] ?? '# Untitled'
+      const heading = /^#\s+.+$/m.exec(itemOf(env))?.[0] ?? '# Untitled'
       const title = await titleTranslator.invoke(
         createExchange({ text: heading, targetLang: 'ru', sourceLang: 'en' }),
         ctx,
       )
-      const ru = await translateTaggedChapter(tagTerms(env.item, GLOSSARY), {
+      const ru = await translateTaggedChapter(tagTerms(itemOf(env), GLOSSARY), {
         glossary: GLOSSARY,
         summary: '',
-        titleRu: titleOf(title.item.translatedText),
+        titleRu: titleOf(itemOf(title).translatedText),
         concurrency: 1,
         mode,
         ask: async (system, user) => {

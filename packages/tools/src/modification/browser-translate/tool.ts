@@ -3,6 +3,7 @@ import {
   defineStage,
   defineTool,
   itemArg,
+  itemOf,
   mapConcurrent,
   setVariable,
   tool,
@@ -130,7 +131,7 @@ const browserTranslateStage = defineStage(
   async (s: BrowserSelected): Promise<BrowserBatch> => {
     const results: TranslateResult[] = []
     for await (const result of mapConcurrent(
-      iterate(s.env.items ?? [s.env.item]),
+      iterate(s.env.items ?? [itemOf(s.env)]),
       s.concurrency,
       (input) => translateOne(input, s.options, s.selected),
     )) {

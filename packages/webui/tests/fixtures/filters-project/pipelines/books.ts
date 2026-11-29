@@ -1,4 +1,4 @@
-import { defineFilter, defineFilterAlias, tryResolveFilter } from '@mt/core'
+import { defineFilter, defineFilterAlias, itemOf, tryResolveFilter } from '@mt/core'
 import type { Exchange, Filter, Pipeline, Source, Target } from '@mt/core'
 
 /**
@@ -13,7 +13,7 @@ export const longEnough: Filter = defineFilter('long-enough')
   .describe('Keeps strings at least <n> characters long')
   .appliesTo('string')
   .params([{ name: 'n', in: 'path', type: 'number', required: true, min: 0 }])
-  .when((ex, params) => String(ex.item).length >= Number(params.n))
+  .when((ex, params) => String(itemOf(ex)).length >= Number(params.n))
   .register()
 
 /** Stateful filter (`prepare`) with a defaulted query option (`filter://loud?min=<number>`). */
@@ -21,7 +21,7 @@ export const loud: Filter = defineFilter('loud')
   .describe('Drops character-spam lines')
   .appliesTo('string')
   .params([{ name: 'min', in: 'query', type: 'number', default: 8, min: 1 }])
-  .prepare(async () => (ex) => String(ex.item).length > 0)
+  .prepare(async () => (ex) => String(itemOf(ex)).length > 0)
   .register()
 
 /** Transparent alias in the same namespace: `filter://no-noise` -> `filter://loud?min=12`. */
@@ -71,7 +71,7 @@ export const books: Pipeline<string, string> = {
       config: {
         name: 'inline:books#5',
         uri: 'inline:books#5',
-        predicate: (ex: Readonly<Exchange<string>>) => ex.item !== '',
+        predicate: (ex: Readonly<Exchange<string>>) => itemOf(ex) !== '',
       },
     },
     { type: 'target', config: { uri: 'mock://out', instance: output } },

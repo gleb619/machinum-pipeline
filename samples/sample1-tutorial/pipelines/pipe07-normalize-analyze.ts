@@ -8,6 +8,7 @@ import {
   defineTarget,
   defineWaypoint,
   getVariable,
+  itemOf,
   log,
 } from '@mt/core'
 import {
@@ -140,7 +141,7 @@ let skipped = 0
 const loggedSource = defineWaypoint(defineSource<unknown>('jsonl://./jsonl/input.jsonl'), {
   onStart: () => record('source:start'),
   filter: (env) => {
-    const item = env.item as { key?: string; value?: string }
+    const item = itemOf(env) as { key?: string; value?: string }
     if ((item.value ?? '').trim() === '') {
       skipped += 1
       record('source:skip', { key: item.key })
@@ -148,7 +149,7 @@ const loggedSource = defineWaypoint(defineSource<unknown>('jsonl://./jsonl/input
     }
     return true
   },
-  onItem: (env) => record('source:item', { key: (env.item as { key?: string }).key }),
+  onItem: (env) => record('source:item', { key: (itemOf(env) as { key?: string }).key }),
 })
 
 const loggedTarget = defineWaypoint(defineTarget<unknown>('md://./chapters/en'), {

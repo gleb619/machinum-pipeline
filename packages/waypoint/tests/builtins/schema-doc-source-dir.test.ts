@@ -1,7 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ExchangeInput, ParsedUri, SourceContext, TargetContext } from '@mt/core'
+import type { Envelope, ExchangeInput, ParsedUri, SourceContext, TargetContext } from '@mt/core'
+import { itemOf, toExchange } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createSchemaDocSource, createSchemaDocTarget } from '../../src/schema-doc.js'
 
@@ -39,22 +40,19 @@ describe('schema-doc:// source reads a directory of chapter docs (T212)', () => 
     const target = createSchemaDocTarget(uri('schema'))
     await target.open(ctx())
     await target.write(
-      {
+      toExchange({
         id: `chapter-${chapterNum}`,
         item: `# Chapter ${chapterNum}\n`,
         meta: { chapterNum, summary },
-        variables: [],
-      },
+      }),
       ctx(),
     )
     await target.close(ctx())
   }
 
-  async function collect<T>(
-    iterable: AsyncIterable<ExchangeInput<T>>,
-  ): Promise<ExchangeInput<T>[]> {
-    const out: ExchangeInput<T>[] = []
-    for await (const env of iterable) out.push(env)
+  async function collect<T>(iterable: AsyncIterable<ExchangeInput<T>>): Promise<Envelope<T>[]> {
+    const out: Envelope<T>[] = []
+    for await (const env of iterable) out.push(toExchange(env))
     return out
   }
 
@@ -66,9 +64,12 @@ describe('schema-doc:// source reads a directory of chapter docs (T212)', () => 
     const all = await collect(source.start(ctx()))
 
     expect(all).toHaveLength(2)
-    expect(all.map((e) => e.item.title)).toEqual(['Chapter 1', 'Chapter 2'])
-    expect(all[0]?.item.summary).toBe('First.')
-    expect(all[1]?.item.summary).toBe('Second.')
+    expect(all.map((e) => (itemOf(e) as { title: string }).title)).toEqual([
+      'Chapter 1',
+      'Chapter 2',
+    ])
+    expect(all[0] && (itemOf(all[0]) as { summary: string }).summary).toBe('First.')
+    expect(all[1] && (itemOf(all[1]) as { summary: string }).summary).toBe('Second.')
   })
 
   it('resume(ctx, 1) yields only the second file, with a stable id', async () => {
@@ -82,7 +83,7 @@ describe('schema-doc:// source reads a directory of chapter docs (T212)', () => 
     const tail = await collect(source.resume(ctx(), 1))
 
     expect(tail).toHaveLength(1)
-    expect(tail[0]?.item.title).toBe('Chapter 2')
+    expect((tail[0] && itemOf(tail[0]))?.title).toBe('Chapter 2')
     expect(tail[0]?.id).toBe(all[1]?.id)
   })
 
@@ -93,6 +94,6 @@ describe('schema-doc:// source reads a directory of chapter docs (T212)', () => 
     const all = await collect(source.start(ctx()))
 
     expect(all).toHaveLength(1)
-    expect(all[0]?.item.title).toBe('Chapter 1')
+    expect((all[0] && itemOf(all[0]))?.title).toBe('Chapter 1')
   })
 })

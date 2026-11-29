@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ErrorPolicy } from '../../src/contexts.js'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange, itemOf } from '../../src/exchange.js'
 import { defineFilter, resetFilterRegistry } from '../../src/filters.js'
 import type { Envelope, GlobalContext, Pipeline, RunStateData } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -82,8 +83,8 @@ const gateTool = {
   version: '1.0.0',
   description: 'passes items through; parks item 6 while crashing',
   invoke: async (env: Envelope<{ value: number }>) => {
-    if (env.item.value === 6 && parkItem6) await new Promise(() => {})
-    return { item: env.item, meta: env.meta }
+    if ((itemOf(env) as { value: number }).value === 6 && parkItem6) await new Promise(() => {})
+    return { item: itemOf(env), meta: env.meta }
   },
 }
 
@@ -103,12 +104,7 @@ const defaultRetry = { max: 0, backoffMs: 0, strategy: 'fixed' as const }
 function seed(...values: unknown[]): void {
   sourceItems.length = 0
   for (const [index, value] of values.entries()) {
-    sourceItems.push({
-      id: `ex-${index + 1}`,
-      item: value,
-      meta: { index },
-      variables: [],
-    })
+    sourceItems.push(createExchange(value, { id: `ex-${index + 1}`, meta: { index } }))
   }
 }
 
@@ -175,10 +171,13 @@ describe('runner stateful filter prepare', () => {
     defineFilter('stateful')
       .prepare(async (input) => {
         const seen: unknown[] = []
-        for await (const env of input) seen.push(env.item)
+        for await (const env of input) seen.push(itemOf(env))
         calls.push(seen)
         const mean = seen.reduce<number>((sum, value) => sum + (value as number), 0) / seen.length
-        return (ex) => typeof ex.item === 'number' && ex.item > mean
+        return (ex) => {
+          const i = itemOf(ex)
+          return typeof i === 'number' && i > mean
+        }
       })
       .register()
     seed(1, 2, 3, 4, 5)
@@ -186,7 +185,7 @@ describe('runner stateful filter prepare', () => {
     await new Runner(pipeline('filter://stateful'), globalContext).start()
 
     expect(calls).toEqual([[1, 2, 3, 4, 5]])
-    expect(targetItems.map((env) => env.item)).toEqual([4, 5])
+    expect(targetItems.map((env) => itemOf(env))).toEqual([4, 5])
   })
 
   it('buffers only what the hook pulls and replays it in order', async () => {
@@ -194,7 +193,7 @@ describe('runner stateful filter prepare', () => {
     defineFilter('stateful')
       .prepare(async (input) => {
         for await (const env of input) {
-          seen.push(env.item)
+          seen.push(itemOf(env))
           if (seen.length === 2) break
         }
         return () => true
@@ -205,18 +204,21 @@ describe('runner stateful filter prepare', () => {
     await new Runner(pipeline('filter://stateful'), globalContext).start()
 
     expect(seen).toEqual([1, 2])
-    expect(targetItems.map((env) => env.item)).toEqual([1, 2, 3, 4, 5])
+    expect(targetItems.map((env) => itemOf(env))).toEqual([1, 2, 3, 4, 5])
   })
 
   it('costs nothing when the hook ignores its input', async () => {
     defineFilter('stateful')
-      .prepare(async () => (ex) => typeof ex.item === 'number' && ex.item > 2)
+      .prepare(async () => (ex) => {
+        const i = itemOf(ex)
+        return typeof i === 'number' && i > 2
+      })
       .register()
     seed(1, 2, 3, 4, 5)
 
     await new Runner(pipeline('filter://stateful'), globalContext).start()
 
-    expect(targetItems.map((env) => env.item)).toEqual([3, 4, 5])
+    expect(targetItems.map((env) => itemOf(env))).toEqual([3, 4, 5])
   })
 
   it('re-runs prepare on resume over the resumed segment, never persisting its state', async () => {
@@ -224,14 +226,14 @@ describe('runner stateful filter prepare', () => {
     defineFilter('stateful')
       .prepare(async (input) => {
         const seen: unknown[] = []
-        for await (const env of input) seen.push((env.item as { value: number }).value)
+        for await (const env of input) seen.push((itemOf(env) as { value: number }).value)
         calls.push(seen)
         return () => true
       })
       .register()
     sourceItems.length = 0
     for (const value of Array.from({ length: 10 }, (_, i) => i)) {
-      sourceItems.push({ id: `ex-${value}`, item: { value }, meta: { value }, variables: [] })
+      sourceItems.push(createExchange({ value }, { id: `ex-${value}`, meta: { value } }))
     }
 
     await abandonAfterSix()
@@ -252,7 +254,7 @@ describe('runner stateful filter prepare', () => {
       [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
       [6, 7, 8, 9],
     ])
-    expect(targetItems.map((env) => (env.item as { value: number }).value)).toEqual([
+    expect(targetItems.map((env) => (itemOf(env) as { value: number }).value)).toEqual([
       0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
     ])
   })

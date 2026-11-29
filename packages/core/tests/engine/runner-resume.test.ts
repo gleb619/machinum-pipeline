@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange, itemOf } from '../../src/exchange.js'
 import type { Envelope, Pipeline, RunStateData, Tool } from '../../src/types.js'
 import type { GlobalContext } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -49,7 +50,7 @@ vi.mock('../../src/engine/cache.js', () => ({
 function envelopesFrom(startAt: number): Array<Envelope<{ value: number }>> {
   return items
     .slice(startAt)
-    .map((value) => ({ id: 'ex-test', variables: [], item: { value }, meta: {} }))
+    .map((value) => createExchange({ value }, { id: 'ex-test', meta: {}, variables: [] }))
 }
 
 registry.registerSource('cursor-source', (uri) => ({
@@ -79,7 +80,7 @@ registry.registerTarget('cursor-target', (uri) => ({
   uri: uri.raw,
   async open() {},
   async write(env: Envelope<unknown>) {
-    written.push((env.item as { value: number }).value)
+    written.push((itemOf(env) as { value: number }).value)
   },
   async close() {},
 }))
@@ -100,7 +101,7 @@ const gateTool: Tool<{ value: number }, { value: number }> = {
   version: '1.0.0',
   description: 'passes items through, throws on the configured value',
   invoke: async (env) => {
-    if (env.item.value === failOn) throw new Error(`gate exploded on ${env.item.value}`)
+    if (itemOf(env).value === failOn) throw new Error(`gate exploded on ${itemOf(env).value}`)
     return env
   },
 }

@@ -3,6 +3,7 @@ import {
   category,
   defineTool,
   itemArg,
+  itemOf,
   setVariable,
   tool,
   useCase,
@@ -155,7 +156,7 @@ export function languagetoolInstallTool(
         },
       })
       const composed = await emitter.invoke(env, ctx)
-      const composePath = composed.item.path
+      const composePath = itemOf(composed).path
       const docker = options.docker ?? createDockerRunner()
       const timeoutMs = options.timeoutMs ?? DEFAULT_LT_TIMEOUT_MS
 

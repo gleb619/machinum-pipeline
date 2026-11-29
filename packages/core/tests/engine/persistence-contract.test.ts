@@ -8,6 +8,7 @@ import {
   createExchange,
   fromPersisted,
   getVariable,
+  itemOf,
   setVariable,
   toPersisted,
   variable,
@@ -68,7 +69,7 @@ const flaky: Tool<number, number> = {
   version: '1',
   description: 'fails on one item',
   async invoke(ex) {
-    if (ex.item === failOn) throw new Error('boom')
+    if (itemOf(ex) === failOn) throw new Error('boom')
     return ex
   },
 }
@@ -115,7 +116,7 @@ describe('persistence contract', () => {
     const back = fromPersisted(persisted)
     expect(back.meta).toEqual({})
     expect(back.id).toBe('a')
-    expect(back.item).toBe('x')
+    expect(itemOf(back)).toBe('x')
     expect(back.variables.filter((v) => v.name !== 'item')).toEqual([
       { id: 'v1', name: 'k', qualifier: 'old', value: 1, timestamp: ts, ephemeral: false },
     ])
@@ -136,7 +137,7 @@ describe('persistence contract', () => {
     const got = back.variables.find((v) => v.name === 'chapterId')
     expect(got?.timestamp).toBe(orig?.timestamp)
     expect(got?.qualifier).toBe('new')
-    expect(back.item).toBe(1)
+    expect(itemOf(back)).toBe(1)
   })
 
   it('runner dead-letter policy persists variables, never meta', async () => {

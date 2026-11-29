@@ -1,4 +1,4 @@
-import { getVariable } from '@mt/core'
+import { createExchange, getVariable } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
@@ -37,7 +37,7 @@ const RU_DOC = [
 describe('chapterDocLinter', () => {
   it('passes a matching EN/RU chapter pair and writes the parity variable', async () => {
     const out = await chapterDocLinter.invoke(
-      { id: 'ex-test', variables: [], item: { en: EN_DOC, ru: RU_DOC }, meta: {} },
+      createExchange({ en: EN_DOC, ru: RU_DOC }, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     const report = getVariable<LineParityReport>(out, 'parity')
@@ -49,7 +49,7 @@ describe('chapterDocLinter', () => {
     const en = EN_DOC.replace('number: 1', 'number: 1\nseries: a.md')
     const ru = RU_DOC.replace('number: 1', 'number: 1\nseries: b.md')
     const out = await createChapterDocLinter({ throwOnError: false }).invoke(
-      { id: 'ex-test', variables: [], item: { en, ru }, meta: {} },
+      createExchange({ en, ru }, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     expect(getVariable<LineParityReport>(out, 'parity')?.ok).toBe(true)
@@ -59,7 +59,7 @@ describe('chapterDocLinter', () => {
     const ru = RU_DOC.replace('\n\nОн вошёл.', '')
     await expect(
       chapterDocLinter.invoke(
-        { id: 'ex-test', variables: [], item: { en: EN_DOC, ru }, meta: {} },
+        createExchange({ en: EN_DOC, ru }, { id: 'ex-test', meta: {}, variables: [] }),
         ctx,
       ),
     ).rejects.toBeInstanceOf(LineParityError)
@@ -68,7 +68,7 @@ describe('chapterDocLinter', () => {
   it('reports without throwing when throwOnError is false', async () => {
     const ru = RU_DOC.replace('\n\nОн вошёл.', '')
     const out = await createChapterDocLinter({ throwOnError: false }).invoke(
-      { id: 'ex-test', variables: [], item: { en: EN_DOC, ru }, meta: {} },
+      createExchange({ en: EN_DOC, ru }, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     const report = getVariable<LineParityReport>(out, 'parity')

@@ -1,4 +1,4 @@
-import { definePipeline, log } from '@mt/core'
+import { definePipeline, itemOf, log } from '@mt/core'
 import { commitTiming, gitMessageCreator } from '@mt/tools'
 import '@mt/waypoint'
 
@@ -25,5 +25,5 @@ const gitPipe = definePipeline({ id: 'pipe13-git' })
 export default definePipeline({ id: 'pipe13-slots' }, gitPipe)
   .from('range://1..3')
   .flatMap(async (n: unknown) => [`slot line ${String(n)}`])
-  .tap((env) => log.info('pipe13 slot line', { slotLine: env.item }))
+  .tap((env) => log.info('pipe13 slot line', { slotLine: itemOf(env) }))
   .to('md://./chapters/slots.md')

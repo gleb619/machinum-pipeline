@@ -3,6 +3,7 @@ import {
   defineTool,
   getVariable,
   itemArg,
+  itemOf,
   metaArg,
   setVariable,
   variableArg,
@@ -146,7 +147,8 @@ export function createEntryTranslator(options: EntryTranslatorOptions = {}) {
       }),
     ],
     async invoke(env: Exchange<BatchEntry[] | BatchEntry>): Promise<Exchange<string>> {
-      const entries = Array.isArray(env.item) ? env.item : [env.item]
+      const payload = itemOf(env)
+      const entries = Array.isArray(payload) ? payload : [payload]
       const lines: string[] = []
       for (const entry of entries) {
         const value = options.translate
@@ -193,7 +195,7 @@ export function createEntryPacketParser(options: EntryPacketParserOptions = {}) 
       }),
     ],
     async invoke(env: Exchange<string>): Promise<Exchange<BatchEntry[]>> {
-      const text = typeof env.item === 'string' ? env.item : String(env.item)
+      const text = typeof itemOf(env) === 'string' ? itemOf(env) : String(itemOf(env))
       const entries: BatchEntry[] = []
       const lines = text.split('\n')
       for (let index = 0; index < lines.length; index++) {

@@ -1,4 +1,4 @@
-import { getVariable } from '@mt/core'
+import { createExchange, getVariable, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
@@ -143,16 +143,16 @@ describe('proofreadFeedback', () => {
 describe('createStatProofread tool', () => {
   it('writes the proofread variable for clean text', async () => {
     const out = await createStatProofread({ glossary }).invoke(
-      { id: 'ex-test', variables: [], item: cleanRu, meta: {} },
+      createExchange(cleanRu, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     expect(getVariable<{ ok: boolean }>(out, 'proofread')?.ok).toBe(true)
-    expect(out.item).toBe(cleanRu)
+    expect(itemOf(out)).toBe(cleanRu)
   })
 
   it('flags an injected inconsistency with exact issue', async () => {
     const out = await createStatProofread({ glossary }).invoke(
-      { id: 'ex-test', variables: [], item: inconsistentRu, meta: {} },
+      createExchange(inconsistentRu, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     const report = getVariable<{
@@ -170,13 +170,13 @@ describe('createStatProofread tool', () => {
     const out = await createStatProofread({
       minCyrillicShare: 0.5,
       maxUntranslatedShare: 0.5,
-    }).invoke({ id: 'ex-test', variables: [], item: half, meta: {} }, ctx)
+    }).invoke(createExchange(half, { id: 'ex-test', meta: {}, variables: [] }), ctx)
     expect(getVariable<{ ok: boolean }>(out, 'proofread')?.ok).toBe(true)
   })
 
   it('throws a retryable StatProofreadError in fix:llm mode', async () => {
     const run = createStatProofread({ glossary, fix: 'llm' }).invoke(
-      { id: 'ex-test', variables: [], item: inconsistentRu, meta: {} },
+      createExchange(inconsistentRu, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     await expect(run).rejects.toBeInstanceOf(StatProofreadError)
@@ -188,9 +188,9 @@ describe('createStatProofread tool', () => {
 
   it('does not mutate text by default', async () => {
     const out = await createStatProofread({ glossary }).invoke(
-      { id: 'ex-test', variables: [], item: inconsistentRu, meta: {} },
+      createExchange(inconsistentRu, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
-    expect(out.item).toBe(inconsistentRu)
+    expect(itemOf(out)).toBe(inconsistentRu)
   })
 })

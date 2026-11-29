@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Envelope, ExchangeInput, ParsedUri, SourceContext } from '@mt/core'
-import { toExchange } from '@mt/core'
+import { itemOf, toExchange } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createChapterInputSource } from '../../src/chapter-input.js'
 
@@ -52,7 +52,7 @@ describe('chapter-input source (WT018)', () => {
     const out = await collect(createChapterInputSource<string>(chapterUri(dir)).start(ctx))
 
     expect(out).toHaveLength(1)
-    expect(out[0]?.item).toBe('# Chapter 7\n\nbody')
+    expect(out[0] && itemOf(out[0])).toBe('# Chapter 7\n\nbody')
     expect(out[0]?.meta.chapterNum).toBe(7)
     expect(out[0]?.meta.lang).toBeUndefined()
     expect(out[0]?.meta.filePath).toBe(join(dir, 'chapter7.md'))
@@ -198,7 +198,7 @@ describe('chapter-input source (WT018)', () => {
     )
 
     expect(out).toHaveLength(1)
-    expect(out[0]?.item).toBe('# Chapter 1\n\nbody')
+    expect(out[0] && itemOf(out[0])).toBe('# Chapter 1\n\nbody')
     expect(out[0]?.meta).toMatchObject({ chapterNum: 1, partIndex: 0, partCount: 1 })
     expect(out[0]?.meta.filePath).toBe(join(dir, 'chapter1.md'))
     expect(out[0]?.id).toBe(`chapter:${join(dir, 'chapter1.md')}#part0`)
@@ -215,7 +215,7 @@ describe('chapter-input source (WT018)', () => {
       createChapterInputSource<string>(chapterUri(dir, { split: 'chunks' })).start(ctx),
     )
 
-    expect(out.map((env) => env.item)).toEqual(['part one', 'part two', 'part three'])
+    expect(out.map((env) => itemOf(env))).toEqual(['part one', 'part two', 'part three'])
     expect(out.map((env) => env.meta.partIndex)).toEqual([0, 1, 2])
     expect(out.map((env) => env.meta.partCount)).toEqual([3, 3, 3])
     expect(out.map((env) => env.meta.chapterNum)).toEqual([2, 2, 2])
@@ -235,7 +235,7 @@ describe('chapter-input source (WT018)', () => {
       createChapterInputSource<string>(chapterUri(dir, { split: 'chunks' })).start(ctx),
     )
 
-    expect(out.map((env) => env.item)).toEqual(['first', 'second'])
+    expect(out.map((env) => itemOf(env))).toEqual(['first', 'second'])
     expect(out.map((env) => env.meta.partIndex)).toEqual([0, 1])
     expect(out.map((env) => env.meta.partCount)).toEqual([2, 2])
     expect(out[0]?.meta.chapterNum).toBe(3)
@@ -251,12 +251,12 @@ describe('chapter-input source (WT018)', () => {
         ctx,
       ),
     )
-    expect(only.map((env) => env.item)).toEqual(['a', 'b', 'c'])
+    expect(only.map((env) => itemOf(env))).toEqual(['a', 'b', 'c'])
 
     const source = createChapterInputSource<string>(chapterUri(dir, { split: 'chunks' }))
     if (!source.resume) throw new Error('resume not supported')
     const tail = await collect(source.resume(ctx, 3))
-    expect(tail.map((env) => env.item)).toEqual(['d', 'e'])
+    expect(tail.map((env) => itemOf(env))).toEqual(['d', 'e'])
   })
 
   it('throws at factory time on an unknown ?split=', () => {

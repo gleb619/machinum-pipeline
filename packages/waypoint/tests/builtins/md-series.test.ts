@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Exchange, ParsedUri, TargetContext } from '@mt/core'
-import { registry } from '@mt/core'
+import { itemOf, registry, toExchange } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMdTarget } from '../../src/md.js'
 
@@ -15,7 +15,7 @@ describe('md target — ?series=true', () => {
   const fakeSeriesSplitter = {
     name: 'test-series-splitter',
     split(env: Exchange<unknown>): string[] {
-      return String(env.item).split('\n---\n')
+      return String(itemOf(env)).split('\n---\n')
     },
   }
 
@@ -51,7 +51,7 @@ describe('md target — ?series=true', () => {
     const filePath = join(tempDir, 'out.md')
     const target = createMdTarget<string>(uri(filePath))
     await target.open(ctx)
-    await target.write({ id: 'e1', item: '# One\n---\n# Two', meta: {}, variables: [] }, ctx)
+    await target.write(toExchange({ id: 'e1', item: '# One\n---\n# Two', meta: {} }), ctx)
     await target.close(ctx)
 
     expect(readFileSync(filePath, 'utf-8')).toBe('# One\n# Two\n')
@@ -65,7 +65,7 @@ describe('md target — ?series=true', () => {
       await target.open(ctx)
       // A shared chapterNum must not collapse the parts onto one filename.
       await target.write(
-        { id: 'e1', item: '# One\n---\n# Two', meta: { chapterNum: 5 }, variables: [] },
+        toExchange({ id: 'e1', item: '# One\n---\n# Two', meta: { chapterNum: 5 } }),
         ctx,
       )
       await target.close(ctx)
@@ -82,14 +82,13 @@ describe('md target — ?series=true', () => {
 
     await expect(
       target.write(
-        {
+        toExchange({
           id: 'e1',
           item: '# One\n---\n# Two',
           meta: {
             mdOutputs: [{ name: 'intro', filename: 'intro.md', content: '# Intro' }],
           },
-          variables: [],
-        },
+        }),
         ctx,
       ),
     ).rejects.toThrow(/cannot be combined with mdOutputs intents/)

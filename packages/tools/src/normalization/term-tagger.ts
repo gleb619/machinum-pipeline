@@ -1,4 +1,13 @@
-import { category, defineTool, itemArg, metaArg, setVariables, tool, variableArg } from '@mt/core'
+import {
+  category,
+  defineTool,
+  itemArg,
+  itemOf,
+  metaArg,
+  setVariables,
+  tool,
+  variableArg,
+} from '@mt/core'
 import type { Exchange, ReportedTermType } from '@mt/core'
 import { WORD_CHAR_CLASS } from '@mt/core'
 import { exField } from './fields.js'
@@ -185,7 +194,7 @@ export function countTerms(
 }
 
 /**
- * Tool: tags the glossary terms (`meta.glossary`) in `env.item` / `env.items`. The item is left
+ * Tool: tags the glossary terms (`meta.glossary`) in `itemOf(env)` / `env.items`. The item is left
  * untouched; results land in `meta.taggedItems` (parallel to the inputs) and `meta.tagged`
  * (first one). Without a glossary the text is passed through unchanged.
  */
@@ -226,7 +235,7 @@ export const termTagger = defineTool<string | string[], string | string[]>({
   async invoke(env: Exchange<string | string[]>): Promise<Exchange<string | string[]>> {
     const glossary = exField<Glossary>(env, 'glossary') ?? { terms: [] }
     const matcher = compileTermMatcher(glossary)
-    const inputs = (env.items ?? [env.item]).flat()
+    const inputs = (env.items ?? [itemOf(env)]).flat()
     const taggedItems = inputs.map((t) => tagTerms(t, glossary, matcher))
     return setVariables(env, { taggedItems, tagged: taggedItems[0] ?? '' })
   },

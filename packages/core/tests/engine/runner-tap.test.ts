@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange, itemOf } from '../../src/exchange.js'
 import type { Envelope, Pipeline, Tool } from '../../src/types.js'
 import type { GlobalContext } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -79,12 +80,7 @@ describe('runner tap', () => {
   })
 
   it('a synchronous tap callback runs and the stream passes through', async () => {
-    mockSourceItems.push({
-      id: 'ex-sync',
-      variables: [],
-      item: 'sync-hello',
-      meta: {},
-    })
+    mockSourceItems.push(createExchange('sync-hello', { id: 'ex-sync', meta: {}, variables: [] }))
 
     const seen: Envelope<unknown>[] = []
     const pipeline: Pipeline = {
@@ -108,17 +104,14 @@ describe('runner tap', () => {
     await new Runner(pipeline, globalContext).start()
 
     expect(seen).toHaveLength(1)
-    expect(seen[0]?.item).toBe('sync-hello')
+    expect(seen.map((env) => itemOf(env))).toEqual(['sync-hello'])
     expect(mockTargetItems).toHaveLength(1)
   })
 
   it('tap receives the full envelope including meta written by an upstream tool', async () => {
-    mockSourceItems.push({
-      id: 'ex-test',
-      variables: [],
-      item: 'hello',
-      meta: { source: 'tap-source' },
-    })
+    mockSourceItems.push(
+      createExchange('hello', { id: 'ex-test', meta: { source: 'tap-source' }, variables: [] }),
+    )
 
     const seen: Envelope<unknown>[] = []
     const pipeline: Pipeline = {
@@ -148,7 +141,7 @@ describe('runner tap', () => {
     expect(seen[0]?.meta.errors).toEqual([])
     // pre-existing source meta and the item must pass through unchanged
     expect(seen[0]?.meta.source).toBe('tap-source')
-    expect(seen[0]?.item).toBe('hello')
+    expect(seen.map((env) => itemOf(env))).toEqual(['hello'])
     // envelope still flows to the target untouched
     expect(mockTargetItems).toHaveLength(1)
     expect(mockTargetItems[0]?.meta.tokenCount).toBe(42)

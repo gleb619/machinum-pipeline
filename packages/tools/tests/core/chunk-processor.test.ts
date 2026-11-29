@@ -1,4 +1,4 @@
-import { defineTool, getVariable, withItem } from '@mt/core'
+import { createExchange, defineTool, getVariable, itemOf, withItem } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import {
@@ -167,14 +167,14 @@ describe('withTextChunks', () => {
       name: 'inner',
       version: '1.0.0',
       description: 'inner',
-      invoke: async (env) => withItem(env, { text: `out:${env.item.text}` }),
+      invoke: async (env) => withItem(env, { text: `out:${itemOf(env).text}` }),
     })
     const wrapped = withTextChunks(inner, { budget: budget(100), mode: 'auto' })
     const result = await wrapped.invoke(
-      { id: 'ex', variables: [], item: { text: 'hello' }, meta: {} },
+      createExchange({ text: 'hello' }, { id: 'ex', meta: {}, variables: [] }),
       ctx,
     )
-    expect(result.item.text).toBe('out:hello')
+    expect(itemOf(result).text).toBe('out:hello')
     expect(getVariable(result, VAR_CHUNK_PROCESSOR)).toBeUndefined()
   })
 
@@ -183,7 +183,7 @@ describe('withTextChunks', () => {
       name: 'inner',
       version: '1.0.0',
       description: 'inner',
-      invoke: async (env) => withItem(env, { text: `out:${env.item.text}` }),
+      invoke: async (env) => withItem(env, { text: `out:${itemOf(env).text}` }),
     })
     const wrapped = withTextChunks(inner, {
       budget: budget(3),
@@ -193,11 +193,11 @@ describe('withTextChunks', () => {
       concurrency: 1,
     })
     const result = await wrapped.invoke(
-      { id: 'ex', variables: [], item: { text: 'a bb ccc dddd' }, meta: {} },
+      createExchange({ text: 'a bb ccc dddd' }, { id: 'ex', meta: {}, variables: [] }),
       ctx,
     )
-    expect(result.item.text).toContain('out:a')
-    expect(result.item.text).toContain('out:dddd')
+    expect(itemOf(result).text).toContain('out:a')
+    expect(itemOf(result).text).toContain('out:dddd')
     expect(getVariable(result, VAR_CHUNK_PROCESSOR)).toMatchObject({ chunks: expect.any(Number) })
   })
 
@@ -206,16 +206,13 @@ describe('withTextChunks', () => {
       name: 'inner',
       version: '1.0.0',
       description: 'inner',
-      invoke: async (env) => withItem(env, { text: env.item.text.toUpperCase() }),
+      invoke: async (env) => withItem(env, { text: itemOf(env).text.toUpperCase() }),
     })
     const wrapped = withTextChunks(inner, { budget: budget(100), mode: 'auto' })
-    const env: Exchange<{ text: string }> = {
-      id: 'ex',
-      variables: [],
-      item: { text: 'a' },
-      items: [{ text: 'b' }, { text: 'c' }],
-      meta: {},
-    }
+    const env: Exchange<{ text: string }> = createExchange(
+      { text: 'a' },
+      { id: 'ex', meta: {}, variables: [], items: [{ text: 'b' }, { text: 'c' }] },
+    )
     const result = await wrapped.invoke(env, ctx)
     expect(result.items).toEqual([{ text: 'B' }, { text: 'C' }])
   })

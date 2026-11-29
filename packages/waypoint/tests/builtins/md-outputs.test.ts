@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Exchange, ExchangeMeta, ParsedUri, TargetContext } from '@mt/core'
-import { createConsoleLogger } from '@mt/core'
+import { createConsoleLogger, toExchange } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMdTarget } from '../../src/md.js'
 
@@ -13,7 +13,7 @@ let exchangeSeq = 0
 /** Build a full Exchange literal from the loose `{ item, meta }` shape the target reads. */
 function exchange<T>(input: { item: T; meta?: ExchangeMeta }): Exchange<T> {
   exchangeSeq += 1
-  return { id: `e${exchangeSeq}`, item: input.item, meta: input.meta ?? {}, variables: [] }
+  return toExchange({ id: `e${exchangeSeq}`, item: input.item, meta: input.meta ?? {} })
 }
 
 describe('md target — mdOutputs intents', () => {

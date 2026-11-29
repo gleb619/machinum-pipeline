@@ -1,4 +1,4 @@
-import { getVariable } from '@mt/core'
+import { createExchange, getVariable, itemOf } from '@mt/core'
 import type { Exchange } from '@mt/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -34,7 +34,7 @@ describe('createNotesSummaryTool (LLM summary notes)', () => {
 
     const result = await notesSummaryTool.invoke(envelopeOf(CHAPTER), toolContext())
 
-    expect(result.item).toBe(CHAPTER)
+    expect(itemOf(result)).toBe(CHAPTER)
     expect(getVariable(result, 'summaryNotes')).toEqual([
       'Sir Aldric rides out of Thornhaven at dawn with his grey mare.',
       'The road into the Darkwood narrows as the trees close in.',
@@ -136,7 +136,12 @@ describe('createNotesSummaryTool (LLM summary notes)', () => {
     router = installRouter([NOTES_REPLY, '- Second chapter opens with an ambush in the Darkwood.'])
 
     const result = await createNotesSummaryTool({ count: 3 }).invoke(
-      { id: 'ex-test', variables: [], item: CHAPTER, items: [CHAPTER, CHAPTER_TWO], meta: {} },
+      createExchange(CHAPTER, {
+        id: 'ex-test',
+        meta: {},
+        variables: [],
+        items: [CHAPTER, CHAPTER_TWO],
+      }),
       toolContext(),
     )
 

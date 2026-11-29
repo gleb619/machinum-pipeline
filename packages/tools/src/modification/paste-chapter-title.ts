@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { category, defineTool, itemArg, tool, withItem } from '@mt/core'
+import { category, defineTool, itemArg, itemOf, tool, withItem } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { atomicWriteFile } from '../core/fs-write.js'
@@ -98,7 +98,7 @@ export function createPasteChapterTitle(options: CreatePasteChapterTitleOptions)
         const pasted = await Promise.all(items.map((item) => pasteOne(item, chaptersDir, ctx)))
         return { ...withItem(env, pasted[0] as PasteChapterTitleInput), items: pasted }
       }
-      return withItem(env, await pasteOne(env.item, chaptersDir, ctx))
+      return withItem(env, await pasteOne(itemOf(env), chaptersDir, ctx))
     },
   })
 }

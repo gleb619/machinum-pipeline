@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { PipelineBuilder, definePipeline, defineTool } from '../src/dsl.js'
+import { createExchange, itemOf } from '../src/exchange.js'
 import type { Pipeline, RetryPolicy, Tool } from '../src/types.js'
 import { registry } from '../src/uri.js'
 
@@ -294,7 +295,7 @@ describe('UC-12/UC-13/UC-14 — Batch, Window, Fork & FlatMap DSL (architectural
     const pipeline = makePipeline()
       .from({ uri: 'jsonl://./in.jsonl' } as never)
       .tap((ex) => {
-        seen.push(ex.item)
+        seen.push(itemOf(ex))
       })
       .to({ uri: 'jsonl://./out.jsonl' } as never)
 
@@ -316,7 +317,7 @@ describe('UC-12/UC-13/UC-14 — Batch, Window, Fork & FlatMap DSL (architectural
       const tapStep = p.steps.find((s) => s.type === 'tap')
       expect(typeof tapStep?.config.fn).toBe('function')
       const log = tapStep?.config.fn as (ex: unknown) => void
-      log({ id: 'ex-1', item: 'hello', meta: {}, variables: [] })
+      log(createExchange('hello', { id: 'ex-1', meta: {}, variables: [] }))
       expect(spy).toHaveBeenCalledTimes(1)
       expect(spy.mock.calls[0]?.length).toBe(1)
       expect(spy.mock.calls[0]?.[0]).toMatch(
@@ -338,7 +339,7 @@ describe('UC-12/UC-13/UC-14 — Batch, Window, Fork & FlatMap DSL (architectural
       const p = pipeline as Pipeline
       const tapStep = p.steps.find((s) => s.type === 'tap')
       const log = tapStep?.config.fn as (ex: unknown) => void
-      log({ id: 'ex-multi', item: 'line1\nline2', meta: {}, variables: [] })
+      log(createExchange('line1\nline2', { id: 'ex-multi', meta: {}, variables: [] }))
       expect(spy).toHaveBeenCalledTimes(1)
       const line = spy.mock.calls[0]?.[0] as string
       expect(line).not.toContain('\n')
@@ -359,7 +360,7 @@ describe('UC-12/UC-13/UC-14 — Batch, Window, Fork & FlatMap DSL (architectural
       const p = pipeline as Pipeline
       const tapStep = p.steps.find((s) => s.type === 'tap')
       const log = tapStep?.config.fn as (ex: unknown) => void
-      log({ id: 'ex-3', item: 'watch out', meta: {}, variables: [] })
+      log(createExchange('watch out', { id: 'ex-3', meta: {}, variables: [] }))
       expect(spy).toHaveBeenCalledTimes(1)
       expect(spy.mock.calls[0]?.length).toBe(1)
       expect(spy.mock.calls[0]?.[0]).toMatch(
@@ -381,7 +382,7 @@ describe('UC-12/UC-13/UC-14 — Batch, Window, Fork & FlatMap DSL (architectural
       const p = pipeline as Pipeline
       const tapStep = p.steps.find((s) => s.type === 'tap')
       const log = tapStep?.config.fn as (ex: unknown) => void
-      log({ id: 'ex-obj', item: { a: 1, b: [2, 3] }, meta: {}, variables: [] })
+      log(createExchange({ a: 1, b: [2, 3] }, { id: 'ex-obj', meta: {}, variables: [] }))
       expect(spy).toHaveBeenCalledTimes(1)
       expect(spy.mock.calls[0]?.length).toBe(1)
       expect(spy.mock.calls[0]?.[0]).toContain(' {"a":1,"b":[2,3]}')
@@ -401,7 +402,7 @@ describe('UC-12/UC-13/UC-14 — Batch, Window, Fork & FlatMap DSL (architectural
       const p = pipeline as Pipeline
       const tapStep = p.steps.find((s) => s.type === 'tap')
       const log = tapStep?.config.fn as (ex: unknown) => void
-      log({ id: 'ex-2', item: 42, meta: {}, variables: [] })
+      log(createExchange(42, { id: 'ex-2', meta: {}, variables: [] }))
       expect(spy).toHaveBeenCalledTimes(1)
       expect(spy.mock.calls[0]?.length).toBe(1)
       expect(spy.mock.calls[0]?.[0]).toMatch(

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
-import { ITEM_VARIABLE, getVariable } from '../../src/exchange.js'
+import { ITEM_VARIABLE, createExchange, getVariable, itemOf } from '../../src/exchange.js'
 import type { CheckpointNode, Envelope, Pipeline, RunStateData } from '../../src/types.js'
 import type { GlobalContext } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -111,7 +111,7 @@ describe('runner parallel fork', () => {
   })
 
   it('runs all branches concurrently for one parent envelope', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 1 }, meta: {} })
+    sourceItems.push(createExchange({ value: 1 }, { id: 'ex-test', meta: {}, variables: [] }))
 
     const starts: number[] = []
     const ends: number[] = []
@@ -157,8 +157,8 @@ describe('runner parallel fork', () => {
 
   it('merges branch outputs in declaration order, per parent envelope', async () => {
     sourceItems.push(
-      { id: 'ex-a', variables: [], item: { parent: 'p0' }, meta: {} },
-      { id: 'ex-b', variables: [], item: { parent: 'p1' }, meta: {} },
+      createExchange({ parent: 'p0' }, { id: 'ex-a', meta: {}, variables: [] }),
+      createExchange({ parent: 'p1' }, { id: 'ex-b', meta: {}, variables: [] }),
     )
 
     const emitting = (id: string, tag: string, delayMs: number): Pipeline =>
@@ -183,7 +183,7 @@ describe('runner parallel fork', () => {
       globalContext,
     ).start()
 
-    expect(targetItems.map((env) => env.item)).toEqual([
+    expect(targetItems.map((env) => itemOf(env))).toEqual([
       'p0:a:0',
       'p0:a:1',
       'p0:b:0',
@@ -200,7 +200,7 @@ describe('runner parallel fork', () => {
   })
 
   it('fails the run when any branch fails, after settling every branch', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 1 }, meta: {} })
+    sourceItems.push(createExchange({ value: 1 }, { id: 'ex-test', meta: {}, variables: [] }))
 
     const slower = (id: string): Pipeline =>
       branchPipeline(id, [{ type: 'tap', config: { fn: async () => await delay(10) } }])
@@ -235,8 +235,8 @@ describe('runner parallel fork', () => {
 
   it('records one deterministic checkpoint node per parent/branch', async () => {
     sourceItems.push(
-      { id: 'ex-a', variables: [], item: { value: 1 }, meta: {} },
-      { id: 'ex-b', variables: [], item: { value: 2 }, meta: {} },
+      createExchange({ value: 1 }, { id: 'ex-a', meta: {}, variables: [] }),
+      createExchange({ value: 2 }, { id: 'ex-b', meta: {}, variables: [] }),
     )
 
     const noop = (id: string): Pipeline =>
@@ -268,7 +268,7 @@ describe('runner parallel fork', () => {
 
   it('isolates in-place payload mutations between branches', async () => {
     const original = { nested: { value: 1 }, list: [1, 2] }
-    sourceItems.push({ id: 'ex-test', variables: [], item: original, meta: {} })
+    sourceItems.push(createExchange(original, { id: 'ex-test', meta: {}, variables: [] }))
 
     const seenByB: unknown[] = []
     const seenByC: unknown[] = []
@@ -278,7 +278,7 @@ describe('runner parallel fork', () => {
         type: 'tap',
         config: {
           fn: async (env: Envelope<unknown>) => {
-            const payload = env.item as { nested: { value: number } }
+            const payload = itemOf(env) as { nested: { value: number } }
             payload.nested.value = 99
             await delay(10)
           },
@@ -292,7 +292,7 @@ describe('runner parallel fork', () => {
           config: {
             fn: async (env: Envelope<unknown>) => {
               await delay(20)
-              seen.push(env.item)
+              seen.push(itemOf(env))
             },
           },
         },
@@ -309,11 +309,11 @@ describe('runner parallel fork', () => {
     expect(seenByB).toEqual([{ nested: { value: 1 }, list: [1, 2] }])
     expect(seenByC).toEqual([{ nested: { value: 1 }, list: [1, 2] }])
     expect(targetItems).toHaveLength(3)
-    expect((targetItems[0]?.item as { nested: { value: number } }).nested.value).toBe(99)
-    expect((targetItems[1]?.item as { nested: { value: number } }).nested.value).toBe(1)
-    expect((targetItems[2]?.item as { nested: { value: number } }).nested.value).toBe(1)
+    expect(
+      targetItems.map((env) => (itemOf(env) as { nested: { value: number } }).nested.value),
+    ).toEqual([99, 1, 1])
     for (const output of targetItems) {
-      expect(getVariable(output, ITEM_VARIABLE)).toBe(output.item)
+      expect(getVariable(output, ITEM_VARIABLE)).toBe(itemOf(output))
     }
   })
 })

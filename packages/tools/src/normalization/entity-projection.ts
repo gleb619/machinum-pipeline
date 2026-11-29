@@ -1,4 +1,13 @@
-import { category, defineTool, getVariable, itemArg, tool, variableArg, withItem } from '@mt/core'
+import {
+  category,
+  defineTool,
+  getVariable,
+  itemArg,
+  itemOf,
+  tool,
+  variableArg,
+  withItem,
+} from '@mt/core'
 import { appendMdOutput } from '../core/md-outputs.js'
 import { chapterNumberOf } from './glossary-extractor.js'
 import { compileTermMatcher, countTerms } from './term-tagger.js'
@@ -250,7 +259,7 @@ export const writeEntities = defineTool<unknown, string>({
         'write-entities: the `glossary` variable is missing (run the glossary extractor first)',
       )
     }
-    const inputs = (env.items ?? [env.item]).flat().map((item) => String(item))
+    const inputs = (env.items ?? [itemOf(env)]).flat().map((item) => String(item))
     const chapters = inputs.map((text, index) => ({
       n: chapterNumberOf(text, index + 1),
       text,

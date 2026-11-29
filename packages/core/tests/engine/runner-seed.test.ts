@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
-import { ITEM_VARIABLE, getVariable, oldItemOf } from '../../src/exchange.js'
+import { ITEM_VARIABLE, getVariable, itemOf, oldItemOf } from '../../src/exchange.js'
 import type {
   Exchange,
   GlobalContext,
@@ -97,7 +97,7 @@ describe('RunnerOptions.seed', () => {
     const [first, second] = fx.seen as [Exchange<unknown>, Exchange<unknown>]
 
     expect(first.id).toBe('src-1')
-    expect(first.item).toBe('seeded-item')
+    expect(itemOf(first)).toBe('seeded-item')
     expect(first.meta).toMatchObject({ chapterId: 'c42', paragraphId: 'p9' })
     expect(getVariable(first, 'prompt')).toBe('hello')
     expect(getVariable(first, 'lang')).toBe('en')
@@ -111,7 +111,7 @@ describe('RunnerOptions.seed', () => {
     expect(getVariable(first, ITEM_VARIABLE)).toBe('seeded-item')
 
     // Second envelope is untouched: no seeded variables, its own payload/meta.
-    expect(second.item).toBe('two')
+    expect(itemOf(second)).toBe('two')
     expect(second.meta).toEqual({})
     expect(getVariable(second, 'prompt')).toBeUndefined()
     expect(getVariable(second, ITEM_VARIABLE)).toBe('two')
@@ -121,7 +121,7 @@ describe('RunnerOptions.seed', () => {
     const fx = fixture()
     await run(fx, { seed: { input: 'raw-text' } })
     const [first] = fx.seen as [Exchange<unknown>]
-    expect(first.item).toBe('raw-text')
+    expect(itemOf(first)).toBe('raw-text')
     expect(first.meta).toEqual({ chapterId: 'c1' })
   })
 
@@ -129,7 +129,7 @@ describe('RunnerOptions.seed', () => {
     const fx = fixture()
     await run(fx, { seed: { input: { foo: 1 } } })
     const [first] = fx.seen as [Exchange<unknown>]
-    expect(first.item).toEqual({ foo: 1 })
+    expect(itemOf(first)).toEqual({ foo: 1 })
   })
 
   it('leaves the source stream untouched without a seed', async () => {
@@ -137,7 +137,7 @@ describe('RunnerOptions.seed', () => {
     await run(fx)
     const [first] = fx.seen as [Exchange<unknown>]
     expect(first.id).toBe('src-1')
-    expect(first.item).toBe('one')
+    expect(itemOf(first)).toBe('one')
     expect(first.meta).toEqual({ chapterId: 'c1' })
     expect(first.variables.map((v) => v.name)).toEqual([ITEM_VARIABLE])
   })

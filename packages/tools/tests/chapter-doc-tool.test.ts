@@ -1,4 +1,4 @@
-import { createExchange, getVariable, variable } from '@mt/core'
+import { createExchange, getVariable, itemOf, variable } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
@@ -21,12 +21,12 @@ describe('chapterDoc tool', () => {
 
     const result = await chapterDoc.invoke(env, {} as ToolContext)
 
-    expect(result.item).toContain('# Test Chapter')
-    expect(result.item).toContain('Hello world.')
-    expect(result.item).toContain('number: 2')
+    expect(itemOf(result)).toContain('# Test Chapter')
+    expect(itemOf(result)).toContain('Hello world.')
+    expect(itemOf(result)).toContain('number: 2')
 
     expect(getVariable<MdOut[]>(result, 'mdOutputs')).toEqual([
-      { name: 'chapter', subdir: '', filename: 'chapter2.md', content: result.item },
+      { name: 'chapter', subdir: '', filename: 'chapter2.md', content: itemOf(result) },
     ])
     expect(getVariable<ChapterDoc>(result, 'chapterDoc')?.chapter.title).toBe('Test Chapter')
     expect(result.meta.mdOutputs).toBeUndefined()
@@ -39,7 +39,7 @@ describe('chapterDoc tool', () => {
     const env = createExchange({ title: 'Test', body: 'Body.', number: 9 })
 
     const result = await chapterDoc.invoke(env, {} as ToolContext)
-    expect(result.item).toContain('number: 9')
+    expect(itemOf(result)).toContain('number: 9')
     expect(getVariable(result, 'mdOutputs')).toBeUndefined()
   })
 
@@ -47,7 +47,7 @@ describe('chapterDoc tool', () => {
     const env = createExchange({ title: 'Test', body: 'Body.' })
 
     const result = await chapterDoc.invoke(env, {} as ToolContext)
-    expect(result.item).not.toContain('number:')
+    expect(itemOf(result)).not.toContain('number:')
   })
 
   it('reads warnings from the warnings variable', async () => {
@@ -65,9 +65,9 @@ describe('chapterDoc tool', () => {
     )
 
     const result = await chapterDoc.invoke(env, {} as ToolContext)
-    expect(result.item).toContain('warnings:')
-    expect(result.item).toContain('id: w1')
-    expect(result.item).toContain('text: Warning one')
+    expect(itemOf(result)).toContain('warnings:')
+    expect(itemOf(result)).toContain('id: w1')
+    expect(itemOf(result)).toContain('text: Warning one')
   })
 
   it('reads series from meta.chapterSeries', async () => {
@@ -77,7 +77,7 @@ describe('chapterDoc tool', () => {
     )
 
     const result = await chapterDoc.invoke(env, {} as ToolContext)
-    expect(result.item).toContain('series: chapter09.en.md, chapter10.en.md')
+    expect(itemOf(result)).toContain('series: chapter09.en.md, chapter10.en.md')
   })
 
   it('does not set mdOutputs when chapterNum is missing', async () => {
@@ -122,7 +122,7 @@ describe('chapterDoc tool', () => {
       name: 'chapter',
       subdir: '',
       filename: 'chapter3.md',
-      content: result.item,
+      content: itemOf(result),
     })
   })
 
@@ -133,7 +133,7 @@ describe('chapterDoc tool', () => {
     )
 
     const result = await chapterDoc.invoke(env, {} as ToolContext)
-    const matches = result.item.match(/^# Test Title$/gm)
+    const matches = itemOf(result).match(/^# Test Title$/gm)
     expect(matches).toHaveLength(1)
   })
 
@@ -172,8 +172,8 @@ describe('chapterDoc tool', () => {
 
     expect(doc.number).toBe(42)
     expect(doc.meta).toEqual({ reviewer: 'alice' })
-    expect(result.item).toContain('number: 42')
-    expect(result.item).toContain('reviewer: alice')
+    expect(itemOf(result)).toContain('number: 42')
+    expect(itemOf(result)).toContain('reviewer: alice')
     expect(doc.metadata().get('reviewer')).toBe('alice')
   })
 })

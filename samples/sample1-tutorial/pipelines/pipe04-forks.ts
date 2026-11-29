@@ -3,6 +3,7 @@ import {
   definePipeline,
   defineProcess,
   defineTool,
+  itemOf,
   log,
   withItem,
   withMeta,
@@ -48,7 +49,7 @@ const renderStats = defineTool<MarkdownStatsOutput, string>({
   version: '1.0.0',
   description: 'Renders markdown statistics as a chapter view.',
   async invoke(env) {
-    const { text, stats } = env.item
+    const { text, stats } = itemOf(env)
     const doc = readChapterDoc(text)
     const meta = doc.metadata()
     const paragraphs = doc.chapterTree().paragraphs()
@@ -75,7 +76,7 @@ const reorderLines = defineTool<string, string>({
   version: '1.0.0',
   description: 'Parses a chapter and sorts every paragraph’s lines alphabetically.',
   async invoke(env) {
-    const doc = readChapterDoc(env.item)
+    const doc = readChapterDoc(itemOf(env))
     const meta = doc.metadata()
     meta.add('lineOrder', 'alphabetical')
     const paragraphs = doc
@@ -98,7 +99,7 @@ const replaceDots = defineTool<string, string>({
   version: '1.0.0',
   description: 'Parses a chapter and replaces every dot in its body with a comma.',
   async invoke(env) {
-    const doc = readChapterDoc(env.item)
+    const doc = readChapterDoc(itemOf(env))
     const meta = doc.metadata()
     let dotsReplaced = 0
     const body = doc
@@ -125,13 +126,13 @@ const replaceDots = defineTool<string, string>({
 const countBranch = definePipeline({ id: 'pipe04-counts' })
   .use(markdownStatsTool)
   .use(renderStats, (env) =>
-    withMeta(env, { chapter: routeKey(chapterNumber(env.item.text), 'counts') }),
+    withMeta(env, { chapter: routeKey(chapterNumber(itemOf(env).text), 'counts') }),
   )
 const reorderBranch = definePipeline({ id: 'pipe04-line-order' }).use(reorderLines, (env) =>
-  withMeta(env, { chapter: routeKey(chapterNumber(env.item), 'reordered') }),
+  withMeta(env, { chapter: routeKey(chapterNumber(itemOf(env)), 'reordered') }),
 )
 const commasBranch = definePipeline({ id: 'pipe04-commas' }).use(replaceDots, (env) =>
-  withMeta(env, { chapter: routeKey(chapterNumber(env.item), 'commas') }),
+  withMeta(env, { chapter: routeKey(chapterNumber(itemOf(env)), 'commas') }),
 )
 
 export const parallelForksPipeline = definePipeline({ id: 'pipe04-forks' })
@@ -159,7 +160,7 @@ const announceChapter = defineTool<string, { chapter: number; title: string }>({
   version: '1.0.0',
   description: 'Reduces a chapter to the payload announced on the event bus.',
   async invoke(env) {
-    const doc = readChapterDoc(env.item)
+    const doc = readChapterDoc(itemOf(env))
     return withItem(env, { chapter: doc.metadata().number ?? 0, title: doc.chapter.title })
   },
 })
@@ -172,7 +173,7 @@ const eventsPublisher = definePipeline({ id: 'pipe04-events-publisher' })
 const eventsSubscriber = definePipeline({ id: 'pipe04-events-subscriber' })
   .from('events://chapterReady')
   .tap((env) => {
-    const event = env.item as BusEvent
+    const event = itemOf(env) as BusEvent
     const payload = event.payload as { chapter?: number; title?: string } | undefined
     log.info('pipe04 chapter ready', { chapter: payload?.chapter, title: payload?.title })
   })

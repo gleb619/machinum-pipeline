@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { category, defineTool, itemArg, metaArg, tool, withItem, withMeta } from '@mt/core'
+import { category, defineTool, itemArg, itemOf, metaArg, tool, withItem, withMeta } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { errorMessage } from '../core/values.js'
 
@@ -140,13 +140,13 @@ export const datasetSplit = defineTool<string, DatasetSplitOutput>({
     category(['splitter']),
   ],
   async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<DatasetSplitOutput>> {
-    if (typeof env.item !== 'string') {
+    if (typeof itemOf(env) !== 'string') {
       throw new Error(
         'dataset-split: item must be a JSONL string (one JSON record per line); ' +
           'run it on the output of a dataset-generation tool',
       )
     }
-    const { train, val, stats } = splitDataset(env.item)
+    const { train, val, stats } = splitDataset(itemOf(env))
     return withMeta(withItem(env, { train, val }), { ...stats })
   },
 })

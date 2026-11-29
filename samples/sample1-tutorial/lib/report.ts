@@ -1,5 +1,5 @@
 import { basename } from 'node:path'
-import { defineTool, getVariable, setVariable, withItem } from '@mt/core'
+import { defineTool, getVariable, itemOf, setVariable, withItem } from '@mt/core'
 import type { Exchange } from '@mt/core'
 import { appendMdOutput } from '@mt/tools'
 
@@ -16,7 +16,7 @@ export const keepInput = defineTool<string, string>({
   description:
     'Copies the item text (or all batched items) into the input variable for the report.',
   async invoke(env) {
-    const input = (env.items ?? [env.item]).join('\n\n---\n\n')
+    const input = (env.items ?? [itemOf(env)]).join('\n\n---\n\n')
     return setVariable(env, 'input', input)
   },
 })

@@ -12,6 +12,7 @@ import '../../src/chapter-output.js'
 import '../../src/jsonl.js'
 import '../../src/md.js'
 import '../../src/schema-doc.js'
+import { toExchange } from '@mt/core'
 
 /**
  * Contract under test (CLAUDE.md hard rule): file writes are atomic — temp-then-rename.
@@ -27,7 +28,7 @@ let exchangeSeq = 0
 /** Full Exchange for a write: targets take `Exchange<T>`, so fill the required fields. */
 function env(item: string, meta: ExchangeMeta = {}): Exchange<string> {
   exchangeSeq += 1
-  return { id: `e${exchangeSeq}`, item, meta, variables: [] }
+  return toExchange({ id: `e${exchangeSeq}`, item, meta })
 }
 
 describe('waypoint targets — atomic writes', () => {

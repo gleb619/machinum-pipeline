@@ -8,6 +8,7 @@ import {
   ITEM_VARIABLE,
   createExchange,
   getVariable,
+  itemOf,
   itemsOf,
   oldItemOf,
   setVariable,
@@ -60,7 +61,7 @@ const tag: Tool<number, number> = {
   version: '1',
   description: 'sets variable',
   async invoke(ex) {
-    return setVariable(withItem(ex, ex.item * 2), 'seen', ex.item)
+    return setVariable(withItem(ex, itemOf(ex) * 2), 'seen', itemOf(ex))
   },
 }
 
@@ -91,7 +92,7 @@ describe('runner exchange semantics', () => {
       pipe([{ type: 'tool', config: { name: 'tag', tool: tag } }]),
       ctx(root),
     ).start()
-    expect(outputs.map((o) => o.item)).toEqual([4, 6])
+    expect(outputs.map((o) => itemOf(o))).toEqual([4, 6])
     expect(outputs[0]?.id).toMatch(/^ex-/)
     expect(outputs[1]?.id).toBe('fixed')
     expect(outputs[1]?.meta).toEqual({ chapterId: 'c' })
@@ -162,7 +163,7 @@ describe('runner exchange semantics', () => {
       ctx(root),
     ).start()
 
-    expect(seen?.item).toEqual(['member'])
+    expect(seen && itemOf(seen)).toEqual(['member'])
     expect(seen?.meta).toEqual({ chapterId: 'c' })
     expect(seen?.variables.some((v) => v.name === BATCH_MEMBERS_VARIABLE)).toBe(true)
     expect(outputs).toHaveLength(2)
@@ -183,7 +184,7 @@ describe('runner exchange semantics', () => {
   it('unbatchExchange (internal) falls back to items[] when a group carries no members', () => {
     const loose = createExchange([10, 20], { items: [10, 20], meta: { chapterNum: 9 } })
     const members = unbatchExchange(loose)
-    expect(members.map((m) => m.item)).toEqual([10, 20])
+    expect(members.map((m) => itemOf(m))).toEqual([10, 20])
     expect(members.map((m) => m.meta)).toEqual([
       { chapterNum: 9, parentId: loose.id, batchIndex: 0 },
       { chapterNum: 9, parentId: loose.id, batchIndex: 1 },
@@ -198,13 +199,13 @@ describe('runner exchange semantics', () => {
       ctx(root),
     ).start()
     for (const o of outputs) {
-      expect(getVariable(o, ITEM_VARIABLE)).toBe(o.item)
+      expect(getVariable(o, ITEM_VARIABLE)).toBe(itemOf(o))
     }
     expect(outputs.map((o) => oldItemOf(o))).toEqual([2, 3])
 
     outputs.length = 0
     await new Runner(pipe([{ type: 'batch', config: { size: 2 } }]), ctx(root)).start()
-    expect(outputs[0]?.item).toEqual([2, 3])
+    expect(outputs.map((env) => itemOf(env))).toEqual([[2, 3]])
     expect(getVariable(outputs[0] as Exchange, ITEM_VARIABLE)).toEqual([2, 3])
     expect(itemsOf(outputs[0] as Exchange)).toEqual([2, 3])
 
@@ -213,7 +214,7 @@ describe('runner exchange semantics', () => {
       pipe([{ type: 'flatmap', config: { fn: async (n: unknown) => [`${n}a`, `${n}b`] } }]),
       ctx(root),
     ).start()
-    expect(outputs.map((o) => [o.item, getVariable(o, ITEM_VARIABLE)])).toEqual([
+    expect(outputs.map((o) => [itemOf(o), getVariable(o, ITEM_VARIABLE)])).toEqual([
       ['2a', '2a'],
       ['2b', '2b'],
       ['3a', '3a'],

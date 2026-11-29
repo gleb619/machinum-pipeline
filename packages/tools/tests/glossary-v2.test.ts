@@ -1,4 +1,4 @@
-import { getVariable } from '@mt/core'
+import { createExchange, getVariable } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
@@ -123,7 +123,7 @@ describe('old-term reuse', () => {
       ),
     })
     return tool
-      .invoke({ id: 'ex-test', variables: [], item: [CH1], items: [CH1], meta: {} }, ctx)
+      .invoke(createExchange([CH1], { id: 'ex-test', meta: {}, variables: [], items: [CH1] }), ctx)
       .then((res) => {
         const glossary = getVariable(res, 'glossary') as Glossary
         expect(byTerm(glossary, 'Marta')).toMatchObject({
@@ -191,7 +191,7 @@ describe('old-term reuse', () => {
       ),
     })
     const res = await tool.invoke(
-      { id: 'ex-test', variables: [], item: [CH1], items: [CH1], meta: {} },
+      createExchange([CH1], { id: 'ex-test', meta: {}, variables: [], items: [CH1] }),
       ctx,
     )
     const glossary = getVariable(res, 'glossary') as Glossary
@@ -279,7 +279,7 @@ describe('relation graph', () => {
   it('stores the graph in the tool meta', async () => {
     const tool = createGlossaryExtractor()
     const res = await tool.invoke(
-      { id: 'ex-test', variables: [], item: [CH1, CH2], items: [CH1, CH2], meta: {} },
+      createExchange([CH1, CH2], { id: 'ex-test', meta: {}, variables: [], items: [CH1, CH2] }),
       ctx,
     )
     const glossary = getVariable(res, 'glossary') as Glossary
@@ -306,7 +306,7 @@ describe('LLM stages', () => {
       ),
     })
     const res = await tool.invoke(
-      { id: 'ex-test', variables: [], item: [CH1], items: [CH1], meta: {} },
+      createExchange([CH1], { id: 'ex-test', meta: {}, variables: [], items: [CH1] }),
       ctx,
     )
     const glossary = getVariable(res, 'glossary') as Glossary
@@ -320,7 +320,7 @@ describe('LLM stages', () => {
   it('falls back to the heuristic glossary when the model reply is unusable', async () => {
     const tool = createGlossaryExtractor({ call: mockCall('not json at all') })
     const res = await tool.invoke(
-      { id: 'ex-test', variables: [], item: [CH1], items: [CH1], meta: {} },
+      createExchange([CH1], { id: 'ex-test', meta: {}, variables: [], items: [CH1] }),
       ctx,
     )
     const glossary = getVariable(res, 'glossary') as Glossary
@@ -340,7 +340,10 @@ describe('LLM stages', () => {
       relations: { enabled: true, maxTerms: 1 },
       maxAttempts: 1,
     })
-    await tool.invoke({ id: 'ex-test', variables: [], item: [CH1], items: [CH1], meta: {} }, ctx)
+    await tool.invoke(
+      createExchange([CH1], { id: 'ex-test', meta: {}, variables: [], items: [CH1] }),
+      ctx,
+    )
     expect(seen.length).toBeGreaterThan(1)
     expect(seen[1]?.systemPrompt).toBe(loadBundledPrompt('glossary-relations.system'))
     expect(seen[1]?.messages[0]?.content).toContain('Current Name:')

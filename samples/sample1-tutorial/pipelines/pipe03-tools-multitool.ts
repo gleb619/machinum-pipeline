@@ -4,6 +4,7 @@ import {
   defineProcess,
   defineTool,
   getVariable,
+  itemOf,
   itemsOf,
   log,
   withItem,
@@ -68,7 +69,7 @@ export const toolChainPipeline = definePipeline({ id: 'pipe03-tool-chain' })
  * Flow B — batching.
  *
  * `.subflow('batch://?size=2', pipe)` groups the stream into packages of two and runs the child
- * pipeline ONCE per package. The package is the child's input: `env.item` and `env.items` are the
+ * pipeline ONCE per package. The package is the child's input: `itemOf(env)` and `env.items` are the
  * two chapters, so a tool that needs the whole picture — like `statFreq` — works on the corpus
  * instead of one chapter. The child ends with `void://`: the statistics are only logged.
  */
@@ -125,7 +126,7 @@ export default toolChainPipeline
 /**
  * Flow D — the real batch case: translating chapter titles.
  *
- * The child below sees one package of five chapters (`env.item` = the five payloads, `env.items`
+ * The child below sees one package of five chapters (`itemOf(env)` = the five payloads, `env.items`
  * = the same array) and does the whole per-package job in three tool calls:
  *
  *   collectTitles   join the five H1 titles into ONE text — the "document" a translation call
@@ -159,7 +160,7 @@ const translateTitles = defineTool<string, string>({
   version: '1.0.0',
   description: 'One text in, one text out — the offline stand-in for a translation call.',
   async invoke(env) {
-    return withItem(env, env.item.toUpperCase())
+    return withItem(env, itemOf(env).toUpperCase())
   },
 })
 
@@ -168,11 +169,11 @@ const applyTitles = defineTool<string, unknown>({
   version: '1.0.0',
   description: 'Parses the translated titles back into the chapter payloads (package zip).',
   async invoke(env) {
-    const titles = String(env.item).split('\n')
+    const titles = String(itemOf(env)).split('\n')
     // `withItem` clears `items`, so the package members come from the ephemeral batch variable;
     // that keeps the original chapter texts available through scalar tool calls.
     const sources =
-      batchMembersOf<string>(env)?.map((member) => member.item) ?? itemsOf<string>(env)
+      batchMembersOf<string>(env)?.map((member) => itemOf(member)) ?? itemsOf<string>(env)
     const patched = sources.map((text, index) => retitle(text, titles[index] ?? titleOf(text)))
     return withItem(env, patched)
   },

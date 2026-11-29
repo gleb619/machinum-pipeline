@@ -1,6 +1,7 @@
 import { type IncomingMessage, type ServerResponse, createServer } from 'node:http'
 import type { Exchange, Logger, TargetContext, Vault } from '@mt/core'
 import { registry } from '@mt/core'
+import { createExchange, itemOf } from '@mt/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createHttpTarget } from '../../src/http-target.js'
 
@@ -97,8 +98,12 @@ function makeCtx(options: { env?: Record<string, string>; vault?: Vault } = {}):
   return { ctx, logs }
 }
 
-function makeEnv(overrides: Partial<Exchange<unknown>> = {}): Exchange<unknown> {
-  return { id: 'ex-1', item: 'hello', meta: {}, variables: [], ...overrides }
+type EnvOverrides = Partial<Exchange<unknown>> & { item?: unknown }
+
+function makeEnv(overrides: EnvOverrides = {}): Exchange<unknown> {
+  const { item, ...rest } = overrides
+  const base = createExchange(item ?? 'hello', { id: 'ex-1', meta: {} })
+  return { ...base, ...rest, meta: { ...base.meta, ...(rest.meta ?? {}) } }
 }
 
 const openServers: TestServer[] = []
@@ -123,7 +128,7 @@ describe('http target', () => {
     const target = createHttpTarget<unknown>(registry.parse(`${server.origin}/ingest`))
 
     await target.open(ctx)
-    await target.write(makeEnv({ id: 'ex-1', item: { text: 'hi' } }), ctx)
+    await target.write(makeEnv(createExchange({ text: 'hi' }, { id: 'ex-1' })), ctx)
     await target.close(ctx)
 
     expect(server.requests).toHaveLength(1)
@@ -131,12 +136,10 @@ describe('http target', () => {
     expect(request?.method).toBe('POST')
     expect(request?.headers['x-mt-exchange-id']).toBe('ex-1')
     expect(request?.headers['content-type']).toBe('application/json')
-    expect(JSON.parse(request?.body ?? '')).toEqual({
-      id: 'ex-1',
-      item: { text: 'hi' },
-      meta: {},
-      variables: [],
-    })
+    const body = JSON.parse(request?.body ?? '')
+    expect(body.id).toBe('ex-1')
+    expect(itemOf(body)).toEqual({ text: 'hi' })
+    expect(body.meta).toEqual({})
   })
 
   it('sends the configured method', async () => {
@@ -200,15 +203,14 @@ describe('http target', () => {
     const target = createHttpTarget<unknown>(registry.parse(`${server.origin}/ingest?batch=true`))
 
     await target.open(ctx)
-    await target.write(makeEnv({ id: 'ex-2', item: ['a', 'b'], items: ['a', 'b'] }), ctx)
+    await target.write(makeEnv(createExchange(['a', 'b'], { id: 'ex-2', items: ['a', 'b'] })), ctx)
 
     expect(server.requests).toHaveLength(1)
-    expect(JSON.parse(server.requests[0]?.body ?? '')).toEqual({
-      id: 'ex-2',
-      items: ['a', 'b'],
-      meta: {},
-      variables: [],
-    })
+    const body = JSON.parse(server.requests[0]?.body ?? '')
+    expect(body.id).toBe('ex-2')
+    expect(body.items).toEqual(['a', 'b'])
+    expect(body.meta).toEqual({})
+    expect(itemOf(body)).toEqual(['a', 'b'])
   })
 
   it('sends extra static headers', async () => {

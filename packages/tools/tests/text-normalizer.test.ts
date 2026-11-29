@@ -1,4 +1,4 @@
-import { getVariable } from '@mt/core'
+import { createExchange, getVariable, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
@@ -115,14 +115,14 @@ describe('textNormalizer tool', () => {
   it('normalizes and flags meta.normalized', async () => {
     const ctx = {} as ToolContext
     const changed = await textNormalizer.invoke(
-      { id: 'ex-test', variables: [], item: '“x”', meta: { a: 1 } },
+      createExchange('“x”', { id: 'ex-test', meta: { a: 1 }, variables: [] }),
       ctx,
     )
-    expect(changed.item).toBe('"x"')
+    expect(itemOf(changed)).toBe('"x"')
     expect(changed.meta).toEqual({ a: 1 })
     expect(getVariable(changed, 'normalized')).toBe(true)
     const same = await textNormalizer.invoke(
-      { id: 'ex-test', variables: [], item: 'x', meta: {} },
+      createExchange('x', { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     expect(getVariable(same, 'normalized')).toBe(false)
@@ -131,10 +131,10 @@ describe('textNormalizer tool', () => {
   it('reports cleaning changes via the normalized variable', async () => {
     const normalizer = createTextNormalizer({ stringsToRemove: ['credit'] })
     const out = await normalizer.invoke(
-      { id: 'ex-test', variables: [], item: 'line\nCredit line\nother', meta: {} },
+      createExchange('line\nCredit line\nother', { id: 'ex-test', meta: {}, variables: [] }),
       {} as ToolContext,
     )
-    expect(out.item).toBe('line\nother')
+    expect(itemOf(out)).toBe('line\nother')
     expect(getVariable(out, 'normalized')).toBe(true)
   })
 })

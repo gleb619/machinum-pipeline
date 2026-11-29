@@ -1,4 +1,4 @@
-import { getVariable } from '@mt/core'
+import { getVariable, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runChunkedText } from '../src/core/chunk-processor.js'
@@ -160,7 +160,7 @@ describe('proofread chunk modes', () => {
       ...budgetOpts,
     }).invoke(exchangeOf(BODY), smallCtx(TIGHT))
     expect(call.calls.length).toBeGreaterThan(1)
-    const parts = out.item.split('\n\n')
+    const parts = itemOf(out).split('\n\n')
     expect(parts).toHaveLength(PARAS.length)
     parts.forEach((p, i) => {
       expect(p.startsWith(`Paragraph ${i + 1} `)).toBe(true)
@@ -190,7 +190,7 @@ describe('proofread-xml chunk modes', () => {
     )
     expect(call.calls.length).toBeGreaterThan(1)
     expect(getVariable(out, 'proofreadXmlChunks')).toMatchObject({ chunks: call.calls.length })
-    for (let i = 1; i <= PARAS.length; i++) expect(out.item).toContain(`<id>${i}</id>`)
+    for (let i = 1; i <= PARAS.length; i++) expect(itemOf(out)).toContain(`<id>${i}</id>`)
   })
 
   it('shrink: one call', async () => {
@@ -227,10 +227,10 @@ describe('translate chunk modes', () => {
       .invoke(exchangeOf(input), smallCtx(550))
     const n = mock.calls.length
     expect(n).toBeGreaterThan(1)
-    expect(out.item.translatedText.indexOf('часть 1')).toBeLessThan(
-      out.item.translatedText.indexOf('часть 2'),
+    expect(itemOf(out).translatedText.indexOf('часть 1')).toBeLessThan(
+      itemOf(out).translatedText.indexOf('часть 2'),
     )
-    expect(out.item.model).toBe('used-model')
+    expect(itemOf(out).model).toBe('used-model')
     expect(getVariable(out, 'translateChunks')).toMatchObject({ chunks: n, limit: 550 })
   })
 
@@ -380,7 +380,7 @@ describe('llm-typo-fix chunk modes', () => {
       smallCtx(SMALL),
     )
     expect(call.calls.length).toBeGreaterThan(1)
-    const parts = out.item.split('\n\n')
+    const parts = itemOf(out).split('\n\n')
     expect(parts).toHaveLength(PARAS.length)
     parts.forEach((p, i) => {
       expect(p.startsWith(`Paragraph ${i + 1} `)).toBe(true)
@@ -396,7 +396,7 @@ describe('llm-typo-fix chunk modes', () => {
       exchangeOf(text),
       smallCtx(SMALL),
     )
-    expect(out.item).toBe(text)
+    expect(itemOf(out)).toBe(text)
     expect(getVariable(out, 'llmFixed')).toBe(false)
   })
 })
@@ -501,7 +501,7 @@ describe('chapter-translator chunk modes', () => {
       outputReserve: 0,
       reserve: 0,
     }).invoke(exchangeOf(para), smallCtx(120))
-    expect(out.item.paragraphsTranslated).toBe(1)
+    expect(itemOf(out).paragraphsTranslated).toBe(1)
     expect(state.calls).toBeGreaterThan(1)
   })
 })

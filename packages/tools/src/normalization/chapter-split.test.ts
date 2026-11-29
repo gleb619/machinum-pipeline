@@ -6,6 +6,7 @@ import {
   MD_OUTPUTS_VARIABLE,
   createExchange,
   getVariable,
+  itemOf,
   setVariable,
 } from '@mt/core'
 import type { MdOutputEntry, ToolContext } from '@mt/core'
@@ -137,7 +138,7 @@ describe('createSplitChapterTool', () => {
     expect(recorded?.orig).toBe(3)
     expect(recorded?.title).toBe('Chapter One')
     expect(recorded?.parts.length ?? 0).toBeGreaterThan(1)
-    expect(out.item).toEqual(recorded?.parts)
+    expect(itemOf(out)).toEqual(recorded?.parts)
   })
 
   it('resolves a thunk lazily at the first invoke', async () => {
@@ -154,7 +155,7 @@ describe('createSplitChapterTool', () => {
     expect(calls).toBe(0)
     const out = await tool.invoke(createExchange(LARGE, { meta: { chapterNum: 1 } }), CTX)
     expect(calls).toBe(1)
-    expect(out.item).toEqual([LARGE])
+    expect(itemOf(out)).toEqual([LARGE])
   })
 
   it('resolves the default @schema artefact from mt.json uris and project.root', async () => {
@@ -167,7 +168,7 @@ describe('createSplitChapterTool', () => {
     )
     const recorded = getVariable<SplitUnit>(out, VAR_SPLIT_UNIT)
     expect(recorded?.parts.length ?? 0).toBeGreaterThan(1)
-    expect(out.item).toEqual(recorded?.parts)
+    expect(itemOf(out)).toEqual(recorded?.parts)
   })
 
   it('honours the statsUri override over the @schema alias', async () => {
@@ -195,7 +196,7 @@ describe('createSplitChapterTool', () => {
     })
     const out = await tool.invoke(createExchange(LARGE, { meta: { chapterNum: 1 } }), ctxWith(dir))
     expect(calls).toBe(1)
-    expect(out.item).toEqual([LARGE])
+    expect(itemOf(out)).toEqual([LARGE])
   })
 
   it('throws an actionable error when the stats alias is missing', async () => {

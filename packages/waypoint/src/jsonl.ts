@@ -8,6 +8,7 @@ import {
   ITEM_VARIABLE,
   category,
   createExchange,
+  itemOf,
   mergeVariables,
   pathExists,
   toExchange,
@@ -179,9 +180,9 @@ function* yieldBatch<T>(batch: Exchange<T>[], batchSize: number): Generator<Exch
   } else {
     const first = batch[0]
     if (!first) return
-    yield createExchange(first.item, {
+    yield createExchange(itemOf(first), {
       id: `batch:${first.id}`,
-      items: batch.map((e) => e.item),
+      items: batch.map((e) => itemOf(e)),
       meta: first.meta ?? {},
       variables: mergeVariables(batch),
     })

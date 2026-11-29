@@ -1,4 +1,4 @@
-import { category, defineTool, itemArg, setVariable, tool, variableArg } from '@mt/core'
+import { category, defineTool, itemArg, itemOf, setVariable, tool, variableArg } from '@mt/core'
 import type { Exchange } from '@mt/core'
 import { ORG_WORDS, PLACE_WORDS, isCommonWord } from './glossary-lexicon.js'
 import type { NerBackend as CandidateNerBackend, NerCandidate, NerKind } from './ner-candidates.js'
@@ -336,7 +336,7 @@ export function createCandidateNerBackend(recognizer: NamedEntityRecognizer): Ca
 export interface NamedEntityToolOptions extends NamedEntityRecognizerOptions {}
 
 /**
- * Tool: named-entity recognition on `env.item` / `env.items`. The item is left untouched;
+ * Tool: named-entity recognition on `itemOf(env)` / `env.items`. The item is left untouched;
  * the unique entities (merged across inputs, sorted by text) land in variable `entities`.
  */
 export function createNamedEntityTool(options: NamedEntityToolOptions = {}) {
@@ -367,7 +367,7 @@ export function createNamedEntityTool(options: NamedEntityToolOptions = {}) {
       category(['extractor', 'llm']),
     ],
     async invoke(env: Exchange<string | string[]>): Promise<Exchange<string | string[]>> {
-      const inputs = (env.items ?? [env.item]).flat()
+      const inputs = (env.items ?? [itemOf(env)]).flat()
       const byText = new Map<string, NerEntity>()
       for (const input of inputs) {
         for (const entity of await recognizer.recognizeUniqueEntities(input)) {

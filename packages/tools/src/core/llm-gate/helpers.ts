@@ -1,4 +1,4 @@
-import { withItem } from '@mt/core'
+import { itemOf, withItem } from '@mt/core'
 import type { Exchange } from '@mt/core'
 import type { LlmResponse } from '../llm-client.js'
 import type { GateState } from './types.js'
@@ -7,7 +7,7 @@ export async function mapEnv<A, B>(
   env: Exchange<A>,
   fn: (a: A, index: number) => Promise<B>,
 ): Promise<Exchange<B>> {
-  const inputs = env.items ?? [env.item]
+  const inputs = env.items ?? [itemOf(env)]
   const out: B[] = []
   for (let i = 0; i < inputs.length; i++) out.push(await fn(inputs[i] as A, i))
   const next = withItem(env, out[0] as B)

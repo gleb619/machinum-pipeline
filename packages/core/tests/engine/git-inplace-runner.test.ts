@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createGitSource, createGitTarget } from '../../src/engine/git-inplace.js'
 import { Runner } from '../../src/engine/runner.js'
+import { itemOf } from '../../src/exchange.js'
 import type { GlobalContext, Pipeline } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
 import { setupGitRepo } from './git-worktree-helpers.js'
@@ -29,7 +30,7 @@ registry.registerTarget('inplace-runner-out', (uri) => ({
   async write(env, ctx) {
     const base = resolve(ctx.run.global.project.root, uri.path)
     mkdirSync(base, { recursive: true })
-    writeFileSync(join(base, `${env.id}.md`), String(env.item))
+    writeFileSync(join(base, `${env.id}.md`), String(itemOf(env)))
   },
   async close() {},
 }))

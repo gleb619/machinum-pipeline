@@ -1,4 +1,4 @@
-import { getVariable } from '@mt/core'
+import { createExchange, getVariable, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import { resolveLlmConfig } from '../src/core/llm-config.js'
@@ -72,7 +72,7 @@ describe('openrouterFree model precedence (default, not pin)', () => {
     await openrouterFree
       .with({ call: mock })
       .invoke(
-        { id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} },
+        createExchange({ prompt: 'hi' }, { id: 'ex-test', meta: {}, variables: [] }),
         settingsCtx({ 'llm.model': 'settings/model' }),
       )
     expect(mock.calls[0]?.model).toBe('settings/model')
@@ -88,15 +88,15 @@ describe('openrouterFree model precedence (default, not pin)', () => {
     expect(cfg.sources.model).toBe('meta')
 
     const mock = mockLlmCall(['ok'])
-    await openrouterFree.with({ call: mock }).invoke(
-      {
-        id: 'ex-test',
-        variables: [],
-        item: { prompt: 'hi' },
-        meta: { llm: { model: 'meta/model' } },
-      },
-      ctx,
-    )
+    await openrouterFree
+      .with({ call: mock })
+      .invoke(
+        createExchange(
+          { prompt: 'hi' },
+          { id: 'ex-test', meta: { llm: { model: 'meta/model' } }, variables: [] },
+        ),
+        ctx,
+      )
     expect(mock.calls[0]?.model).toBe('meta/model')
   })
 
@@ -132,36 +132,36 @@ describe('openrouterFree gate', () => {
     const mock = mockLlmCall(['free answer'])
     const out = await openrouterFree
       .with({ call: mock })
-      .invoke({ id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} }, ctx)
+      .invoke(createExchange({ prompt: 'hi' }, { id: 'ex-test', meta: {}, variables: [] }), ctx)
     expect(mock.calls[0]?.model).toBe('openrouter/free')
     expect(mock.calls[0]?.messages).toEqual([{ role: 'user', content: 'hi' }])
-    expect(out.item).toMatchObject({ content: 'free answer', model: 'openrouter/free' })
+    expect(itemOf(out)).toMatchObject({ content: 'free answer', model: 'openrouter/free' })
     expect(getVariable(out, 'openrouterFree')).toBe(true)
     expect((getVariable(out, 'llmUsage') as { calls: number }).calls).toBe(1)
   })
 
   it('per-call model / llm override still wins over the preset', async () => {
     const mock = mockLlmCall(['ok'])
-    await openrouterFree.with({ call: mock }).invoke(
-      {
-        id: 'ex-test',
-        variables: [],
-        item: { prompt: 'hi', model: 'meta-llama/llama-3.3-70b' },
-        meta: {},
-      },
-      ctx,
-    )
+    await openrouterFree
+      .with({ call: mock })
+      .invoke(
+        createExchange(
+          { prompt: 'hi', model: 'meta-llama/llama-3.3-70b' },
+          { id: 'ex-test', meta: {}, variables: [] },
+        ),
+        ctx,
+      )
     expect(mock.calls[0]?.model).toBe('meta-llama/llama-3.3-70b')
 
-    await openrouterFree.with({ call: mock }).invoke(
-      {
-        id: 'ex-test',
-        variables: [],
-        item: { prompt: 'hi', llm: { provider: 'openai', model: 'gpt-4o-mini' } },
-        meta: {},
-      },
-      ctx,
-    )
+    await openrouterFree
+      .with({ call: mock })
+      .invoke(
+        createExchange(
+          { prompt: 'hi', llm: { provider: 'openai', model: 'gpt-4o-mini' } },
+          { id: 'ex-test', meta: {}, variables: [] },
+        ),
+        ctx,
+      )
     expect(mock.calls[1]?.model).toBe('gpt-4o-mini')
   })
 })
@@ -187,7 +187,10 @@ describe('openrouterFree llm.use (vault)', () => {
     const mock = mockLlmCall(['ok'])
     await openrouterFree
       .with({ call: mock })
-      .invoke({ id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} }, vctx('@vault/or'))
+      .invoke(
+        createExchange({ prompt: 'hi' }, { id: 'ex-test', meta: {}, variables: [] }),
+        vctx('@vault/or'),
+      )
     expect(mock.calls[0]?.model).toBe('vendor/model-x')
   })
 
@@ -195,7 +198,7 @@ describe('openrouterFree llm.use (vault)', () => {
     const run = openrouterFree
       .with({ call: mockLlmCall(['ok']) })
       .invoke(
-        { id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} },
+        createExchange({ prompt: 'hi' }, { id: 'ex-test', meta: {}, variables: [] }),
         vctx('vault://gpu'),
       )
     await expect(run).rejects.toThrow(/vault:\/\/gpu/)

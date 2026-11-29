@@ -13,6 +13,7 @@ import {
   isInplaceGitUri,
 } from '../../src/engine/git-inplace.js'
 import { GitWorktreeSource, GitWorktreeTarget } from '../../src/engine/git-worktree-source.js'
+import { createExchange, itemOf, toExchange } from '../../src/exchange.js'
 import type {
   Exchange,
   ParsedUri,
@@ -36,7 +37,7 @@ function registerFileTarget(scheme: string): void {
     async open() {},
     async write(env: Exchange<unknown>, ctx: TargetContext) {
       const base = resolve(ctx.run.global.project.root, uri.path || uri.host)
-      const item = env.item as FileItem
+      const item = itemOf(env) as FileItem
       const dest = join(base, item.rel)
       mkdirSync(dirname(dest), { recursive: true })
       writeFileSync(dest, item.body)
@@ -93,12 +94,10 @@ function makeContext(
 }
 
 function envelope(id: string, item: FileItem, commitMessage?: string): Exchange<FileItem> {
-  return {
+  return createExchange(item, {
     id,
-    item,
     meta: commitMessage === undefined ? {} : { commitMessage },
-    variables: [],
-  }
+  })
 }
 
 /** Parse `git://?inner=<inner>[&extra]` — the form `applyTemplate` produces. */
@@ -158,12 +157,12 @@ describe('GitInplaceSource', { timeout: 60_000 }, () => {
 
     const ctx = { run: makeContext(tmpdir()).run }
     const started: unknown[] = []
-    for await (const env of source.start(ctx)) started.push(env.item)
+    for await (const env of source.start(ctx)) started.push(itemOf(toExchange(env)))
     expect(started).toEqual(['a', 'b'])
 
     const resumed: unknown[] = []
     if (source.resume) {
-      for await (const env of source.resume(ctx, 0)) resumed.push(env.item)
+      for await (const env of source.resume(ctx, 0)) resumed.push(itemOf(toExchange(env)))
     }
     expect(resumed).toEqual(['a'])
   })
@@ -407,7 +406,7 @@ describe('GitInplaceTarget — alias inner', { timeout: 60_000 }, () => {
       async write(env: Exchange<unknown>, ctx: TargetContext) {
         const base = resolve(ctx.run.global.project.root, uri.path)
         mkdirSync(base, { recursive: true })
-        writeFileSync(join(base, 'a.md'), (env.item as FileItem).body)
+        writeFileSync(join(base, 'a.md'), (itemOf(env) as FileItem).body)
       },
       async close() {},
     }))

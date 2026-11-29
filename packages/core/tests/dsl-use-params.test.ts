@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { definePipeline, defineTool } from '../src/dsl.js'
 import { Runner } from '../src/engine/runner.js'
-import { withItem, withMeta } from '../src/exchange.js'
+import { createExchange, itemOf, withItem, withMeta } from '../src/exchange.js'
 import type { Envelope, GlobalContext, Pipeline, Tool } from '../src/types.js'
 import { registry } from '../src/uri.js'
 
@@ -71,7 +71,7 @@ function echoTool(): Tool<string, string> {
     description: 'Echoes the item, recording the incoming meta.',
     invoke: async (env) => {
       toolEnvMetas.push(env.meta)
-      return withItem(env, `echo:${env.item}`)
+      return withItem(env, `echo:${itemOf(env)}`)
     },
   }
 }
@@ -85,7 +85,7 @@ beforeEach(() => {
   toolEnvMetas = []
   targetItems.length = 0
   sourceItems.length = 0
-  sourceItems.push({ id: 'ex-1', item: 'hello', meta: {}, variables: [] })
+  sourceItems.push(createExchange('hello', { id: 'ex-1', meta: {}, variables: [] }))
 })
 
 describe('.use(tool, paramsFn)', () => {
@@ -99,7 +99,7 @@ describe('.use(tool, paramsFn)', () => {
 
     expect(toolEnvMetas[0]?.chapter).toBe('7-commas')
     expect(targetItems[0]?.meta.chapter).toBe('7-commas')
-    expect(targetItems[0]?.item).toBe('echo:hello')
+    expect(targetItems.map((env) => itemOf(env))).toEqual(['echo:hello'])
   })
 
   it('a params fn returning void keeps the incoming exchange', async () => {
@@ -111,7 +111,7 @@ describe('.use(tool, paramsFn)', () => {
     await runPipeline(pipeline)
 
     expect(toolEnvMetas[0]).toEqual({})
-    expect(targetItems[0]?.item).toBe('echo:hello')
+    expect(targetItems.map((env) => itemOf(env))).toEqual(['echo:hello'])
   })
 
   it('a throwing params fn follows the step retry policy: retried, tool never invoked, run fails', async () => {

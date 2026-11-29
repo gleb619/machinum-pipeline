@@ -4,14 +4,13 @@
  * An Exchange carries the payload, identity-ish `meta`, and a list of named `variables` with
  * qualifiers (`new | old | copy | alt`). Modeled on the Java `FlowContext` / `FlowArgument` pair.
  *
- * The payload is itself a variable: the `item` variable ({@link ITEM_VARIABLE}, qualifier `new`) is
- * the single source of truth, so it gets the same history as any other variable (`withItem` keeps
- * the previous payload as the `old` item variable, see {@link oldItemOf}). `Exchange.item` is a
- * materialized convenience copy of that variable, kept in sync by every helper in this file;
- * on disagreement the variable wins when rebuilding ({@link fromPersisted}, {@link itemOf}); a
- * loose input literal whose `item` field differs from its variable (`{ ...env, item: x }`) is
- * normalized by {@link toExchange} as a payload edit (pushed like {@link withItem}).
- * The batch payload list stays the plain `items` field ({@link itemsOf}).
+ * The payload IS a variable: `ITEM_VARIABLE` (qualifier `new`) is the only carrier, so it gets the
+ * same history as any other variable (`withItem` keeps the previous payload as the `old` item
+ * variable, see {@link oldItemOf}). Read it with {@link itemOf}, write it with {@link withItem}.
+ * A loose input literal (`{ item, meta }`, a Source envelope, a hand-built test envelope) is
+ * normalized by {@link toExchange}, which turns the field into the variable.
+ * The batch payload list stays the plain `items` field ({@link itemsOf}): it marks a batched
+ * envelope (tools branch on `items` being present), not a copy of the payload.
  *
  * An Exchange is a plain JSON-serializable object (checkpoints, events.jsonl and dead-letter
  * `JSON.stringify` it). All operations here are pure free functions returning a NEW exchange.
@@ -31,11 +30,11 @@ import type {
 /** Name of the variable carrying the payload (qualifier `new`; previous payload is `old`). */
 export const ITEM_VARIABLE = 'item'
 
-/** Project an exchange to its persisted form: drops `meta`, `item` field and ephemeral variables. */
+/** Project an exchange to its persisted form: drops `meta` and ephemeral variables. */
 export function toPersisted<T>(ex: Exchange<T>): PersistedExchange {
   const out: PersistedExchange = {
     id: ex.id,
-    variables: syncItem(ex).variables.filter((v) => !v.ephemeral),
+    variables: varsOf(ex).filter((v) => !v.ephemeral),
   }
   if (ex.items !== undefined) out.items = ex.items
   return out
@@ -43,15 +42,14 @@ export function toPersisted<T>(ex: Exchange<T>): PersistedExchange {
 
 /**
  * Rehydrate a persisted exchange: `meta` comes back empty (re-derive it from the Source/ids) and
- * `item` is rebuilt from the `item` variable.
+ * the payload is already carried by the `item` variable.
  */
 export function fromPersisted<T = unknown>(p: PersistedExchange): Exchange<T> {
-  const ex = syncItem({
+  const ex: Exchange<T> = {
     id: p.id,
-    item: undefined as T,
     meta: {},
     variables: [...(p.variables ?? [])],
-  } as Exchange<T>)
+  }
   if (p.items !== undefined) ex.items = p.items as T[]
   return ex
 }
@@ -87,14 +85,13 @@ export function variable<U>(name: string, value: U, opts: VariableOptions = {}):
 /** Create a full Exchange from a payload. */
 export function createExchange<T>(
   item: T,
-  // `unknown[]`, not `T[]`: a batch envelope's `item` is already the member array, and `T[]`
+  // `unknown[]`, not `T[]`: a batch envelope's payload is already the member array, and `T[]`
   // here would drag inference down to the element type (the classic batch envelope trap).
   init: { id?: string; meta?: ExchangeMeta; variables?: Variable[]; items?: unknown[] } = {},
 ): Exchange<T> {
   const vars = (init.variables ?? []).filter((v) => !isNewItem(v))
   const ex: Exchange<T> = {
     id: init.id ?? newExchangeId(),
-    item,
     meta: { ...(init.meta ?? {}) },
     variables: [...vars, variable(ITEM_VARIABLE, item)],
   }
@@ -106,23 +103,9 @@ function isNewItem(v: Variable): boolean {
   return v.name === ITEM_VARIABLE && v.qualifier === 'new'
 }
 
-/**
- * Make `item` agree with the `new` item variable (the variable wins). When the variable is absent
- * it is created from `ex.item`. Returns the same object when already in sync.
- */
-function syncItem<T>(ex: Exchange<T>): Exchange<T> {
-  const vars = varsOf(ex)
-  const cur = vars.find(isNewItem)
-  if (!cur) {
-    return { ...ex, variables: [...vars, variable(ITEM_VARIABLE, ex.item)] }
-  }
-  if (Object.is(cur.value, ex.item)) return ex
-  return { ...ex, item: cur.value as T, variables: vars }
-}
-
-/** Payload of an exchange (the `new` `item` variable). */
+/** Payload of an exchange (the `new` `item` variable); `undefined` when absent. */
 export function itemOf<T>(ex: Exchange<T>): T {
-  return syncItem(ex).item
+  return getVariable<T>(ex, ITEM_VARIABLE) as T
 }
 
 /** Previous payload kept by {@link withItem} (the `old` `item` variable); `undefined` if none. */
@@ -136,31 +119,32 @@ export function itemsOf<T>(ex: Exchange<T>): T[] {
 }
 
 /**
- * Normalize loose input into a full Exchange. Existing object is reused when already complete
- * (no copy); otherwise a shallow copy with `id` / `meta` / `variables` filled in.
+ * Normalize loose input into a full Exchange. A `item` field on the input (Source envelope,
+ * hand-built literal) becomes the `item` variable; an input that already carries the variable is
+ * returned as-is (no copy). A payload differing from an existing `item` variable counts as a
+ * payload edit and is pushed, keeping history.
  */
 export function toExchange<T>(input: ExchangeInput<T> | Exchange<T>): Exchange<T> {
-  const full: Exchange<T> =
-    input.id !== undefined && input.meta !== undefined && input.variables !== undefined
+  const hasItemField = 'item' in input
+  const { item, ...rest } = input as ExchangeInput<T>
+  // An already-complete exchange without a payload field is reused, not copied.
+  const base: Exchange<T> =
+    !hasItemField && rest.id !== undefined && rest.meta !== undefined
       ? (input as Exchange<T>)
       : {
-          ...input,
-          id: input.id ?? newExchangeId(),
-          item: input.item,
-          meta: input.meta ?? {},
-          variables: input.variables ?? [],
+          ...rest,
+          id: rest.id ?? newExchangeId(),
+          meta: rest.meta ?? {},
+          variables: rest.variables ?? [],
         }
-  const cur = full.variables.find(isNewItem)
-  if (!cur) return addItemVariable(full)
-  if (Object.is(cur.value, full.item) || full.item === undefined) return syncItem(full)
-  // A literal such as `{ ...env, item: next }` edited the payload field of an exchange that
-  // already has an `item` variable: treat the field as the new payload (pushed, history kept).
-  const pushed = pushVariable(full, ITEM_VARIABLE, full.item)
-  return full.items !== undefined ? { ...pushed, items: full.items } : pushed
-}
-
-function addItemVariable<T>(ex: Exchange<T>): Exchange<T> {
-  return { ...ex, variables: [...ex.variables, variable(ITEM_VARIABLE, ex.item)] }
+  const cur = findVariable(base, ITEM_VARIABLE)
+  if (cur) {
+    // A literal such as `{ ...env, item: next }` edited the payload: push it (history kept).
+    return item !== undefined && !Object.is(cur.value, item)
+      ? pushVariable(base, ITEM_VARIABLE, item)
+      : base
+  }
+  return { ...base, variables: [...base.variables, variable(ITEM_VARIABLE, item)] }
 }
 
 /**
@@ -168,7 +152,7 @@ function addItemVariable<T>(ex: Exchange<T>): Exchange<T> {
  * payload is kept as the `old` item variable (see {@link oldItemOf}).
  */
 export function withItem<I, O>(ex: Exchange<I>, item: O): Exchange<O> {
-  const { items: _items, ...rest } = syncItem(ex)
+  const { items: _items, ...rest } = ex
   return pushVariable(rest as unknown as Exchange<O>, ITEM_VARIABLE, item)
 }
 
@@ -226,9 +210,7 @@ function sameKey(a: Variable, b: Variable): boolean {
 /** Add variables; an existing variable with the same name+qualifier is replaced. */
 export function withVariable<T>(ex: Exchange<T>, ...vars: Variable[]): Exchange<T> {
   const kept = varsOf(ex).filter((v) => !vars.some((n) => sameKey(v, n)))
-  const next = { ...ex, variables: [...kept, ...vars] }
-  const item = vars.find(isNewItem)
-  return item ? { ...next, item: item.value as T } : next
+  return { ...ex, variables: [...kept, ...vars] }
 }
 
 /** Shortcut: set a `new` variable by name/value. */

@@ -9,7 +9,7 @@
 `wrap(name, ...stages)` composes small named stages into one async callable:
 each stage's output feeds the next, the last stage's output resolves the call.
 It is generic over the payload — usable inside a tool's `invoke` on
-`ex.item`, but not coupled to `Exchange`:
+`itemOf(ex)`, but not coupled to `Exchange`:
 
 ```typescript
 import { defineStage, wrap } from '@mt/core'
@@ -21,7 +21,7 @@ const parseDoc = wrap<ChapterDoc, ChapterDoc, ToolContext>(
 )
 
 // inside a tool:
-invoke: (ex, ctx) => parseDoc(ex.item, ctx)
+invoke: (ex, ctx) => parseDoc(itemOf(ex), ctx)
 ```
 
 - `defineStage(name, fn)` — a named stage; `fn` may be sync or async. The

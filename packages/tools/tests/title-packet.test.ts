@@ -6,6 +6,7 @@ import {
   type ToolContext,
   createExchange,
   getVariable,
+  itemOf,
   setVariable,
   withBatchMembers,
   withMeta,
@@ -50,30 +51,32 @@ describe('createSchemaTitles', () => {
     ]
     const pack = withBatchMembers(
       createExchange(
-        members.map((m) => m.item),
-        { items: members.map((m) => m.item) },
+        members.map((m) => itemOf(m)),
+        { items: members.map((m) => itemOf(m)) },
       ),
       members,
     )
     const out = await createSchemaTitles().invoke(pack as Exchange<unknown>, schemaTitlesCtx())
-    expect(out.item).toEqual([
+    expect(itemOf(out)).toEqual([
       { chapter: 1, title: 'The Road' },
       { chapter: 2, title: 'The Duke’s Tribunal' },
     ])
-    expect(getVariable(out, 'titles')).toEqual(out.item)
+    expect(getVariable(out, 'titles')).toEqual(itemOf(out))
   })
 
   it('falls back to the chapter H1 when no schema doc exists', async () => {
     const member = withMeta(createExchange('# Ambush in Darkwood\n\ntext'), { chapterNum: 3 })
-    const pack = withBatchMembers(createExchange([member.item], { items: [member.item] }), [member])
+    const pack = withBatchMembers(createExchange([itemOf(member)], { items: [itemOf(member)] }), [
+      member,
+    ])
     const out = await createSchemaTitles().invoke(pack as Exchange<unknown>, schemaTitlesCtx())
-    expect(out.item).toEqual([{ chapter: 3, title: 'Ambush in Darkwood' }])
+    expect(itemOf(out)).toEqual([{ chapter: 3, title: 'Ambush in Darkwood' }])
   })
 
   it('treats a plain envelope as a one-entry package', async () => {
     const env = withMeta(createExchange('# The Road'), { chapterNum: 1 })
     const out = await createSchemaTitles().invoke(env, schemaTitlesCtx())
-    expect(out.item).toEqual([{ chapter: 1, title: 'The Road' }])
+    expect(itemOf(out)).toEqual([{ chapter: 1, title: 'The Road' }])
   })
 })
 
@@ -101,7 +104,7 @@ describe('createDictionaryTitleTranslator', () => {
       ],
     )
     const out = await tool.invoke(env, ctx)
-    expect(out.item).toBe('1\tДорога\n2\tTribunal')
+    expect(itemOf(out)).toBe('1\tДорога\n2\tTribunal')
     expect(getVariable(out, 'titlePacket')).toBe('1\tДорога\n2\tTribunal')
   })
 })
@@ -109,11 +112,11 @@ describe('createDictionaryTitleTranslator', () => {
 describe('createTitlePacketParser', () => {
   it('parses a packet back into entries', async () => {
     const out = await createTitlePacketParser().invoke(exchangeOf('1\tДорога\n2\tTribunal'), ctx)
-    expect(out.item).toEqual([
+    expect(itemOf(out)).toEqual([
       { chapter: 1, title: 'Дорога' },
       { chapter: 2, title: 'Tribunal' },
     ])
-    expect(getVariable(out, 'translatedTitles')).toEqual(out.item)
+    expect(getVariable(out, 'translatedTitles')).toEqual(itemOf(out))
   })
 
   it('fails fast on a malformed line', async () => {
@@ -133,7 +136,7 @@ describe('createApplyTranslatedTitle', () => {
       entries,
     )
     const out = await tool.invoke(env, ctx)
-    expect(out.item).toBe('# Глава 1. Дорога\n\ntext')
+    expect(itemOf(out)).toBe('# Глава 1. Дорога\n\ntext')
     expect(out.meta.lang).toBe('ru')
   })
 
@@ -141,7 +144,7 @@ describe('createApplyTranslatedTitle', () => {
     const tool = createApplyTranslatedTitle({ lang: 'ru' })
     const env = setTitles(withMeta(createExchange('# The Road'), { batchIndex: 0 }), entries)
     const out = await tool.invoke(env, ctx)
-    expect(out.item).toBe('# Глава 1. Дорога')
+    expect(itemOf(out)).toBe('# Глава 1. Дорога')
   })
 
   it('leaves the envelope untouched without a matching entry', async () => {

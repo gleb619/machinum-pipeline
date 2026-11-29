@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { definePipeline } from '../src/dsl.js'
+import { itemOf } from '../src/exchange.js'
 import { defineFilter, resetFilterRegistry } from '../src/filters.js'
 import type { EffectiveDefaults } from '../src/pipeline-explanation/settings.js'
 import { explainPipeline } from '../src/pipeline-explanation/steps.js'
@@ -99,7 +100,8 @@ describe('explainPipeline filter steps', () => {
 
   it('describes an inline predicate with its function name', () => {
     function keepEven(ex: Readonly<Exchange<unknown>>) {
-      return typeof ex.item === 'number' && ex.item % 2 === 0
+      const i = itemOf(ex)
+      return typeof i === 'number' && i % 2 === 0
     }
     const p = pipeline().filter(keepEven).to(target()) as Pipeline
     const step = explained(p).steps[1]
@@ -110,7 +112,7 @@ describe('explainPipeline filter steps', () => {
 
   it('describes an anonymous inline predicate', () => {
     const p = pipeline()
-      .filter((ex) => ex.item !== null)
+      .filter((ex) => itemOf(ex) !== null)
       .to(target()) as Pipeline
     expect(explained(p).steps[1]?.description).toBe(
       'keep exchanges where inline predicate <anonymous> returns true (drops otherwise)',

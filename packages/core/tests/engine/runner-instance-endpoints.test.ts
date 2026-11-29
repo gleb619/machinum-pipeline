@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { definePipeline } from '../../src/dsl.js'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange, itemOf } from '../../src/exchange.js'
 import type { Envelope, Source, Target } from '../../src/types.js'
 import type { GlobalContext } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -47,7 +48,7 @@ function customTarget(): Target<string> & { written: string[]; calls: string[] }
     },
     async write(env: Envelope<string>) {
       target.calls.push('write')
-      target.written.push(env.item)
+      target.written.push(itemOf(env))
     },
     async close() {
       target.calls.push('close')
@@ -92,7 +93,7 @@ describe('runner instance endpoints', () => {
       uri: uri.raw,
       lifestyle: 'long-lived',
       async *start() {
-        yield { item: 'x', meta: {} }
+        yield createExchange('x', { meta: {} })
       },
     }))
     registry.registerTarget<string>('instance-test-tgt', (uri) => ({

@@ -1,3 +1,4 @@
+import { itemOf } from '@mt/core'
 import { defineBuiltinFilter, stringParam } from './builtin.js'
 
 const compiled = new Map<string, RegExp>()
@@ -29,6 +30,7 @@ export const matches = defineBuiltinFilter({
   params: [{ name: 'pattern', in: 'path', type: 'string', required: true }],
   when: (ex, params) => {
     const regex = regexOf(stringParam(params, 'pattern'))
-    return typeof ex.item === 'string' && regex.test(ex.item)
+    const item = itemOf(ex)
+    return typeof item === 'string' && regex.test(item)
   },
 })

@@ -4,16 +4,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   type BusEvent,
+  type Envelope,
   type Exchange,
-  type ExchangeInput,
+  type ExchangeMeta,
   type GlobalContext,
   type ParsedUri,
   Runner,
   type SourceContext,
   type TargetContext,
   definePipeline,
+  itemOf,
   registry,
   subscribeEvent,
+  toExchange,
+  withItem,
 } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import { createEmitTarget, emitPayload } from '../../src/emit.js'
@@ -41,14 +45,17 @@ function makeUri(raw: string): ParsedUri {
   }
 }
 
-function makeEnv(overrides: Partial<Exchange<unknown>> = {}): Exchange<unknown> {
-  return {
-    id: 'ex-1',
-    item: 'hello',
-    meta: { chapter: 1 },
-    variables: [],
-    ...overrides,
-  }
+interface EnvOverrides {
+  id?: string
+  item?: unknown
+  items?: unknown[]
+  meta?: ExchangeMeta
+}
+
+function makeEnv(overrides: EnvOverrides = {}): Exchange<unknown> {
+  const { item: overrideItem, ...rest } = overrides
+  const base = { ...toExchange({ id: 'ex-1', item: 'hello', meta: { chapter: 1 } }), ...rest }
+  return overrideItem === undefined ? base : withItem(base, overrideItem)
 }
 
 function uniqueChannel(label: string): string {
@@ -68,7 +75,9 @@ describe('emitPayload', () => {
       item: 'hello',
       items: ['a', 'b'],
       meta: { chapter: 1 },
-      variables: [],
+      variables: expect.arrayContaining([
+        expect.objectContaining({ name: 'item', qualifier: 'new', value: 'hello' }),
+      ]),
     })
   })
 })
@@ -99,7 +108,14 @@ describe('emit target', () => {
     {
       mode: 'envelope' as const,
       overrides: {},
-      expected: { id: 'ex-1', item: 'hello', meta: { chapter: 1 }, variables: [] },
+      expected: {
+        id: 'ex-1',
+        item: 'hello',
+        meta: { chapter: 1 },
+        variables: expect.arrayContaining([
+          expect.objectContaining({ name: 'item', qualifier: 'new', value: 'hello' }),
+        ]),
+      },
     },
   ]
 
@@ -178,15 +194,15 @@ describe('emit target end to end', () => {
       },
     } as unknown as SourceContext
     const iterator = source.start(sourceCtx)[Symbol.asyncIterator]()
-    const events: ExchangeInput<BusEvent>[] = []
+    const events: Envelope<BusEvent>[] = []
     while (true) {
       const next = await iterator.next()
       if (next.done) break
-      events.push(next.value)
+      events.push(toExchange(next.value))
     }
 
     expect(events).toHaveLength(2)
-    expect(events.map((event) => event.item.payload)).toEqual([
+    expect(events.map((event) => (itemOf(event) as { payload: unknown }).payload)).toEqual([
       { chapter: 1, title: 'One' },
       { chapter: 2, title: 'Two' },
     ])

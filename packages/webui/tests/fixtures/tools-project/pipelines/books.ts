@@ -1,4 +1,4 @@
-import { annotate, category, tool } from '@mt/core'
+import { annotate, category, itemOf, tool } from '@mt/core'
 import type { Pipeline, Source, Target, Tool } from '@mt/core'
 
 /**
@@ -61,7 +61,7 @@ export const upper: Tool<string, string> = {
   version: '1.0.0',
   description: 'Uppercases the item',
   async invoke(exchange) {
-    return { ...exchange, item: String(exchange.item).toUpperCase() }
+    return { ...exchange, item: String(itemOf(exchange)).toUpperCase() }
   },
 }
 

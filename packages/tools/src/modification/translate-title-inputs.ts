@@ -1,4 +1,13 @@
-import { category, defineTool, getVariable, itemArg, tool, variableArg, withItem } from '@mt/core'
+import {
+  category,
+  defineTool,
+  getVariable,
+  itemArg,
+  itemOf,
+  tool,
+  variableArg,
+  withItem,
+} from '@mt/core'
 import { chapterNumberOf } from '../normalization/glossary-extractor.js'
 import { titleOf } from '../normalization/translation-stage.js'
 import type { PasteChapterTitleInput } from './paste-chapter-title.js'
@@ -36,7 +45,8 @@ export const titlesToPasteInputs = defineTool<{ text: string }, PasteChapterTitl
   ],
   async invoke(env) {
     const chapters = getVariable<string[]>(env, 'chapters') ?? []
-    const outs = env.items ?? (Array.isArray(env.item) ? env.item : [env.item])
+    const payload = itemOf(env)
+    const outs = env.items ?? (Array.isArray(payload) ? payload : [payload])
     const items = chapters.map((markdown, index) => ({
       chapterNum: chapterNumberOf(markdown, index + 1),
       titleRu: titleOf((outs[index] as { text?: string } | undefined)?.text ?? ''),

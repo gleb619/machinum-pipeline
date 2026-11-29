@@ -1,4 +1,5 @@
 import type { ParsedUri, Source, SourceContext } from '@mt/core'
+import { itemOf, toExchange } from '@mt/core'
 
 type HttpSourceFactory = <T>(uri: ParsedUri) => Source<T>
 
@@ -45,6 +46,6 @@ const ctx = {
 
 const source = createHttpSource(uri)
 for await (const exchange of source.start(ctx)) {
-  process.stdout.write(`ITEM ${JSON.stringify(exchange.item)}\n`)
+  process.stdout.write(`ITEM ${JSON.stringify(itemOf(toExchange(exchange)))}\n`)
   break
 }

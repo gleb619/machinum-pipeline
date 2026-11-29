@@ -1,4 +1,4 @@
-import { createExchange } from '@mt/core'
+import { createExchange, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import {
@@ -147,12 +147,12 @@ describe('parallelPairs tool', () => {
       paragraphsEn: 3,
       paragraphsRu: 3,
     })
-    expect(jsonlLines(out.item)).toHaveLength(3)
+    expect(jsonlLines(itemOf(out))).toHaveLength(3)
   })
 
   it('accepts a pre-parsed object item', async () => {
     const out = await parallelPairs.invoke(createExchange({ en: EN, ru: RU }), ctx)
-    expect(jsonlLines(out.item)).toHaveLength(3)
+    expect(jsonlLines(itemOf(out))).toHaveLength(3)
   })
 
   it('rejects malformed items with an actionable message', async () => {

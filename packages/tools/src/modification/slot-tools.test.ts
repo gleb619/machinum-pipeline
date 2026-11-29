@@ -1,5 +1,5 @@
 import type { AroundNext, Exchange, ToolContext } from '@mt/core'
-import { subscribeEvent } from '@mt/core'
+import { itemOf, subscribeEvent, toExchange } from '@mt/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   COMMIT_MESSAGE_MAX_LENGTH,
@@ -36,7 +36,7 @@ function makeCtx(overrides: { runId?: string; pipelineId?: string } = {}): ToolC
 }
 
 function env(item: unknown, meta: Record<string, unknown> = {}): Exchange<unknown> {
-  return { id: 'e1', item, meta, variables: [] }
+  return toExchange({ id: 'e1', item, meta })
 }
 
 const resolveNext =
@@ -81,7 +81,7 @@ describe('gitMessageCreator', () => {
   it('sets meta.commitMessage and passes the envelope through', async () => {
     const input = env('Hello chapter', { chapterNum: 3 })
     const out = await gitMessageCreator.invoke(input, makeCtx())
-    expect(out.item).toBe('Hello chapter')
+    expect(itemOf(out)).toBe('Hello chapter')
     expect(out.id).toBe('e1')
     expect(out.meta.chapterNum).toBe(3)
     expect(out.meta.commitMessage).toBe('mt(test-pipeline): Hello chapter')
@@ -109,7 +109,7 @@ describe('commitTiming', () => {
   it('does not alter the exchange on success', async () => {
     const input = env('same')
     const out = await commitTiming(input, makeCtx(), resolveNext(input))
-    expect(out.item).toBe('same')
+    expect(itemOf(out)).toBe('same')
     expect(Object.keys(out.meta)).toEqual(['commitTimingMs'])
   })
 

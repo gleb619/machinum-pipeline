@@ -1,4 +1,4 @@
-import { createExchange, defineTool, getVariable, setVariable } from '@mt/core'
+import { createExchange, defineTool, getVariable, itemOf, setVariable, withItem } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LlmHttpRequest } from '../src/core/llm-client.js'
@@ -45,17 +45,15 @@ describe('existing tools keep their contract', () => {
   it('chatCompletion posts legacy body to the router and returns the legacy shape', async () => {
     const calls = stubFetch()
     const out = await chatCompletion.invoke(
-      {
-        id: 'ex-test',
-        variables: [],
-        item: {
+      createExchange(
+        {
           messages: [{ role: 'user', content: 'ping' }],
           systemPrompt: 'be brief',
           temperature: 0.3,
           maxTokens: 50,
         },
-        meta: { keep: 1 },
-      },
+        { id: 'ex-test', meta: { keep: 1 }, variables: [] },
+      ),
       ctxWith({ routerUrl: 'http://router:9' }),
     )
     expect(calls[0]?.url).toBe('http://router:9/api/chat/completions')
@@ -68,7 +66,7 @@ describe('existing tools keep their contract', () => {
       temperature: 0.3,
       max_tokens: 50,
     })
-    expect(out.item).toEqual({
+    expect(itemOf(out)).toEqual({
       content: 'pong',
       model: 'resp-model',
       tokens: 7,
@@ -84,22 +82,25 @@ describe('existing tools keep their contract', () => {
     stubFetch()
     const mk = (t: string) => ({ messages: [{ role: 'user' as const, content: t }] })
     const out = await chatCompletion.invoke(
-      { id: 'ex-test', variables: [], item: mk('a'), items: [mk('a'), mk('b')], meta: {} },
+      createExchange(mk('a'), {
+        id: 'ex-test',
+        meta: {},
+        variables: [],
+        items: [mk('a'), mk('b')],
+      }),
       ctxWith({ routerUrl: 'http://r' }),
     )
-    expect(Array.isArray(out.item)).toBe(true)
+    expect(Array.isArray(itemOf(out))).toBe(true)
     expect(getVariable(out, 'count')).toBe(2)
   })
 
   it('runPrompt wraps prompt into a user message', async () => {
     const calls = stubFetch()
     const out = await runPrompt.invoke(
-      {
-        id: 'ex-test',
-        variables: [],
-        item: { prompt: 'hello', model: 'x/y', systemPrompt: 'sys' },
-        meta: {},
-      },
+      createExchange(
+        { prompt: 'hello', model: 'x/y', systemPrompt: 'sys' },
+        { id: 'ex-test', meta: {}, variables: [] },
+      ),
       ctxWith({ routerUrl: 'http://r' }),
     )
     expect(calls[0]?.body.model).toBe('x/y')
@@ -117,12 +118,10 @@ describe('existing tools keep their contract', () => {
     )
     await expect(
       chatCompletion.invoke(
-        {
-          id: 'ex-test',
-          variables: [],
-          item: { messages: [{ role: 'user', content: 'x' }] },
-          meta: {},
-        },
+        createExchange(
+          { messages: [{ role: 'user', content: 'x' }] },
+          { id: 'ex-test', meta: {}, variables: [] },
+        ),
         ctxWith({ routerUrl: 'http://r' }),
       ),
     ).rejects.toThrow('Chat completion failed: 400 nope')
@@ -141,10 +140,16 @@ describe('slot override', () => {
     vi.stubGlobal('fetch', fetchSpy)
     const mock = mockLlmCall(['first', 'second'])
     const gate = chatCompletion.with({ call: mock })
-    const a = await gate.invoke({ id: 'ex-test', variables: [], item: input, meta: {} }, ctx)
-    const b = await gate.invoke({ id: 'ex-test', variables: [], item: input, meta: {} }, ctx)
-    expect((a.item as { content: string }).content).toBe('first')
-    expect((b.item as { content: string }).content).toBe('second')
+    const a = await gate.invoke(
+      createExchange(input, { id: 'ex-test', meta: {}, variables: [] }),
+      ctx,
+    )
+    const b = await gate.invoke(
+      createExchange(input, { id: 'ex-test', meta: {}, variables: [] }),
+      ctx,
+    )
+    expect((itemOf(a) as { content: string }).content).toBe('first')
+    expect((itemOf(b) as { content: string }).content).toBe('second')
     expect(mock.calls).toHaveLength(2)
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(chatCompletion.slots.call).not.toBe(mock)
@@ -155,10 +160,10 @@ describe('slot override', () => {
       call: mockLlmCall((req) => `echo:${req.messages.at(-1)?.content}:${req.model}`),
     })
     const out = await gate.invoke(
-      { id: 'ex-test', variables: [], item: { ...input, model: 'm1' }, meta: {} },
+      createExchange({ ...input, model: 'm1' }, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
-    expect((out.item as { content: string }).content).toBe('echo:q:m1')
+    expect((itemOf(out) as { content: string }).content).toBe('echo:q:m1')
   })
 
   it('swap fit with a custom function slot', async () => {
@@ -166,27 +171,25 @@ describe('slot override', () => {
     const gate = chatCompletion.with({
       call: mock,
       fit: async (env: Exchange<unknown>) => {
-        const s = env.item as GateState
+        const s = itemOf(env) as GateState
         const request = s.request as NonNullable<GateState['request']>
-        return {
-          ...env,
-          item: { ...s, request: { ...request, messages: request.messages.slice(-1) } },
-        }
+        return withItem(env, {
+          ...s,
+          request: { ...request, messages: request.messages.slice(-1) },
+        })
       },
     })
     await gate.invoke(
-      {
-        id: 'ex-test',
-        variables: [],
-        item: {
+      createExchange(
+        {
           messages: [
             { role: 'user', content: 'old' },
             { role: 'assistant', content: 'older' },
             { role: 'user', content: 'new' },
           ],
         },
-        meta: {},
-      },
+        { id: 'ex-test', meta: {}, variables: [] },
+      ),
       ctx,
     )
     expect(mock.calls[0]?.messages).toEqual([{ role: 'user', content: 'new' }])
@@ -211,7 +214,7 @@ describe('slot override', () => {
     }
     const a = mk(['dropOldest'])
     const outA = await a.gate.invoke(
-      { id: 'ex-test', variables: [], item: { messages: msgs }, meta: {} },
+      createExchange({ messages: msgs }, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     expect(a.mock.calls[0]?.messages.length).toBeLessThan(6)
@@ -230,22 +233,21 @@ describe('prompt customization through the gate', () => {
     const mock = mockLlmCall(['  Привет  '])
     const out = await llmTranslate
       .with({ call: mock })
-      .invoke({ id: 'ex-test', variables: [], item: tin, meta: {} }, ctx)
+      .invoke(createExchange(tin, { id: 'ex-test', meta: {}, variables: [] }), ctx)
     expect(mock.calls[0]?.messages[0]?.content).toContain('from en to ru')
     expect(mock.calls[0]?.messages[1]).toEqual({ role: 'user', content: 'Hello' })
-    expect(out.item).toMatchObject({ translatedText: 'Привет' })
+    expect(itemOf(out)).toMatchObject({ translatedText: 'Привет' })
     expect(getVariable(out, 'translated')).toBe(true)
   })
 
   it('meta.prompts override', async () => {
     const mock = mockLlmCall(['x'])
     await llmTranslate.with({ call: mock }).invoke(
-      {
+      createExchange(tin, {
         id: 'ex-test',
-        variables: [],
-        item: tin,
         meta: { prompts: { 'translate.system': 'META {{targetLang}}' } },
-      },
+        variables: [],
+      }),
       ctx,
     )
     expect(mock.calls[0]?.messages[0]?.content).toBe('META ru')
@@ -256,12 +258,12 @@ describe('prompt customization through the gate', () => {
     await llmTranslate
       .with({ call: mock })
       .invoke(
-        { id: 'ex-test', variables: [], item: tin, meta: {} },
+        createExchange(tin, { id: 'ex-test', meta: {}, variables: [] }),
         ctxWith({ env: { MT_PROMPT_TRANSLATE_SYSTEM: 'ENV {{targetLang}}' } }),
       )
     expect(mock.calls[0]?.messages[0]?.content).toBe('ENV ru')
     await llmTranslate.with({ call: mock }).invoke(
-      { id: 'ex-test', variables: [], item: tin, meta: {} },
+      createExchange(tin, { id: 'ex-test', meta: {}, variables: [] }),
       ctxWith({
         settings: { 'prompts.translate.system': 'SET {{targetLang}}' },
         env: { MT_PROMPT_TRANSLATE_SYSTEM: 'ENV' },
@@ -281,7 +283,7 @@ describe('prompt customization through the gate', () => {
       }),
     }).with({ call: mockLlmCall() })
     await expect(
-      g.invoke({ id: 'ex-test', variables: [], item: {}, meta: {} }, ctx),
+      g.invoke(createExchange({}, { id: 'ex-test', meta: {}, variables: [] }), ctx),
     ).rejects.toThrow(/missing variable.*nope/)
   })
 })
@@ -298,16 +300,16 @@ describe('json mode / parse slot', () => {
   it('parses valid json into output.json', async () => {
     const out = await llmGate
       .with({ call: mockLlmCall(['{"ok":true}']) })
-      .invoke({ id: 'ex-test', variables: [], item: jin, meta: {} }, ctx)
-    expect((out.item as { json: unknown }).json).toEqual({ ok: true })
+      .invoke(createExchange(jin, { id: 'ex-test', meta: {}, variables: [] }), ctx)
+    expect((itemOf(out) as { json: unknown }).json).toEqual({ ok: true })
   })
 
   it('corrective retry: asks again with a correction message, bounded', async () => {
     const mock = mockLlmCall(['not json', '{"fixed":1}'])
     const out = await llmGate
       .with({ call: mock })
-      .invoke({ id: 'ex-test', variables: [], item: jin, meta: {} }, ctx)
-    expect((out.item as { json: unknown }).json).toEqual({ fixed: 1 })
+      .invoke(createExchange(jin, { id: 'ex-test', meta: {}, variables: [] }), ctx)
+    expect((itemOf(out) as { json: unknown }).json).toEqual({ fixed: 1 })
     expect(mock.calls).toHaveLength(2)
     const second = mock.calls[1]?.messages ?? []
     expect(second.at(-2)).toEqual({ role: 'assistant', content: 'not json' })
@@ -319,7 +321,7 @@ describe('json mode / parse slot', () => {
     const mock = mockLlmCall(['bad'])
     const gate = createLlmGate({ name: 'g', jsonRetries: 1 }).with({ call: mock })
     await expect(
-      gate.invoke({ id: 'ex-test', variables: [], item: jin, meta: {} }, ctx),
+      gate.invoke(createExchange(jin, { id: 'ex-test', meta: {}, variables: [] }), ctx),
     ).rejects.toBeInstanceOf(LlmParseError)
     expect(mock.calls).toHaveLength(2)
   })
@@ -333,8 +335,11 @@ describe('json mode / parse slot', () => {
         return j
       },
     }).with({ call: mock })
-    const out = await gate.invoke({ id: 'ex-test', variables: [], item: jin, meta: {} }, ctx)
-    expect((out.item as { json: unknown }).json).toEqual({ n: 2 })
+    const out = await gate.invoke(
+      createExchange(jin, { id: 'ex-test', meta: {}, variables: [] }),
+      ctx,
+    )
+    expect((itemOf(out) as { json: unknown }).json).toEqual({ n: 2 })
   })
 })
 
@@ -348,10 +353,10 @@ describe('content validation retry: feedback into the next attempt (T138)', () =
       },
     }).with({ call: mock })
     const out = await gate.invoke(
-      { id: 'ex-test', variables: [], item: { prompt: 'translate' }, meta: {} },
+      createExchange({ prompt: 'translate' }, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
-    expect((out.item as GateOutput).content).toBe('Он вошёл.')
+    expect((itemOf(out) as GateOutput).content).toBe('Он вошёл.')
     expect(mock.calls).toHaveLength(2)
     const second = mock.calls[1]?.messages ?? []
     expect(second.at(-2)).toEqual({ role: 'assistant', content: 'He walked in.' })
@@ -377,7 +382,10 @@ describe('content validation retry: feedback into the next attempt (T138)', () =
         }
       },
     }).with({ call: mockLlmCall(['bad', 'good']) })
-    await gate.invoke({ id: 'ex-test', variables: [], item: { prompt: 'q' }, meta: {} }, ctx)
+    await gate.invoke(
+      createExchange({ prompt: 'q' }, { id: 'ex-test', meta: {}, variables: [] }),
+      ctx,
+    )
     expect(seen).toEqual(['measured: ratio 0.10 below 0.30'])
   })
 
@@ -391,7 +399,7 @@ describe('content validation retry: feedback into the next attempt (T138)', () =
       },
     }).with({ call: mock })
     await expect(
-      gate.invoke({ id: 'ex-test', variables: [], item: { prompt: 'q' }, meta: {} }, ctx),
+      gate.invoke(createExchange({ prompt: 'q' }, { id: 'ex-test', meta: {}, variables: [] }), ctx),
     ).rejects.toThrow(/still latin/)
     expect(mock.calls).toHaveLength(2)
   })
@@ -406,7 +414,10 @@ describe('content validation retry: feedback into the next attempt (T138)', () =
         if (content === 'nope') throw new Error('ratio too low')
       },
     }).with({ call: mock })
-    await gate.invoke({ id: 'ex-test', variables: [], item: { prompt: 'q' }, meta: {} }, ctx)
+    await gate.invoke(
+      createExchange({ prompt: 'q' }, { id: 'ex-test', meta: {}, variables: [] }),
+      ctx,
+    )
     expect(mock.calls[1]?.messages.at(-1)?.content).toBe('FIX THIS: ratio too low')
   })
 
@@ -421,10 +432,13 @@ describe('content validation retry: feedback into the next attempt (T138)', () =
         if (!report.ok) throw new Error(parityFeedback(report))
       },
     }).with({ call: mock })
-    const out = await gate.invoke({ id: 'ex-test', variables: [], item: { en }, meta: {} }, ctx)
+    const out = await gate.invoke(
+      createExchange({ en }, { id: 'ex-test', meta: {}, variables: [] }),
+      ctx,
+    )
     expect(mock.calls).toHaveLength(2)
     expect(mock.calls[1]?.messages.at(-1)?.content).toContain('Cyrillic ratio')
-    expect((out.item as GateOutput).content).toContain('вошёл')
+    expect((itemOf(out) as GateOutput).content).toContain('вошёл')
   })
 })
 
@@ -451,7 +465,10 @@ describe('context-length shrink-and-retry', () => {
       { shrinkOnContextError: true },
     )
     const gate = createLlmGate({ name: 'g', shrinkOnContextError: true }).with({ call: mock })
-    const out = await gate.invoke({ id: 'ex-test', variables: [], item: big, meta: {} }, ctx)
+    const out = await gate.invoke(
+      createExchange(big, { id: 'ex-test', meta: {}, variables: [] }),
+      ctx,
+    )
     expect(mock.calls).toHaveLength(2)
     expect(mock.calls[1]?.messages.length).toBeLessThan(mock.calls[0]?.messages.length ?? 0)
     expect(mock.calls[1]?.messages.at(-1)?.content).toBe('final question')
@@ -466,7 +483,7 @@ describe('context-length shrink-and-retry', () => {
     await expect(
       chatCompletion
         .with({ call: mock })
-        .invoke({ id: 'ex-test', variables: [], item: big, meta: {} }, ctx),
+        .invoke(createExchange(big, { id: 'ex-test', meta: {}, variables: [] }), ctx),
     ).rejects.toBeInstanceOf(LlmContextLengthError)
     expect(mock.calls).toHaveLength(1)
   })
@@ -487,8 +504,11 @@ describe('context-length shrink-and-retry', () => {
             }
       },
     })
-    const out = await gate.invoke({ id: 'ex-test', variables: [], item: big, meta: {} }, ctx)
-    expect((out.item as { content: string }).content).toBe('fine')
+    const out = await gate.invoke(
+      createExchange(big, { id: 'ex-test', meta: {}, variables: [] }),
+      ctx,
+    )
+    expect((itemOf(out) as { content: string }).content).toBe('fine')
     expect(seen).toHaveLength(2)
     expect(JSON.parse(seen[1]?.body ?? '{}').messages.length).toBeLessThan(
       JSON.parse(seen[0]?.body ?? '{}').messages.length,
@@ -514,12 +534,10 @@ describe('config reaches the call slot', () => {
       },
     })
     const out = await gate.invoke(
-      {
-        id: 'ex-test',
-        variables: [],
-        item: { prompt: 'p', llm: { baseUrl: 'http://local:1/v1' } },
-        meta: { llm: { model: 'meta-model' } },
-      },
+      createExchange(
+        { prompt: 'p', llm: { baseUrl: 'http://local:1/v1' } },
+        { id: 'ex-test', meta: { llm: { model: 'meta-model' } }, variables: [] },
+      ),
       ctx,
     )
     expect(seen[0]?.url).toBe('http://local:1/v1/chat/completions')
@@ -533,22 +551,20 @@ describe('config reaches the call slot', () => {
       name: 'c',
       version: '1',
       description: 'c',
-      invoke: async (env) => ({
-        ...env,
-        item: {
-          ...env.item,
+      invoke: async (env) =>
+        withItem(env, {
+          ...(itemOf(env) as GateState),
           response: {
             content: 'custom',
             model: 'c',
             usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
           },
-        },
-      }),
+        }),
     })
     const out = await llmGate
       .with({ call: custom })
-      .invoke({ id: 'ex-test', variables: [], item: { prompt: 'x' }, meta: {} }, ctx)
-    expect((out.item as { content: string }).content).toBe('custom')
+      .invoke(createExchange({ prompt: 'x' }, { id: 'ex-test', meta: {}, variables: [] }), ctx)
+    expect((itemOf(out) as { content: string }).content).toBe('custom')
   })
 })
 

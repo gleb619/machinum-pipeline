@@ -3,6 +3,7 @@ import { annotationOf } from '../../src/annotation.js'
 import type { ErrorPolicy } from '../../src/contexts.js'
 import { Runner } from '../../src/engine/runner.js'
 import { RunnerTools } from '../../src/engine/runner/tools.js'
+import { createExchange, itemOf } from '../../src/exchange.js'
 import { defineFilter, filters, resetFilterRegistry } from '../../src/filters.js'
 import type { Envelope, Pipeline, Variable } from '../../src/types.js'
 import type { GlobalContext } from '../../src/types.js'
@@ -84,12 +85,13 @@ function variable(name: string, value: unknown): Variable {
 function seed(...values: unknown[]): void {
   sourceItems.length = 0
   for (const [index, value] of values.entries()) {
-    sourceItems.push({
-      id: `ex-${index + 1}`,
-      item: value,
-      meta: { index },
-      variables: [variable('tag', `tag-${index}`)],
-    })
+    sourceItems.push(
+      createExchange(value, {
+        id: `ex-${index + 1}`,
+        meta: { index },
+        variables: [variable('tag', `tag-${index}`)],
+      }),
+    )
   }
 }
 
@@ -124,13 +126,16 @@ describe('runner filter step', () => {
 
   it('keeps matching envelopes only and preserves id/meta/variables', async () => {
     defineFilter('odd')
-      .when((ex) => typeof ex.item === 'number' && ex.item % 2 === 1)
+      .when((ex) => {
+        const i = itemOf(ex)
+        return typeof i === 'number' && i % 2 === 1
+      })
       .register()
     seed(1, 2, 3, 4, 5)
 
     await new Runner(pipeline('filter://odd'), globalContext).start()
 
-    expect(targetItems.map((env) => env.item)).toEqual([1, 3, 5])
+    expect(targetItems.map((env) => itemOf(env))).toEqual([1, 3, 5])
     expect(targetItems.map((env) => env.id)).toEqual(['ex-1', 'ex-3', 'ex-5'])
     expect(targetItems.map((env) => env.meta)).toEqual([{ index: 0 }, { index: 2 }, { index: 4 }])
     expect(targetItems.map((env) => env.variables.find((v) => v.name === 'tag')?.value)).toEqual([
@@ -143,24 +148,24 @@ describe('runner filter step', () => {
   it('preserves order and passes params from the URI', async () => {
     defineFilter('gt')
       .params([{ name: 'n', in: 'path', type: 'number', required: true }])
-      .when((ex, params) => (ex.item as number) > (params.n as number))
+      .when((ex, params) => (itemOf(ex) as number) > (params.n as number))
       .register()
     seed(5, 1, 9, 3)
 
     await new Runner(pipeline('filter://gt/2'), globalContext).start()
 
-    expect(targetItems.map((env) => env.item)).toEqual([5, 9, 3])
+    expect(targetItems.map((env) => itemOf(env))).toEqual([5, 9, 3])
   })
 
   it('reads a drop reason from the object decision form', async () => {
     defineFilter('tagged')
-      .when((ex) => ({ keep: ex.item !== 'drop', reason: 'tagged' }))
+      .when((ex) => ({ keep: itemOf(ex) !== 'drop', reason: 'tagged' }))
       .register()
     seed('keep', 'drop', 'keep')
 
     await new Runner(pipeline('filter://tagged'), globalContext).start()
 
-    expect(targetItems.map((env) => env.item)).toEqual(['keep', 'keep'])
+    expect(targetItems.map((env) => itemOf(env))).toEqual(['keep', 'keep'])
   })
 
   it('fails the run when the predicate throws under fail-run', async () => {
@@ -219,18 +224,24 @@ describe('runner filter step', () => {
 
   it('resolves a code filter at step initialization when the ref is pending', async () => {
     defineFilter('even')
-      .when((ex) => typeof ex.item === 'number' && ex.item % 2 === 0)
+      .when((ex) => {
+        const i = itemOf(ex)
+        return typeof i === 'number' && i % 2 === 0
+      })
       .register()
     seed(1, 2, 3, 4)
 
     await new Runner(pipeline('filter://even'), globalContext).start()
 
-    expect(targetItems.map((env) => env.item)).toEqual([2, 4])
+    expect(targetItems.map((env) => itemOf(env))).toEqual([2, 4])
   })
 
   it('resolves a pending ref through the project-scoped context, not the process registry', async () => {
     defineFilter('even')
-      .when((ex) => typeof ex.item === 'number' && ex.item % 2 === 0)
+      .when((ex) => {
+        const i = itemOf(ex)
+        return typeof i === 'number' && i % 2 === 0
+      })
       .register()
     seed(1, 2, 3, 4)
 
@@ -242,7 +253,7 @@ describe('runner filter step', () => {
       filters: { 'scoped-even': scoped },
     }).start()
 
-    expect(targetItems.map((env) => env.item)).toEqual([2, 4])
+    expect(targetItems.map((env) => itemOf(env))).toEqual([2, 4])
     expect(filters.has('scoped-even')).toBe(false)
   })
 
@@ -270,7 +281,10 @@ describe('runner filter step', () => {
               name: 'inline:inline-filter-run#0',
               uri: 'inline:inline-filter-run#0',
               predicate: (ex: Envelope<unknown>) =>
-                typeof ex.item === 'number' && ex.item % 2 === 0,
+                (() => {
+                  const i = itemOf(ex)
+                  return typeof i === 'number' && i % 2 === 0
+                })(),
             },
           },
           { type: 'target', config: { uri: 'filter-target://out' } },
@@ -279,13 +293,13 @@ describe('runner filter step', () => {
       globalContext,
     ).start()
 
-    expect(targetItems.map((env) => env.item)).toEqual([2, 4])
+    expect(targetItems.map((env) => itemOf(env))).toEqual([2, 4])
     expect(targetItems.map((env) => env.id)).toEqual(['ex-2', 'ex-4'])
   })
 
   it('works after another step in the middle of a pipeline', async () => {
     defineFilter('non-empty')
-      .when((ex) => ex.item !== '')
+      .when((ex) => itemOf(ex) !== '')
       .register()
     seed('a', '', 'b')
 
@@ -304,7 +318,7 @@ describe('runner filter step', () => {
       globalContext,
     ).start()
 
-    expect(targetItems.map((env) => env.item)).toEqual(['a', 'b'])
+    expect(targetItems.map((env) => itemOf(env))).toEqual(['a', 'b'])
   })
 
   it('registers the filter step under use case UC087', () => {

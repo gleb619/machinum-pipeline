@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { type ToolContext, createExchange, defineStage, getVariable } from '@mt/core'
+import { type ToolContext, createExchange, defineStage, getVariable, itemOf } from '@mt/core'
 import { spellCheckDocument } from 'cspell-lib'
 import { countTextTokens } from '../normalization/token-counter.js'
 import { chapterValidator, forbiddenCharDetector, typoFinder } from './chapter-validator.js'
@@ -210,9 +210,9 @@ async function spellCheck(text: string): Promise<string[]> {
 /** Typo issues as plain words: the tool first, the same engine when the tool reports none. */
 export async function findTypos(text: string, ctx?: ToolContext): Promise<string[]> {
   const result = await typoFinder.invoke(createExchange({ text }), contextOf(ctx))
-  if (result.item.issues.length > 0) {
-    return result.item.issues
-      .map((issue) => /`([^`]+)`/.exec(issue.text)?.[1])
+  if (itemOf(result).issues.length > 0) {
+    return itemOf(result)
+      .issues.map((issue) => /`([^`]+)`/.exec(issue.text)?.[1])
       .filter((word): word is string => typeof word === 'string')
   }
   return spellCheck(text)

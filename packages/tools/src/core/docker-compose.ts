@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { defineTool, itemArg, setVariable, variableArg, withItem } from '@mt/core'
+import { defineTool, itemArg, itemOf, setVariable, variableArg, withItem } from '@mt/core'
 import type { Exchange, Tool } from '@mt/core'
 
 import {
@@ -116,8 +116,8 @@ function renderCompose(
 }
 
 /**
- * Build the compose file from `env.item` options and write it atomically.
- * `env.item` may be omitted; the factory `options` alone are enough.
+ * Build the compose file from `itemOf(env)` options and write it atomically.
+ * `itemOf(env)` may be omitted; the factory `options` alone are enough.
  */
 /** Variable carrying `{ path, services }` of the generated compose file. */
 export const VAR_DOCKER_COMPOSE = 'dockerCompose'

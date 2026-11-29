@@ -75,7 +75,7 @@ async function createProject(): Promise<string> {
   await mkdir(join(root, 'filters'), { recursive: true })
   await writeFile(
     join(root, 'filters', 'only-long.mjs'),
-    "export default (ex) => typeof ex.item === 'string' && ex.item.length >= 3\n",
+    "export default (ex) => { const item = (ex.variables ?? []).filter((v) => v.name === 'item' && v.qualifier === 'new').at(-1)?.value; return typeof item === 'string' && item.length >= 3 }\n",
   )
   return root
 }

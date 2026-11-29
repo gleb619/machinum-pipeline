@@ -1,4 +1,4 @@
-import { Cache } from '@mt/core'
+import { Cache, createExchange, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it, vi } from 'vitest'
 import type { LlmClient, LlmRequest, LlmResponse } from '../src/core/llm-client.js'
@@ -55,13 +55,13 @@ describe('gate stream option', () => {
       },
     })
     const out = await gate.invoke(
-      { id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} },
+      createExchange({ prompt: 'hi' }, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     expect(chatCompletionStream).toHaveBeenCalledTimes(1)
     expect(chatCompletion).not.toHaveBeenCalled()
     expect(deltas).toEqual(['a', 'b', 'c'])
-    expect(out.item).toMatchObject({ content: 'abc', tokens: 5 })
+    expect(itemOf(out)).toMatchObject({ content: 'abc', tokens: 5 })
     expect(varsOf(out)).toMatchObject({ count: 1, llmUsage: { totalTokens: 5, calls: 1 } })
   })
 
@@ -80,17 +80,20 @@ describe('gate stream option', () => {
       onDelta: () => expect.unreachable('onDelta without streaming'),
     })
     const out = await gate.invoke(
-      { id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} },
+      createExchange({ prompt: 'hi' }, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     expect(chatCompletion).toHaveBeenCalledTimes(1)
-    expect(out.item).toMatchObject({ content: 'plain' })
+    expect(itemOf(out)).toMatchObject({ content: 'plain' })
   })
 
   it('stream: false / unset never calls chatCompletionStream', async () => {
     const { client, chatCompletion, chatCompletionStream } = streamingClient(() => {})
     const gate = createLlmGate<{ prompt: string }, unknown>({ name: 'off-gate', client })
-    await gate.invoke({ id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} }, ctx)
+    await gate.invoke(
+      createExchange({ prompt: 'hi' }, { id: 'ex-test', meta: {}, variables: [] }),
+      ctx,
+    )
     expect(chatCompletion).toHaveBeenCalledTimes(1)
     expect(chatCompletionStream).not.toHaveBeenCalled()
   })
@@ -102,8 +105,8 @@ describe('gate stream option', () => {
     })
     const out = await gate
       .with({ call: mockLlmCall(['answer']) })
-      .invoke({ id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} }, ctx)
-    expect(out.item).toMatchObject({ content: 'answer' })
+      .invoke(createExchange({ prompt: 'hi' }, { id: 'ex-test', meta: {}, variables: [] }), ctx)
+    expect(itemOf(out)).toMatchObject({ content: 'answer' })
   })
 })
 
@@ -132,11 +135,11 @@ describe('gate stream option through createLlmClient (decorators)', () => {
       onDelta: (d) => deltas.push(d),
     })
     const out = await gate.invoke(
-      { id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} },
+      createExchange({ prompt: 'hi' }, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     expect(deltas).toEqual(['Hel', 'lo'])
-    expect(out.item).toMatchObject({ content: 'Hello', tokens: 3 })
+    expect(itemOf(out)).toMatchObject({ content: 'Hello', tokens: 3 })
     const params = openAiCreate.mock.calls[0]?.[0] as Record<string, unknown>
     expect(params.stream).toBe(true)
   })
@@ -160,7 +163,10 @@ describe('gate stream option through createLlmClient (decorators)', () => {
       cache,
       stream: true,
     })
-    await gate.invoke({ id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} }, ctx)
+    await gate.invoke(
+      createExchange({ prompt: 'hi' }, { id: 'ex-test', meta: {}, variables: [] }),
+      ctx,
+    )
     const deltas: string[] = []
     const replay = await createLlmGate<{ prompt: string }, unknown>({
       name: 'create-client-cached-stream-gate',
@@ -169,9 +175,9 @@ describe('gate stream option through createLlmClient (decorators)', () => {
       cache,
       stream: true,
       onDelta: (d) => deltas.push(d),
-    }).invoke({ id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} }, ctx)
+    }).invoke(createExchange({ prompt: 'hi' }, { id: 'ex-test', meta: {}, variables: [] }), ctx)
     expect(openAiCreate).toHaveBeenCalledTimes(1)
     expect(deltas).toEqual(['Hello'])
-    expect(replay.item).toMatchObject({ content: 'Hello' })
+    expect(itemOf(replay)).toMatchObject({ content: 'Hello' })
   })
 })

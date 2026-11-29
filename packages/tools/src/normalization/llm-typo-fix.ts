@@ -1,4 +1,4 @@
-import { defineTool, itemArg, setVariable, variableArg, withItem } from '@mt/core'
+import { defineTool, itemArg, itemOf, setVariable, variableArg, withItem } from '@mt/core'
 import {
   type ChunkModeOptions,
   resolvePromptBudget,
@@ -26,7 +26,7 @@ export interface LlmTypoFixOptions extends ChunkModeOptions {
 }
 
 /**
- * Optional LLM typo fix of `env.item` (plain text). A reply with a different line count is
+ * Optional LLM typo fix of `itemOf(env)` (plain text). A reply with a different line count is
  * rejected (original kept). variable `llmFixed` tells whether the reply was applied.
  */
 export function createLlmTypoFix(options: LlmTypoFixOptions) {
@@ -72,9 +72,9 @@ export function createLlmTypoFix(options: LlmTypoFixOptions) {
       }
       const run = await runChunkedText<string>({
         mode: options.chunkMode,
-        text: env.item,
+        text: itemOf(env),
         budget: () => resolvePromptBudget(ctx, { model: options.model }, options, [systemPrompt]),
-        single: () => fixOne(env.item),
+        single: () => fixOne(itemOf(env)),
         chunk: fixOne,
         merge: (parts) => parts.join('\n\n'),
         splitUnit: options.splitUnit,

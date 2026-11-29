@@ -5,6 +5,7 @@ import {
   defineTool,
   getVariable,
   itemArg,
+  itemOf,
   metaArg,
   setVariable,
   tool,
@@ -187,7 +188,7 @@ export function createCollectChapterQuality(options: { names?: () => ReadonlySet
       const names = options.names
         ? namesOfProject(namesByProject, ctx.run.global, options.names)
         : undefined
-      const signals = await analyzeChapter(env.item, names, ctx)
+      const signals = await analyzeChapter(itemOf(env), names, ctx)
       return setVariable(env, VAR_CHAPTER_QUALITY, { n, ...signals } satisfies ChapterQuality)
     },
   })

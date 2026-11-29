@@ -3,6 +3,7 @@ import {
   defineStage,
   defineTool,
   itemArg,
+  itemOf,
   setVariable,
   tool,
   useCase,
@@ -105,7 +106,7 @@ export function createChapterDocLinter(options: ChapterDocLintOptions = {}) {
       const report = await runToolStages<DocPairSeed, LineParityReport>(
         { ctx, toolName: 'chapter-doc-linter', exchangeId: env.id },
         'chapter-doc-linter',
-        { en: env.item.en, ru: env.item.ru },
+        { en: itemOf(env).en, ru: itemOf(env).ru },
         loadEnStage,
         loadRuStage,
         lintStage,

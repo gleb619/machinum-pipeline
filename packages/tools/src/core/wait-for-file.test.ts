@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createExchange } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createWaitForFile, waitForFile } from './wait-for-file.js'
@@ -15,7 +16,7 @@ function makeContext(root: string): ToolContext {
 }
 
 function exchange(item: unknown, id = 'env-1'): Exchange<unknown> {
-  return { id, item, meta: {}, variables: [] }
+  return createExchange(item, { id, meta: {}, variables: [] })
 }
 
 describe('wait-for-file', () => {

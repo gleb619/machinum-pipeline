@@ -1,4 +1,4 @@
-import { getVariable } from '@mt/core'
+import { createExchange, getVariable, itemOf } from '@mt/core'
 import type { Envelope, ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
@@ -12,22 +12,25 @@ const ctx = {} as ToolContext
 
 describe('tokenCounter', () => {
   it('counts tokens', async () => {
-    const env: Envelope<string> = { id: 'ex-test', variables: [], item: 'hello world', meta: {} }
+    const env: Envelope<string> = createExchange('hello world', {
+      id: 'ex-test',
+      meta: {},
+      variables: [],
+    })
     const res = await tokenCounter.invoke(env, ctx)
     expect(getVariable(res, 'tokenCount')).toBeGreaterThan(0)
-    expect(res.item).toBe('hello world')
+    expect(itemOf(res)).toBe('hello world')
   })
 })
 
 describe('tokenCounterBatch', () => {
   it('counts tokens per item and as batch total', async () => {
-    const env: Envelope<string> = {
+    const env: Envelope<string> = createExchange('', {
       id: 'ex-test',
-      variables: [],
-      item: '',
-      items: ['hello world', 'foo bar'],
       meta: {},
-    }
+      variables: [],
+      items: ['hello world', 'foo bar'],
+    })
     const res = await tokenCounterBatch.invoke(env, ctx)
     const counts = getVariable(res, 'tokenCounts') as number[]
     expect(counts).toHaveLength(2)
@@ -41,13 +44,12 @@ describe('tokenCounterBatch', () => {
 
 describe('tokenCounterBatchCached', () => {
   it('counts tokens per item and as batch total', async () => {
-    const env: Envelope<string> = {
+    const env: Envelope<string> = createExchange('', {
       id: 'ex-test',
-      variables: [],
-      item: '',
-      items: ['hello world', 'foo bar'],
       meta: {},
-    }
+      variables: [],
+      items: ['hello world', 'foo bar'],
+    })
     const res = await tokenCounterBatchCached.invoke(env, ctx)
     const counts = getVariable(res, 'tokenCounts') as number[]
     expect(counts).toHaveLength(2)
@@ -55,13 +57,12 @@ describe('tokenCounterBatchCached', () => {
   })
 
   it('reuses the encoder across invocations and counts consistently', async () => {
-    const env: Envelope<string> = {
+    const env: Envelope<string> = createExchange('', {
       id: 'ex-test',
-      variables: [],
-      item: '',
-      items: ['same input'],
       meta: {},
-    }
+      variables: [],
+      items: ['same input'],
+    })
     const first = await tokenCounterBatchCached.invoke(env, ctx)
     const second = await tokenCounterBatchCached.invoke(env, ctx)
     expect(getVariable(second, 'tokenCount')).toBe(getVariable(first, 'tokenCount'))

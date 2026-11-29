@@ -1,9 +1,17 @@
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Runner, createConsoleLogger, definePipeline, emitEvent, registry } from '@mt/core'
+import {
+  Runner,
+  createConsoleLogger,
+  definePipeline,
+  emitEvent,
+  registry,
+  toExchange,
+} from '@mt/core'
 import type {
   BusEvent,
+  Envelope,
   ExchangeInput,
   GlobalContext,
   ParsedUri,
@@ -11,6 +19,7 @@ import type {
   SourceContext,
   TargetContext,
 } from '@mt/core'
+import { itemOf } from '@mt/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEventsSource, createEventsTarget } from '../../src/events.js'
 
@@ -83,12 +92,12 @@ describe('events scheme', () => {
   /** Drain a source into an array — resolves when the source ends its stream. */
   async function drain(
     iterator: AsyncIterator<ExchangeInput<BusEvent>>,
-  ): Promise<ExchangeInput<BusEvent>[]> {
-    const out: ExchangeInput<BusEvent>[] = []
+  ): Promise<Envelope<BusEvent>[]> {
+    const out: Envelope<BusEvent>[] = []
     while (true) {
       const next = await iterator.next()
       if (next.done) return out
-      out.push(next.value)
+      out.push(toExchange(next.value))
     }
   }
 
@@ -178,9 +187,10 @@ describe('events scheme', () => {
     const events = await collected
 
     expect(events).toHaveLength(1)
-    expect(events[0]?.item.type).toBe('custom-chan')
-    expect(events[0]?.item.payload).toEqual({ hello: 'world' })
-    expect(events[0]?.item.runId).toBe(runId)
+    const [first] = events as [Envelope<BusEvent>]
+    expect(first && (itemOf(first) as BusEvent).type).toBe('custom-chan')
+    expect(first && (itemOf(first) as BusEvent).payload).toEqual({ hello: 'world' })
+    expect(first && (itemOf(first) as BusEvent).runId).toBe(runId)
     expect(events[0]?.meta?.eventName).toBe('custom-chan')
     expect(events[0]?.id).toContain('custom-chan')
   })
@@ -192,8 +202,8 @@ describe('events scheme', () => {
     const events = await drain(source.start(sourceCtx)[Symbol.asyncIterator]())
 
     expect(events).toHaveLength(1)
-    expect(events[0]?.item.payload).toBe('payload')
-    expect(events[0]?.item.runId).toBe(runId)
+    expect(events.map((e) => (itemOf(e) as BusEvent).payload)).toEqual(['payload'])
+    expect(events.map((e) => (itemOf(e) as BusEvent).runId)).toEqual([runId])
   })
 
   it('custom channel: ?limit= ends the stream after N events', async () => {
@@ -216,8 +226,8 @@ describe('events scheme', () => {
 
     // Only the subscribed lifecycle type is delivered; the terminal event ends the stream.
     expect(events.length).toBeGreaterThan(0)
-    expect(events.every((event) => event.item.type === 'started')).toBe(true)
-    expect(events.some((event) => event.item.runId === runId)).toBe(true)
+    expect(events.every((event) => (itemOf(event) as BusEvent).type === 'started')).toBe(true)
+    expect(events.some((event) => (itemOf(event) as BusEvent).runId === runId)).toBe(true)
   })
 
   it('lifecycle channel: ?only= filters the delivered types', async () => {
@@ -227,7 +237,7 @@ describe('events scheme', () => {
     const events = await drain(source.start(sourceCtx)[Symbol.asyncIterator]())
 
     expect(events.length).toBeGreaterThan(0)
-    expect(events.every((event) => event.item.type === 'done')).toBe(true)
+    expect(events.every((event) => (itemOf(event) as BusEvent).type === 'done')).toBe(true)
   })
 
   it('a lifecycle subscription ends on its own when no other run is executing', async () => {

@@ -24,12 +24,9 @@ export interface ExchangeMeta {
 /** Full exchange: the engine always sees this shape. */
 export interface Exchange<T = unknown> {
   id: string
-  /** Materialized copy of the `item` variable (see {@link ITEM_VARIABLE}); read via {@link itemOf}. */
-  item: T
   /**
-   * Batch payload list (the `item` is the same array); read via {@link itemsOf}. A `filter` step
-   * narrows it when members are dropped — the only payload mutation filters perform; the
-   * package id/meta/variables are preserved.
+   * Batch payload list, present only on a batched envelope (the payload is then the same array,
+   * see {@link itemsOf}). Its presence is what tools test to tell a batch from a single item.
    */
   items?: T[]
   /**
@@ -41,7 +38,7 @@ export interface Exchange<T = unknown> {
   /**
    * Durable named values with qualifiers. Persisted (id, name, qualifier, value, timestamp) in
    * dead-letter entries and jsonl targets, except `ephemeral` ones, which are in-flight only and
-   * dropped on persist.
+   * dropped on persist. The payload lives here as the `item` variable (see `ITEM_VARIABLE`).
    */
   variables: Variable[]
 }
@@ -57,12 +54,13 @@ export interface PersistedExchange {
 }
 
 /**
- * Loose input shape accepted from Sources / flatMap / literals: `id` and `variables` optional.
- * Normalized by {@link toExchange}.
+ * Loose input shape accepted from Sources / flatMap / literals: every field optional, so a full
+ * {@link Exchange} (no `item` field, payload in the `item` variable) is accepted as-is too.
+ * `item` is turned into the `item` variable by {@link toExchange}.
  */
 export interface ExchangeInput<T = unknown> {
   id?: string
-  item: T
+  item?: T
   items?: T[]
   meta?: ExchangeMeta
   variables?: Variable[]

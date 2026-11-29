@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange, itemOf } from '../../src/exchange.js'
 import type { CheckpointNode, Envelope, Pipeline, RunStateData, Tool } from '../../src/types.js'
 import type { GlobalContext } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -77,7 +78,7 @@ function passThroughTool(name = 'passthrough'): Tool<{ value: number; boom?: boo
     version: '1.0.0',
     description: 'echoes the item, throws when boom is set',
     invoke: async (env) => {
-      const item = env.item as { value: number; boom?: boolean }
+      const item = itemOf(env) as { value: number; boom?: boolean }
       if (item.value === 1) await new Promise((resolve) => setTimeout(resolve, 30))
       if (item.boom) throw new Error(`${name} exploded on ${item.value}`)
       return env as Envelope<unknown>
@@ -109,7 +110,7 @@ function lastState(): RunStateData {
 }
 
 function valuesWritten(): number[] {
-  return targetItems.map((env) => (env.item as { value: number }).value)
+  return targetItems.map((env) => (itemOf(env) as { value: number }).value)
 }
 
 describe('runner error policy', () => {
@@ -122,7 +123,9 @@ describe('runner error policy', () => {
   })
 
   it('fails the run when a fail-run tool throws', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 1, boom: true }, meta: {} })
+    sourceItems.push(
+      createExchange({ value: 1, boom: true }, { id: 'ex-test', meta: {}, variables: [] }),
+    )
 
     await expect(
       new Runner(policyPipeline('fail-run-single', 'fail-run', 1), globalContext).start(),
@@ -134,8 +137,10 @@ describe('runner error policy', () => {
 
   it('does not let a sibling success mask a fail-run rejection', async () => {
     // Item 1 resolves slowly, item 2 rejects quickly: a first-*success* race would swallow it.
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 1 }, meta: {} })
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 2, boom: true }, meta: {} })
+    sourceItems.push(createExchange({ value: 1 }, { id: 'ex-test', meta: {}, variables: [] }))
+    sourceItems.push(
+      createExchange({ value: 2, boom: true }, { id: 'ex-test', meta: {}, variables: [] }),
+    )
 
     await expect(
       new Runner(policyPipeline('fail-run-masked', 'fail-run', 2), globalContext).start(),
@@ -146,7 +151,9 @@ describe('runner error policy', () => {
   })
 
   it('marks the root checkpoint failed with the error message', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 1, boom: true }, meta: {} })
+    sourceItems.push(
+      createExchange({ value: 1, boom: true }, { id: 'ex-test', meta: {}, variables: [] }),
+    )
 
     await expect(
       new Runner(policyPipeline('fail-run-checkpoint', 'fail-run', 1), globalContext).start(),
@@ -158,9 +165,11 @@ describe('runner error policy', () => {
   })
 
   it('drops the item and completes the run under skip-item', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 1 }, meta: {} })
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 2, boom: true }, meta: {} })
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 3 }, meta: {} })
+    sourceItems.push(createExchange({ value: 1 }, { id: 'ex-test', meta: {}, variables: [] }))
+    sourceItems.push(
+      createExchange({ value: 2, boom: true }, { id: 'ex-test', meta: {}, variables: [] }),
+    )
+    sourceItems.push(createExchange({ value: 3 }, { id: 'ex-test', meta: {}, variables: [] }))
 
     await new Runner(policyPipeline('skip-item', 'skip-item', 2), globalContext).start()
 
@@ -169,8 +178,10 @@ describe('runner error policy', () => {
   })
 
   it('writes a dead-letter entry and completes the run under dead-letter', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 1 }, meta: {} })
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 2, boom: true }, meta: {} })
+    sourceItems.push(createExchange({ value: 1 }, { id: 'ex-test', meta: {}, variables: [] }))
+    sourceItems.push(
+      createExchange({ value: 2, boom: true }, { id: 'ex-test', meta: {}, variables: [] }),
+    )
 
     await new Runner(policyPipeline('dead-letter', 'dead-letter', 1), globalContext).start()
 
@@ -185,7 +196,7 @@ describe('runner error policy', () => {
   })
 
   it('persists the run family when supplied and omits the key otherwise', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 1 }, meta: {} })
+    sourceItems.push(createExchange({ value: 1 }, { id: 'ex-test' }))
     await new Runner(policyPipeline('family', 'fail-run', 1), globalContext, {
       runId: 'family-run',
       family: 'cbf43926',
@@ -193,7 +204,7 @@ describe('runner error policy', () => {
     expect(lastState().runId).toBe('family-run')
     expect(lastState().family).toBe('cbf43926')
 
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 1 }, meta: {} })
+    sourceItems.push(createExchange({ value: 1 }, { id: 'ex-test' }))
     await new Runner(policyPipeline('family', 'fail-run', 1), globalContext, {
       runId: 'no-family-run',
     }).start()
@@ -202,7 +213,9 @@ describe('runner error policy', () => {
   })
 
   it('re-runs a failed run on resume instead of tripping the state machine', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 1, boom: true }, meta: {} })
+    sourceItems.push(
+      createExchange({ value: 1, boom: true }, { id: 'ex-test', meta: {}, variables: [] }),
+    )
 
     await expect(
       new Runner(policyPipeline('fail-run-resume', 'fail-run', 1), globalContext).start(),

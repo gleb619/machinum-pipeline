@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange, itemOf } from '../../src/exchange.js'
 import type { Envelope, Pipeline, Tool } from '../../src/types.js'
 import type { GlobalContext } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -130,21 +131,19 @@ describe('runner caching', () => {
   })
 
   it('should return tool output when the cache write fails (BigInt output) under fail-run', async () => {
-    const output: Envelope<unknown> = {
-      id: 'ex-test',
-      variables: [],
-      item: { n: BigInt(42) },
-      meta: {},
-    }
+    const output: Envelope<unknown> = createExchange(
+      { n: BigInt(42) },
+      { id: 'ex-test', meta: {}, variables: [] },
+    )
     const tool = cacheableTool(output)
-    cacheSourceItems.push({ id: 'ex-test', variables: [], item: 'input', meta: {} })
+    cacheSourceItems.push(createExchange('input', { id: 'ex-test', meta: {}, variables: [] }))
 
     const runner = new Runner(cacheTestPipeline(tool), makeGlobalContext(tempDir))
     await expect(runner.start()).resolves.toBeDefined()
 
     expect(tool.invoke).toHaveBeenCalledTimes(1)
     expect(cacheTargetItems).toHaveLength(1)
-    expect(cacheTargetItems[0]?.item).toEqual(output.item)
+    expect(cacheTargetItems.map((env) => itemOf(env))).toEqual([itemOf(output)])
     expect(
       warnSpy.mock.calls.some(
         ([msg]) => typeof msg === 'string' && msg.toLowerCase().includes('cache'),
@@ -155,14 +154,21 @@ describe('runner caching', () => {
   it('should treat a circular-meta input as a cache miss instead of throwing', async () => {
     const circular: Record<string, unknown> = {}
     circular.self = circular
-    const tool = cacheableTool({ id: 'ex-test', variables: [], item: 'done', meta: {} })
-    cacheSourceItems.push({ id: 'ex-test', variables: [], item: 'input', meta: circular })
+    const tool = cacheableTool(createExchange('done', { id: 'ex-test', meta: {}, variables: [] }))
+    cacheSourceItems.push(createExchange('input', { id: 'ex-test', meta: circular, variables: [] }))
 
     const runner = new Runner(cacheTestPipeline(tool), makeGlobalContext(tempDir))
     await expect(runner.start()).resolves.toBeDefined()
 
     expect(tool.invoke).toHaveBeenCalledTimes(1)
-    expect(cacheTargetItems).toEqual([expect.objectContaining({ item: 'done', meta: {} })])
+    expect(cacheTargetItems).toEqual([
+      expect.objectContaining({
+        meta: {},
+        variables: expect.arrayContaining([
+          expect.objectContaining({ name: 'item', qualifier: 'new', value: 'done' }),
+        ]),
+      }),
+    ])
     expect(
       warnSpy.mock.calls.some(
         ([msg]) => typeof msg === 'string' && msg.toLowerCase().includes('cache'),

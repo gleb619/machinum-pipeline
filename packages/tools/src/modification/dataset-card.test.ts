@@ -1,4 +1,4 @@
-import { createExchange } from '@mt/core'
+import { createExchange, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import {
@@ -129,15 +129,15 @@ describe('datasetCard tool', () => {
     const out = await datasetCard.invoke(createExchange({ records: 10, chars: 40 }), ctx)
 
     expect(out.meta).toMatchObject({ cardRecords: 10, cardTokens: 10 })
-    expect(out.item).toContain('# Dataset card')
+    expect(itemOf(out)).toContain('# Dataset card')
   })
 
   it('reads stats from meta when the item is empty', async () => {
     const ex = createExchange<DatasetCardStats>({}, { meta: { recordsOut: 20, chars: 80 } })
     const out = await datasetCard.invoke(ex, ctx)
 
-    expect(out.item).toContain('| Records | 20 |')
-    expect(jsonBlock(out.item)).toMatchObject({ records: 20, tokens: 20 })
+    expect(itemOf(out)).toContain('| Records | 20 |')
+    expect(jsonBlock(itemOf(out))).toMatchObject({ records: 20, tokens: 20 })
   })
 
   it('rejects an item that is not a stats object', async () => {

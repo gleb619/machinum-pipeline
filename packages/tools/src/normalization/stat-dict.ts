@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { category, defineTool, itemArg, setVariables, tool, variableArg } from '@mt/core'
+import { category, defineTool, itemArg, itemOf, setVariables, tool, variableArg } from '@mt/core'
 import type { Exchange } from '@mt/core'
 import { STAT_DICT_MIN_COUNT, STAT_DICT_TOP_K } from '@mt/core'
 import { atomicWriteFile, ensureParentDir } from '../core/fs-write.js'
@@ -203,7 +203,8 @@ async function loadStatFreqReport(
     }
     return fromVar
   }
-  const items = env.items ?? (Array.isArray(env.item) ? env.item : [env.item])
+  const payload = itemOf(env)
+  const items = env.items ?? (Array.isArray(payload) ? payload : [payload])
   const texts = items.filter((text): text is string => typeof text === 'string')
   return buildStatFreqReport(texts)
 }

@@ -1,4 +1,4 @@
-import { category, defineTool, tool, withItem } from '@mt/core'
+import { category, defineTool, itemOf, tool, withItem } from '@mt/core'
 import { appendMdOutput } from '../core/md-outputs.js'
 
 /**
@@ -20,7 +20,7 @@ export const stubSchemaEmit = defineTool<string, string>({
   ],
   invoke: async (env, _ctx) => {
     const n = (env.meta.chapterNum as number | undefined) ?? 1
-    const content = `<!-- mock-emit -->\n${env.item}`
+    const content = `<!-- mock-emit -->\n${itemOf(env)}`
     return appendMdOutput(withItem(env, content), {
       name: 'schema-doc-mock',
       subdir: 'schema-mock',

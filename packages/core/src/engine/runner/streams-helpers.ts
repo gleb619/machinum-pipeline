@@ -5,6 +5,7 @@ import {
   batchMembersOf,
   createExchange,
   hashableVariables,
+  itemOf,
   mergeVariables,
   newExchangeId,
   toExchange,
@@ -24,18 +25,11 @@ export async function* singleEnvelope(env: Envelope<unknown>): EnvelopeStream {
 /**
  * Clone a parent envelope for one parallel fork branch.
  *
- * `structuredClone` preserves the object graph, but relinking `item` to the cloned `new`
- * `ITEM_VARIABLE` value makes the payload/variable contract explicit: `Object.is(ex.item,
- * itemVariable.value)` stays true, so `toExchange` sees no payload edit. Branches therefore
- * cannot observe each other's in-place mutations.
+ * `structuredClone` preserves the object graph, so the payload (an `ITEM_VARIABLE` value) is cloned
+ * with it and branches cannot observe each other's in-place mutations.
  */
 export function cloneEnvelopeForFork(env: Envelope<unknown>): Envelope<unknown> {
-  const clone = structuredClone(env)
-  const itemVariable = clone.variables.find(
-    (variable) => variable.name === ITEM_VARIABLE && variable.qualifier === 'new',
-  )
-  if (itemVariable) clone.item = itemVariable.value
-  return clone
+  return structuredClone(env)
 }
 
 /**
@@ -56,12 +50,12 @@ export async function drainStream(stream: EnvelopeStream): Promise<void> {
 
 /**
  * Fold a group of envelopes into a single batched envelope.
- * `item` holds the array too, so plain (non-batch-aware) tools and `flatMap` see the group.
+ * The payload variable holds the array, so plain (non-batch-aware) tools and `flatMap` see the group.
  * The member envelopes ride along in the ephemeral `batchMembers` variable so a batch scope
  * can restore each one with its own `meta` + variables.
  */
 export function toBatchEnvelope(group: Envelope<unknown>[]): Envelope<unknown> {
-  const items = group.map((env) => env.item)
+  const items = group.map((env) => itemOf(env))
   // Variables merge across the group (later wins on name+qualifier clash); meta is the first item's.
   return withBatchMembers(
     createExchange(items, {
@@ -177,7 +171,7 @@ export function cacheInput(ex: Envelope<unknown>): unknown {
     variables: hashableVariables(member),
   }))
   return {
-    item: ex.item,
+    item: itemOf(ex),
     items: ex.items,
     meta: ex.meta,
     variables: hashableVariables(ex),

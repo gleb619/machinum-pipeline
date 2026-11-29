@@ -1,4 +1,4 @@
-import { annotate, category } from '@mt/core'
+import { annotate, category, itemOf } from '@mt/core'
 import type { Pipeline, Tool } from '@mt/core'
 
 /**
@@ -11,7 +11,7 @@ const upperAgain: Tool<string, string> = {
   version: '1.0.0',
   description: 'Uppercases the item',
   async invoke(exchange) {
-    return { ...exchange, item: String(exchange.item).toUpperCase() }
+    return { ...exchange, item: String(itemOf(exchange)).toUpperCase() }
   },
 }
 
@@ -21,7 +21,7 @@ const slugify: Tool<string, string> = annotate(
     version: '0.3.0',
     description: 'Turns the item into a slug',
     async invoke(exchange) {
-      return { ...exchange, item: String(exchange.item).toLowerCase() }
+      return { ...exchange, item: String(itemOf(exchange)).toLowerCase() }
     },
   },
   category(['text']),

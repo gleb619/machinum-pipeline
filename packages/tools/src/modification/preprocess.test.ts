@@ -6,6 +6,7 @@ import {
   MD_OUTPUTS_VARIABLE,
   createExchange,
   getVariable,
+  itemOf,
   setVariable,
   withBatchMembers,
   withMeta,
@@ -50,8 +51,8 @@ function ctxFor(settings: Record<string, unknown>, env: Record<string, string> =
 function batchPackage(members: Exchange<unknown>[]): Exchange<unknown> {
   return withBatchMembers(
     createExchange(
-      members.map((member) => member.item),
-      { items: members.map((member) => member.item) },
+      members.map((member) => itemOf(member)),
+      { items: members.map((member) => itemOf(member)) },
     ),
     members,
   ) as Exchange<unknown>
@@ -76,7 +77,7 @@ describe('createPreprocessChapterTool', () => {
     const env = withMeta(createExchange('passing chapter'), { chapterNum: 1 })
     const out = await tool.invoke(env, ctxFor({ 'gates.preprocess.artifact': qualityPath() }))
 
-    expect(out.item).toBe('passing chapter')
+    expect(itemOf(out)).toBe('passing chapter')
     const row = getVariable<PreprocessRow>(out, VAR_PREPROCESS_ROW)
     expect(row).toMatchObject({
       n: 1,

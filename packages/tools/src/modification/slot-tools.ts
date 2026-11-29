@@ -1,4 +1,4 @@
-import { category, defineTool, emitEvent, itemArg, metaArg, tool, withMeta } from '@mt/core'
+import { category, defineTool, emitEvent, itemArg, itemOf, metaArg, tool, withMeta } from '@mt/core'
 import type { AroundInterceptor, Tool, ToolContext } from '@mt/core'
 
 /** Longest commit message {@link gitMessageCreator} produces (a git subject line). */
@@ -74,7 +74,7 @@ export function createGitMessageCreator(): Tool<unknown, unknown> {
       category(['git']),
     ],
     async invoke(env, ctx) {
-      return withMeta(env, { commitMessage: buildCommitMessage(ctx.run.pipelineId, env.item) })
+      return withMeta(env, { commitMessage: buildCommitMessage(ctx.run.pipelineId, itemOf(env)) })
     },
   })
 }

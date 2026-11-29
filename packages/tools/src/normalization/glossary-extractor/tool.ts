@@ -1,4 +1,4 @@
-import { category, defineTool, itemArg, setVariables, tool, variableArg } from '@mt/core'
+import { category, defineTool, itemArg, itemOf, setVariables, tool, variableArg } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import type { ChunkModeOptions } from '../../core/chunk-processor.js'
 import { resolveProcessLlm } from '../../core/llm-install.js'
@@ -144,7 +144,7 @@ export function createGlossaryExtractor(options: GlossaryExtractorToolOptions = 
       env: Exchange<string | string[]>,
       ctx: ToolContext,
     ): Promise<Exchange<string | string[]>> {
-      const inputs = (env.items ?? [env.item]).flat()
+      const inputs = (env.items ?? [itemOf(env)]).flat()
       const chapterNums = inputs.map((t, i) => chapterNumberOf(t, i + 1))
       const chapters: GlossaryChapter[] = inputs.map((text, i) => ({
         chapter: chapterNums[i] ?? i + 1,

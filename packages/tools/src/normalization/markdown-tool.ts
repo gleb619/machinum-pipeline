@@ -2,6 +2,7 @@ import {
   category,
   defineTool,
   itemArg,
+  itemOf,
   setVariable,
   tool,
   useCase,
@@ -251,7 +252,7 @@ export const markdownStatsTool = defineTool<string, MarkdownStatsOutput>({
   ],
   async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<MarkdownStatsOutput>> {
     return setVariable(
-      withItem(env, { text: env.item, stats: markdownStats(env.item) }),
+      withItem(env, { text: itemOf(env), stats: markdownStats(itemOf(env)) }),
       'markdownStats',
       true,
     )
@@ -283,7 +284,7 @@ export const markdownOutlineTool = defineTool<string, MarkdownOutlineOutput>({
   ],
   async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<MarkdownOutlineOutput>> {
     return setVariable(
-      withItem(env, { text: env.item, outline: markdownOutline(env.item) }),
+      withItem(env, { text: itemOf(env), outline: markdownOutline(itemOf(env)) }),
       'markdownOutline',
       true,
     )
@@ -314,7 +315,7 @@ export const markdownStripFrontmatter = defineTool<string, MarkdownStripOutput>(
     }),
   ],
   async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<MarkdownStripOutput>> {
-    const { text, stripped } = stripFrontmatter(env.item)
+    const { text, stripped } = stripFrontmatter(itemOf(env))
     return setVariable(withItem(env, { text, stripped }), 'markdownFrontmatterStripped', stripped)
   },
 })

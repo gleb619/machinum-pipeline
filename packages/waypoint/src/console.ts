@@ -1,4 +1,4 @@
-import { category, useCase } from '@mt/core'
+import { category, itemOf, useCase } from '@mt/core'
 import type { Exchange, ParsedUri, Target, TargetContext } from '@mt/core'
 import { registerWaypointPair } from './registration.js'
 
@@ -84,7 +84,7 @@ function renderItem(item: unknown, format: ConsoleFormat): string {
 function renderEnvelope<T>(env: Exchange<T>, format: ConsoleFormat): string {
   const payload: Record<string, unknown> = {
     id: env.id,
-    item: env.item,
+    item: itemOf(env),
   }
   if (env.items !== undefined) payload.items = env.items
   payload.meta = env.meta
@@ -107,7 +107,7 @@ function finishOutput(rendered: string, prefix: string): string {
 export function renderConsoleExchange<T>(env: Exchange<T>, options?: ConsoleTargetOptions): string {
   const format = parseFormat(options?.format)
   const rendered =
-    options?.envelope === true ? renderEnvelope(env, format) : renderItem(env.item, format)
+    options?.envelope === true ? renderEnvelope(env, format) : renderItem(itemOf(env), format)
   return finishOutput(rendered, options?.prefix ?? '')
 }
 

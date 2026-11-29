@@ -1,5 +1,5 @@
 import type { ToolContext } from '@mt/core'
-import { createExchange, getVariable, setVariable } from '@mt/core'
+import { createExchange, getVariable, itemOf, setVariable } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import { sortChapters, writeGlossary, writeSummaries, writeTitles } from './book-outputs.js'
 
@@ -74,6 +74,6 @@ describe('sortChapters', () => {
   it('sorts EN and RU headings by chapter number', async () => {
     const env = createExchange(['# Chapter 10: Ten', '# Глава 2: Two', '# Chapter 1: One'])
     const out = await sortChapters.invoke(env, ctx)
-    expect(out.item).toEqual(['# Chapter 1: One', '# Глава 2: Two', '# Chapter 10: Ten'])
+    expect(itemOf(out)).toEqual(['# Chapter 1: One', '# Глава 2: Two', '# Chapter 10: Ten'])
   })
 })

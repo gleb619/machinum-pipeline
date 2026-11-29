@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ErrorPolicy } from '../../src/contexts.js'
 import { Runner } from '../../src/engine/runner.js'
+import { itemOf, toExchange } from '../../src/exchange.js'
 import { defineFilter, resetFilterRegistry } from '../../src/filters.js'
 import type { Envelope, GlobalContext, Pipeline, RunEvent } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -80,12 +81,12 @@ function namedFilter(uri: string): Record<string, unknown> {
 
 /** A plain single-item envelope. */
 function plain(id: string, item: unknown): Envelope<unknown> {
-  return { id, item, meta: {}, variables: [] }
+  return toExchange({ id, item, meta: {}, variables: [] })
 }
 
 /** A batch package: `item` and `items` are the same array, as `toBatchEnvelope` builds it. */
 function batch(id: string, items: unknown[]): Envelope<unknown> {
-  return { id, item: items, items, meta: {}, variables: [] }
+  return toExchange({ id, item: items, items, meta: {}, variables: [] })
 }
 
 function seed(...envelopes: Envelope<unknown>[]): void {
@@ -142,7 +143,10 @@ describe('runner filter observability', () => {
 
   it('counts kept/dropped per filter step and logs one INFO summary at drain', async () => {
     defineFilter('odd')
-      .when((ex) => typeof ex.item === 'number' && ex.item % 2 === 1)
+      .when((ex) => {
+        const i = itemOf(ex)
+        return typeof i === 'number' && i % 2 === 1
+      })
       .register()
     seed(plain('ex-1', 1), plain('ex-2', 2), plain('ex-3', 3), plain('ex-4', 4), plain('ex-5', 5))
 
@@ -163,7 +167,10 @@ describe('runner filter observability', () => {
 
   it('counts batch MEMBERS, not envelopes', async () => {
     defineFilter('odd')
-      .when((ex) => typeof ex.item === 'number' && ex.item % 2 === 1)
+      .when((ex) => {
+        const i = itemOf(ex)
+        return typeof i === 'number' && i % 2 === 1
+      })
       .register()
     // One package contributes 2 kept + 2 dropped members; the plain envelope 1 kept.
     seed(batch('b1', [1, 2, 3, 4]), plain('p1', 5))
@@ -183,11 +190,14 @@ describe('runner filter observability', () => {
 
   it('emits exactly one summary per filter step', async () => {
     defineFilter('odd')
-      .when((ex) => typeof ex.item === 'number' && ex.item % 2 === 1)
+      .when((ex) => {
+        const i = itemOf(ex)
+        return typeof i === 'number' && i % 2 === 1
+      })
       .register()
     defineFilter('gt')
       .params([{ name: 'n', in: 'path', type: 'number', required: true }])
-      .when((ex, params) => (ex.item as number) > (params.n as number))
+      .when((ex, params) => (itemOf(ex) as number) > (params.n as number))
       .register()
     seed(plain('ex-1', 1), plain('ex-2', 2), plain('ex-3', 3), plain('ex-4', 4), plain('ex-5', 5))
 
@@ -205,12 +215,15 @@ describe('runner filter observability', () => {
     expect(
       summaryLines().filter((line) => line.includes("filter 'filter://gt/2' kept 2 dropped 1")),
     ).toHaveLength(1)
-    expect(targetItems.map((env) => env.item)).toEqual([3, 5])
+    expect(targetItems.map((env) => itemOf(env))).toEqual([3, 5])
   })
 
   it('puts the counters on the filter step-done event, and only there', async () => {
     defineFilter('odd')
-      .when((ex) => typeof ex.item === 'number' && ex.item % 2 === 1)
+      .when((ex) => {
+        const i = itemOf(ex)
+        return typeof i === 'number' && i % 2 === 1
+      })
       .register()
     seed(plain('ex-1', 1), plain('ex-2', 2), plain('ex-3', 3))
 
@@ -228,8 +241,8 @@ describe('runner filter observability', () => {
   it('does not count a package skipped by the error policy as filter drops', async () => {
     defineFilter('guard')
       .when((ex) => {
-        if (ex.item === 'boom') throw new Error('member exploded')
-        return ex.item === 1
+        if (itemOf(ex) === 'boom') throw new Error('member exploded')
+        return itemOf(ex) === 1
       })
       .register()
     // `bad` fails on its second member: none of its members are counted. `good` keeps 1, drops 2.

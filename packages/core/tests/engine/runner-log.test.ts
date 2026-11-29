@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange } from '../../src/exchange.js'
 import { Store } from '../../src/store.js'
 import type { Envelope, Pipeline, RunEventType, Tool } from '../../src/types.js'
 import type { GlobalContext } from '../../src/types.js'
@@ -140,7 +141,7 @@ describe('runner log writes', () => {
   })
 
   it('finishes the run when the log directory cannot be created', async () => {
-    sourceItems.push({ id: 'ex-log', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-log', meta: {}, variables: [] }))
     const attempts: string[] = []
 
     // The log directory is the only thing that fails: a full disk (ENOSPC), a
@@ -175,7 +176,7 @@ describe('runner log writes', () => {
   })
 
   it('persists a tool log line in the step log file', async () => {
-    sourceItems.push({ id: 'ex-log', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-log', meta: {}, variables: [] }))
 
     const runner = new Runner(pipeline(), context())
     await runner.start()
@@ -197,7 +198,7 @@ describe('runner log writes', () => {
   })
 
   it('emits JSONL engine lines on the console and in the step log', async () => {
-    sourceItems.push({ id: 'ex-log', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-log' }))
     const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => {})
 
     const runner = new Runner(pipeline(), context(), { logFormat: 'json' })
@@ -235,7 +236,7 @@ describe('runner log writes', () => {
   })
 
   it('applies an explicit run log level to the step log and the console', async () => {
-    sourceItems.push({ id: 'ex-level', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-level' }))
     const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => {})
     const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -274,7 +275,7 @@ describe('runner log writes', () => {
   })
 
   it('finishes the run when the per-step log write fails', async () => {
-    sourceItems.push({ id: 'ex-log', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-log', meta: {}, variables: [] }))
     const attempts: string[] = []
 
     // Directory creation succeeds; the append itself fails — the shape of a full disk.

@@ -1,4 +1,4 @@
-import { annotate, definePipeline, defineTool, log, useCase, withItem } from '@mt/core'
+import { annotate, definePipeline, defineTool, itemOf, log, useCase, withItem } from '@mt/core'
 import '@mt/waypoint'
 
 /**
@@ -33,10 +33,10 @@ const qualityGate = defineTool<number, number>({
   version: '1.0.0',
   description: 'Scales an item by ten; rejects the poisoned marker item.',
   async invoke(env) {
-    if (env.item === POISONED) {
+    if (itemOf(env) === POISONED) {
       throw new Error(`item ${POISONED} rejected by the quality gate`)
     }
-    return withItem(env, env.item * 10)
+    return withItem(env, itemOf(env) * 10)
   },
 })
 
@@ -49,7 +49,7 @@ const qualityGate = defineTool<number, number>({
 export const skipItemPipeline = definePipeline({ id: 'pipe14-skip-item', retry: NO_WAIT })
   .from('range://1..6')
   .use(qualityGate, { onError: 'skip-item' })
-  .tap((env) => log.info('pipe14 item survived', { survived: env.item }))
+  .tap((env) => log.info('pipe14 item survived', { survived: itemOf(env) }))
   .to('jsonl://./jsonl/error-policies-skip.jsonl')
 
 /**
@@ -61,7 +61,7 @@ export const skipItemPipeline = definePipeline({ id: 'pipe14-skip-item', retry: 
 export const failRunPipeline = definePipeline({ id: 'pipe14-fail-run', retry: NO_WAIT })
   .from('range://1..6')
   .use(qualityGate)
-  .tap((env) => log.info('pipe14 item survived', { survived: env.item }))
+  .tap((env) => log.info('pipe14 item survived', { survived: itemOf(env) }))
   .to('jsonl://./jsonl/error-policies-fail.jsonl')
 
 /**
@@ -72,7 +72,7 @@ export const failRunPipeline = definePipeline({ id: 'pipe14-fail-run', retry: NO
 export const deadLetterPipeline = definePipeline({ id: 'pipe14-dead-letter', retry: NO_WAIT })
   .from('range://1..6')
   .use(qualityGate, { onError: 'dead-letter' })
-  .tap((env) => log.info('pipe14 item survived', { survived: env.item }))
+  .tap((env) => log.info('pipe14 item survived', { survived: itemOf(env) }))
   .to('jsonl://./jsonl/error-policies-dead-letter.jsonl')
 
 annotate(skipItemPipeline, useCase('UC018', { name: 'Skip item on error' }))

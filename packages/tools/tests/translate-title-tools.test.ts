@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createExchange, getVariable, variable } from '@mt/core'
+import { createExchange, getVariable, itemOf, variable } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRuTitleFromChapterDoc } from '../src/modification/ru-title-from-chapter-doc.js'
@@ -43,7 +43,7 @@ describe('titlesToPasteInputs', () => {
       { chapterNum: 3, titleRu: 'Глава 3: Соль' },
       { chapterNum: 4, titleRu: 'Глава 4: Пепел' },
     ])
-    expect(out.item).toEqual({ chapterNum: 3, titleRu: 'Глава 3: Соль' })
+    expect(itemOf(out)).toEqual({ chapterNum: 3, titleRu: 'Глава 3: Соль' })
   })
 })
 

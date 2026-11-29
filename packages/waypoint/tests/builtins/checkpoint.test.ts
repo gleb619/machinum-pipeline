@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Exchange, ParsedUri, TargetContext } from '@mt/core'
 import { MD_OUTPUTS_VARIABLE, createExchange, fromPersisted, setVariable } from '@mt/core'
+import { itemOf } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createBookTarget } from '../../src/book.js'
 import { createChapterOutputTarget } from '../../src/chapter-output.js'
@@ -77,7 +78,7 @@ describe('waypoint targets — incremental checkpoints', () => {
     await resumed.close(ctx)
 
     const lines = readFileSync(file, 'utf-8').trimEnd().split('\n')
-    expect(lines.map((line) => fromPersisted<number>(JSON.parse(line)).item)).toEqual([1, 2, 3])
+    expect(lines.map((line) => itemOf(fromPersisted<number>(JSON.parse(line))))).toEqual([1, 2, 3])
   })
 
   it('md (file mode): the offsets sidecar aligns staged lines on resume', async () => {

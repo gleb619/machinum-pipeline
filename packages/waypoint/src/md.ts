@@ -8,6 +8,7 @@ import {
   MD_OUTPUTS_VARIABLE,
   category,
   createExchange,
+  itemOf,
   useCase,
 } from '@mt/core'
 import type {
@@ -377,7 +378,7 @@ export function createMdTarget<T>(uri: ParsedUri): Target<T> {
       }
       const mdOutputs = exchangeField<MdOutputEntry[]>(env, MD_OUTPUTS_VARIABLE)
       if (isFileMode && mdOutputs && mdOutputs.length > 0) {
-        // File mode appends `env.item` to a single file — the per-file intents have
+        // File mode appends `itemOf(env)` to a single file — the per-file intents have
         // nowhere to go, so honouring them is impossible: reject instead of dropping
         // their content silently.
         throw mdOutputsRejectionError('md target', uri.raw, mdOutputs, 'file-mode')
@@ -400,7 +401,7 @@ export function createMdTarget<T>(uri: ParsedUri): Target<T> {
         return
       }
       if (isFileMode) {
-        await appendFileValue(env.item)
+        await appendFileValue(itemOf(env))
         recordEnvelope()
       } else {
         if (mdOutputs && mdOutputs.length > 0) {
@@ -421,7 +422,7 @@ export function createMdTarget<T>(uri: ParsedUri): Target<T> {
             writtenFiles += 1
           }
         } else {
-          await writeChapterValue(env, env.item)
+          await writeChapterValue(env, itemOf(env))
         }
         recordEnvelope()
       }

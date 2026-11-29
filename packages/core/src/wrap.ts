@@ -5,7 +5,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
  *
  * `wrap(name, ...stages)` builds an async callable that runs its stages
  * sequentially, feeding each stage's output to the next. It is generic over
- * the payload — usable inside a tool's `invoke` on `ex.item`, but not coupled
+ * the payload — usable inside a tool's `invoke` on `itemOf(ex)` (see `Exchange`), but not coupled
  * to {@link Exchange}:
  *
  * ```ts
@@ -13,7 +13,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
  *   'chapter-doc',
  *   defineStage('parse', (doc, ctx) => parse(doc)),
  *   defineStage('emit', (doc, ctx) => emit(doc, ctx)),
- * )(ex.item, ctx)
+ * )(payload, ctx)
  * ```
  *
  * Every stage of every invocation passes through the chain's interceptors

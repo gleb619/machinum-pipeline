@@ -1,3 +1,4 @@
+import { itemOf } from '../../exchange.js'
 import type {
   DebugExchange,
   DebugSnapshot,
@@ -15,7 +16,7 @@ import type { EnvelopeStream } from './types.js'
 export function toDebugExchange(exchange: Exchange<unknown>): DebugExchange {
   return {
     id: exchange.id,
-    item: exchange.item,
+    item: itemOf(exchange),
     meta: exchange.meta,
     variables: exchange.variables,
   }

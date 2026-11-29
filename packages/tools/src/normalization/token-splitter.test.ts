@@ -1,4 +1,4 @@
-import { createExchange, getVariable, setVariable } from '@mt/core'
+import { createExchange, getVariable, itemOf, setVariable } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { DEFAULT_CHUNK_TARGET, heuristicTokenCount } from '@mt/core'
 import { describe, expect, it } from 'vitest'
@@ -128,11 +128,11 @@ describe('chunkSplit tool', () => {
       createExchange(prose(), { meta: { chunkSize: 250 } }),
       ctxStub(),
     )
-    expect(small.item.split('\n\n---\n\n').length).toBe(5)
+    expect(itemOf(small).split('\n\n---\n\n').length).toBe(5)
     expect(getVariable(small, VAR_CHUNK_COUNT)).toBe(5)
     expect(small.meta.chunkCount).toBe(5)
     expect(getVariable(small, VAR_CHUNK_SEPARATOR)).toBe(DEFAULT_CHUNK_SEPARATOR)
-    for (const chunk of parseChunks(small.item)) {
+    for (const chunk of parseChunks(itemOf(small))) {
       expect(heuristicTokenCount(chunk)).toBeLessThanOrEqual(250)
     }
   })
@@ -140,8 +140,8 @@ describe('chunkSplit tool', () => {
   it('a second run reuses the fixated separators and yields identical chunks', async () => {
     const small = createChunkSplit({ chunkSize: 250 })
     const first = await small.invoke(createExchange(prose()), ctxStub())
-    const second = await small.invoke(createExchange(first.item), ctxStub())
-    expect(second.item).toBe(first.item)
+    const second = await small.invoke(createExchange(itemOf(first)), ctxStub())
+    expect(itemOf(second)).toBe(itemOf(first))
     expect(getVariable(second, VAR_CHUNK_COUNT)).toBe(getVariable(first, VAR_CHUNK_COUNT))
   })
 
@@ -149,11 +149,11 @@ describe('chunkSplit tool', () => {
     const fixated = 'short block\n---\nanother short block'
     const splitter = createChunkSplit({ chunkSize: 1000 })
     const kept = await splitter.invoke(createExchange(fixated), ctxStub())
-    expect(kept.item).toBe(fixated)
+    expect(itemOf(kept)).toBe(fixated)
 
     const resplitter = createChunkSplit({ chunkSize: 1000, reuse: false })
     const resplit = await resplitter.invoke(createExchange(fixated), ctxStub())
-    expect(resplit.item).toBe('short block\nanother short block')
+    expect(itemOf(resplit)).toBe('short block\nanother short block')
     expect(getVariable(resplit, VAR_CHUNK_COUNT)).toBe(1)
   })
 })
@@ -161,7 +161,7 @@ describe('chunkSplit tool', () => {
 describe('chunkClean tool', () => {
   it('strips separators and reports chunkCount in variable and meta', async () => {
     const out = await chunkClean.invoke(createExchange('a\n\n---\n\nb\n***\n\nc'), ctxStub())
-    expect(out.item).toBe('a\n\nb\n\nc')
+    expect(itemOf(out)).toBe('a\n\nb\n\nc')
     expect(getVariable(out, VAR_CHUNK_COUNT)).toBe(1)
     expect(out.meta.chunkCount).toBe(1)
     expect(getVariable(out, VAR_CHUNK_SEPARATOR)).toBe(DEFAULT_CHUNK_SEPARATOR)
@@ -274,14 +274,14 @@ describe('createTokenSplitter fallback', () => {
     const input = unparagraphedProse()
     const out = await splitter.invoke(createExchange(input), ctxStub())
 
-    expect(out.item.length).toBeGreaterThan(1)
-    for (const chunk of out.item) {
+    expect(itemOf(out).length).toBeGreaterThan(1)
+    for (const chunk of itemOf(out)) {
       expect(heuristicTokenCount(chunk)).toBeLessThanOrEqual(10)
       expect(chunk).toMatch(/[.!?]$/)
     }
-    expect(collapse(out.item.join(' '))).toBe(collapse(input))
+    expect(collapse(itemOf(out).join(' '))).toBe(collapse(input))
     expect(getVariable(out, 'split')).toBe(true)
-    expect(getVariable(out, 'chunkCount')).toBe(out.item.length)
+    expect(getVariable(out, 'chunkCount')).toBe(itemOf(out).length)
     expect(getVariable(out, 'strategy')).toBe('paragraph+sentence')
   })
 
@@ -290,11 +290,11 @@ describe('createTokenSplitter fallback', () => {
     const input = Array.from({ length: 60 }, (_, i) => `word${i}`).join(' ')
     const out = await splitter.invoke(createExchange(input), ctxStub())
 
-    expect(out.item.length).toBeGreaterThan(1)
-    for (const chunk of out.item) {
+    expect(itemOf(out).length).toBeGreaterThan(1)
+    for (const chunk of itemOf(out)) {
       expect(heuristicTokenCount(chunk)).toBeLessThanOrEqual(10)
     }
-    expect(collapse(out.item.join(' '))).toBe(collapse(input))
+    expect(collapse(itemOf(out).join(' '))).toBe(collapse(input))
     expect(getVariable(out, 'split')).toBe(true)
     expect(getVariable(out, 'strategy')).toBe('paragraph+whitespace')
   })

@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getVariable } from '@mt/core'
+import { getVariable, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type LanguageToolCheckResponse, LanguageToolError } from '../src/core/languagetool.js'
@@ -67,14 +67,14 @@ describe('languagetoolCheckTool', () => {
 
     expect(calls).toHaveLength(1)
     expect(calls[0]?.url).toBe('http://127.0.0.1:8010/v2/check')
-    expect(out.item.source).toBe('languagetool')
-    expect(out.item.summary.chunks).toBe(1)
-    expect(out.item.summary.issues).toBe(1)
-    expect(out.item.summary.byCategory).toEqual({ GRAMMAR: 1 })
-    expect(out.item.issues[0]?.globalOffset).toBe(5)
-    expect(getVariable(out, 'languagetoolIssues')).toEqual(out.item.issues)
-    expect(out.item.checker.language).toBe('en-US')
-    expect(out.item.checker.level).toBe('picky')
+    expect(itemOf(out).source).toBe('languagetool')
+    expect(itemOf(out).summary.chunks).toBe(1)
+    expect(itemOf(out).summary.issues).toBe(1)
+    expect(itemOf(out).summary.byCategory).toEqual({ GRAMMAR: 1 })
+    expect(itemOf(out).issues[0]?.globalOffset).toBe(5)
+    expect(getVariable(out, 'languagetoolIssues')).toEqual(itemOf(out).issues)
+    expect(itemOf(out).checker.language).toBe('en-US')
+    expect(itemOf(out).checker.level).toBe('picky')
   })
 
   it('accepts { text } items and writes the report atomically', async () => {
@@ -113,7 +113,7 @@ describe('languagetoolCheckTool', () => {
 
     expect(calls).toHaveLength(2)
     expect(sleep).toHaveBeenCalledTimes(1)
-    expect(out.item.summary.issues).toBe(1)
+    expect(itemOf(out).summary.issues).toBe(1)
   })
 
   it('does not retry an invalid-language 400', async () => {
@@ -143,9 +143,9 @@ describe('languagetoolCheckTool', () => {
       ctxFor(testDir),
     )
 
-    expect(out.item.summary.issues).toBe(2)
-    expect(out.item.summary.chunks).toBe(2)
-    expect(out.item.issues.map((issue) => issue.itemIndex)).toEqual([0, 1])
+    expect(itemOf(out).summary.issues).toBe(2)
+    expect(itemOf(out).summary.chunks).toBe(2)
+    expect(itemOf(out).issues.map((issue) => issue.itemIndex)).toEqual([0, 1])
   })
 
   it('dedupes a match repeated by overlapping chunks', async () => {
@@ -168,7 +168,7 @@ describe('languagetoolCheckTool', () => {
     })
 
     const out = await tool.invoke(exchange('abcdefghij'), ctxFor(testDir))
-    expect(out.item.issues).toHaveLength(1)
-    expect(out.item.issues[0]?.globalOffset).toBe(5)
+    expect(itemOf(out).issues).toHaveLength(1)
+    expect(itemOf(out).issues[0]?.globalOffset).toBe(5)
   })
 })

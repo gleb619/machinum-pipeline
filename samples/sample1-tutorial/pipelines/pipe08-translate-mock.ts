@@ -1,6 +1,14 @@
 import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { annotate, definePipeline, defineTool, getVariable, useCase, withItem } from '@mt/core'
+import {
+  annotate,
+  definePipeline,
+  defineTool,
+  getVariable,
+  itemOf,
+  useCase,
+  withItem,
+} from '@mt/core'
 import type { LlmRequest } from '@mt/tools'
 import {
   type ParagraphTranslatorInput,
@@ -92,7 +100,7 @@ function modePipeline(mode: 'plain' | 'xml' | 'properties') {
         tool: `translate-${mode}`,
         llm: picked,
         render: (env) => ({
-          output: String(env.item),
+          output: String(itemOf(env)),
           info: { mode: getVariable(env, 'translateMode') },
         }),
       }),
@@ -119,7 +127,7 @@ const toParagraphInput = defineTool<string, ParagraphTranslatorInput>({
   version: '1.0.0',
   description: 'Wraps the chapter text as a paragraph translator request (EN → RU).',
   async invoke(env) {
-    return withItem(env, { text: env.item, sourceLang: 'English', targetLang: 'Russian' })
+    return withItem(env, { text: itemOf(env), sourceLang: 'English', targetLang: 'Russian' })
   },
 })
 
@@ -128,7 +136,7 @@ const toTitleInput = defineTool<string, TitleTranslatorInput>({
   version: '1.0.0',
   description: 'Wraps the chapter text as a title translator request (EN → RU).',
   async invoke(env) {
-    return withItem(env, { text: env.item, sourceLang: 'English', targetLang: 'Russian' })
+    return withItem(env, { text: itemOf(env), sourceLang: 'English', targetLang: 'Russian' })
   },
 })
 
@@ -142,7 +150,7 @@ export const paragraphsPipeline = definePipeline({ id: 'pipe08-translate-paragra
       tool: 'translate-paragraphs',
       llm: paragraphLlm,
       render: (env) => {
-        const out = env.item as ParagraphTranslatorOutput
+        const out = itemOf(env) as ParagraphTranslatorOutput
         return { output: out.text, info: { paragraphsTranslated: out.paragraphsTranslated } }
       },
     }),
@@ -159,7 +167,7 @@ export const titlePipeline = definePipeline({ id: 'pipe08-translate-title' })
       tool: 'translate-title',
       llm: titleLlm,
       render: (env) => {
-        const out = env.item as TitleTranslatorOutput
+        const out = itemOf(env) as TitleTranslatorOutput
         return {
           output: out.text
             .split('\n')

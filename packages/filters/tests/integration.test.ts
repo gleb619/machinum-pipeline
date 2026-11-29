@@ -1,4 +1,4 @@
-import { Runner, definePipeline, registry } from '@mt/core'
+import { Runner, definePipeline, itemOf, registry, toExchange } from '@mt/core'
 import type { Envelope, GlobalContext, ParsedUri } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import '../src/index.js'
@@ -30,7 +30,7 @@ registry.registerTarget('filters-it-target', (uri: ParsedUri) => ({
     written.length = 0
   },
   async write(env: Envelope<unknown>) {
-    written.push({ id: env.id, item: env.item })
+    written.push({ id: env.id, item: itemOf(env) })
   },
   async close() {},
 }))
@@ -63,7 +63,10 @@ describe('filter pipeline integration', () => {
 
     const pipeline = definePipeline({ id: 'filters-it' })
       .from('filters-it-src://in')
-      .filter((ex) => typeof ex.item === 'string' && !ex.item.startsWith('DROP'))
+      .filter((ex) => {
+        const item = itemOf(ex)
+        return typeof item === 'string' && !item.startsWith('DROP')
+      })
       .subflow('filter://series-filter')
       .to('filters-it-target://out')
 
@@ -72,6 +75,6 @@ describe('filter pipeline integration', () => {
     // The inline step drops the DROP chapter before the alias sees the stream, so the
     // series-filter mean is over 10, 10, 40 -> threshold 30 and only ch-3 survives.
     expect(written.map((entry) => entry.id)).toEqual(['ch-3'])
-    expect(written[0]?.item).toBe(chapter(40))
+    expect(written[0] && itemOf(toExchange(written[0]))).toBe(chapter(40))
   })
 })

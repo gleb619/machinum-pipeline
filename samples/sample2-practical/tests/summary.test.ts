@@ -1,6 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getVariable } from '@mt/core'
+import { createExchange, getVariable } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { assertSummaryIsShort, summaryBullets, writeSummaries } from '@mt/tools'
 import { chapterBodyOf } from '@mt/tools'
@@ -100,7 +100,7 @@ describe('real-model reply shape', () => {
     })
     const ctx = { run: { global: {} } } as unknown as ToolContext
     const summarized = await tool.invoke(
-      { id: 'summary-reply-shape', item: markdown, meta: {}, variables: [] } as never,
+      createExchange(markdown, { id: 'summary-reply-shape', meta: {}, variables: [] }) as never,
       ctx,
     )
     expect(getVariable(summarized, 'summaryLlm')).toMatchObject({

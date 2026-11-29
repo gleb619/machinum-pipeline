@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Exchange, ToolContext } from '@mt/core'
+import { toExchange } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createGitCommit, createGitReset, createGitStage } from './git-tools.js'
 
@@ -42,7 +43,7 @@ function makeCtx(): ToolContext {
 }
 
 function env(meta: Record<string, unknown> = {}): Exchange<string> {
-  return { id: 'e1', item: 'payload', meta, variables: [] }
+  return toExchange({ id: 'e1', item: 'payload', meta })
 }
 
 beforeEach(() => {

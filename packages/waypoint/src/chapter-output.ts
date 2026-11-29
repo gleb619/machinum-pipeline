@@ -4,7 +4,7 @@ import { isAbsolute, join, relative } from 'node:path'
 import type { TargetContext } from '@mt/core'
 import type { Exchange, MdOutputEntry, Target } from '@mt/core'
 import type { ParsedUri } from '@mt/core'
-import { MD_OUTPUTS_VARIABLE, atomicWriteFile, category, useCase } from '@mt/core'
+import { MD_OUTPUTS_VARIABLE, atomicWriteFile, category, itemOf, useCase } from '@mt/core'
 import {
   assertChapterNum,
   chapterFileName,
@@ -119,7 +119,7 @@ export function createChapterOutputTarget<T>(uri: ParsedUri): Target<T> {
     async write(env: Exchange<T>, _ctx: TargetContext): Promise<void> {
       const mdOutputs = exchangeField<MdOutputEntry[]>(env, MD_OUTPUTS_VARIABLE)
       if (mdOutputs && mdOutputs.length > 0) {
-        // This target writes `env.item` as one chapter file per envelope — the
+        // This target writes `itemOf(env)` as one chapter file per envelope — the
         // per-file intents have nowhere to go, so reject instead of dropping their
         // content silently.
         throw mdOutputsRejectionError('chapter-output target', uri.raw, mdOutputs, 'unsupported')
@@ -145,7 +145,7 @@ export function createChapterOutputTarget<T>(uri: ParsedUri): Target<T> {
       if (rel.startsWith('..') || isAbsolute(rel)) {
         throw new Error(`chapter-output target: output path escapes the target root: '${rel}'`)
       }
-      const text = String(env.item)
+      const text = String(itemOf(env))
       // Atomic: a crash mid-write leaves the previous chapter intact, never a truncated one.
       await atomicWriteFile(filePath, text)
       committedEnvelopes += 1

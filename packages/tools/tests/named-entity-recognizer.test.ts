@@ -1,4 +1,4 @@
-import { getVariable } from '@mt/core'
+import { createExchange, getVariable, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
@@ -163,10 +163,10 @@ describe('createNamedEntityRecognizer (merge/dedupe)', () => {
 describe('namedEntityTool', () => {
   it('stores unique entities in meta.entities, item untouched', async () => {
     const env = await namedEntityTool.invoke(
-      { id: 'ex-test', variables: [], item: TEXT, meta: {} },
+      createExchange(TEXT, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
-    expect(env.item).toBe(TEXT)
+    expect(itemOf(env)).toBe(TEXT)
     const entities = getVariable(env, 'entities') as NerEntity[]
     expect(entities.map((e) => e.text)).toEqual(['Aris Thorne', 'Iron Keep', 'Marta', 'Take this'])
   })
@@ -174,13 +174,12 @@ describe('namedEntityTool', () => {
   it('merges entities across env.items', async () => {
     const tool = createNamedEntityTool({ backends: [heuristicEntityBackend] })
     const env = await tool.invoke(
-      {
+      createExchange('Arin Vale smiled.', {
         id: 'ex-test',
-        variables: [],
-        item: 'Arin Vale smiled.',
-        items: ['Arin Vale smiled.', 'Marta nodded at the Silver River.'],
         meta: {},
-      },
+        variables: [],
+        items: ['Arin Vale smiled.', 'Marta nodded at the Silver River.'],
+      }),
       ctx,
     )
     const entities = getVariable(env, 'entities') as NerEntity[]

@@ -18,7 +18,7 @@ definePipeline()
   .log('debug')             // sugar over .tap(): '<ISO-ms> [INFO] [debug] <id> <item>'
   .use(myTool)
   .subflow(otherPipeline)   // inline nested pipeline, same Runner
-  .filter((ex) => typeof ex.item === 'string') // inline predicate → engine-internal `filter` step
+  .filter((ex) => typeof itemOf(ex) === 'string') // inline predicate → engine-internal `filter` step
   .subflow('filter://no-repetition?min=8') // named filter from the filter registry
   .fork(branchA, branchB, branchC) // parallel: branches per envelope, deterministic merge
   .forkSync(subPipeline)    // sequential: child pipeline per envelope, checkpoint subtree
@@ -116,12 +116,12 @@ lifecycle/filter hooks, no engine changes:
 ```typescript
 // Source: keep only items matching a predicate
 const filtered = defineWaypoint<Chapter>('jsonl://./chapters.jsonl', {
-  filter: (env) => env.item.title.startsWith('Part 1:'),
+  filter: (env) => itemOf(env).title.startsWith('Part 1:'),
 })
 
 // Target: lifecycle hooks around an existing target
 const observed = defineWaypoint<Chapter>(target('md://./out'), {
-  onWrite: (env) => console.log('wrote', env.item.id),
+  onWrite: (env) => console.log('wrote', itemOf(env).id),
 })
 ```
 

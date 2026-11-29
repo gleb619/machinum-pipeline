@@ -2,7 +2,8 @@ import { rmSync } from 'node:fs'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ExchangeInput, ParsedUri, SourceContext } from '@mt/core'
+import type { Envelope, ParsedUri, SourceContext } from '@mt/core'
+import { itemOf, toExchange } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import { createJsonlSource } from '../../src/jsonl.js'
 
@@ -25,14 +26,14 @@ describe('jsonl glob source', () => {
     const ctx = {
       run: { global: { project: { name: 'test', root: dir }, settings: {} } },
     } as SourceContext
-    const results: ExchangeInput<string>[] = []
+    const results: Envelope<string>[] = []
     for await (const env of source.start(ctx)) {
-      results.push(env)
+      results.push(toExchange(env))
     }
 
     expect(results).toHaveLength(2)
-    expect(results.map((r) => r.item)).toContain('a')
-    expect(results.map((r) => r.item)).toContain('b')
+    expect(results.map((r) => itemOf(r))).toContain('a')
+    expect(results.map((r) => itemOf(r))).toContain('b')
 
     rmSync(dir, { recursive: true, force: true })
   })

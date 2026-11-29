@@ -18,7 +18,14 @@
  * Pass `configPath` (the project's mt.json); the default is `./mt.json` of the cwd.
  */
 import { dirname, join } from 'node:path'
-import { createExchange, defineTool, parseVaultRef, readMtConfigSync, withItem } from '@mt/core'
+import {
+  createExchange,
+  defineTool,
+  itemOf,
+  parseVaultRef,
+  readMtConfigSync,
+  withItem,
+} from '@mt/core'
 import type { ComposableTool, Exchange, Tool, ToolContext } from '@mt/core'
 import type { SchemaDocLlmCall } from '../normalization/schema/llm.js'
 import type { CandidateSpec } from '../normalization/scored-stage.js'
@@ -284,13 +291,13 @@ function withModel(
     version: '1.0.0',
     description: `Pins the picked model (${model}) on the gate input.`,
     async invoke(env, ctx) {
-      if (!vault) return prepare.invoke(withItemKeepItems(env, { ...env.item, model }), ctx)
-      const { model: _callerModel, ...rest } = env.item
+      if (!vault) return prepare.invoke(withItemKeepItems(env, { ...itemOf(env), model }), ctx)
+      const { model: _callerModel, ...rest } = itemOf(env)
       const item: GateInput = {
         ...rest,
         llm: {
           ...(vault.provider ? { provider: vault.provider } : {}),
-          ...env.item.llm,
+          ...itemOf(env).llm,
           use: vault.use,
         },
         ...(vault.pinModel ? { model } : {}),
@@ -308,7 +315,7 @@ async function callGate(
   ctx: ToolContext,
 ): Promise<ChatCompletionOutput> {
   const res = await gate.invoke(createExchange<GateInput>({ ...input }), ctx)
-  const out = res.item
+  const out = itemOf(res)
   return {
     content: out.content,
     model: out.model,
@@ -339,12 +346,12 @@ function translateTool(
     version: '1.0.0',
     description: 'Translates text through the selected LLM backend (MT_LLM_TOOL).',
     async invoke(env, ctx) {
-      const gateInput: GateInput = { ...normalize(env.item) }
+      const gateInput: GateInput = { ...normalize(itemOf(env)) }
       let cur = await prepare.invoke(withItem(env, gateInput), ctx)
       cur = await fit.invoke(cur, ctx)
       cur = await call.invoke(cur, ctx)
       cur = await parse.invoke(cur, ctx)
-      return withItem(env, translateToOutput(cur.item as unknown as GateState<TranslateInput>))
+      return withItem(env, translateToOutput(itemOf(cur) as unknown as GateState<TranslateInput>))
     },
   })
 }

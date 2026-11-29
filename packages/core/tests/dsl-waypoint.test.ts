@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { definePipeline, defineWaypoint } from '../src/dsl.js'
 import { Runner } from '../src/engine/runner.js'
+import { itemOf, toExchange } from '../src/exchange.js'
 import { createExchange } from '../src/index.js'
 import type {
   ExchangeInput,
@@ -134,9 +135,9 @@ describe('defineWaypoint through the Runner', () => {
       onStart: () => {
         events.push('source:start')
       },
-      filter: (env) => env.item !== 2,
+      filter: (env) => itemOf(env) !== 2,
       onItem: (env) => {
-        events.push(`source:item:${env.item}`)
+        events.push(`source:item:${itemOf(env)}`)
       },
     })
     const tgt = defineWaypoint<number>(innerTgt, {
@@ -144,7 +145,7 @@ describe('defineWaypoint through the Runner', () => {
         events.push('target:open')
       },
       onWrite: (env) => {
-        events.push(`target:write:${env.item}`)
+        events.push(`target:write:${itemOf(env)}`)
       },
       onClose: () => {
         events.push('target:close')
@@ -154,7 +155,7 @@ describe('defineWaypoint through the Runner', () => {
     const pipeline = definePipeline({ id: 'wp-run' }).from(src).to(tgt)
     await new Runner(pipeline, makeGlobalContext()).start()
 
-    expect(innerTgt.written.map((e) => e.item)).toEqual([1, 3])
+    expect(innerTgt.written.map((e) => itemOf(toExchange(e)))).toEqual([1, 3])
     expect(innerTgt.calls).toEqual(['open', 'write', 'write', 'close'])
     // The runner opens the target before it starts streaming the source — assert the multiset,
     // the source events preceding their writes, and close being last.
@@ -180,38 +181,38 @@ describe('defineWaypoint', () => {
     const inner = mockSource<number>([1, 2, 3, 4].map((item) => ({ item, meta: {} })))
     const onItem = vi.fn()
     const wrapper = defineWaypoint<number>(inner, {
-      filter: (env) => env.item % 2 === 0,
+      filter: (env) => itemOf(env) % 2 === 0,
       onItem,
     })
 
     const out = await collect(wrapper)
-    expect(out.map((e) => e.item)).toEqual([2, 4])
-    expect(onItem.mock.calls.map(([env]) => env.item)).toEqual([2, 4])
+    expect(out.map((e) => itemOf(toExchange(e)))).toEqual([2, 4])
+    expect(onItem.mock.calls.map(([env]) => itemOf(toExchange(env)))).toEqual([2, 4])
     expect(wrapper.uri).toBe('mock://source')
     expect(wrapper.lifestyle).toBe('long-lived')
   })
 
   it('T002-14: source wrapper from URI string resolves through the registry', async () => {
     const wrapper = defineWaypoint<string>('jsonl://./in.jsonl', {
-      filter: (env) => env.item !== 'b',
+      filter: (env) => itemOf(env) !== 'b',
     })
 
     const out = await collect(wrapper)
-    expect(out.map((e) => e.item)).toEqual(['a', 'c'])
+    expect(out.map((e) => itemOf(toExchange(e)))).toEqual(['a', 'c'])
     expect(wrapper.uri).toBe('jsonl://./in.jsonl')
     expect(wrapper.lifestyle).toBe('resumable')
   })
 
   it('T002-15: target wrapper filter skips the inner write', async () => {
     const inner = mockTarget<number>()
-    const wrapper = defineWaypoint<number>(inner, { filter: (env) => env.item > 0 })
+    const wrapper = defineWaypoint<number>(inner, { filter: (env) => itemOf(env) > 0 })
 
     await wrapper.open(tgtCtx)
     await wrapper.write(createExchange(-1), tgtCtx)
     await wrapper.write(createExchange(1), tgtCtx)
     await wrapper.close(tgtCtx)
 
-    expect(inner.written.map((e) => e.item)).toEqual([1])
+    expect(inner.written.map((e) => itemOf(toExchange(e)))).toEqual([1])
   })
 
   it('T002-16: target hooks run in order inner-open → onOpen → write → onWrite → inner-close → onClose', async () => {
@@ -249,14 +250,14 @@ describe('defineWaypoint', () => {
     const inner = mockSource<number>([], 'resumable', resumeEnvelopes)
     const onItem = vi.fn()
     const wrapper = defineWaypoint<number>(inner, {
-      filter: (env) => env.item !== 2,
+      filter: (env) => itemOf(env) !== 2,
       onItem,
     })
 
     expect(wrapper.resume).toBeDefined()
     const out = await collect(wrapper, true)
-    expect(out.map((e) => e.item)).toEqual([1, 3])
-    expect(onItem.mock.calls.map(([env]) => env.item)).toEqual([1, 3])
+    expect(out.map((e) => itemOf(toExchange(e)))).toEqual([1, 3])
+    expect(onItem.mock.calls.map(([env]) => itemOf(toExchange(env)))).toEqual([1, 3])
   })
 
   it('T002-19: wrapper omits resume when the inner source has none', () => {

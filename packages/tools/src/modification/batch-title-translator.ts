@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { annotate, category, defineTool, itemArg, tool, withItem } from '@mt/core'
+import { annotate, category, defineTool, itemArg, itemOf, tool, withItem } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { readCtx } from '../core/llm-config.js'
@@ -140,7 +140,8 @@ export function createBatchTitleTranslator(options: BatchTitleTranslatorOptions)
       ],
       async invoke(env, ctx) {
         const chaptersDir = resolveChaptersDir(ctx, options)
-        const inputs = env.items ?? (Array.isArray(env.item) ? env.item : [env.item])
+        const payload = itemOf(env)
+        const inputs = env.items ?? (Array.isArray(payload) ? payload : [payload])
         // `chaptersToTitleInputs` emits the whole `# heading` line; the translator sees the title
         // without the markdown marker (same as `titleExtract` does for the per-title tool).
         const titles = inputs.map((input) => input.text.replace(/^#\s+/, '').trim())

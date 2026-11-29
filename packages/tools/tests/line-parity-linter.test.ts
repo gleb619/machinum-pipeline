@@ -1,4 +1,4 @@
-import { getVariable } from '@mt/core'
+import { createExchange, getVariable, itemOf } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
@@ -140,7 +140,7 @@ describe('parityFeedback (measured feedback for retry prompts, T138)', () => {
 
   it('LineParityError carries the measured feedback', async () => {
     const run = createLineParityLinter().invoke(
-      { id: 'ex-test', variables: [], item: { en: EN, ru: EN }, meta: {} },
+      createExchange({ en: EN, ru: EN }, { id: 'ex-test', meta: {}, variables: [] }),
       {} as ToolContext,
     )
     await expect(run).rejects.toMatchObject({
@@ -155,7 +155,7 @@ describe('lineParityLinter tool', () => {
 
   it('writes the parity variable for a good pair', async () => {
     const out = await createLineParityLinter().invoke(
-      { id: 'ex-test', variables: [], item: { en: EN, ru: RU }, meta: {} },
+      createExchange({ en: EN, ru: RU }, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     expect(getVariable<{ ok: boolean }>(out, 'parity')?.ok).toBe(true)
@@ -163,7 +163,7 @@ describe('lineParityLinter tool', () => {
 
   it('throws a retryable LineParityError on hard errors', async () => {
     const run = createLineParityLinter().invoke(
-      { id: 'ex-test', variables: [], item: { en: EN, ru: 'Он' }, meta: {} },
+      createExchange({ en: EN, ru: 'Он' }, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     await expect(run).rejects.toBeInstanceOf(LineParityError)
@@ -172,7 +172,7 @@ describe('lineParityLinter tool', () => {
 
   it('reports without throwing when throwOnError is false', async () => {
     const out = await createLineParityLinter({ throwOnError: false }).invoke(
-      { id: 'ex-test', variables: [], item: { en: EN, ru: 'Он' }, meta: {} },
+      createExchange({ en: EN, ru: 'Он' }, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     expect(getVariable<{ ok: boolean }>(out, 'parity')?.ok).toBe(false)
@@ -182,12 +182,8 @@ describe('lineParityLinter tool', () => {
 describe('line parity escape hatch (T142)', () => {
   const ctx = {} as ToolContext
 
-  const makeEnv = (en: string, ru: string): Exchange<LineParityInput> => ({
-    id: 'ex-test',
-    variables: [],
-    item: { en, ru },
-    meta: {},
-  })
+  const makeEnv = (en: string, ru: string): Exchange<LineParityInput> =>
+    createExchange({ en, ru }, { id: 'ex-test', meta: {}, variables: [] })
 
   it('accepts a stable low-cyrillic failure on the second attempt', async () => {
     const en = '# Chapter 1\nAlpha Beta Gamma Delta Epsilon Zeta Eta Theta.'
@@ -214,7 +210,7 @@ describe('line parity escape hatch (T142)', () => {
     )
     const linter = createLineParityLinter({ escapeHatch: true })
     await expect(linter.invoke(env, ctx)).rejects.toBeInstanceOf(LineParityError)
-    env.item.ru = '# Глава 1\nAlpha Beta Gamma Delta.'
+    itemOf(env).ru = '# Глава 1\nAlpha Beta Gamma Delta.'
     await expect(linter.invoke(env, ctx)).rejects.toBeInstanceOf(LineParityError)
   })
 

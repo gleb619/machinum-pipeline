@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ToolContext } from '@mt/core'
+import { itemOf, toExchange } from '@mt/core'
 import { describe, expect, it, vi } from 'vitest'
 import { createPasteChapterTitle } from '../src/modification/paste-chapter-title.js'
 
@@ -48,7 +49,7 @@ describe('createPasteChapterTitle', () => {
     const ctx = testCtx()
     const tool = createPasteChapterTitle({ chaptersDir: dir })
     const out = await tool.invoke(env(3, 'Новое название'), ctx)
-    expect(out.item).toEqual({ chapterNum: 3, titleRu: 'Новое название' })
+    expect(itemOf(out)).toEqual({ chapterNum: 3, titleRu: 'Новое название' })
     const written = readFileSync(join(dir, 'ru', 'chapter3.md'), 'utf-8')
     expect(written).toContain('title: Новое название')
     expect(written).toMatch(/^# Новое название$/m)
@@ -78,7 +79,7 @@ describe('createPasteChapterTitle', () => {
     const tool = createPasteChapterTitle({ chaptersDir: dir })
     const input = { chapterNum: 4, titleRu: 'Заголовок' }
     const out = await tool.invoke(env(4, 'Заголовок'), ctx)
-    expect(out.item).toEqual(input)
+    expect(itemOf(out)).toEqual(input)
   })
 
   it('pastes every item of a batch', async () => {
@@ -87,16 +88,15 @@ describe('createPasteChapterTitle', () => {
     writeFileSync(join(dir, 'ru', 'chapter5.md'), RU_CHAPTER.replaceAll('number: 3', 'number: 5'))
     const tool = createPasteChapterTitle({ chaptersDir: dir, log: false })
     const out = await tool.invoke(
-      {
+      toExchange({
         id: 'ex-test',
-        variables: [],
         item: { chapterNum: 3, titleRu: 'Три' },
         items: [
           { chapterNum: 3, titleRu: 'Три' },
           { chapterNum: 5, titleRu: 'Пять' },
         ],
         meta: {},
-      },
+      }),
       ctx,
     )
     expect(out.items).toHaveLength(2)

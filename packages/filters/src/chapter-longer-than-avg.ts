@@ -6,6 +6,7 @@ import {
   thresholdOf,
 } from '@mt/common'
 import type { Exchange, FilterParams, FilterPredicate } from '@mt/core'
+import { itemOf } from '@mt/core'
 import { defineBuiltinFilter, numberParam } from './builtin.js'
 import type { BuiltinFilterDefinition } from './builtin.js'
 
@@ -34,7 +35,7 @@ function memberLength(member: unknown): number | undefined {
  * a plain envelope contributes its `item`. Non-text payloads contribute nothing.
  */
 function lengthsOf(env: Readonly<Exchange<unknown>>): number[] {
-  const members = env.items ?? [env.item]
+  const members = env.items ?? [itemOf(env)]
   const lengths: number[] = []
   for (const member of members) {
     const length = memberLength(member)
@@ -72,7 +73,7 @@ export const chapterLongerThanAvg: BuiltinFilterDefinition = defineBuiltinFilter
     for await (const env of input) lengths.push(...lengthsOf(env))
     const threshold = thresholdOf(meanLength(lengths), factor)
     return (ex) => {
-      const length = memberLength(ex.item)
+      const length = memberLength(itemOf(ex))
       return length !== undefined && exceedsThreshold(length, threshold)
     }
   },

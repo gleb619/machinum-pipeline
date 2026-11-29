@@ -1,5 +1,6 @@
 import { type Server, createServer } from 'node:http'
 import type { SourceContext } from '@mt/core'
+import { itemOf } from '@mt/core'
 import type { ParsedUri } from '@mt/core'
 import { describe, expect, it, vi } from 'vitest'
 import { createHttpSource } from '../../src/http-server.js'
@@ -72,8 +73,8 @@ describe('http-server — shared listener', () => {
     })
     expect(firstPost.status).toBe(200)
     expect(secondPost.status).toBe(200)
-    expect((await firstNext).value).toMatchObject({ item: { id: 1 } })
-    expect((await secondNext).value).toMatchObject({ item: { id: 2 } })
+    expect(itemOf((await firstNext).value)).toEqual({ id: 1 })
+    expect(itemOf((await secondNext).value)).toEqual({ id: 2 })
 
     // First lease was alone: unnamespaced health. Second lease is shared: namespaced health.
     expect((await fetch(`http://127.0.0.1:${port}/health`)).status).toBe(200)

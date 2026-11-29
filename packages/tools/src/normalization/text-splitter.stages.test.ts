@@ -1,4 +1,4 @@
-import { StageError, createExchange, getVariable } from '@mt/core'
+import { StageError, createExchange, getVariable, itemOf } from '@mt/core'
 import type {
   MetricsEvent,
   MetricsRecorder,
@@ -64,7 +64,7 @@ describe('token-splitter stage chain', () => {
     const splitter = createTokenSplitter({ strategy: wholeStrategy, maxTokens: limit })
 
     const result = await splitter.invoke(createExchange(sentenceRun()), ctx)
-    const chunks = result.item ?? []
+    const chunks = itemOf(result) ?? []
 
     expect(chunks.length).toBeGreaterThan(1)
     expect(getVariable(result, 'split')).toBe(true)
@@ -116,7 +116,7 @@ describe('series-split stage chain', () => {
 
     expect(events.map((event) => event.stagePath?.[1])).toEqual(PHASES)
     expect(getVariable(result, 'partCount')).toBe(4)
-    expect(result.item).toHaveLength(4)
+    expect(itemOf(result)).toHaveLength(4)
   })
 
   it('keeps every phase observable when the chapter stays whole', async () => {
@@ -127,7 +127,7 @@ describe('series-split stage chain', () => {
 
     expect(events.map((event) => event.stagePath?.[1])).toEqual(PHASES)
     expect(events.every((event) => event.outcome === 'ok')).toBe(true)
-    expect(result.item).toEqual([CHAPTER])
+    expect(itemOf(result)).toEqual([CHAPTER])
     expect(getVariable(result, 'series')).toBeUndefined()
   })
 

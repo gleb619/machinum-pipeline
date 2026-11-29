@@ -337,7 +337,13 @@ export abstract class RunnerTools extends RunnerNested {
           for (const [index, member] of items.entries()) {
             try {
               const decision = await evaluate(
-                { id: env.id, item: member, items, meta: env.meta, variables: env.variables },
+                toExchange({
+                  id: env.id,
+                  item: member,
+                  items,
+                  meta: env.meta,
+                  variables: env.variables,
+                }),
                 filterCtx,
                 prepared,
               )

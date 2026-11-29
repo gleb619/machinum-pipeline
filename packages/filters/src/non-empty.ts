@@ -1,4 +1,4 @@
-import { isEmptyValue } from '@mt/core'
+import { isEmptyValue, itemOf } from '@mt/core'
 import { defineBuiltinFilter } from './builtin.js'
 
 /**
@@ -12,5 +12,5 @@ export const nonEmpty = defineBuiltinFilter({
   name: 'non-empty',
   description: 'Keeps non-empty values (drops null, blank strings and empty arrays)',
   appliesTo: 'exchange',
-  when: (ex) => !isEmptyValue(ex.item),
+  when: (ex) => !isEmptyValue(itemOf(ex)),
 })

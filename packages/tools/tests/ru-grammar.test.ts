@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getVariable } from '@mt/core'
+import { createExchange, getVariable } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import { exchangeOf } from './exchange-helper.js'
@@ -267,7 +267,7 @@ describe('ruGrammarTool', () => {
 
       const tool = createRuGrammarTool({ glossaryFile: file, inferMissing: true })
       const out = await tool.invoke(
-        { id: 'ex-test', variables: [], item: 'Книги лежат на столе.', meta: {} },
+        createExchange('Книги лежат на столе.', { id: 'ex-test', meta: {}, variables: [] }),
         CTX,
       )
       expect(getVariable(out, 'ruGrammar')).toBeDefined()

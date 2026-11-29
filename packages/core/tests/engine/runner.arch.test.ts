@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { writeDeadLetter } from '../../src/engine/dead-letter.js'
 import { withRetry } from '../../src/engine/retry.js'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange } from '../../src/exchange.js'
 
 describe('UC-05/06/07 — Runner lifecycle (architectural)', () => {
   it('Runner exposes start() method', () => {
@@ -28,13 +29,10 @@ describe('UC-05/06/07 — Runner lifecycle (architectural)', () => {
 
 describe('UC-12/UC-13/UC-14 — Concurrency, Batching & Forking (architectural)', () => {
   it('Envelope supports items array for batched output', () => {
-    const env: import('../../src/types.js').Envelope = {
-      id: 'ex-test',
-      variables: [],
-      item: { x: 1 },
-      items: [{ x: 1 }, { x: 2 }],
-      meta: {},
-    }
+    const env: import('../../src/types.js').Envelope = createExchange(
+      { x: 1 },
+      { id: 'ex-test', meta: {}, variables: [], items: [{ x: 1 }, { x: 2 }] },
+    )
     expect(Array.isArray(env.items)).toBe(true)
     expect(env.items?.length).toBe(2)
   })

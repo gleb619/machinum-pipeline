@@ -1,4 +1,4 @@
-import { parseChunks } from '@mt/core'
+import { itemOf, parseChunks, toExchange } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import {
   createChapterPartSplitter,
@@ -88,16 +88,16 @@ describe('splitChapterFrontmatter', () => {
 describe('createChapterPartSplitter', () => {
   const invoke = (text: string, partChars: number, meta: Record<string, unknown> = {}) =>
     createChapterPartSplitter({ partChars }).invoke(
-      { id: 'ex-test', variables: [], item: text, meta },
+      toExchange({ id: 'ex-test', item: text, meta }),
       ctx,
     )
 
   it('fixates a split chapter into --- separated chunks and keeps the H1 on chunk 0', async () => {
     const md = CHAPTER(['alpha text', 'beta text', 'gamma text'])
     const out = await invoke(md, 25, { chapterNum: 7 })
-    const parts = parseChunks(out.item as string, '---')
+    const parts = parseChunks(itemOf(out) as string, '---')
     expect(parts.length).toBeGreaterThan(1)
-    expect(out.item).toContain('\n\n---\n\n')
+    expect(itemOf(out)).toContain('\n\n---\n\n')
     expect(parts[0]).toMatch(/^# Chapter 1: Start/)
     for (const part of parts.slice(1)) expect(part).not.toMatch(/^#/)
     expect(out.meta.chapterNum).toBe(7)
@@ -109,10 +109,10 @@ describe('createChapterPartSplitter', () => {
     const md = CHAPTER(['alpha text', 'beta text', 'gamma text'])
     const first = await invoke(md, 25, { chapterNum: 1 })
     const second = await createChapterPartSplitter({}).invoke(
-      { id: 'ex-test', variables: [], item: first.item as string, meta: first.meta },
+      toExchange({ id: 'ex-test', item: itemOf(first) as string, meta: first.meta }),
       ctx,
     )
-    expect(second.item).toBe(first.item)
+    expect(itemOf(second)).toBe(itemOf(first))
     expect(second.meta.chunkCount).toBe(first.meta.chunkCount)
   })
 
@@ -120,18 +120,18 @@ describe('createChapterPartSplitter', () => {
     const md = CHAPTER(['alpha text', 'beta text'])
     const first = await invoke(md, 10000, { chapterNum: 1 })
     expect(first.meta.chunkCount).toBe(1)
-    const fixated = `${first.item as string}\n\n---\n\nbeta text`
+    const fixated = `${itemOf(first) as string}\n\n---\n\nbeta text`
     const out = await invoke(fixated, 10, { chapterNum: 1 })
-    expect(out.item).toBe(fixated)
+    expect(itemOf(out)).toBe(fixated)
     expect(out.meta.chunkCount).toBe(2)
   })
 
   it('preserves frontmatter verbatim and never counts its --- as a chunk boundary', async () => {
     const md = `---\ntitle: Old\nnumber: 3\n---\n\n${CHAPTER(['tiny'])}`
     const out = await invoke(md, 10000, { chapterNum: 3 })
-    expect(out.item).toMatch(/^---\ntitle: Old\nnumber: 3\n---\n/)
+    expect(itemOf(out)).toMatch(/^---\ntitle: Old\nnumber: 3\n---\n/)
     expect(out.meta.chunkCount).toBe(1)
-    const { body } = splitChapterFrontmatter(out.item as string)
+    const { body } = splitChapterFrontmatter(itemOf(out) as string)
     expect(parseChunks(body, '---')).toHaveLength(1)
   })
 
@@ -139,7 +139,7 @@ describe('createChapterPartSplitter', () => {
     const md = CHAPTER(['tiny'])
     const out = await invoke(md, 10000, { chapterNum: 1 })
     expect(out.meta.chunkCount).toBe(1)
-    expect(out.item).not.toContain('\n\n---\n\n')
+    expect(itemOf(out)).not.toContain('\n\n---\n\n')
   })
 
   it('resolves partChars from translate.budget.* settings when the option is absent', async () => {
@@ -153,18 +153,18 @@ describe('createChapterPartSplitter', () => {
     })
     const md = CHAPTER(['alpha text', 'beta text', 'gamma text'])
     const out = await createChapterPartSplitter({}).invoke(
-      { id: 'ex-test', variables: [], item: md, meta: { chapterNum: 2 } },
+      toExchange({ id: 'ex-test', item: md, meta: { chapterNum: 2 } }),
       budgetCtx,
     )
     expect(out.meta.chunkCount).toBeGreaterThan(1)
-    expect(parseChunks(out.item as string, '---')).toHaveLength(out.meta.chunkCount as number)
+    expect(parseChunks(itemOf(out) as string, '---')).toHaveLength(out.meta.chunkCount as number)
   })
 
   it('throws on an invalid partChars', async () => {
     await expect(invoke('x', 0)).rejects.toThrow(/partChars/)
     await expect(
       createChapterPartSplitter({ partChars: 0 }).invoke(
-        { id: 'ex-test', variables: [], item: 'x', meta: {} },
+        toExchange({ id: 'ex-test', item: 'x', meta: {} }),
         ctx,
       ),
     ).rejects.toThrow(/partChars/)

@@ -1,4 +1,4 @@
-import { definePipeline, defineProcess, defineTool, getVariable, withItem } from '@mt/core'
+import { definePipeline, defineProcess, defineTool, getVariable, itemOf, withItem } from '@mt/core'
 import {
   type Glossary,
   type LlmRequest,
@@ -191,7 +191,7 @@ export const typoFixPipeline = definePipeline({ id: 'pipe09-typo-fix' })
       tool: 'typo-fix',
       llm: typoLlm,
       render: (env) => {
-        const text = String(env.item)
+        const text = String(itemOf(env))
         const left = TYPOS.filter((typo) => new RegExp(`\\b${typo}\\b`).test(text))
         return {
           output: text,
@@ -310,7 +310,7 @@ const statDictTranslateChild = definePipeline({ id: 'pipe09-stat-dict-translate-
       llm: dictLlm,
       filename: 'stat-dict-translate.md',
       render: (env) => {
-        const glossary = env.item as Glossary
+        const glossary = itemOf(env) as Glossary
         return {
           output: glossary.terms
             .map((term) => `${term.term}\t${term.type}\t${term.ru ?? '(empty)'}`)
@@ -336,7 +336,7 @@ export const proofreadPipeline = definePipeline({ id: 'pipe09-proofread' })
       tool: 'proofread',
       llm: proofLlm,
       render: (env) => ({
-        output: String(env.item),
+        output: String(itemOf(env)),
         info: getVariable(env, 'proofread') as ProofreadReport,
       }),
     }),

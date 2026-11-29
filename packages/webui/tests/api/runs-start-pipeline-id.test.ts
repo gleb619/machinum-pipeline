@@ -43,7 +43,10 @@ const tag = {
   version: '1',
   description: 'replaces the item',
   async invoke(ex) {
-    return { ...ex, item: 'paused-value' }
+    const variables = ex.variables.map((v) =>
+      v.name === 'item' && v.qualifier === 'new' ? { ...v, value: 'paused-value' } : v,
+    )
+    return { ...ex, item: 'paused-value', variables }
   },
 }
 

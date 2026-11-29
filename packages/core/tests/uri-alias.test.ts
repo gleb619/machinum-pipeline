@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createExchange } from '../src/exchange.js'
 import type { Source, Target } from '../src/types.js'
 import type { Settings } from '../src/types.js'
 import { MAX_URI_ALIAS_DEPTH, UriRegistry } from '../src/uri.js'
@@ -9,7 +10,7 @@ function makeRegistry(): UriRegistry {
     uri: uri.raw,
     lifestyle: 'resumable',
     async *start() {
-      yield { item: uri.raw, meta: {} }
+      yield createExchange(uri.raw, { meta: {} })
     },
   })
   const targetFactory = (uri: { raw: string }): Target<unknown> => ({

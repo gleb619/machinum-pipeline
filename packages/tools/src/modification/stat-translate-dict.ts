@@ -1,4 +1,4 @@
-import { annotate, category, defineTool, tool } from '@mt/core'
+import { annotate, category, defineTool, itemOf, tool } from '@mt/core'
 import type { ComposableTool, Envelope, Tool } from '@mt/core'
 import { z } from 'zod'
 import { atomicWriteFile, ensureParentDir } from '../core/fs-write.js'
@@ -172,7 +172,7 @@ function buildEmit(
             'stat-translate-dict: outFile is not supported when the input is a batched array of glossaries',
           )
         }
-        const glossary = out.item
+        const glossary = itemOf(out)
         await ensureParentDir(options.outFile)
         await atomicWriteFile(options.outFile, JSON.stringify(glossary, null, 2))
       }

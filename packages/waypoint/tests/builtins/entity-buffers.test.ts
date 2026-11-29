@@ -2,7 +2,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BufferWriter, Envelope, ExchangeInput, GlobalContext, SourceContext } from '@mt/core'
-import { Runner, createExchange, definePipeline, registry, toExchange } from '@mt/core'
+import { Runner, createExchange, definePipeline, itemOf, registry, toExchange } from '@mt/core'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   ENTITY_BUFFER_SCHEMES,
@@ -23,7 +23,7 @@ async function collect<T>(iterable: AsyncIterable<ExchangeInput<T>>): Promise<En
 
 async function read<T>(uri: string): Promise<T[]> {
   const source = registry.resolveSource<T>(uri)
-  return (await collect(source.start(ctx))).map((env) => env.item)
+  return (await collect(source.start(ctx))).map((env) => itemOf(env))
 }
 
 function writer(scheme: (typeof ENTITY_BUFFER_SCHEMES)[number], namespace: string): BufferWriter {
@@ -51,7 +51,7 @@ registry.registerSource('entity-buffers-source', (uri) => ({
 const testSplitter = {
   name: 'entity-buffers-test-splitter',
   split(env: Envelope<unknown>) {
-    return [`${env.item}-a`, `${env.item}-b`]
+    return [`${itemOf(env)}-a`, `${itemOf(env)}-b`]
   },
 }
 registry.registerSplitter('chunks', testSplitter)
@@ -152,10 +152,7 @@ describe('entity buffer schemes', () => {
       fragment: '',
     })
     await ephemeral.open({} as never)
-    await ephemeral.write(
-      { id: 'e1', item: 'ephemeral-word', meta: {}, variables: [] },
-      {} as never,
-    )
+    await ephemeral.write(toExchange({ id: 'e1', item: 'ephemeral-word', meta: {} }), {} as never)
     await ephemeral.close({} as never)
 
     expect(await read('paragraphs://isolated')).toEqual([])

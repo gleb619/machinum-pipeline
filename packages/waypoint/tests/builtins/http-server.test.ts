@@ -1,6 +1,8 @@
 import { type Server, createServer } from 'node:http'
 import type { Envelope, RunEventListener, SourceContext } from '@mt/core'
 import type { ParsedUri } from '@mt/core'
+import { createExchange } from '@mt/core'
+import { itemOf } from '@mt/core'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createHttpSource } from '../../src/http-server.js'
 
@@ -82,7 +84,7 @@ describe('http-server', () => {
     // Read yielded envelope
     const result = await nextPromise
     expect(result.done).toBe(false)
-    expect((result.value as Envelope<unknown>).item).toEqual({ message: 'hello' })
+    expect(itemOf(result.value as Envelope<unknown>)).toEqual({ message: 'hello' })
 
     // Cleanup
     await iterator.return?.()
@@ -121,9 +123,9 @@ describe('http-server', () => {
     }
 
     expect(envelopes).toHaveLength(3)
-    expect((envelopes[0] as Envelope<unknown>).item).toEqual({ id: 1 })
-    expect((envelopes[1] as Envelope<unknown>).item).toEqual({ id: 2 })
-    expect((envelopes[2] as Envelope<unknown>).item).toEqual({ id: 3 })
+    expect(itemOf(envelopes[0] as Envelope<unknown>)).toEqual({ id: 1 })
+    expect(itemOf(envelopes[1] as Envelope<unknown>)).toEqual({ id: 2 })
+    expect(itemOf(envelopes[2] as Envelope<unknown>)).toEqual({ id: 3 })
 
     await iterator.return?.()
   })
@@ -248,7 +250,7 @@ describe('http-server — /events fan-out', () => {
       method: 'POST',
       body: JSON.stringify({ id: 1 }),
     })
-    expect((await first).value).toMatchObject({ item: { id: 1 }, meta: {}, variables: [] })
+    expect(itemOf((await first).value)).toEqual({ id: 1 })
 
     // Consumer is not reading now, so these two land in the pipeline buffer
     for (const id of [2, 3]) {
@@ -268,10 +270,10 @@ describe('http-server — /events fan-out', () => {
 
     // Buffering must survive the subscription — the pipeline still owns those envelopes
     const second = await mustResolve(iterator.next(), 3000)
-    expect((second as { value: Envelope<unknown> }).value.item).toEqual({ id: 2 })
+    expect(itemOf((second as { value: Envelope<unknown> }).value)).toEqual({ id: 2 })
 
     const third = await mustResolve(iterator.next(), 3000)
-    expect((third as { value: Envelope<unknown> }).value.item).toEqual({ id: 3 })
+    expect(itemOf((third as { value: Envelope<unknown> }).value)).toEqual({ id: 3 })
 
     await sse.cancel()
     await iterator.return?.()
@@ -305,13 +307,13 @@ describe('http-server — /events fan-out', () => {
     await vi.waitFor(
       () => {
         expect(sse.body).toMatch(
-          /data: \{"id":"http-\d+","item":\{"id":42\},"meta":\{\},"variables":\[\]\}\n\n/,
+          /data: \{"id":"http-\d+","meta":\{\},"variables":\[.*"value":\{"id":42\}.*\]\}\n\n/,
         )
       },
       { timeout: 3000, interval: 20 },
     )
 
-    expect((await first).value).toMatchObject({ item: { id: 42 }, meta: {}, variables: [] })
+    expect(itemOf((await first).value)).toEqual({ id: 42 })
 
     await sse.cancel()
     await iterator.return?.()
@@ -562,8 +564,8 @@ describe('http-server — ingest limits', () => {
     // Backpressure must not corrupt what is already buffered
     const second = await iterator.next()
     const third = await iterator.next()
-    expect((second.value as Envelope<unknown>).item).toEqual({ id: 1 })
-    expect((third.value as Envelope<unknown>).item).toEqual({ id: 2 })
+    expect(itemOf(second.value as Envelope<unknown>)).toEqual({ id: 1 })
+    expect(itemOf(third.value as Envelope<unknown>)).toEqual({ id: 2 })
 
     await iterator.return?.()
   })

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { writeDeadLetter } from '../../src/engine/dead-letter.js'
-import { fromPersisted, variable } from '../../src/exchange.js'
+import { createExchange, fromPersisted, itemOf, variable } from '../../src/exchange.js'
 import { Store } from '../../src/store.js'
 import type { DeadLetterEntry } from '../../src/types.js'
 
@@ -21,7 +21,7 @@ describe('UC-18 — Dead-letter queue (architectural)', () => {
       stepId: 'tool-test-123',
     }
     expect(typeof entry.timestamp).toBe('string')
-    expect(fromPersisted(entry.envelope).item).toEqual({ test: true })
+    expect(itemOf(fromPersisted(entry.envelope))).toEqual({ test: true })
     expect(entry.error.message).toBe('test error')
     expect(entry.error.name).toBe('Error')
     expect(entry.stepId).toBe('tool-test-123')
@@ -35,7 +35,7 @@ describe('UC-18 — Dead-letter queue (architectural)', () => {
     await writeDeadLetter(
       store,
       runId,
-      { id: 'ex-test', variables: [], item: { bad: true }, meta: {} },
+      createExchange({ bad: true }, { id: 'ex-test', meta: {}, variables: [] }),
       new Error('simulated failure'),
       'tool-foo-1',
     )

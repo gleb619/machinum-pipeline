@@ -2,7 +2,7 @@ import { readFile, readdir, rm } from 'node:fs/promises'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getVariable } from '@mt/core'
+import { createExchange, getVariable, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
@@ -149,10 +149,10 @@ describe('buildStatFreqReport', () => {
 describe('statFreq tool', () => {
   it('stores the report in meta and keeps the item untouched', async () => {
     const out = await statFreq.invoke(
-      { id: 'ex-test', variables: [], item: EN, meta: { chapterId: 'c1' } },
+      createExchange(EN, { id: 'ex-test', meta: { chapterId: 'c1' }, variables: [] }),
       CTX,
     )
-    expect(out.item).toBe(EN)
+    expect(itemOf(out)).toBe(EN)
     expect(out.meta.chapterId).toBe('c1')
     const report = getVariable(out, 'statFreq') as StatFreqReport
     expect(report.totalWords).toBe(15)
@@ -161,7 +161,7 @@ describe('statFreq tool', () => {
   it('aggregates a batched corpus and keeps the cardinality', async () => {
     const items = [EN, RU]
     const out = await statFreq.invoke(
-      { id: 'ex-test', variables: [], item: items, items, meta: {} },
+      createExchange(items, { id: 'ex-test', meta: {}, variables: [], items }),
       CTX,
     )
     expect(out.items).toEqual(items)
@@ -175,7 +175,10 @@ describe('statFreq tool', () => {
     try {
       const outFile = join(dir, 'nested', 'stat.json')
       const tool = defineStatFreq({ outFile })
-      const out = await tool.invoke({ id: 'ex-test', variables: [], item: EN, meta: {} }, CTX)
+      const out = await tool.invoke(
+        createExchange(EN, { id: 'ex-test', meta: {}, variables: [] }),
+        CTX,
+      )
       const written = JSON.parse(await readFile(outFile, 'utf-8'))
       expect(written).toEqual(getVariable(out, 'statFreq'))
       const entries = await readdir(join(dir, 'nested'))

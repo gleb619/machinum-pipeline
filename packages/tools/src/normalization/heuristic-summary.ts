@@ -1,4 +1,4 @@
-import { category, defineTool, itemArg, setVariables, tool, variableArg } from '@mt/core'
+import { category, defineTool, itemArg, itemOf, setVariables, tool, variableArg } from '@mt/core'
 import type { Exchange } from '@mt/core'
 import { MIN_SENTENCE_WORDS, SUMMARY_SENTENCE_COUNT } from '@mt/core'
 
@@ -72,7 +72,7 @@ export function chapterTitle(md: string): string {
 }
 
 /**
- * Tool: heuristic (no LLM) summary of `env.item` / `env.items`. Same meta contract as
+ * Tool: heuristic (no LLM) summary of `itemOf(env)` / `env.items`. Same meta contract as
  * `summaryTool`: variables `summary`, `summaryByItem`; also `heuristicSummaryByItem`
  * so an LLM step can fall back to it.
  */
@@ -114,7 +114,7 @@ export function createHeuristicSummaryTool(options: HeuristicSummaryOptions = {}
       category(['extractor', 'analyzer']),
     ],
     async invoke(env: Exchange<string | string[]>): Promise<Exchange<string | string[]>> {
-      const inputs = (env.items ?? [env.item]).flat()
+      const inputs = (env.items ?? [itemOf(env)]).flat()
       const summaries = inputs.map((t) => summarizeHeuristic(t, options))
       return setVariables(env, {
         summary: summaries[0] ?? '',

@@ -7,6 +7,7 @@ import {
   defineTool,
   getVariable,
   itemArg,
+  itemOf,
   metaArg,
   tool,
   variableArg,
@@ -349,11 +350,12 @@ export const schemaDocBuild = defineTool<unknown, string>({
     const schema = getVariable<string>(env, 'schema')
     const wordCount = getVariable<number>(env, 'wordCount') || 0
     const tokenCount = getVariable<number>(env, 'tokenCount') || 0
+    const payload = itemOf(env)
     const charLength =
-      getVariable<number>(env, 'charLength') || (typeof env.item === 'string' ? env.item.length : 0)
+      getVariable<number>(env, 'charLength') || (typeof payload === 'string' ? payload.length : 0)
 
     const doc: SchemaDocEnvelope = {
-      title: extractTitleFromInput(env.item, chapterNum),
+      title: extractTitleFromInput(payload, chapterNum),
       metadata: { chapter: chapterNum, wordCount, tokenCount, charLength },
       summary,
       entities,

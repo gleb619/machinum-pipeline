@@ -2,6 +2,7 @@ import {
   category,
   defineTool,
   itemArg,
+  itemOf,
   metaArg,
   setVariable,
   tool,
@@ -395,7 +396,7 @@ export function createRuGrammarTool(options: RuGrammarToolOptions = {}) {
       category(['extractor', 'validator']),
     ],
     async invoke(env: Exchange<string | string[]>): Promise<Exchange<string | string[]>> {
-      const inputs = (env.items ?? [env.item]).flat()
+      const inputs = (env.items ?? [itemOf(env)]).flat()
       const text = inputs.join('\n')
       const metaGlossary = exField<Glossary>(env, 'glossary')
       let glossary = metaGlossary

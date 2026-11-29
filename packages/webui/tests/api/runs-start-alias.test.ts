@@ -51,7 +51,9 @@ describe('POST /api/runs/start resolves mt.json URI aliases', () => {
       type: 'tap',
       config: {
         fn: async (env) => {
-          globalThis['__MT_ALIAS_ITEM__'] = env.item
+          globalThis['__MT_ALIAS_ITEM__'] = env.variables.find(
+            (v) => v.name === 'item' && v.qualifier === 'new',
+          )?.value
         },
       },
     },

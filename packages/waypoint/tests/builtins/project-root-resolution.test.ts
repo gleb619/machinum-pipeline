@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Exchange, ExchangeMeta, ParsedUri, SourceContext, TargetContext } from '@mt/core'
+import { itemOf, toExchange } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createChapterInputSource } from '../../src/chapter-input.js'
 import { createChapterOutputTarget } from '../../src/chapter-output.js'
@@ -13,7 +14,7 @@ let exchangeSeq = 0
 /** Build a full Exchange literal from the loose `{ item, meta }` shape Sources/Targets read. */
 function exchange<T>(input: { item: T; meta?: ExchangeMeta }): Exchange<T> {
   exchangeSeq += 1
-  return { id: `e${exchangeSeq}`, item: input.item, meta: input.meta ?? {}, variables: [] }
+  return toExchange({ id: `e${exchangeSeq}`, item: input.item, meta: input.meta ?? {} })
 }
 
 /**
@@ -61,7 +62,7 @@ describe('waypoint paths resolve against project.root, not process.cwd()', () =>
 
     const out: unknown[] = []
     for await (const env of createJsonlSource<string>(uri('jsonl', 'in.jsonl')).start(ctx())) {
-      out.push(env.item)
+      out.push(itemOf(toExchange(env)))
     }
 
     expect(out).toEqual(['a', 'b'])
@@ -87,7 +88,7 @@ describe('waypoint paths resolve against project.root, not process.cwd()', () =>
 
     const out: unknown[] = []
     for await (const env of createJsonlSource<string>(uri('jsonl', 'data/*.jsonl')).start(ctx())) {
-      out.push(env.item)
+      out.push(itemOf(toExchange(env)))
     }
 
     expect(out).toEqual(['a'])
@@ -112,7 +113,7 @@ describe('waypoint paths resolve against project.root, not process.cwd()', () =>
     for await (const env of createChapterInputSource<string>(uri('chapter', 'chapters')).start(
       ctx(),
     )) {
-      out.push(env.item)
+      out.push(itemOf(toExchange(env)))
     }
 
     expect(out).toEqual(['# Ch 1'])
@@ -141,7 +142,7 @@ describe('waypoint paths resolve against project.root, not process.cwd()', () =>
     for await (const env of createSchemaDocSource(uri('schema-doc', 'chapter1.schema.md')).start(
       ctx(),
     )) {
-      out.push(env.item)
+      out.push(itemOf(toExchange(env)))
     }
 
     expect(out).toHaveLength(1)

@@ -1,4 +1,4 @@
-import { resolveFilter, toExchange } from '@mt/core'
+import { itemOf, resolveFilter, toExchange } from '@mt/core'
 import type { Exchange, FilterContext, FilterParams } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import '../src/index.js'
@@ -18,7 +18,7 @@ async function filterStream(
   const calls: unknown[] = []
   const input = (async function* () {
     for (const env of envelopes) {
-      calls.push(env.item)
+      calls.push(itemOf(env))
       yield env
     }
   })()
@@ -137,7 +137,7 @@ describe('filter://chapter-longer-than-avg', () => {
       items: [chapter(10), chapter(10), chapter(10), chapter(90)],
     })
     const { state } = await filterStream('filter://chapter-longer-than-avg', [pkg])
-    expect(state).toEqual([pkg.item])
+    expect(state).toEqual([itemOf(pkg)])
   })
 
   it('treats an empty or text-free segment as threshold 0', async () => {

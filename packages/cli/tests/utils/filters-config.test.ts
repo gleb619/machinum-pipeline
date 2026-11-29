@@ -5,10 +5,12 @@ import {
   Runner,
   defineFilter,
   filters,
+  itemOf,
   readMtConfig,
   registry,
   resetFilterRegistry,
   resolveFilter,
+  toExchange,
   tryResolveFilter,
 } from '@mt/core'
 import type { Envelope, Filter, GlobalContext, ParsedUri, Pipeline } from '@mt/core'
@@ -65,7 +67,7 @@ registry.registerTarget('cfg-filter-target', (uri: ParsedUri) => ({
     moduleRunWritten.length = 0
   },
   async write(env: Envelope<unknown>) {
-    moduleRunWritten.push(String(env.item))
+    moduleRunWritten.push(String(itemOf(env)))
   },
   async close() {},
 }))
@@ -288,7 +290,7 @@ describe('loadConfiguredFilters', () => {
   it('loads a module exporting a bare predicate', async () => {
     await writeFile(
       join(root, 'non-trivial.mjs'),
-      'export default (ex) => typeof ex.item === "string" && ex.item.length > 3\n',
+      "export default (ex) => { const v = (ex.variables ?? []).filter((x) => x.name === 'item' && x.qualifier === 'new').at(-1)?.value; return typeof v === \"string\" && v.length > 3 }\n",
       'utf-8',
     )
     await writeConfig(root, { 'non-trivial': { kind: 'module', from: './non-trivial.mjs' } })
@@ -300,7 +302,7 @@ describe('loadConfiguredFilters', () => {
     const filter = resolved.filter
     if (!('when' in filter)) throw new Error('expected a stateless filter')
     const keep = (item: string) =>
-      filter.when({ id: 'x', item, meta: {}, variables: [] }, resolved.params, {} as never)
+      filter.when(toExchange({ id: 'x', item, meta: {} }), resolved.params, {} as never)
     expect(keep('long enough')).toBe(true)
     expect(keep('no')).toBe(false)
   })
@@ -308,7 +310,7 @@ describe('loadConfiguredFilters', () => {
   it('runs a module-kind filter end to end in a pipeline', async () => {
     await writeFile(
       join(root, 'long-enough.mjs'),
-      'export default (ex) => typeof ex.item === "string" && ex.item.length > 3\n',
+      "export default (ex) => { const v = (ex.variables ?? []).filter((x) => x.name === 'item' && x.qualifier === 'new').at(-1)?.value; return typeof v === \"string\" && v.length > 3 }\n",
       'utf-8',
     )
     await writeConfig(root, { 'long-enough': { kind: 'module', from: './long-enough.mjs' } })

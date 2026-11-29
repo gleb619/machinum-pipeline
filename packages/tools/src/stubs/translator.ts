@@ -1,4 +1,4 @@
-import { category, defineTool, setVariable, tool, withItem, withMeta } from '@mt/core'
+import { category, defineTool, itemOf, setVariable, tool, withItem, withMeta } from '@mt/core'
 
 /**
  * Stub translation tool for dry runs.
@@ -18,7 +18,7 @@ export const stubTranslator = defineTool<string, string>({
     category(['stub']),
   ],
   invoke: async (env, _ctx) => {
-    const text = env.item as string
+    const text = itemOf(env) as string
     const translated = text
       .split('\n\n')
       .map((p) => `[ru]${p}[/ru]`)

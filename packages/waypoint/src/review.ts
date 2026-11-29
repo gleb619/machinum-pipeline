@@ -1,6 +1,6 @@
 import type { ParsedUri } from '@mt/core'
 import type { Exchange, Target, TargetContext } from '@mt/core'
-import { atomicWriteFile, category, useCase } from '@mt/core'
+import { atomicWriteFile, category, itemOf, useCase } from '@mt/core'
 import { exchangeField } from './fields.js'
 import { registerWaypointPair } from './registration.js'
 import { resolveUriInContext } from './settings.js'
@@ -37,16 +37,16 @@ function isGlossary(value: unknown): value is ReviewGlossary {
 function glossaryOf<T>(env: Exchange<T>): ReviewGlossary | undefined {
   const fromMeta = exchangeField<unknown>(env, 'glossary')
   if (isGlossary(fromMeta)) return fromMeta
-  if (typeof env.item === 'string') {
+  const payload = itemOf(env) as unknown
+  if (typeof payload === 'string') {
     try {
-      const parsed: unknown = JSON.parse(env.item)
+      const parsed: unknown = JSON.parse(payload)
       if (isGlossary(parsed)) return parsed
     } catch {
       // Not JSON — fall through to the error below.
     }
   }
-  if (isGlossary(env.item)) return env.item
-  return undefined
+  return isGlossary(payload) ? payload : undefined
 }
 
 function escapeCell(value: string): string {

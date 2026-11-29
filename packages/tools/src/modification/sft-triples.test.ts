@@ -1,4 +1,4 @@
-import { createExchange } from '@mt/core'
+import { createExchange, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import { buildSftTriples, isPromptEcho, sftTriples } from './sft-triples.js'
@@ -152,7 +152,7 @@ describe('sftTriples tool', () => {
     const out = await sftTriples.invoke(createExchange(jsonl), ctx)
 
     expect(out.meta).toMatchObject({ recordsIn: 2, recordsOut: 1, dropped: { 'prompt-echo': 1 } })
-    expect(lines(out.item)).toHaveLength(1)
+    expect(lines(itemOf(out))).toHaveLength(1)
   })
 
   it('rejects a non-string item with an actionable message', async () => {

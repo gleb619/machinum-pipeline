@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Exchange, ParsedUri, Target, TargetContext } from '@mt/core'
-import { atomicWriteFile, category, useCase } from '@mt/core'
+import { atomicWriteFile, category, itemOf, useCase } from '@mt/core'
 import { exchangeField } from './fields.js'
 import { registerWaypointPair } from './registration.js'
 import { resolveUriInContext } from './settings.js'
@@ -48,7 +48,7 @@ export function createBookTarget<T>(uri: ParsedUri): Target<T> {
 
       // Validate everything before the first write: a rejected envelope must not
       // leave a half-written book behind.
-      const markdown = env.item
+      const markdown = itemOf(env)
       if (typeof markdown !== 'string') {
         throw new Error(
           `book:// target '${uri.raw}' expects the book markdown as item, got ${typeof markdown}.`,

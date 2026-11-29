@@ -1,5 +1,13 @@
 import { readFileSync } from 'node:fs'
-import { annotate, annotationsOf, toExchange, useCase, variable, withVariable } from '@mt/core'
+import {
+  annotate,
+  annotationsOf,
+  itemOf,
+  toExchange,
+  useCase,
+  variable,
+  withVariable,
+} from '@mt/core'
 import type { Exchange, ExchangeInput, ExchangeMeta, Tool, ToolArg } from '@mt/core'
 import { findTool, listToolMatches } from '../utils/find-tool.js'
 import type { ToolMatch } from '../utils/find-tool.js'
@@ -408,11 +416,12 @@ async function callCommand(args: string[]): Promise<void> {
       console.log(JSON.stringify(output, null, 2))
       return
     }
-    if (typeof output.item === 'string') {
-      console.log(output.item)
+    const payload = itemOf(output)
+    if (typeof payload === 'string') {
+      console.log(payload)
       return
     }
-    console.log(JSON.stringify(output.item ?? null, null, 2))
+    console.log(JSON.stringify(payload ?? null, null, 2))
   } catch (error) {
     console.error(
       `Error: tool '${tool.name}' failed: ${error instanceof Error ? error.message : String(error)}`,

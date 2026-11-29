@@ -1,4 +1,12 @@
-import { type BusEvent, annotate, definePipeline, defineProcess, log, useCase } from '@mt/core'
+import {
+  type BusEvent,
+  annotate,
+  definePipeline,
+  defineProcess,
+  itemOf,
+  log,
+  useCase,
+} from '@mt/core'
 import { createWaitForFile } from '@mt/tools'
 import '@mt/waypoint'
 
@@ -39,7 +47,7 @@ export const stopResumePipeline = annotate(
   definePipeline({ id: 'pipe06-stop-resume' })
     .from('range://1..5')
     .use(waitForLatch)
-    .tap((env) => log.info('stop-resume item', { item: env.item }))
+    .tap((env) => log.info('stop-resume item', { item: itemOf(env) }))
     .to('jsonl://./jsonl/stop-resume.jsonl'),
   useCase('UC007', { name: 'Pause a running Run' }),
 )
@@ -54,7 +62,7 @@ export const stopResumePipeline = annotate(
 const lifecycleLogger = definePipeline({ id: 'pipe06-lifecycle-logger' })
   .from('events://pipe06?only=started,step-done,paused,resumed,done,failed')
   .tap((env) => {
-    const event = env.item as BusEvent
+    const event = itemOf(env) as BusEvent
     log.info(`[lifecycle] ${event.type}`, {
       event: event.type,
       runId: event.runId,

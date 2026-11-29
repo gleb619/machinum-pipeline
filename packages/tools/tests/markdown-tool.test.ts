@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getVariable } from '@mt/core'
+import { createExchange, getVariable, itemOf } from '@mt/core'
 
 import { describe, expect, it } from 'vitest'
 
@@ -137,30 +137,30 @@ describe('markdown tools', () => {
 
   it('markdownStatsTool should return stats alongside text', async () => {
     const env = await markdownStatsTool.invoke(
-      { id: 'ex-test', variables: [], item: '# Hi\n\nbody', meta: {} },
+      createExchange('# Hi\n\nbody', { id: 'ex-test', meta: {}, variables: [] }),
       {} as never,
     )
-    expect(env.item.text).toBe('# Hi\n\nbody')
-    expect(env.item.stats.title).toBe('Hi')
+    expect(itemOf(env).text).toBe('# Hi\n\nbody')
+    expect(itemOf(env).stats.title).toBe('Hi')
     expect(getVariable(env, 'markdownStats')).toBe(true)
   })
 
   it('markdownOutlineTool should return outline alongside text', async () => {
     const env = await markdownOutlineTool.invoke(
-      { id: 'ex-test', variables: [], item: '# Hi', meta: {} },
+      createExchange('# Hi', { id: 'ex-test', meta: {}, variables: [] }),
       {} as never,
     )
-    expect(env.item.outline).toHaveLength(1)
+    expect(itemOf(env).outline).toHaveLength(1)
     expect(getVariable(env, 'markdownOutline')).toBe(true)
   })
 
   it('markdownStripFrontmatter should rewrite item text', async () => {
     const env = await markdownStripFrontmatter.invoke(
-      { id: 'ex-test', variables: [], item: SAMPLE, meta: {} },
+      createExchange(SAMPLE, { id: 'ex-test', meta: {}, variables: [] }),
       {} as never,
     )
-    expect(env.item.stripped).toBe(true)
-    expect(env.item.text.startsWith('---')).toBe(false)
+    expect(itemOf(env).stripped).toBe(true)
+    expect(itemOf(env).text.startsWith('---')).toBe(false)
     expect(getVariable(env, 'markdownFrontmatterStripped')).toBe(true)
   })
 })

@@ -6,6 +6,7 @@ import {
   defineStage,
   defineTool,
   itemArg,
+  itemOf,
   setVariable,
   tool,
   variableArg,
@@ -184,7 +185,7 @@ function toChapterDoc(raw: unknown): ChapterDoc | undefined {
 
 /** Read chapters and the optional book title out of the exchange item. */
 function readInput(env: Exchange<BookCompilerInput>): { chapters: ChapterDoc[]; title?: string } {
-  const item = env.item as unknown
+  const item = itemOf(env) as unknown
   const title = isRecord(item) && typeof item.title === 'string' ? item.title : undefined
   const raw = isRecord(item) && 'chapters' in item ? item.chapters : item
   const list = Array.isArray(raw) ? raw : [raw]
@@ -370,8 +371,8 @@ const bookTocStage = defineStage(
 const bookFindingsStage = defineStage('validate', (env: Exchange<BookDoc>) => ({
   env,
   doc: {
-    ...env.item,
-    warnings: [...env.item.warnings, ...validateChapters(env.item.chapters)],
+    ...itemOf(env),
+    warnings: [...itemOf(env).warnings, ...validateChapters(itemOf(env).chapters)],
   },
 }))
 
@@ -472,7 +473,7 @@ export const bookCompilerEmit = defineTool<BookDoc, string>({
     category(['serializer']),
   ],
   async invoke(env: Exchange<BookDoc>, _ctx: ToolContext): Promise<Exchange<string>> {
-    return withItem(env, renderBook(env.item))
+    return withItem(env, renderBook(itemOf(env)))
   },
 })
 

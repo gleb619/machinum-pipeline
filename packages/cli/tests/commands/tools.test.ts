@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { itemOf, withItem } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toolsCommand } from '../../src/commands/tools.js'
 
@@ -29,7 +30,7 @@ vi.mock('@mt/tools', async () => {
       category(['stub']),
     ],
     async invoke(env) {
-      return { ...env, item: `builtin:${String(env.item)}` }
+      return withItem(env, `builtin:${String(itemOf(env))}`)
     },
   })
   const builtinOnlyTool = defineTool({
@@ -53,23 +54,19 @@ vi.mock('@mt/tools', async () => {
     ],
     annotations: [tool('TL998', { name: 'builtin-only', description: 'Built-in only (fixture).' })],
     async invoke(env) {
-      return { ...env, item: `builtin:${String(env.item)}` }
+      return withItem(env, `builtin:${String(itemOf(env))}`)
     },
   })
   return { builtinTool, builtinOnlyTool }
 })
 
 const ECHO_PIPELINE = `
+import { itemOf, withItem } from '@mt/core'
 const echo = {
   name: 'echo',
   version: '1.0.0',
   description: 'Echo fixture tool',
-  invoke: async (env) => ({
-    id: env.id,
-    item: 'echo:' + env.item,
-    meta: env.meta,
-    variables: env.variables,
-  }),
+  invoke: async (env) => withItem(env, 'echo:' + itemOf(env)),
 }
 export default {
   id: 'fixture-pipeline',
@@ -84,11 +81,12 @@ export default {
 
 /** Uses the same tool name as the built-in fixture — the catalogue must not duplicate it. */
 const REUSE_PIPELINE = `
+import { itemOf, withItem } from '@mt/core'
 const reuse = {
   name: 'builtin-echo',
   version: '1.0.0',
   description: 'Pipeline-local tool with a built-in name',
-  invoke: async (env) => ({ ...env, item: 'pipeline:' + env.item }),
+  invoke: async (env) => withItem(env, 'pipeline:' + itemOf(env)),
 }
 export default {
   id: 'reuse-pipeline',
@@ -258,8 +256,11 @@ describe('toolsCommand', () => {
     it('passes --meta to the tool', async () => {
       await toolsCommand(['call', 'echo', '--item', 'x', '--meta', '{"chapterId":"c1"}', '--json'])
 
-      const doc = JSON.parse(stdout()) as { item: string; meta: Record<string, unknown> }
-      expect(doc.item).toBe('echo:x')
+      const doc = JSON.parse(stdout()) as {
+        meta: Record<string, unknown>
+        variables: { name: string; value: unknown }[]
+      }
+      expect(doc.variables.filter((entry) => entry.name === 'item').at(-1)?.value).toBe('echo:x')
       expect(doc.meta.chapterId).toBe('c1')
     })
 
@@ -286,9 +287,10 @@ describe('toolsCommand', () => {
     it('prints the full exchange with --json', async () => {
       await toolsCommand(['call', 'echo', '--item', 'hello', '--json'])
 
-      const doc = JSON.parse(stdout()) as { item: string; variables: { name: string }[] }
-      expect(doc.item).toBe('echo:hello')
-      expect(doc.variables.some((entry) => entry.name === 'item')).toBe(true)
+      const doc = JSON.parse(stdout()) as { variables: { name: string; value: unknown }[] }
+      expect(doc.variables.filter((entry) => entry.name === 'item').at(-1)?.value).toBe(
+        'echo:hello',
+      )
     })
 
     it('exits 1 and lists the available tools for an unknown tool', async () => {

@@ -3,6 +3,7 @@ import {
   defineStage,
   defineTool,
   itemArg,
+  itemOf,
   metaArg,
   setVariables,
   tool,
@@ -178,7 +179,7 @@ export function createChunkClean(options: ChunkCleanOptions = {}) {
         env.id,
         ...stages,
       )
-      return chain({ env, text: env.item }, ctx)
+      return chain({ env, text: itemOf(env) }, ctx)
     },
   })
 }
@@ -262,7 +263,7 @@ export function createChunkSplit(options: ChunkSplitOptions = {}) {
         env.id,
         ...stages,
       )
-      return chain({ env, text: env.item }, ctx)
+      return chain({ env, text: itemOf(env) }, ctx)
     },
   })
 }

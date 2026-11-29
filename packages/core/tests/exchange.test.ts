@@ -33,7 +33,7 @@ describe('exchange', () => {
     const ex = createExchange('a')
     expect(ex.id).toMatch(/^ex-/)
     expect(ex.meta).toEqual({})
-    expect(ex.item).toBe('a')
+    expect(itemOf(ex)).toBe('a')
     expect(ex.variables.map((v) => [v.name, v.value])).toEqual([['item', 'a']])
   })
 
@@ -140,7 +140,7 @@ describe('exchange', () => {
     )
     const out = withItem(ex, 42)
     expect(out.id).toBe('e1')
-    expect(out.item).toBe(42)
+    expect(itemOf(out)).toBe(42)
     expect(out.items).toBeUndefined()
     expect(out.meta).toEqual({ chapterId: 'c' })
     expect(getVariable(out, 'x')).toBe(1)
@@ -159,7 +159,7 @@ describe('exchange', () => {
     expect(loose.variables.map((v) => [v.name, v.value])).toEqual([['item', 'a']])
     const full = createExchange('b')
     expect(toExchange(full)).toBe(full)
-    expect(toExchange({ id: 'k', item: 'c', meta: { chapterId: 'x' } }).id).toBe('k')
+    expect(toExchange(createExchange('c', { id: 'k', meta: { chapterId: 'x' } })).id).toBe('k')
   })
 
   it('mergeVariables: later wins on clash', () => {
@@ -178,47 +178,48 @@ describe('item variable', () => {
     const a = createExchange('a')
     const b = withItem(a, 'b')
     const c = withItem(b, 'c')
-    expect([itemOf(c), c.item, oldItemOf(c)]).toEqual(['c', 'c', 'b'])
+    expect([itemOf(c), itemOf(c), oldItemOf(c)]).toEqual(['c', 'c', 'b'])
     expect(getVariable(c, ITEM_VARIABLE)).toBe('c')
     expect(c.variables.filter((v) => v.name === ITEM_VARIABLE)).toHaveLength(2)
   })
 
-  it('every helper keeps ex.item in sync with the item variable', () => {
+  it('the item variable is the only payload carrier', () => {
     const ex = createExchange('a')
-    const viaSet = setVariable(ex, ITEM_VARIABLE, 'b')
-    expect(viaSet.item).toBe('b')
-    expect(pushVariable(ex, ITEM_VARIABLE, 'c').item).toBe('c')
-    expect(replaceVariable(ex, ITEM_VARIABLE, 'd').item).toBe('d')
-    expect(withVariable(ex, variable(ITEM_VARIABLE, 'e')).item).toBe('e')
-    expect(withoutVariable(ex, ITEM_VARIABLE).item).toBe('a')
+    expect('item' in ex).toBe(false)
+    expect(itemOf(setVariable(ex, ITEM_VARIABLE, 'b'))).toBe('b')
+    expect(itemOf(pushVariable(ex, ITEM_VARIABLE, 'c'))).toBe('c')
+    expect(itemOf(replaceVariable(ex, ITEM_VARIABLE, 'd'))).toBe('d')
+    expect(itemOf(withVariable(ex, variable(ITEM_VARIABLE, 'e')))).toBe('e')
+    expect(itemOf(withoutVariable(ex, ITEM_VARIABLE))).toBe('a')
     expect(withoutEmpty(createExchange('')).variables.some((v) => v.name === 'item')).toBe(true)
-    expect(withoutOldAndEmpty(withItem(ex, 'z')).item).toBe('z')
-    expect(withoutEphemeral(ex).item).toBe('a')
+    expect(itemOf(withItem(ex, 'z'))).toBe('z')
+    expect(itemOf(withoutEphemeral(ex))).toBe('a')
   })
 
-  it('variable wins on rebuild; field edit on a loose literal is a payload push', () => {
+  it('a literal whose item differs from its variable is a payload push', () => {
     const ex = createExchange('a')
-    expect(itemOf({ ...ex, item: 'stale' })).toBe('a')
+    expect(itemOf(withItem(ex, 'stale'))).toBe('stale')
     const edited = toExchange({ ...ex, item: 'new' })
-    expect([edited.item, getVariable(edited, ITEM_VARIABLE), oldItemOf(edited)]).toEqual([
+    expect([itemOf(edited), getVariable(edited, ITEM_VARIABLE), oldItemOf(edited)]).toEqual([
       'new',
       'new',
       'a',
     ])
+    expect(toExchange({ ...ex, item: 'a' })).toBe(ex)
   })
 
   it('toExchange builds the item variable for { item, meta } literals', () => {
-    const ex = toExchange({ item: { n: 1 }, meta: { chapterId: 'c' } })
+    const ex = toExchange(createExchange({ n: 1 }, { meta: { chapterId: 'c' } }))
     expect(getVariable(ex, ITEM_VARIABLE)).toEqual({ n: 1 })
-    expect(ex.item).toEqual({ n: 1 })
+    expect(itemOf(ex)).toEqual({ n: 1 })
   })
 
-  it('toPersisted writes the payload only as a variable; fromPersisted rebuilds item', () => {
+  it('toPersisted writes the payload only as a variable; fromPersisted restores it', () => {
     const ex = withItem(createExchange('a', { meta: { chapterId: 'c' } }), 'b')
     const p = JSON.parse(JSON.stringify(toPersisted(ex)))
     expect('item' in p).toBe(false)
     const back = fromPersisted(p)
-    expect(back.item).toBe('b')
+    expect(itemOf(back)).toBe('b')
     expect(oldItemOf(back)).toBe('a')
     expect(back.meta).toEqual({})
   })
@@ -238,7 +239,9 @@ describe('item variable', () => {
 
 describe('hand-built literals', () => {
   it('helpers tolerate literals missing id/variables', () => {
-    const literal = { item: 'a', meta: {} } as unknown as Parameters<typeof setVariable>[0]
+    const literal = createExchange('a', { meta: {} }) as unknown as Parameters<
+      typeof setVariable
+    >[0]
     const out = setVariable(literal, 'x', 1)
     expect(getVariable(out, 'x')).toBe(1)
     expect(getVariable(literal, 'x')).toBeUndefined()

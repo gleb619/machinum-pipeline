@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange, itemOf } from '../../src/exchange.js'
 import { defineFilter, resetFilterRegistry } from '../../src/filters.js'
 import type { Envelope, GlobalContext, Pipeline, RunStateData } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -55,12 +56,12 @@ registry.registerSource('filter-resume-src', (uri) => ({
   lifestyle: 'resumable' as const,
   async *start() {
     sourceCalls.push('start')
-    for (const value of items) yield { id: `ex-${value}`, item: { value }, meta: {} }
+    for (const value of items) yield createExchange({ value }, { id: `ex-${value}` })
   },
   async *resume(_ctx, cursor: unknown) {
     sourceCalls.push(`resume:${String(cursor)}`)
     const from = typeof cursor === 'number' ? cursor : 0
-    for (const value of items.slice(from)) yield { id: `ex-${value}`, item: { value }, meta: {} }
+    for (const value of items.slice(from)) yield createExchange({ value }, { id: `ex-${value}` })
   },
 }))
 
@@ -71,7 +72,7 @@ registry.registerTarget('filter-resume-append', (uri) => ({
     committed = 0
   },
   async write(env: Envelope<unknown>) {
-    appendWritten.push((env.item as { value: number }).value)
+    appendWritten.push((itemOf(env) as { value: number }).value)
     committed += 1
   },
   async close() {},
@@ -87,7 +88,7 @@ registry.registerTarget('filter-resume-keyed', (uri) => ({
     committed = 0
   },
   async write(env: Envelope<unknown>) {
-    keyed.set(env.id, (env.item as { value: number }).value)
+    keyed.set(env.id, (itemOf(env) as { value: number }).value)
     committed += 1
   },
   async close() {},
@@ -103,7 +104,7 @@ const gateTool = {
   version: '1.0.0',
   description: 'passes items through; parks value 7 while crashing',
   invoke: async (env: Envelope<{ value: number }>) => {
-    if (env.item.value === 7 && parkValue7) await new Promise(() => {})
+    if ((itemOf(env) as { value: number }).value === 7 && parkValue7) await new Promise(() => {})
     return env
   },
 }
@@ -165,7 +166,7 @@ describe('runner filter resume', () => {
     vi.clearAllMocks()
     resetFilterRegistry()
     defineFilter('odd')
-      .when((ex) => (ex.item as { value: number }).value % 2 === 1)
+      .when((ex) => (itemOf(ex) as { value: number }).value % 2 === 1)
       .register()
     persistedStates.length = 0
     sourceCalls.length = 0
@@ -208,8 +209,8 @@ describe('runner filter resume', () => {
     resetFilterRegistry()
     defineFilter('capture')
       .when((ex) => {
-        judged.push((ex.item as { value: number }).value)
-        return (ex.item as { value: number }).value % 2 === 1
+        judged.push((itemOf(ex) as { value: number }).value)
+        return (itemOf(ex) as { value: number }).value % 2 === 1
       })
       .register()
     const original = pipeline('filter-resume-append')

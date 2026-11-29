@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { source, target } from '../src/dsl.js'
+import { createExchange } from '../src/exchange.js'
 import type { Envelope, Source, SourceContext, Target, TargetContext } from '../src/types.js'
 import { registry } from '../src/uri.js'
 
@@ -8,10 +9,10 @@ registry.registerSource('jsonl', (uri) => ({
   uri: uri.raw,
   lifestyle: 'resumable',
   async *start() {
-    yield { item: {}, meta: {} }
+    yield createExchange({}, { meta: {} })
   },
   async *resume() {
-    yield { item: {}, meta: {} }
+    yield createExchange({}, { meta: {} })
   },
 }))
 registry.registerTarget('jsonl', (uri) => ({
@@ -27,7 +28,7 @@ describe('UC-04 — Define custom Source/Target (architectural)', () => {
       uri: 'mock://test-source',
       lifestyle: 'resumable',
       start: async function* (_ctx: SourceContext) {
-        yield { item: {}, meta: {} } as Envelope<unknown>
+        yield createExchange({}, { meta: {} }) as Envelope<unknown>
       },
     }
 

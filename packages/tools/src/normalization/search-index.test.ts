@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createExchange } from '@mt/core'
+import { createExchange, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -199,7 +199,7 @@ describe('build-search-index tool', () => {
       createExchange([doc('b', 'B', 'beta')], { id: 'y' }),
       ctxFor(root, 'r2'),
     )
-    const index = other.item as { documents: Array<{ id: string }> }
+    const index = itemOf(other) as { documents: Array<{ id: string }> }
     expect(index.documents.map((entry) => entry.id)).toEqual(['b'])
   })
 
@@ -210,7 +210,7 @@ describe('build-search-index tool', () => {
       createExchange([doc('empty', 'T', '   ')], { id: 'x' }),
       ctxFor(root),
     )
-    const index = out.item as { documents: unknown[] }
+    const index = itemOf(out) as { documents: unknown[] }
     expect(index.documents).toHaveLength(0)
   })
 })

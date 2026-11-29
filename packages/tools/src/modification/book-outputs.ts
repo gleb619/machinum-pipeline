@@ -1,4 +1,13 @@
-import { category, defineTool, getVariable, itemArg, tool, variableArg, withItem } from '@mt/core'
+import {
+  category,
+  defineTool,
+  getVariable,
+  itemArg,
+  itemOf,
+  tool,
+  variableArg,
+  withItem,
+} from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { VAR_MD_OUTPUTS, appendMdOutput } from '../core/md-outputs.js'
@@ -55,7 +64,7 @@ export const writeSummaries = defineTool<unknown, string>({
     category(['serializer']),
   ],
   async invoke(env) {
-    const chapters = (env.items ?? [env.item]).flat() as string[]
+    const chapters = (env.items ?? [itemOf(env)]).flat() as string[]
     const perItem = getVariable<string[]>(env, 'summaryByItem')
     const single = getVariable<string>(env, 'summary')
     const llmFailure = getVariable<{ lastFailure?: string }>(env, 'summaryLlm')?.lastFailure
@@ -148,7 +157,7 @@ export const writeTitles = defineTool<unknown, string>({
   ],
   async invoke(env) {
     const chapters = getVariable<string[]>(env, 'chapters') ?? []
-    const outputs = (env.items ?? (Array.isArray(env.item) ? env.item : [env.item])) as
+    const outputs = (env.items ?? (Array.isArray(itemOf(env)) ? itemOf(env) : [itemOf(env)])) as
       | TitleTranslatorOutput[]
       | TitleTranslatorOutput
     const list = Array.isArray(outputs) ? outputs : [outputs]
@@ -203,7 +212,7 @@ export function tagWithGlossary(chapters: string | { chaptersDir?: string; chapt
         const tagged = (env.items as unknown[]).flat().map((item) => tag(String(item)))
         return { ...withItem(env, tagged[0] as string), items: tagged }
       }
-      return withItem(env, tag(String(env.item)))
+      return withItem(env, tag(String(itemOf(env))))
     },
   })
 }
@@ -234,7 +243,7 @@ export const sortChapters = defineTool<unknown, string[]>({
     category(['pipeline']),
   ],
   async invoke(env) {
-    const chapters = (env.items ?? [env.item]).flat() as string[]
+    const chapters = (env.items ?? [itemOf(env)]).flat() as string[]
     const sorted = [...chapters].sort((left, right) => headingNumber(left) - headingNumber(right))
     return withItem(env, sorted)
   },

@@ -1,4 +1,13 @@
-import { category, defineTool, itemArg, setVariable, tool, variableArg, withItem } from '@mt/core'
+import {
+  category,
+  defineTool,
+  itemArg,
+  itemOf,
+  setVariable,
+  tool,
+  variableArg,
+  withItem,
+} from '@mt/core'
 import type { Exchange, Tool, ToolContext } from '@mt/core'
 import type { LlmMessage } from '../llm-client.js'
 import {
@@ -66,7 +75,7 @@ export function createContextWindow(
       env: Exchange<ContextWindowItem>,
       ctx: ToolContext,
     ): Promise<Exchange<ContextWindowItem>> {
-      const inputs = env.items ?? [env.item]
+      const inputs = env.items ?? [itemOf(env)]
       const outputs: ContextWindowItem[] = []
       const records: ContextWindowRecord[] = []
       for (const item of inputs) {

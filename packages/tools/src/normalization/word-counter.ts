@@ -1,4 +1,4 @@
-import { category, defineTool, itemArg, setVariable, tool, variableArg } from '@mt/core'
+import { category, defineTool, itemArg, itemOf, setVariable, tool, variableArg } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 
 /** Variable holding the word count. */
@@ -30,7 +30,7 @@ export const wordCounter = defineTool<string, string>({
     }),
   ],
   async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<string>> {
-    const wordCount = env.item.split(/\s+/).filter(Boolean).length
+    const wordCount = itemOf(env).split(/\s+/).filter(Boolean).length
     return setVariable(env, VAR_WORD_COUNT, wordCount)
   },
 })

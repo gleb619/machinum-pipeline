@@ -1,4 +1,4 @@
-import { category, defineTool, tool, withItem } from '@mt/core'
+import { category, defineTool, itemOf, tool, withItem } from '@mt/core'
 import type { ParagraphTranslatorState } from '../modification/chapter-translator.js'
 
 /**
@@ -23,7 +23,7 @@ export const stubParagraphTranslateSlot = defineTool<
   ],
   invoke: async (env, _ctx) =>
     withItem(env, {
-      ...env.item,
-      translated: env.item.paragraphs.map((p: string) => `[mock]${p}[/mock]`),
+      ...itemOf(env),
+      translated: itemOf(env).paragraphs.map((p: string) => `[mock]${p}[/mock]`),
     }),
 })

@@ -1,4 +1,13 @@
-import { category, defineTool, getVariable, itemArg, tool, variableArg, withItem } from '@mt/core'
+import {
+  category,
+  defineTool,
+  getVariable,
+  itemArg,
+  itemOf,
+  tool,
+  variableArg,
+  withItem,
+} from '@mt/core'
 import type { Exchange } from '@mt/core'
 import { compactArrays } from '../core/json-format.js'
 import { appendMdOutput } from '../core/md-outputs.js'
@@ -438,7 +447,8 @@ export const writeVocabulary = defineTool<unknown, unknown>({
         'write-vocabulary: the `statFreq` variable is missing (run the stat-freq tool first)',
       )
     }
-    const texts = (env.items ?? (Array.isArray(env.item) ? env.item : [env.item]))
+    const payload = itemOf(env)
+    const texts = (env.items ?? (Array.isArray(payload) ? payload : [payload]))
       .flat()
       .filter((item): item is string => typeof item === 'string')
     const chapters = texts.map((text, index) => ({

@@ -1,6 +1,7 @@
 import {
   batchMembersOf,
   groupVariableEdits,
+  itemOf,
   unbatchExchange,
   withItem,
   withVariable,
@@ -63,8 +64,9 @@ export function createBatchScope(folded: Exchange<unknown>): BatchScope {
             v,
           ]
         }
-        if (Array.isArray(env.item) && env.item.length === original.length) {
-          groupPayload = env.item
+        const payload = itemOf(env)
+        if (Array.isArray(payload) && payload.length === original.length) {
+          groupPayload = payload
         }
       } else if (memberIds.has(env.id)) {
         patched.set(env.id, env)

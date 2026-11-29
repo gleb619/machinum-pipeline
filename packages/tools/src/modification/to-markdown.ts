@@ -3,6 +3,7 @@ import {
   defineStage,
   defineTool,
   itemArg,
+  itemOf,
   tool,
   useCase,
   variableArg,
@@ -75,7 +76,7 @@ type MarkdownRendered = MarkdownNormalized & { markdown: string }
 
 /** Stage: accept `ToMarkdownInput` or a bare markdown string. */
 const markdownNormalizeStage = defineStage('normalize', (env: Exchange<ToMarkdownInput>) => {
-  const item = env.item
+  const item = itemOf(env)
   return {
     env,
     input: typeof item === 'string' ? { body: item } : { title: item.title, body: item.body },

@@ -1,4 +1,4 @@
-import { defineTool, setVariables, withItem } from '@mt/core'
+import { defineTool, itemOf, setVariables, withItem } from '@mt/core'
 import type { Tool } from '@mt/core'
 import {
   type LlmClient,
@@ -290,7 +290,7 @@ export function llmEmit<I, O>(opts: LlmGateOptions<I, O>): Tool<GateState<I>, O>
     version: opts.version ?? '1.0.0',
     description: 'Shapes the final output and records usage/context metadata.',
     async invoke(env) {
-      const states = env.items ?? [env.item]
+      const states = env.items ?? [itemOf(env)]
       const results = states.map((s) =>
         opts.toOutput ? opts.toOutput(s, s.input) : (defaultOutput(s) as unknown as O),
       )

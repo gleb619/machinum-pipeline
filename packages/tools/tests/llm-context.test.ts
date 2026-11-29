@@ -1,4 +1,4 @@
-import { getVariable } from '@mt/core'
+import { createExchange, getVariable, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import type { LlmMessage } from '../src/core/llm-client.js'
@@ -76,7 +76,7 @@ describe('budget edge cases', () => {
       onOverflow: 'throw',
     })
     await expect(
-      tool.invoke({ id: 'ex-test', variables: [], item: convo(), meta: {} }, ctx),
+      tool.invoke(createExchange(convo(), { id: 'ex-test', meta: {}, variables: [] }), ctx),
     ).rejects.toThrow(/still exceed/)
   })
 })
@@ -257,10 +257,13 @@ describe('contextWindow tool', () => {
   it('shrinks messages item, keeps shape, records meta.contextWindow', async () => {
     const tool = createContextWindow({ maxTokens: 56, countTokens, strategies: ['dropOldest'] })
     const out = await tool.invoke(
-      { id: 'ex-test', variables: [], item: { messages: convo(), model: 'x' }, meta: { k: 1 } },
+      createExchange(
+        { messages: convo(), model: 'x' },
+        { id: 'ex-test', meta: { k: 1 }, variables: [] },
+      ),
       ctx,
     )
-    const item = out.item as { messages: LlmMessage[]; model: string }
+    const item = itemOf(out) as { messages: LlmMessage[]; model: string }
     expect(item.model).toBe('x')
     expect(item.messages).toHaveLength(4)
     expect(out.meta.k).toBe(1)
@@ -276,41 +279,48 @@ describe('contextWindow tool', () => {
   it('text item stays text and is truncated', async () => {
     const tool = createContextWindow({ maxTokens: 30, countTokens, strategies: ['truncateTail'] })
     const out = await tool.invoke(
-      { id: 'ex-test', variables: [], item: 'y'.repeat(2000), meta: {} },
+      createExchange('y'.repeat(2000), { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
-    expect(typeof out.item).toBe('string')
-    expect((out.item as string).length).toBeLessThan(2000)
+    expect(typeof itemOf(out)).toBe('string')
+    expect((itemOf(out) as string).length).toBeLessThan(2000)
   })
   it('budget from meta.context and per-item context', async () => {
     const tool = createContextWindow({ countTokens, strategies: ['dropOldest'] })
     const a = await tool.invoke(
-      { id: 'ex-test', variables: [], item: convo(), meta: { context: { maxTokens: 56 } } },
-      ctx,
-    )
-    expect((a.item as LlmMessage[]).length).toBe(4)
-    const b = await tool.invoke(
-      {
+      createExchange(convo(), {
         id: 'ex-test',
+        meta: { context: { maxTokens: 56 } },
         variables: [],
-        item: { messages: convo(), context: { maxTokens: 28 } },
-        meta: {},
-      },
+      }),
       ctx,
     )
-    expect((b.item as { messages: LlmMessage[] }).messages).toHaveLength(2)
+    expect((itemOf(a) as LlmMessage[]).length).toBe(4)
+    const b = await tool.invoke(
+      createExchange(
+        { messages: convo(), context: { maxTokens: 28 } },
+        { id: 'ex-test', meta: {}, variables: [] },
+      ),
+      ctx,
+    )
+    expect((itemOf(b) as { messages: LlmMessage[] }).messages).toHaveLength(2)
   })
   it('default instance without budget is a no-op', async () => {
     const out = await contextWindow.invoke(
-      { id: 'ex-test', variables: [], item: convo(), meta: {} },
+      createExchange(convo(), { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
-    expect(out.item).toHaveLength(6)
+    expect(itemOf(out)).toHaveLength(6)
   })
   it('batch items', async () => {
     const tool = createContextWindow({ maxTokens: 56, countTokens, strategies: ['dropOldest'] })
     const out = await tool.invoke(
-      { id: 'ex-test', variables: [], item: convo(), items: [convo(), convo()], meta: {} },
+      createExchange(convo(), {
+        id: 'ex-test',
+        meta: {},
+        variables: [],
+        items: [convo(), convo()],
+      }),
       ctx,
     )
     expect(out.items).toHaveLength(2)

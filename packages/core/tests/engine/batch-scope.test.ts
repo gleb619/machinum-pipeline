@@ -8,6 +8,7 @@ import {
   batchMembersOf,
   createExchange,
   getVariable,
+  itemOf,
   itemsOf,
   setVariable,
   toPersisted,
@@ -147,7 +148,7 @@ describe('batch scope', () => {
       .from(view('members'))
       .use(
         tool('apply', (ex) => {
-          const text = `${String(ex.item)}|${String(getVariable(ex, 'packet'))}`
+          const text = `${String(itemOf(ex))}|${String(getVariable(ex, 'packet'))}`
           return withMeta(withItem(ex, text), { lang: 'ru' })
         }),
       )
@@ -157,7 +158,7 @@ describe('batch scope', () => {
 
     expect(groupSizes).toEqual([2, 1])
     expect(outputs.map((o) => o.id)).toEqual(['c1', 'c2', 'c3'])
-    expect(outputs.map((o) => o.item)).toEqual([
+    expect(outputs.map((o) => itemOf(o))).toEqual([
       'text-1|packet-of-1',
       'text-2|packet-of-1',
       'text-3|packet-of-2',
@@ -181,7 +182,7 @@ describe('batch scope', () => {
 
     await new Runner(outer(nested), global(root)).start()
 
-    expect(outputs.map((o) => o.item)).toEqual(['text-1', 'text-2'])
+    expect(outputs.map((o) => itemOf(o))).toEqual(['text-1', 'text-2'])
     expect(outputs.map((o) => getVariable(o, 'shared'))).toEqual(['yes', 'yes'])
     expect(outputs.map((o) => getVariable(o, 'own'))).toEqual(['v1', 'v2'])
   })
@@ -295,7 +296,7 @@ describe('batch scope', () => {
 
     const nested = definePipeline({ id: 'nested-members' }).use(
       tool('peek', (ex) => {
-        seen.push(ex.item)
+        seen.push(itemOf(ex))
         return ex
       }),
     ) as Pipeline
@@ -316,7 +317,7 @@ describe('batch scope', () => {
     const nested = definePipeline({ id: 'nested-input' })
       .use(
         tool('peek', (ex) => {
-          seen.push(ex.item)
+          seen.push(itemOf(ex))
           return ex
         }),
       )
@@ -326,7 +327,7 @@ describe('batch scope', () => {
 
     // size 2: package 1 = the first two payloads, package 2 = the remainder
     expect(seen).toEqual([['text-1', 'text-2'], ['text-3']])
-    expect(outputs.map((o) => o.item)).toEqual(['text-1', 'text-2', 'text-3'])
+    expect(outputs.map((o) => itemOf(o))).toEqual(['text-1', 'text-2', 'text-3'])
   })
 
   it('a group payload array of the package length zips back onto the members by index', async () => {
@@ -337,7 +338,7 @@ describe('batch scope', () => {
 
     await new Runner(outer(nested), global(root)).start()
 
-    expect(outputs.map((o) => o.item)).toEqual(['Z1', 'Z2'])
+    expect(outputs.map((o) => itemOf(o))).toEqual(['Z1', 'Z2'])
     expect(outputs.map((o) => o.id)).toEqual(['c1', 'c2'])
     expect(outputs.map((o) => o.meta)).toEqual([{ chapterNum: 1 }, { chapterNum: 2 }])
     expect(outputs.map((o) => getVariable(o, 'own'))).toEqual(['v1', 'v2'])
@@ -351,7 +352,7 @@ describe('batch scope', () => {
 
     await new Runner(outer(nested), global(root)).start()
 
-    expect(outputs.map((o) => o.item)).toEqual(['text-1', 'text-2'])
+    expect(outputs.map((o) => itemOf(o))).toEqual(['text-1', 'text-2'])
   })
 
   it('an explicit member commit wins over the payload zip', async () => {
@@ -368,7 +369,7 @@ describe('batch scope', () => {
 
     await new Runner(outer(nested), global(root)).start()
 
-    expect(outputs.map((o) => o.item)).toEqual(['EXPLICIT', 'Z2'])
+    expect(outputs.map((o) => itemOf(o))).toEqual(['EXPLICIT', 'Z2'])
   })
 
   it('slide packages overlap and every package is patched', async () => {
@@ -389,7 +390,7 @@ describe('batch scope', () => {
 
     // size 2 over 3 items: [1, 2] then [2, 3] — the tail is not flushed when sliding
     expect(sizes).toEqual([2, 2])
-    expect(outputs.map((o) => o.item)).toEqual(['text-1+', 'text-2+', 'text-2+', 'text-3+'])
+    expect(outputs.map((o) => itemOf(o))).toEqual(['text-1+', 'text-2+', 'text-2+', 'text-3+'])
   })
 
   it('nested failure fails the run and marks the group node failed', async () => {
@@ -419,7 +420,7 @@ describe('batch scope', () => {
       .to(outTarget) as Pipeline
     await new Runner(outer(nested), global(root)).start()
     // outTarget inside the scope saw the changed members; the outer stream carries originals
-    expect(outputs.slice(-2).map((o) => o.item)).toEqual(['text-1', 'text-2'])
+    expect(outputs.slice(-2).map((o) => itemOf(o))).toEqual(['text-1', 'text-2'])
   })
 
   it('committing a foreign exchange is an error', async () => {

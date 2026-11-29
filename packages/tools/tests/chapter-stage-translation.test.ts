@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createExchange, getVariable, variable } from '@mt/core'
+import { createExchange, getVariable, itemOf, toExchange, variable } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
 import { LlmError } from '../src/core/llm-errors.js'
@@ -34,13 +34,12 @@ describe('translation stage', () => {
 
   it('chaptersToTitleInputs stashes the chapters', async () => {
     const res = await chaptersToTitleInputs.invoke(
-      {
+      toExchange({
         id: 'ex-test',
-        variables: [],
         item: '' as never,
         items: ['# Chapter 1: A\nx', 'no heading'] as never,
         meta: {},
-      },
+      }),
       ctx,
     )
     expect(res.items?.map((i) => i.text)).toEqual(['# Chapter 1: A', '# Untitled'])
@@ -125,15 +124,14 @@ describe('translation stage', () => {
       chaptersDir: dir,
     })
     const t = await title.invoke(
-      {
+      toExchange({
         id: 'ex-test',
-        variables: [],
         item: { text: '# Chapter 1: Start', targetLang: 'ru' },
         meta: {},
-      },
+      }),
       ctx,
     )
-    expect(t.item.translatedText).toBe('Глава 1: Начало')
+    expect(itemOf(t).translatedText).toBe('Глава 1: Начало')
 
     const body = createChapterBodyTranslator({ call, chaptersDir: dir, log: false })
     const res = await body.invoke(

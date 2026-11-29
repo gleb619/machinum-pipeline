@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { category, defineTool, itemArg, metaArg, tool, withItem, withMeta } from '@mt/core'
+import { category, defineTool, itemArg, itemOf, metaArg, tool, withItem, withMeta } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { errorMessage } from '../core/values.js'
 
@@ -289,7 +289,7 @@ export const parallelPairs = defineTool<ParallelChapter | string, string>({
     env: Exchange<ParallelChapter | string>,
     _ctx: ToolContext,
   ): Promise<Exchange<string>> {
-    const { jsonl, stats } = buildParallelPairs(readChapter(env.item))
+    const { jsonl, stats } = buildParallelPairs(readChapter(itemOf(env)))
     return withMeta(withItem(env, jsonl), { ...stats })
   },
 })

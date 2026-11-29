@@ -1,4 +1,4 @@
-import { defineTool, getVariable, withItem } from '@mt/core'
+import { createExchange, defineTool, getVariable, itemOf, withItem } from '@mt/core'
 import type { Tool, ToolContext } from '@mt/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockLlmCall } from '../src/core/llm-gate.js'
@@ -28,12 +28,12 @@ const mockTranslator = defineTool<TranslateInput, TranslateOutput>({
   name: 'mock-translator',
   version: '1.0.0',
   description: 'Offline mock translator.',
-  invoke: async (env) => withItem(env, { translatedText: `«t»${env.item.text}«/t»` }),
+  invoke: async (env) => withItem(env, { translatedText: `«t»${itemOf(env).text}«/t»` }),
 })
 
 function wrap(tool: Tool<TranslateInput, TranslateOutput>) {
   return tool.invoke(
-    { id: 'ex-test', variables: [], item: { text: 'hello', targetLang: 'ru' }, meta: {} },
+    createExchange({ text: 'hello', targetLang: 'ru' }, { id: 'ex-test', meta: {}, variables: [] }),
     ctx,
   )
 }
@@ -58,7 +58,7 @@ describe('translateText (composable)', () => {
       }),
     )
     const out = await wrap(translateText)
-    expect(out.item).toEqual({ translatedText: 'привет', model: 'm', tokens: 3 })
+    expect(itemOf(out)).toEqual({ translatedText: 'привет', model: 'm', tokens: 3 })
     expect(calls[0]?.url).toBe('http://localhost:7777/api/translate')
     expect(calls[0]?.body).toEqual({ text: 'hello', targetLang: 'ru', sourceLang: undefined })
     expect(varsOf(out)).toMatchObject({ translated: true, count: 1 })
@@ -75,16 +75,16 @@ describe('translateText (composable)', () => {
   it('llm backend with a mocked call: shared prompts with llmTranslate', async () => {
     const tool = createTranslateText({ backend: 'llm' })
     const mock = mockLlmCall(['привет'])
-    const out = await tool.with({ call: mock }).invoke(
-      {
-        id: 'ex-test',
-        variables: [],
-        item: { text: 'hello', targetLang: 'ru', sourceLang: 'en' },
-        meta: {},
-      },
-      ctx,
-    )
-    expect(out.item).toMatchObject({ translatedText: 'привет' })
+    const out = await tool
+      .with({ call: mock })
+      .invoke(
+        createExchange(
+          { text: 'hello', targetLang: 'ru', sourceLang: 'en' },
+          { id: 'ex-test', meta: {}, variables: [] },
+        ),
+        ctx,
+      )
+    expect(itemOf(out)).toMatchObject({ translatedText: 'привет' })
     expect(varsOf(out)).toMatchObject({ translated: true })
     expect(mock.calls[0]?.messages[0]).toMatchObject({ role: 'system' })
     expect(mock.calls[0]?.messages[0]?.content).toContain('en')
@@ -99,10 +99,13 @@ describe('translateText (composable)', () => {
     const out = await tool
       .with({ call: mockLlmCall([reply]) })
       .invoke(
-        { id: 'ex-test', variables: [], item: { text: 'hello', targetLang: 'ru' }, meta: {} },
+        createExchange(
+          { text: 'hello', targetLang: 'ru' },
+          { id: 'ex-test', meta: {}, variables: [] },
+        ),
         ctx,
       )
-    expect(out.item).toMatchObject({ translatedText: 'привет мир' })
+    expect(itemOf(out)).toMatchObject({ translatedText: 'привет мир' })
   })
 
   it('translateText and llmTranslate share the implementation', () => {
@@ -114,15 +117,15 @@ describe('translateText (composable)', () => {
     })
     return Promise.all([
       viaLlmTranslate.invoke(
-        { id: 'ex-test', variables: [], item: { text: 'a', targetLang: 'ru' }, meta: {} },
+        createExchange({ text: 'a', targetLang: 'ru' }, { id: 'ex-test', meta: {}, variables: [] }),
         ctx,
       ),
       viaTranslateText.invoke(
-        { id: 'ex-test', variables: [], item: { text: 'a', targetLang: 'ru' }, meta: {} },
+        createExchange({ text: 'a', targetLang: 'ru' }, { id: 'ex-test', meta: {}, variables: [] }),
         ctx,
       ),
     ]).then(([a, b]) => {
-      expect(a.item).toEqual(b.item)
+      expect(itemOf(a)).toEqual(itemOf(b))
       expect(varsOf(a)).toMatchObject({ translated: true })
     })
   })
@@ -141,25 +144,26 @@ Body text here.
   it('titleTranslator translates the doc title via the translate slot', async () => {
     const tool = createTitleTranslator({ translate: mockTranslator })
     const out = await tool.invoke(
-      { id: 'ex-test', variables: [], item: { text: docChapter, targetLang: 'ru' }, meta: {} },
+      createExchange(
+        { text: docChapter, targetLang: 'ru' },
+        { id: 'ex-test', meta: {}, variables: [] },
+      ),
       ctx,
     )
-    expect(out.item.titleTranslated).toBe(true)
-    expect(out.item.text).toContain('«t»The Road«/t»')
+    expect(itemOf(out).titleTranslated).toBe(true)
+    expect(itemOf(out).text).toContain('«t»The Road«/t»')
     expect(varsOf(out)).toMatchObject({ titleTranslated: true, count: 1 })
   })
 
   it('titleTranslator translates an H1-only chapter', async () => {
     const out = await createTitleTranslator({ translate: mockTranslator }).invoke(
-      {
-        id: 'ex-test',
-        variables: [],
-        item: { text: '# Hello\n\npara', targetLang: 'ru' },
-        meta: {},
-      },
+      createExchange(
+        { text: '# Hello\n\npara', targetLang: 'ru' },
+        { id: 'ex-test', meta: {}, variables: [] },
+      ),
       ctx,
     )
-    expect(out.item.text).toContain('«t»Hello«/t»')
+    expect(itemOf(out).text).toContain('«t»Hello«/t»')
   })
 
   it('.with({ translate }) swaps the translator for the whole tool', async () => {
@@ -167,61 +171,68 @@ Body text here.
       name: 'state-mock',
       version: '1.0.0',
       description: 'state-level mock translate slot',
-      invoke: async (env) => ({
-        ...env,
-        item: { ...env.item, translatedTitle: `«m»${env.item.title ?? ''}«/m»` },
-      }),
+      invoke: async (env) =>
+        withItem(env, {
+          ...itemOf(env),
+          translatedTitle: `«m»${itemOf(env).title ?? ''}«/m»`,
+        }),
     })
     const out = await titleTranslator
       .with({ translate: slotMock })
       .invoke(
-        { id: 'ex-test', variables: [], item: { text: docChapter, targetLang: 'ru' }, meta: {} },
+        createExchange(
+          { text: docChapter, targetLang: 'ru' },
+          { id: 'ex-test', meta: {}, variables: [] },
+        ),
         ctx,
       )
-    expect(out.item.text).toContain('«m»The Road«/m»')
+    expect(itemOf(out).text).toContain('«m»The Road«/m»')
   })
 
   it('batched envelopes keep per-item results', async () => {
     const out = await createTitleTranslator({ translate: mockTranslator }).invoke(
-      {
-        id: 'ex-test',
-        variables: [],
-        item: { text: docChapter, targetLang: 'ru' },
-        items: [
-          { text: docChapter, targetLang: 'ru' },
-          { text: 'no title markers here', targetLang: 'ru' },
-        ],
-        meta: {},
-      },
+      createExchange(
+        { text: docChapter, targetLang: 'ru' },
+        {
+          id: 'ex-test',
+          meta: {},
+          variables: [],
+          items: [
+            { text: docChapter, targetLang: 'ru' },
+            { text: 'no title markers here', targetLang: 'ru' },
+          ],
+        },
+      ),
       ctx,
     )
-    expect(Array.isArray(out.item)).toBe(true)
+    expect(Array.isArray(itemOf(out))).toBe(true)
     expect(getVariable(out, 'count')).toBe(2)
   })
 
   it('paragraphTranslator translates each paragraph and rebuilds the doc', async () => {
     const out = await createParagraphTranslator({ translate: mockTranslator }).invoke(
-      { id: 'ex-test', variables: [], item: { text: docChapter, targetLang: 'ru' }, meta: {} },
+      createExchange(
+        { text: docChapter, targetLang: 'ru' },
+        { id: 'ex-test', meta: {}, variables: [] },
+      ),
       ctx,
     )
-    expect(out.item.paragraphsTranslated).toBe(1)
-    expect(out.item.text).toContain('«t»Body text here.«/t»')
+    expect(itemOf(out).paragraphsTranslated).toBe(1)
+    expect(itemOf(out).text).toContain('«t»Body text here.«/t»')
     expect(getVariable(out, 'paragraphsTranslated')).toBe(1)
   })
 
   it('paragraphTranslator falls back to raw paragraph splitting', async () => {
     const out = await createParagraphTranslator({ translate: mockTranslator }).invoke(
-      {
-        id: 'ex-test',
-        variables: [],
-        item: { text: 'First para here.\n\nSecond para here.', targetLang: 'ru' },
-        meta: {},
-      },
+      createExchange(
+        { text: 'First para here.\n\nSecond para here.', targetLang: 'ru' },
+        { id: 'ex-test', meta: {}, variables: [] },
+      ),
       ctx,
     )
-    expect(out.item.paragraphsTranslated).toBe(2)
-    expect(out.item.text).toContain('«t»First para here.«/t»')
-    expect(out.item.text).toContain('«t»Second para here.«/t»')
+    expect(itemOf(out).paragraphsTranslated).toBe(2)
+    expect(itemOf(out).text).toContain('«t»First para here.«/t»')
+    expect(itemOf(out).text).toContain('«t»Second para here.«/t»')
   })
 
   it('paragraph translator bounds in-flight calls and preserves order', async () => {
@@ -237,18 +248,16 @@ Body text here.
         maxInFlight = Math.max(maxInFlight, inFlight)
         await new Promise<void>((resolve) => started.push(resolve))
         inFlight--
-        return withItem(env, { translatedText: `«t»${env.item.text}«/t»` })
+        return withItem(env, { translatedText: `«t»${itemOf(env).text}«/t»` })
       },
     })
     const tool = createParagraphTranslator({ translate: tracker, concurrency: 3 })
     const paras = ['p0', 'p1', 'p2', 'p3', 'p4', 'p5']
     const pending = tool.invoke(
-      {
-        id: 'ex-test',
-        variables: [],
-        item: { text: paras.join('\n\n'), targetLang: 'ru' },
-        meta: {},
-      },
+      createExchange(
+        { text: paras.join('\n\n'), targetLang: 'ru' },
+        { id: 'ex-test', meta: {}, variables: [] },
+      ),
       ctx,
     )
     await vi.waitFor(() => expect(started).toHaveLength(3))
@@ -258,8 +267,8 @@ Body text here.
     expect(maxInFlight).toBe(3)
     for (const release of started.splice(0)) release()
     const out = await pending
-    expect(out.item.paragraphsTranslated).toBe(6)
-    expect(out.item.text).toBe(paras.map((p) => `«t»${p}«/t»`).join('\n\n'))
+    expect(itemOf(out).paragraphsTranslated).toBe(6)
+    expect(itemOf(out).text).toBe(paras.map((p) => `«t»${p}«/t»`).join('\n\n'))
   })
 
   it('memoizes paragraph results across retries: only failed paragraphs are re-translated', async () => {
@@ -270,22 +279,25 @@ Body text here.
       version: '1.0.0',
       description: 'Fails once on p3.',
       invoke: async (env) => {
-        calls.push(env.item.text)
-        if (env.item.text === 'p3' && !failed) {
+        calls.push(itemOf(env).text)
+        if (itemOf(env).text === 'p3' && !failed) {
           failed = true
           throw new Error('boom p3')
         }
-        return withItem(env, { translatedText: `«t»${env.item.text}«/t»` })
+        return withItem(env, { translatedText: `«t»${itemOf(env).text}«/t»` })
       },
     })
     const tool = createParagraphTranslator({ translate: flaky, concurrency: 2 })
     const paras = ['p0', 'p1', 'p2', 'p3', 'p4', 'p5']
     const input = { text: paras.join('\n\n'), targetLang: 'ru' }
     await expect(
-      tool.invoke({ id: 'ex-test', variables: [], item: input, meta: {} }, ctx),
+      tool.invoke(createExchange(input, { id: 'ex-test', meta: {}, variables: [] }), ctx),
     ).rejects.toThrow('boom p3')
-    const out = await tool.invoke({ id: 'ex-test', variables: [], item: input, meta: {} }, ctx)
-    expect(out.item.text).toBe(paras.map((p) => `«t»${p}«/t»`).join('\n\n'))
+    const out = await tool.invoke(
+      createExchange(input, { id: 'ex-test', meta: {}, variables: [] }),
+      ctx,
+    )
+    expect(itemOf(out).text).toBe(paras.map((p) => `«t»${p}«/t»`).join('\n\n'))
     expect(calls.filter((c) => c === 'p3')).toHaveLength(2)
     expect(calls.filter((c) => c !== 'p3')).toEqual(['p0', 'p1', 'p2', 'p4', 'p5'])
   })
@@ -299,20 +311,20 @@ Body text here.
       description: 'Fails once; not idempotent.',
       idempotent: false,
       invoke: async (env) => {
-        calls.push(env.item.text)
+        calls.push(itemOf(env).text)
         if (!failed) {
           failed = true
           throw new Error('boom once')
         }
-        return withItem(env, { translatedText: `«t»${env.item.text}«/t»` })
+        return withItem(env, { translatedText: `«t»${itemOf(env).text}«/t»` })
       },
     })
     const tool = createParagraphTranslator({ translate: nonIdempotent })
     const input = { text: 'para one\n\npara two', targetLang: 'ru' }
     await expect(
-      tool.invoke({ id: 'ex-test', variables: [], item: input, meta: {} }, ctx),
+      tool.invoke(createExchange(input, { id: 'ex-test', meta: {}, variables: [] }), ctx),
     ).rejects.toThrow('boom once')
-    await tool.invoke({ id: 'ex-test', variables: [], item: input, meta: {} }, ctx)
+    await tool.invoke(createExchange(input, { id: 'ex-test', meta: {}, variables: [] }), ctx)
     // no memo: the retry re-translates every paragraph
     expect(calls).toEqual(['para one', 'para two', 'para one', 'para two'])
   })
@@ -322,17 +334,21 @@ Body text here.
       name: 'state-mock-p',
       version: '1.0.0',
       description: 'state-level mock translate slot',
-      invoke: async (env) => ({
-        ...env,
-        item: { ...env.item, translated: env.item.paragraphs.map((p) => `«p»${p}«/p»`) },
-      }),
+      invoke: async (env) =>
+        withItem(env, {
+          ...itemOf(env),
+          translated: itemOf(env).paragraphs.map((p) => `«p»${p}«/p»`),
+        }),
     })
     const out = await paragraphTranslator
       .with({ translate: slotMock })
       .invoke(
-        { id: 'ex-test', variables: [], item: { text: docChapter, targetLang: 'ru' }, meta: {} },
+        createExchange(
+          { text: docChapter, targetLang: 'ru' },
+          { id: 'ex-test', meta: {}, variables: [] },
+        ),
         ctx,
       )
-    expect(out.item.text).toContain('«p»Body text here.«/p»')
+    expect(itemOf(out).text).toContain('«p»Body text here.«/p»')
   })
 })

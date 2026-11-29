@@ -1,4 +1,4 @@
-import { definePipeline, defineProcess, defineTool, withMeta } from '@mt/core'
+import { definePipeline, defineProcess, defineTool, itemOf, withMeta } from '@mt/core'
 import { chapterDoc, stubTranslator, textNormalizer } from '@mt/tools'
 import '@mt/waypoint'
 // Registers the sample-owned `my-target://` scheme used by the `@ru` alias.
@@ -32,7 +32,7 @@ const stampChapterNumber = defineTool<string, string>({
   version: '1.0.0',
   description: 'Reads the chapter number from the H1 and stamps meta.chapterNum.',
   async invoke(env) {
-    const digits = /^#\s+(?:Chapter\s+)?(\d+)/m.exec(env.item)?.[1]
+    const digits = /^#\s+(?:Chapter\s+)?(\d+)/m.exec(itemOf(env))?.[1]
     if (digits === undefined) return env
     return withMeta(env, { chapterNum: Number.parseInt(digits, 10) })
   },

@@ -3,6 +3,7 @@ import {
   defineStage,
   defineTool,
   itemArg,
+  itemOf,
   tool,
   useCase,
   variableArg,
@@ -183,7 +184,7 @@ const mdFormatStage = defineStage(
   'format',
   async (s: MdFormatPlan): Promise<MdFormatDone> => ({
     ...s,
-    result: await formatString(s.env.item, s.opts),
+    result: await formatString(itemOf(s.env), s.opts),
   }),
 )
 
@@ -254,7 +255,7 @@ function makeMdFormatter(defaults?: FormatOptions) {
       try {
         return await mdFormatterChain({ env, defaults }, ctx)
       } catch (err) {
-        return setVariables(withItem(env, env.item), {
+        return setVariables(withItem(env, itemOf(env)), {
           mdFormatted: false,
           mdFormatError: err instanceof Error ? err.message : String(err),
         })

@@ -1,5 +1,5 @@
 import { dirname } from 'node:path'
-import { category, defineTool, itemArg, setVariable, tool, variableArg } from '@mt/core'
+import { category, defineTool, itemArg, itemOf, setVariable, tool, variableArg } from '@mt/core'
 import type { Exchange } from '@mt/core'
 import {
   REPEATED_SENTENCE_MIN_COUNT,
@@ -262,7 +262,7 @@ export function buildStatFreqReport(
 /**
  * Tool: offline statistical frequency analyzer.
  *
- * Reads `env.item` (string) or `env.items` (batched corpus), keeps the envelope
+ * Reads `itemOf(env)` (string) or `env.items` (batched corpus), keeps the envelope
  * cardinality untouched and stores the ranked report in `meta.statFreq`.
  */
 export function defineStatFreq(options: StatFreqOptions = {}) {
@@ -293,7 +293,8 @@ export function defineStatFreq(options: StatFreqOptions = {}) {
       }),
     ],
     async invoke(env: Exchange<string | string[]>): Promise<Exchange<string | string[]>> {
-      const items = env.items ?? (Array.isArray(env.item) ? env.item : [env.item])
+      const payload = itemOf(env)
+      const items = env.items ?? (Array.isArray(payload) ? payload : [payload])
       const texts = items.filter((text): text is string => typeof text === 'string')
       const report = buildStatFreqReport(texts, options)
       if (options.outFile) {

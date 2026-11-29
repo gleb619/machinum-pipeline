@@ -4,6 +4,7 @@ import {
   defineTool,
   getVariable,
   itemArg,
+  itemOf,
   setVariable,
   tool,
   useCase,
@@ -219,7 +220,7 @@ export function routerTranslateCall(
     description: 'Calls the router proxy POST /api/translate endpoint.',
     async invoke(env: Exchange<GateState>, ctx: ToolContext): Promise<Exchange<GateState>> {
       const routerUrl = options.routerUrl ?? readCtx(ctx).routerUrl ?? 'http://localhost:7777'
-      const states = env.items ?? [env.item]
+      const states = env.items ?? [itemOf(env)]
       const out: GateState[] = []
       for (const state of states) {
         const input = state.input as TranslateInput
@@ -378,7 +379,7 @@ export function createChunkedTranslateText(
       }),
     ],
     async invoke(env, ctx) {
-      const inputs = env.items ?? [env.item]
+      const inputs = env.items ?? [itemOf(env)]
       const outputs: TranslateOutput[] = []
       const records: Array<{ chunks: number; limit: number; inputBudget: number; model: string }> =
         []
@@ -388,7 +389,7 @@ export function createChunkedTranslateText(
         const budget = translateBudget(input, options, env, ctx)
         if (!budget || (mode === 'auto' && !shouldChunkText(input.text, budget))) {
           const single = await gate.invoke(withItem(env, input), ctx)
-          outputs.push(single.item)
+          outputs.push(itemOf(single))
           const usage = getVariable(single, 'llmUsage')
           if (isUsage(usage)) addToUsage(allUsage, usage)
           continue
@@ -408,9 +409,10 @@ export function createChunkedTranslateText(
             const out = await gate.invoke(withItem(env, chunkInput), ctx)
             const usage = getVariable(out, 'llmUsage')
             if (isUsage(usage)) addToUsage(allUsage, usage)
-            chunkTokens += out.item.tokens ?? 0
-            if (!chunkModel && out.item.model) chunkModel = out.item.model
-            return out.item.translatedText
+            const result = itemOf(out) as TranslateOutput
+            chunkTokens += result.tokens ?? 0
+            if (!chunkModel && result.model) chunkModel = result.model
+            return result.translatedText
           },
           merge: (parts) => parts.join('\n\n'),
           concurrency:

@@ -40,8 +40,7 @@ type Qualifier = 'new' | 'old' | 'copy' | 'alt';
 interface Variable<U = unknown> { id: string; name: string; qualifier: Qualifier; value: U; timestamp: string; ephemeral: boolean }
 interface Exchange<T = unknown> {
   id: string;
-  item: T;
-  items?: T[];   // batch channel — never implicit
+  items?: T[];   // batch channel — never implicit; the payload itself is the `item` variable (itemOf/withItem)
   meta: { chapterId?: string; paragraphId?: string; lineId?: string; [k: string]: unknown };  // identity only
   variables: Variable[];                                                                     // tool-computed data
 }

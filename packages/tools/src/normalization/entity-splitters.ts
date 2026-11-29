@@ -1,4 +1,4 @@
-import { registry } from '@mt/core'
+import { itemOf, registry } from '@mt/core'
 import {
   Chunk,
   type Exchange,
@@ -47,15 +47,16 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 }
 
 function paragraphSource(env: Exchange<unknown>): ParagraphSource {
-  if (typeof env.item === 'string') {
+  const payload = itemOf(env)
+  if (typeof payload === 'string') {
     return {
       chapterId: metaString(env, 'chapterId') ?? env.id,
       chunkId: metaString(env, 'chunkId') ?? env.id,
-      text: env.item,
+      text: payload,
     }
   }
 
-  const item = asRecord(env.item)
+  const item = asRecord(payload)
   if (
     item !== undefined &&
     typeof item.chapterId === 'string' &&
@@ -71,14 +72,15 @@ function paragraphSource(env: Exchange<unknown>): ParagraphSource {
 }
 
 function lineSource(env: Exchange<unknown>): LineSource {
-  if (typeof env.item === 'string') {
+  const payload = itemOf(env)
+  if (typeof payload === 'string') {
     return {
       paragraphId: metaString(env, 'paragraphId') ?? env.id,
-      text: env.item,
+      text: payload,
     }
   }
 
-  const item = asRecord(env.item)
+  const item = asRecord(payload)
   if (item !== undefined && typeof item.id === 'string' && typeof item.text === 'string') {
     return { paragraphId: item.id, text: item.text }
   }
@@ -87,16 +89,17 @@ function lineSource(env: Exchange<unknown>): LineSource {
 }
 
 function wordSource(env: Exchange<unknown>): WordSource {
-  if (typeof env.item === 'string') {
+  const payload = itemOf(env)
+  if (typeof payload === 'string') {
     const lineId = metaString(env, 'lineId') ?? env.id
     return {
       paragraphId: metaString(env, 'paragraphId') ?? lineId,
       lineId,
-      text: env.item,
+      text: payload,
     }
   }
 
-  const item = asRecord(env.item)
+  const item = asRecord(payload)
   if (item !== undefined && typeof item.id === 'string' && typeof item.text === 'string') {
     return {
       paragraphId: typeof item.paragraphId === 'string' ? item.paragraphId : item.id,
@@ -119,10 +122,11 @@ function wordSource(env: Exchange<unknown>): WordSource {
 export const chunkSplitter = {
   name: 'chunk-splitter',
   split(env: Exchange<unknown>, ctx?: SplitterContext): Chunk[] {
-    if (typeof env.item !== 'string') {
+    const payload = itemOf(env)
+    if (typeof payload !== 'string') {
       throw new Error('chunkSplitter: item must be a chapter markdown string')
     }
-    const doc = readChapterDoc(env.item)
+    const doc = readChapterDoc(payload)
     const chapterId = metaString(env, 'chapterId') ?? `chapter-${doc.number ?? 0}`
     const text = doc.chapter.content
     const targetTokens = resolveChunkSize(env, ctx as ToolContext | undefined)
@@ -209,10 +213,11 @@ export const wordSplitter: Splitter<LineWord> = {
 export const chunkTokenSplitter: Splitter<Token> = {
   name: 'token-splitter',
   async split(env) {
-    const item = asRecord(env.item)
+    const payload = itemOf(env)
+    const item = asRecord(payload)
     const text =
-      typeof env.item === 'string'
-        ? env.item
+      typeof payload === 'string'
+        ? payload
         : item !== undefined && typeof item.text === 'string'
           ? item.text
           : undefined

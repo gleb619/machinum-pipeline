@@ -1,4 +1,4 @@
-import { category, useCase } from '@mt/core'
+import { category, createExchange, useCase } from '@mt/core'
 import type { ExchangeInput, ParsedUri } from '@mt/core'
 import type { Source, SourceContext } from '@mt/core'
 import { registerWaypointPair } from './registration.js'
@@ -6,7 +6,7 @@ import { resumeFrom } from './resume.js'
 
 /**
  * Generate a stream of integers from `start` to `end` (inclusive), one envelope
- * per number: `{ item: n, meta: {} }`.
+ * per number, with the number as the `item` variable.
  *
  * URI scheme: range://<start>..<end>
  * Examples:
@@ -42,7 +42,7 @@ export function createRangeSource(uri: ParsedUri): Source<number> {
 
   const generate = async function* (): AsyncIterable<ExchangeInput<number>> {
     for (let n = start; direction > 0 ? n <= end : n >= end; n += direction * step) {
-      yield { id: `range:${n}`, item: n, meta: {} }
+      yield createExchange(n, { id: `range:${n}`, meta: {} })
     }
   }
 

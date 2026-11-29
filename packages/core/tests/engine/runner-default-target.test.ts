@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange } from '../../src/exchange.js'
 import type { Envelope, GlobalContext, Pipeline, RunEvent } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
 
@@ -58,7 +59,7 @@ describe('runner default target', () => {
   })
 
   it('runs a pipeline with a source and no target (the envelopes drain to void)', async () => {
-    sourceItems.push({ id: 'ex-void', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-void', meta: {}, variables: [] }))
 
     const pipeline: Pipeline = {
       id: 'default-target',
@@ -79,7 +80,7 @@ describe('runner default target', () => {
   })
 
   it('leaves a pipeline with an explicit target alone', async () => {
-    sourceItems.push({ id: 'ex-explicit', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-explicit', meta: {}, variables: [] }))
 
     const pipeline: Pipeline = {
       id: 'explicit-target',

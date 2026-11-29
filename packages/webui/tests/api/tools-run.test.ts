@@ -32,7 +32,8 @@ const upper = {
   description: 'Uppercases the item',
   async invoke(ex, ctx) {
     ctx.run.logger.info('upper invoked', { id: ex.id })
-    const item = String(ex.item).toUpperCase()
+    const current = ex.variables.find((v) => v.name === 'item' && v.qualifier === 'new')
+    const item = String(current?.value).toUpperCase()
     const variables = ex.variables.map((variable) =>
       variable.name === 'item' ? { ...variable, value: item } : variable,
     )

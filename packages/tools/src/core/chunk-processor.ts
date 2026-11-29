@@ -1,4 +1,4 @@
-import { mapConcurrent, setVariable, withItem } from '@mt/core'
+import { itemOf, mapConcurrent, setVariable, withItem } from '@mt/core'
 import type { Exchange, Tool, ToolContext } from '@mt/core'
 import {
   CHUNK_SAFETY_RESERVE_TOKENS,
@@ -441,14 +441,14 @@ export function withTextChunks<I extends { text: string }, O extends { text: str
   return {
     ...tool,
     async invoke(env, ctx) {
-      const inputs = env.items ?? [env.item]
+      const inputs = env.items ?? [itemOf(env)]
       const outputs: O[] = []
       const records: ChunkProcessorRecord[] = []
       for (const input of inputs) {
         const textTokens = count(input.text)
         if (options.mode === 'auto' && textTokens <= options.budget.inputBudget) {
           const single = await tool.invoke(withItem(env, input), ctx)
-          outputs.push(single.item)
+          outputs.push(itemOf(single))
           continue
         }
         const chunks = splitFn(input.text, options.budget)
@@ -456,7 +456,7 @@ export function withTextChunks<I extends { text: string }, O extends { text: str
           chunks,
           process: async (chunk) => {
             const out = await tool.invoke(withItem(env, { ...input, text: chunk } as I), ctx)
-            return out.item
+            return itemOf(out)
           },
           merge: (outs) => {
             const mergedText = outs.map((o) => o.text).join('\n\n')

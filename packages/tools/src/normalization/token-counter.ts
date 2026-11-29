@@ -2,6 +2,7 @@ import {
   category,
   defineTool,
   itemArg,
+  itemOf,
   setVariable,
   setVariables,
   tool,
@@ -51,7 +52,7 @@ export const tokenCounter = defineTool<string, string>({
   async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<string>> {
     const encoder = get_encoding(ENCODING)
     try {
-      const tokenCount = encoder.encode(env.item).length
+      const tokenCount = encoder.encode(itemOf(env)).length
       return setVariable(env, VAR_TOKEN_COUNT, tokenCount)
     } finally {
       encoder.free()
@@ -95,7 +96,7 @@ export const tokenCounterBatch = defineTool<string, string>({
     category(['statistics']),
   ],
   async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<string>> {
-    const items: string[] = env.items ?? [env.item]
+    const items: string[] = env.items ?? [itemOf(env)]
     const encoder = get_encoding(ENCODING)
     try {
       const tokenCounts = items.map((text) => encoder.encode(text).length)
@@ -163,7 +164,7 @@ export const tokenCounterBatchCached = defineTool<string, string>({
     category(['statistics']),
   ],
   async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<string>> {
-    const items: string[] = env.items ?? [env.item]
+    const items: string[] = env.items ?? [itemOf(env)]
     const encoder = getCachedEncoder()
     const tokenCounts = items.map((text) => encoder.encode(text).length)
     return setVariables(env, {

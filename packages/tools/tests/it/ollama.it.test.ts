@@ -1,4 +1,4 @@
-import { type ToolContext, getVariable } from '@mt/core'
+import { type ToolContext, createExchange, getVariable, itemOf, toExchange } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import {
   OLLAMA_BASE_URL,
@@ -49,17 +49,16 @@ describe('ollama GPU integration', () => {
     let completionTokens: number
     try {
       const out = await ollamaTool.invoke(
-        {
+        toExchange({
           id: 'ex-test',
-          variables: [],
           item: { prompt: 'Reply with exactly: GPU OK', temperature: 0, maxTokens: 256 },
           meta: {},
-        },
+        }),
         ctx,
       )
-      content = out.item.content
-      model = out.item.model
-      completionTokens = out.item.completionTokens
+      content = itemOf(out).content
+      model = itemOf(out).model
+      completionTokens = itemOf(out).completionTokens
       expect(getVariable(out, 'ollama')).toBe(true)
     } catch (err) {
       throw new Error(

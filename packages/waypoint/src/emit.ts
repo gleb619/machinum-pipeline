@@ -1,4 +1,4 @@
-import { category, emitEvent, useCase } from '@mt/core'
+import { category, emitEvent, itemOf, useCase } from '@mt/core'
 import type { Exchange, ParsedUri, Target, TargetContext } from '@mt/core'
 import { registerWaypointPair } from './registration.js'
 
@@ -43,10 +43,10 @@ function parsePayload(value: string | undefined): EmitPayload {
 
 /** Build the bus payload from an exchange. Pure. */
 export function emitPayload<T>(env: Exchange<T>, mode: EmitPayload): unknown {
-  if (mode === 'item') return env.item
+  if (mode === 'item') return itemOf(env)
   if (mode === 'items') return env.items
   if (mode === 'meta') return env.meta
-  const payload: Record<string, unknown> = { id: env.id, item: env.item }
+  const payload: Record<string, unknown> = { id: env.id, item: itemOf(env) }
   if (env.items !== undefined) payload.items = env.items
   payload.meta = env.meta
   payload.variables = env.variables

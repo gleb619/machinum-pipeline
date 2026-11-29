@@ -3,6 +3,7 @@ import {
   annotate,
   category,
   defineTool,
+  itemOf,
   setVariable,
   tool,
   useCase,
@@ -212,7 +213,7 @@ export function createOpenrouterPool(options: OpenrouterPoolOptions = {}) {
     description: 'Base prepare + sticky pinned model unless the call overrides it.',
     async invoke(env, ctx) {
       const out = (await basePrepare.invoke(env, ctx)) as Exchange<PooledState>
-      const states = out.items ?? [out.item]
+      const states = out.items ?? [itemOf(out)]
       const next = states.map((s): PooledState => {
         if (!s.request) return s
 
@@ -242,7 +243,7 @@ export function createOpenrouterPool(options: OpenrouterPoolOptions = {}) {
     description: 'Base emit + openrouterPool variable = { model, pinnedAt, repins }.',
     async invoke(env, ctx) {
       const out = await baseEmit.invoke(env, ctx)
-      const states = (env.items ?? [env.item]) as PooledState[]
+      const states = (env.items ?? [itemOf(env)]) as PooledState[]
       const id = states.find((s) => s.pinId)?.pinId
       const pin = id ? pins.get(id) : undefined
       return pin ? setVariable(out, VAR_OPENROUTER_POOL, snapshot(pin)) : out

@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { PipelineBuilder, definePipeline, pipe } from '../src/dsl.js'
+import { itemOf } from '../src/exchange.js'
 import { defineFilter, resetFilterRegistry } from '../src/filters.js'
 import type { Exchange, FilterRef, ParsedUri, Pipeline } from '../src/types.js'
 import { registry } from '../src/uri.js'
@@ -23,7 +24,7 @@ beforeAll(() => {
   }))
   registry.registerSplitter('filter-sugar-lines', {
     name: 'filter-sugar-lines',
-    split: (env) => [String(env.item)],
+    split: (env) => [String(itemOf(env))],
   })
 })
 
@@ -45,7 +46,7 @@ function filterStep(p: Pipeline) {
 
 describe('DSL .filter(cb) sugar', () => {
   it('pushes exactly one internal filter step, no nested pipeline', () => {
-    const predicate = (ex: Readonly<Exchange<unknown>>) => ex.item === 1
+    const predicate = (ex: Readonly<Exchange<unknown>>) => itemOf(ex) === 1
     const p = pipeline().filter(predicate)
 
     const step = filterStep(p as Pipeline)
@@ -57,7 +58,10 @@ describe('DSL .filter(cb) sugar', () => {
 
   it('produces the same node class as .subflow(filter://…)', () => {
     defineFilter('odd')
-      .when((ex) => typeof ex.item === 'number' && ex.item % 2 === 1)
+      .when((ex) => {
+        const i = itemOf(ex)
+        return typeof i === 'number' && i % 2 === 1
+      })
       .register()
 
     const inline = filterStep(pipeline('inline-id').filter(() => true) as Pipeline)
@@ -107,7 +111,10 @@ describe('DSL .filter(cb) sugar', () => {
 describe('DSL .filter(cb) type narrowing', () => {
   it('narrows the builder item type from a type guard', () => {
     const narrowed: PipelineBuilder<number, unknown> = pipe({ id: 'narrow' }).filter(
-      (ex): ex is Exchange<number> => typeof ex.item === 'number',
+      (ex): ex is Exchange<number> => {
+        const i = itemOf(ex)
+        return typeof i === 'number'
+      },
     )
     expect(narrowed).toBeInstanceOf(PipelineBuilder)
     expect(narrowed.steps).toHaveLength(1)
@@ -115,7 +122,7 @@ describe('DSL .filter(cb) type narrowing', () => {
 
   it('leaves the builder type unchanged for a boolean predicate', () => {
     const same: PipelineBuilder<unknown, unknown> = pipe({ id: 'same' }).filter(
-      (ex) => ex.item !== undefined,
+      (ex) => itemOf(ex) !== undefined,
     )
     expect(same).toBeInstanceOf(PipelineBuilder)
   })

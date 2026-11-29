@@ -2,7 +2,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fromPersisted } from '@mt/core'
+import { fromPersisted, itemOf } from '@mt/core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { BASE_ENV, MT_BIN, SAMPLE_DIR } from './helpers.js'
 
@@ -194,7 +194,7 @@ describe('pipe06 hard crash (SIGKILL)', () => {
 
     // No duplicate target lines, in order, each item exactly once.
     const lines = (await readFile(OUTPUT, 'utf-8')).trimEnd().split('\n')
-    const items = lines.map((line) => fromPersisted<number>(JSON.parse(line)).item)
+    const items = lines.map((line) => itemOf(fromPersisted<number>(JSON.parse(line))))
     expect(items).toEqual([1, 2, 3, 4, 5])
     expect(new Set(items).size).toBe(items.length)
 

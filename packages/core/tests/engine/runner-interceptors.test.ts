@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { definePipeline } from '../../src/dsl.js'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange, itemOf, withItem } from '../../src/exchange.js'
 import type {
   Envelope,
   Exchange,
@@ -81,7 +82,7 @@ function markingTool(name: string): Tool<{ seen: string[] }, { seen: string[] }>
     description: `Marks the item with '${name}'.`,
     invoke: async (env) => {
       events.push(`${name}:tool`)
-      return { ...env, item: { seen: [...env.item.seen, name] } }
+      return withItem(env, { seen: [...itemOf(env).seen, name] })
     },
   }
 }
@@ -90,7 +91,7 @@ function markingTool(name: string): Tool<{ seen: string[] }, { seen: string[] }>
 let events: string[] = []
 
 function item(seen: string[] = []): Envelope<unknown> {
-  return { id: 'ex-1', item: { seen }, meta: {}, variables: [] }
+  return createExchange({ seen }, { id: 'ex-1', meta: {}, variables: [] })
 }
 
 function runPipeline(pipeline: Pipeline): Promise<unknown> {
@@ -112,11 +113,11 @@ describe('pipeline interceptors', () => {
       .before((ex, ctx) => {
         events.push('before-1')
         seenCtx.push(ctx)
-        return { ...ex, item: { seen: [...(ex.item as { seen: string[] }).seen, 'b1'] } }
+        return withItem(ex, { seen: [...(itemOf(ex) as { seen: string[] }).seen, 'b1'] })
       })
       .before((ex) => {
         events.push('before-2')
-        return { ...ex, item: { seen: [...(ex.item as { seen: string[] }).seen, 'b2'] } }
+        return withItem(ex, { seen: [...(itemOf(ex) as { seen: string[] }).seen, 'b2'] })
       })
       .use(markingTool('tool'))
       .to('interceptor-target://output')
@@ -124,7 +125,9 @@ describe('pipeline interceptors', () => {
     await runPipeline(pipeline)
 
     expect(events).toEqual(['before-1', 'before-2', 'tool:tool'])
-    expect((targetItems[0]?.item as { seen: string[] }).seen).toEqual(['b1', 'b2', 'tool'])
+    expect(targetItems.map((env) => (itemOf(env) as { seen: string[] }).seen)).toEqual([
+      ['b1', 'b2', 'tool'],
+    ])
     // Same ToolContext family the tool receives (step-scoped run context).
     expect(seenCtx[0]?.run.runId).toBeDefined()
   })
@@ -135,18 +138,20 @@ describe('pipeline interceptors', () => {
       .use(markingTool('tool'))
       .after((ex) => {
         events.push('after-1')
-        return { ...ex, item: { seen: [...(ex.item as { seen: string[] }).seen, 'a1'] } }
+        return withItem(ex, { seen: [...(itemOf(ex) as { seen: string[] }).seen, 'a1'] })
       })
       .after((ex) => {
         events.push('after-2')
-        return { ...ex, item: { seen: [...(ex.item as { seen: string[] }).seen, 'a2'] } }
+        return withItem(ex, { seen: [...(itemOf(ex) as { seen: string[] }).seen, 'a2'] })
       })
       .to('interceptor-target://output')
 
     await runPipeline(pipeline)
 
     expect(events).toEqual(['tool:tool', 'after-1', 'after-2'])
-    expect((targetItems[0]?.item as { seen: string[] }).seen).toEqual(['tool', 'a1', 'a2'])
+    expect(targetItems.map((env) => (itemOf(env) as { seen: string[] }).seen)).toEqual([
+      ['tool', 'a1', 'a2'],
+    ])
   })
 
   it('nests around interceptors like onion middleware, first registered outermost', async () => {
@@ -194,7 +199,7 @@ describe('pipeline interceptors', () => {
           return await next(ex)
         } catch {
           events.push('around:caught')
-          return { ...ex, item: { seen: ['recovered'] } } as Exchange<unknown>
+          return withItem(ex, { seen: ['recovered'] }) as Exchange<unknown>
         }
       })
       .use(failing)
@@ -203,7 +208,9 @@ describe('pipeline interceptors', () => {
     await runPipeline(pipeline)
 
     expect(events).toEqual(['around:caught'])
-    expect((targetItems[0]?.item as { seen: string[] }).seen).toEqual(['recovered'])
+    expect(targetItems.map((env) => (itemOf(env) as { seen: string[] }).seen)).toEqual([
+      ['recovered'],
+    ])
   })
 
   it('a throwing before interceptor skips the tool and fails the run under fail-run', async () => {
@@ -334,7 +341,7 @@ describe('pipeline interceptors', () => {
     await runPipeline(pipeline)
 
     expect(events).toEqual(['tool:tool'])
-    expect((targetItems[0]?.item as { seen: string[] }).seen).toEqual(['tool'])
+    expect(targetItems.map((env) => (itemOf(env) as { seen: string[] }).seen)).toEqual([['tool']])
     expect(persistedStates.at(-1)?.state).toBe('done')
   })
 })

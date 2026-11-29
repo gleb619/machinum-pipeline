@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import type { ToolContext } from '@mt/core'
+import { createExchange, itemOf, toExchange } from '@mt/core'
 import { mockLlmCall } from '../src/core/llm-gate.js'
 import { pickLlmTool, readCandidates, readLlmConfig } from '../src/core/llm-picker.js'
 
@@ -206,25 +207,26 @@ describe('pickLlmTool', () => {
   it('answers through the mock backend without touching the network', async () => {
     const choice = pickLlmTool({ env: {}, mockSource: ['mock-answer'] })
     const res = await choice.gate.invoke(
-      {
-        id: 'ex-test',
-        variables: [],
-        item: { messages: [{ role: 'user', content: 'hi' }] },
-        meta: {},
-      },
+      createExchange(
+        { messages: [{ role: 'user', content: 'hi' }] },
+        { id: 'ex-test', meta: {}, variables: [] },
+      ),
       ctx,
     )
-    expect(res.item.content).toBe('mock-answer')
-    expect(res.item.model).toBe('mock')
+    expect(itemOf(res).content).toBe('mock-answer')
+    expect(itemOf(res).model).toBe('mock')
   })
 
   it('translates through the picked backend', async () => {
     const choice = pickLlmTool({ env: {}, mockSource: ['mock-translation'] })
     const res = await choice.translate.invoke(
-      { id: 'ex-test', variables: [], item: { text: 'hello', targetLang: 'ru' }, meta: {} },
+      createExchange(
+        { text: 'hello', targetLang: 'ru' },
+        { id: 'ex-test', meta: {}, variables: [] },
+      ),
       ctx,
     )
-    expect(res.item.translatedText).toBe('mock-translation')
+    expect(itemOf(res).translatedText).toBe('mock-translation')
   })
 
   it('routes the schema-doc tools through the picked backend', async () => {
@@ -287,7 +289,7 @@ describe('llm.use vault refs', () => {
     const mock = mockLlmCall(['ok'])
     await llm.gate
       .with({ call: mock })
-      .invoke({ id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} }, vctx)
+      .invoke(createExchange({ prompt: 'hi' }, { id: 'ex-test', meta: {}, variables: [] }), vctx)
     expect(mock.calls[0]?.model).toBe('llama3')
   })
 
@@ -298,7 +300,7 @@ describe('llm.use vault refs', () => {
     const mock = mockLlmCall(['ok'])
     await llm.gate
       .with({ call: mock })
-      .invoke({ id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} }, vctx)
+      .invoke(createExchange({ prompt: 'hi' }, { id: 'ex-test', meta: {}, variables: [] }), vctx)
     expect(mock.calls[0]?.model).toBe('pinned')
   })
 
@@ -310,7 +312,7 @@ describe('llm.use vault refs', () => {
     const mock = mockLlmCall(['ok'])
     await llm.gate
       .with({ call: mock })
-      .invoke({ id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} }, vctx)
+      .invoke(toExchange({ id: 'ex-test', item: { prompt: 'hi' }, meta: {} }), vctx)
     expect(mock.calls[0]?.model).toBe('llama3')
   })
 
@@ -323,7 +325,7 @@ describe('llm.use vault refs', () => {
     await expect(
       llm.gate
         .with({ call: mock })
-        .invoke({ id: 'ex-test', variables: [], item: { prompt: 'hi' }, meta: {} }, vctx),
+        .invoke(toExchange({ id: 'ex-test', item: { prompt: 'hi' }, meta: {} }), vctx),
     ).rejects.toThrow(/vault:\/\/or.*'openrouter'.*'ollama'/)
     expect(mock.calls).toHaveLength(0)
   })

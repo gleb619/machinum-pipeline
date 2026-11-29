@@ -5,6 +5,7 @@ import {
   defineTool,
   getVariable,
   itemArg,
+  itemOf,
   variableArg,
   withItem,
   wrap,
@@ -94,7 +95,7 @@ const translateCollectStage = defineStage(
     return {
       ...run,
       chaptersDir,
-      pairs: env.items ?? [env.item],
+      pairs: env.items ?? [itemOf(env)],
       nums: getVariable<number[]>(env, 'chapterNums') ?? [],
       titlesRu: getVariable<string[]>(env, 'titlesRu') ?? [],
       titles: layout.writeTitles ? readTitles(join(chaptersDir, layout.titlesFile)) : emptyTitles,

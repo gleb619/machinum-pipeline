@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange } from '../../src/exchange.js'
 import { SqliteMetricsStore } from '../../src/metrics-store.js'
 import type { Envelope, GlobalContext, Pipeline, Tool } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -52,7 +53,7 @@ beforeEach(async () => {
   projectRoot = await mkdtemp(join(tmpdir(), 'mt-runner-metrics-'))
   metricsDb = join(projectRoot, '.mt', 'metrics.db')
   sourceItems.length = 0
-  sourceItems.push({ id: 'ex-1', item: 'a', meta: {}, variables: [] })
+  sourceItems.push(createExchange('a', { id: 'ex-1', meta: {}, variables: [] }))
 })
 
 afterEach(async () => {

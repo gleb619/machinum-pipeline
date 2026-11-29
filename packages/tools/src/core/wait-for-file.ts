@@ -1,6 +1,15 @@
 import { unlink } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
-import { category, defineTool, itemArg, pathExists, setVariable, tool, variableArg } from '@mt/core'
+import {
+  category,
+  defineTool,
+  itemArg,
+  itemOf,
+  pathExists,
+  setVariable,
+  tool,
+  variableArg,
+} from '@mt/core'
 import type { Exchange, Tool, ToolContext } from '@mt/core'
 
 /** Options for {@link createWaitForFile}. */
@@ -29,7 +38,7 @@ class LatchTimeoutError extends Error {
 }
 
 function resolveTemplate(template: string, env: Exchange<unknown>): string {
-  return template.replaceAll('{item}', String(env.item)).replaceAll('{id}', env.id)
+  return template.replaceAll('{item}', String(itemOf(env))).replaceAll('{id}', env.id)
 }
 
 function positiveInteger(value: number | undefined, fallback: number, label: string): number {

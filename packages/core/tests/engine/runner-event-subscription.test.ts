@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange } from '../../src/exchange.js'
 import type { Envelope, Pipeline, RunEvent, Tool } from '../../src/types.js'
 import type { GlobalContext } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -84,7 +85,7 @@ describe('runner event subscription', () => {
   })
 
   it('delivers started, step-done(s), and done in order to a subscribed listener', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-test', meta: {}, variables: [] }))
 
     const received: RunEvent[] = []
     const runner = new Runner(pipeline('sub-happy', echoTool), context())
@@ -106,7 +107,7 @@ describe('runner event subscription', () => {
   })
 
   it('seeds initial listeners via RunnerOptions.events', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-test', meta: {}, variables: [] }))
 
     const received: RunEvent[] = []
     const runner = new Runner(pipeline('sub-opts', echoTool), context(), {
@@ -129,7 +130,7 @@ describe('runner event subscription', () => {
   })
 
   it('delivers a failed event when the pipeline throws', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-test', meta: {}, variables: [] }))
 
     const received: RunEvent[] = []
     const runner = new Runner(pipeline('sub-fail', explodeTool), context())
@@ -145,7 +146,7 @@ describe('runner event subscription', () => {
   })
 
   it('never fails the run when a listener throws or rejects', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-test', meta: {}, variables: [] }))
 
     const runner = new Runner(pipeline('sub-throwing', echoTool), context())
     runner.subscribeEvents(() => {
@@ -165,7 +166,7 @@ describe('runner event subscription', () => {
   })
 
   it('stops delivery after unsubscribe', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-test', meta: {}, variables: [] }))
 
     const received: RunEvent[] = []
     const runner = new Runner(pipeline('sub-unsub', echoTool), context())
@@ -181,7 +182,7 @@ describe('runner event subscription', () => {
   })
 
   it('does not await slow listeners before finishing the run', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-test', meta: {}, variables: [] }))
 
     let release = (): void => {}
     const gate = new Promise<void>((resolve) => {

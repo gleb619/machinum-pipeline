@@ -1,4 +1,4 @@
-import { Chapter, createExchange, getVariable } from '@mt/core'
+import { Chapter, createExchange, getVariable, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import {
@@ -39,7 +39,7 @@ describe('book-compiler', () => {
 
     const result = await bookCompiler.invoke(createExchange({ title: 'Test Book', chapters }), ctx)
 
-    const markdown = result.item
+    const markdown = itemOf(result)
     expect(markdown).toContain('title: "Test Book"')
     expect(markdown).toContain('chapterCount: 3')
     expect(markdown).toContain('## Table of Contents')
@@ -58,7 +58,7 @@ describe('book-compiler', () => {
 
     const result = await bookCompiler.invoke(createExchange(chapters), ctx)
 
-    expect(headings(result.item)).toEqual(['# Chapter One', '# Chapter Two'])
+    expect(headings(itemOf(result))).toEqual(['# Chapter One', '# Chapter Two'])
   })
 
   it('reports gaps, duplicate numbers, out-of-order chapters, duplicate titles and duplicate paragraphs', async () => {
@@ -102,9 +102,9 @@ describe('book-compiler', () => {
     const built = await bookCompilerBuild.invoke(createExchange({ chapters }), ctx)
     const validated = await bookCompilerValidate.invoke(built, ctx)
 
-    const codes = validated.item.warnings.map((warning) => warning.code)
+    const codes = itemOf(validated).warnings.map((warning) => warning.code)
     expect(codes).toContain('EMPTY_BODY')
-    const empty = validated.item.warnings.find((warning) => warning.code === 'EMPTY_BODY')
+    const empty = itemOf(validated).warnings.find((warning) => warning.code === 'EMPTY_BODY')
     expect(empty?.chapterNumber).toBe(2)
   })
 
@@ -116,7 +116,7 @@ describe('book-compiler', () => {
 
     const built = await bookCompilerBuild.invoke(createExchange(chapters), ctx)
 
-    expect(built.item.chapters.map((chapter) => chapter.number)).toEqual([2, 3])
+    expect(itemOf(built).chapters.map((chapter) => chapter.number)).toEqual([2, 3])
   })
 
   it('emits markdown only — the target does the writing', async () => {
@@ -129,9 +129,9 @@ describe('book-compiler', () => {
 
     const result = await bookCompilerEmit.invoke(createExchange(doc), ctx)
 
-    expect(result.item).toContain('# Chapter One')
-    expect(result.item).toContain('---')
-    expect(result.item).toContain('## Table of Contents')
-    expect(result.item.endsWith('\n')).toBe(true)
+    expect(itemOf(result)).toContain('# Chapter One')
+    expect(itemOf(result)).toContain('---')
+    expect(itemOf(result)).toContain('## Table of Contents')
+    expect(itemOf(result).endsWith('\n')).toBe(true)
   })
 })

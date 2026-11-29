@@ -8,6 +8,7 @@ import {
   gateNeedsWork,
   getVariable,
   itemArg,
+  itemOf,
   metaArg,
   readGatePlan,
   setVariable,
@@ -198,7 +199,7 @@ export async function preprocessText(options: PreprocessTextOptions): Promise<Pr
 
   const out = await typoFix.invoke(createExchange(source), options.ctx ?? ({} as ToolContext))
   const llmFixed = getVariable<boolean>(out, 'llmFixed') === true
-  const fixed = out.item.trimEnd()
+  const fixed = itemOf(out).trimEnd()
   const eol = options.markdown.endsWith('\n') ? '\n' : ''
 
   return {
@@ -237,7 +238,7 @@ export function serializePreprocessReport(report: PreprocessReport): string {
 function passThrough(env: Exchange<string>, n: number): Exchange<string> {
   return setVariable(env, VAR_PREPROCESS_ROW, {
     n,
-    text: env.item,
+    text: itemOf(env),
     llmFixed: false,
     linesChanged: 0,
     digitsEqual: true,
@@ -287,7 +288,7 @@ export function createPreprocessChapterTool(options: PreprocessChapterToolOption
       }
       const row = await preprocessText({
         n,
-        markdown: env.item,
+        markdown: itemOf(env),
         call: 'call' in llm ? llm.call : llm.schemaCall,
         ...(llm.model ? { model: llm.model } : {}),
         glossary: options.glossary?.() ?? { terms: [] },

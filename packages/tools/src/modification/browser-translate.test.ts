@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { createExchange, getVariable, setVariable } from '@mt/core'
+import { createExchange, getVariable, itemOf, setVariable } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import type { TranslateInput } from '../core/translate-text.js'
@@ -169,7 +169,7 @@ describe('browserTranslate', () => {
 
     const out = await tool.invoke(createExchange(input), ctx)
 
-    expect(out.item.translatedText).toBe('[de] Hello')
+    expect(itemOf(out).translatedText).toBe('[de] Hello')
     expect(engine.calls).toEqual([{ text: 'Hello', sourceLang: 'auto', targetLang: 'de' }])
   })
 
@@ -188,7 +188,7 @@ describe('browserTranslate', () => {
     expect(out.id).toBe('ex-browser')
     expect(out.meta.chapterId).toBe('ch-1')
     expect(getVariable(out, 'keepMe')).toBe(42)
-    expect(out.item.translatedText).toBe('[es] Hello')
+    expect(itemOf(out).translatedText).toBe('[es] Hello')
 
     const info = getVariable<BrowserTranslateInfo>(out, 'browserTranslate')
     expect(info).toMatchObject({
@@ -215,7 +215,7 @@ describe('browserTranslate', () => {
 
     expect(out.id).toBe('ex-batch')
     expect(out.items).toHaveLength(inputs.length)
-    expect(out.item).toEqual(out.items?.[0])
+    expect(itemOf(out)).toEqual(out.items?.[0])
     expect(out.items?.map((item) => item.translatedText)).toEqual([
       'translated:one',
       'translated:two',
@@ -234,7 +234,7 @@ describe('browserTranslate', () => {
 
     const out = await tool.invoke(createExchange(input), ctx)
 
-    expect(out.item.translatedText).toBe('')
+    expect(itemOf(out).translatedText).toBe('')
     expect(engine.calls).toHaveLength(0)
   })
 
@@ -262,7 +262,7 @@ describe('browserTranslate remote', () => {
         createExchange({ text: 'Hello', sourceLang: 'en', targetLang: 'es' }),
         ctx,
       )
-      expect(optionOut.item.translatedText).toBe('remote:Hello')
+      expect(itemOf(optionOut).translatedText).toBe('remote:Hello')
       expect(getVariable<BrowserTranslateInfo>(optionOut, 'browserTranslate')).toMatchObject({
         transport: 'remote',
         endpoint: `${server.url}/translate`,
@@ -274,7 +274,7 @@ describe('browserTranslate remote', () => {
           createExchange({ text: 'World', targetLang: 'es' }),
           ctx,
         )
-        expect(envOut.item.translatedText).toBe('remote:World')
+        expect(itemOf(envOut).translatedText).toBe('remote:World')
         expect(getVariable<BrowserTranslateInfo>(envOut, 'browserTranslate')).toMatchObject({
           transport: 'remote',
           endpoint: `${server.url}/translate`,
@@ -286,7 +286,7 @@ describe('browserTranslate remote', () => {
           createExchange({ text: 'Explicit', targetLang: 'es' }),
           ctx,
         )
-        expect(localOut.item.translatedText).toBe('local:Explicit')
+        expect(itemOf(localOut).translatedText).toBe('local:Explicit')
         expect(getVariable<BrowserTranslateInfo>(localOut, 'browserTranslate')).toMatchObject({
           transport: 'local',
         })
@@ -344,7 +344,7 @@ describe('browserTranslate remote', () => {
       ctx,
     )
 
-    expect(out.item.translatedText).toBe('hola')
+    expect(itemOf(out).translatedText).toBe('hola')
     expect(getVariable<BrowserTranslateInfo>(out, 'browserTranslate')).toMatchObject({
       transport: 'remote',
       endpoint: 'http://worker:8787/translate',
@@ -511,7 +511,7 @@ describe.skipIf(process.env.MT_BROWSER_TRANSLATE_E2E !== '1')(
           createExchange({ text: 'Hello world', sourceLang: 'en', targetLang: 'es' }),
           ctx,
         )
-        expect(out.item.translatedText.toLowerCase()).toContain('hola')
+        expect(itemOf(out).translatedText.toLowerCase()).toContain('hola')
       } finally {
         await engine.close?.()
       }
@@ -529,10 +529,10 @@ describe.skipIf(process.env.MT_BROWSER_TRANSLATE_E2E !== '1')(
           }),
           ctx,
         )
-        const translated = out.item.translatedText.toLowerCase()
+        const translated = itemOf(out).translatedText.toLowerCase()
         expect(translated).toContain('hola')
         expect(translated).toContain('adiós')
-        expect(out.item.translatedText).toContain('\n\n')
+        expect(itemOf(out).translatedText).toContain('\n\n')
       } finally {
         await engine.close?.()
       }
@@ -547,7 +547,7 @@ describe.skipIf(process.env.MT_BROWSER_TRANSLATE_E2E !== '1')(
           createExchange({ text: 'Hello world', sourceLang: 'en', targetLang: 'es' }),
           ctx,
         )
-        expect(out.item.translatedText.toLowerCase()).toContain('hola')
+        expect(itemOf(out).translatedText.toLowerCase()).toContain('hola')
       } finally {
         await server.close()
       }

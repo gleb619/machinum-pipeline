@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { DEFAULT_BATCH_SIZE, definePipeline, parseBatchUri, source, target } from '../src/dsl.js'
+import { createExchange } from '../src/exchange.js'
 import type { Pipeline } from '../src/types.js'
 import type { ParsedUri } from '../src/types.js'
 import { registry } from '../src/uri.js'
@@ -9,10 +10,10 @@ beforeAll(() => {
     uri: uri.raw,
     lifestyle: 'resumable',
     async *start() {
-      yield { item: {}, meta: {} }
+      yield createExchange({}, { meta: {} })
     },
     async *resume() {
-      yield { item: {}, meta: {} }
+      yield createExchange({}, { meta: {} })
     },
   }))
   registry.registerTarget('jsonl', (uri: ParsedUri) => ({
@@ -154,7 +155,7 @@ describe('DSL Operators: batch subflow (batch://)', () => {
       uri: uri.raw,
       lifestyle: 'resumable',
       async *start() {
-        yield { item: {}, meta: {} }
+        yield createExchange({}, { meta: {} })
       },
     }))
     registry.registerTarget('batch', (uri: ParsedUri) => ({

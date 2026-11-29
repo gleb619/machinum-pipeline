@@ -1,4 +1,4 @@
-import { category, subscribeBusRuns, subscribeEvent, useCase } from '@mt/core'
+import { category, createExchange, subscribeBusRuns, subscribeEvent, useCase } from '@mt/core'
 import type {
   BusEvent,
   Exchange,
@@ -149,11 +149,10 @@ export function createEventsSource<T>(uri: ParsedUri): Source<T> {
           const event = queue.shift()
           if (event !== undefined) {
             delivered += 1
-            yield {
+            yield createExchange(event as unknown as T, {
               id: `event:${name}:${delivered}:${event.ts}`,
-              item: event as unknown as T,
               meta: { eventName: event.type, eventTs: event.ts, eventRunId: event.runId },
-            }
+            })
             if (limit !== undefined && delivered >= limit) break
             continue
           }

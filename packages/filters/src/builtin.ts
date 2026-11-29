@@ -9,7 +9,13 @@ import type {
   FilterPredicate,
   FilterPrepare,
 } from '@mt/core'
-import { annotate, defineFilter, defineFilterAlias, filter as filterAnnotation } from '@mt/core'
+import {
+  annotate,
+  defineFilter,
+  defineFilterAlias,
+  filter as filterAnnotation,
+  itemOf,
+} from '@mt/core'
 
 /** One `from..to` range parameter value after registry coercion. */
 export interface NumericRange {
@@ -142,13 +148,13 @@ export function defineBuiltinFilterAlias(
 
 /** The string payload, or `undefined` when the item is not a string. */
 export function stringItem(ex: Readonly<Exchange<unknown>>): string | undefined {
-  const { item } = ex
+  const item = itemOf(ex)
   return typeof item === 'string' ? item : undefined
 }
 
 /** The numeric payload, or `undefined` when the item is not a finite number. */
 export function numericItem(ex: Readonly<Exchange<unknown>>): number | undefined {
-  const { item } = ex
+  const item = itemOf(ex)
   return typeof item === 'number' && Number.isFinite(item) ? item : undefined
 }
 

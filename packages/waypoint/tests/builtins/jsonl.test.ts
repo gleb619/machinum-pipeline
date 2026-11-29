@@ -3,7 +3,8 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import * as readline from 'node:readline'
 import { Readable } from 'node:stream'
-import type { Envelope, ExchangeInput, ParsedUri, SourceContext } from '@mt/core'
+import type { Envelope, ExchangeInput, ParsedUri, SourceContext, Variable } from '@mt/core'
+import { createExchange, itemOf, toExchange } from '@mt/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createJsonlSource, createJsonlTarget } from '../../src/jsonl.js'
 
@@ -77,13 +78,13 @@ describe('jsonl', () => {
         global: { project: { name: 'test', root: '/project' }, settings: {} },
       },
     } as unknown as SourceContext
-    const results = []
+    const results: Envelope<unknown>[] = []
     for await (const env of source.start(ctx)) {
-      results.push(env)
+      results.push(toExchange(env))
     }
 
     expect(results).toHaveLength(1)
-    expect(results[0]?.item).toBe('test')
+    expect(results[0] && itemOf(results[0])).toBe('test')
   })
 
   it('stamps stable ids and keeps explicit id/variables from the line', async () => {
@@ -92,11 +93,11 @@ describe('jsonl', () => {
     )
     const variables = [
       { id: 'v1', name: 'k', qualifier: 'new', value: 1, timestamp: 't', ephemeral: false },
-    ]
+    ] satisfies Variable[]
     const rlMock = {
       [Symbol.asyncIterator]: async function* () {
         yield JSON.stringify({ item: 'a' })
-        yield JSON.stringify({ id: 'custom', item: 'b', variables })
+        yield JSON.stringify(createExchange('b', { id: 'custom', variables }))
       },
     }
     vi.mocked(readline.createInterface).mockReturnValue(
@@ -116,7 +117,7 @@ describe('jsonl', () => {
       },
     } as unknown as SourceContext
     const out = []
-    for await (const env of createJsonlSource(uri).start(ctx)) out.push(env)
+    for await (const env of createJsonlSource(uri).start(ctx)) out.push(toExchange(env))
     expect(out[0]?.id).toBe('/project/t.jsonl#0')
     expect(out[0]?.variables?.map((v) => v.name)).toEqual(['item'])
     expect(out[1]?.id).toBe('custom')
@@ -306,8 +307,8 @@ describe('jsonl', () => {
       fs.writeFileSync(file, '{"item":"a"}\n{"item":"b","meta":{"lineId":"l2"}}\n')
 
       const source = makeSource(file)
-      const envelopes: ExchangeInput<string>[] = []
-      for await (const env of source.start(ctx)) envelopes.push(env)
+      const envelopes: Envelope<string>[] = []
+      for await (const env of source.start(ctx)) envelopes.push(toExchange(env))
 
       expect(envelopes[0]?.meta).toEqual({})
       expect(envelopes[1]?.meta).toEqual({ lineId: 'l2' })
@@ -335,7 +336,10 @@ describe('jsonl', () => {
       envs: AsyncIterable<ExchangeInput<number> | Envelope<number>>,
     ): Promise<number[][]> {
       const out: number[][] = []
-      for await (const env of envs) out.push(env.items ?? [env.item])
+      for await (const env of envs) {
+        const e = toExchange(env)
+        out.push(e.items ?? [itemOf(e)])
+      }
       return out
     }
 

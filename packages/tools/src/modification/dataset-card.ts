@@ -1,4 +1,4 @@
-import { category, defineTool, itemArg, metaArg, tool, withItem, withMeta } from '@mt/core'
+import { category, defineTool, itemArg, itemOf, metaArg, tool, withItem, withMeta } from '@mt/core'
 import type { Exchange, ExchangeMeta, ToolContext } from '@mt/core'
 import { readCount, readNumber } from '../core/values.js'
 
@@ -280,13 +280,13 @@ export const datasetCard = defineTool<DatasetCardStats, string>({
     category(['serializer']),
   ],
   async invoke(env: Exchange<DatasetCardStats>, _ctx: ToolContext): Promise<Exchange<string>> {
-    if (typeof env.item !== 'object' || env.item === null) {
+    if (typeof itemOf(env) !== 'object' || itemOf(env) === null) {
       throw new Error(
         'dataset-card: item must be a stats object (`{ records, chars, sources, licence, ... }`); ' +
           'the counts may come from meta instead of the item',
       )
     }
-    const stats = resolveCardStats(env.item, env.meta)
+    const stats = resolveCardStats(itemOf(env), env.meta)
     return withMeta(withItem(env, buildDatasetCard(stats)), {
       cardRecords: stats.records,
       cardTokens: stats.tokens,

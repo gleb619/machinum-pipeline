@@ -1,4 +1,4 @@
-import { annotate, definePipeline, defineProcess, useCase, withItem } from '@mt/core'
+import { annotate, definePipeline, defineProcess, itemOf, useCase, withItem } from '@mt/core'
 import {
   bookCompiler,
   chapterPairsLinter,
@@ -65,13 +65,14 @@ export const translateChunks = annotate(
 /** Assemble: numeric chapter order + frontmatter/TOC → `chapters/book/book.md`. */
 const assembleChild = definePipeline({ id: 'practical-assemble-child' })
   .use(sortChapters)
-  .use(bookCompiler, (env) =>
-    withItem(env, {
+  .use(bookCompiler, (env) => {
+    const payload = itemOf(env)
+    return withItem(env, {
       title: 'The Quiet Frequency — Russian draft',
       // `sortChapters` hands the package on as a list of chapter markdown strings.
-      chapters: Array.isArray(env.item) ? env.item : [],
-    }),
-  )
+      chapters: Array.isArray(payload) ? payload : [],
+    })
+  })
   .to('book://./chapters/book')
 
 export const assemble = definePipeline({ id: 'practical-assemble' })

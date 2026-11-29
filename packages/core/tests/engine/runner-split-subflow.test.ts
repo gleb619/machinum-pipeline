@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { definePipeline } from '../../src/dsl.js'
 import { Runner } from '../../src/engine/runner.js'
+import { itemOf } from '../../src/exchange.js'
 import type { Envelope, GlobalContext, Splitter, Target } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
 
@@ -26,7 +27,7 @@ registry.registerSource('split-source', (uri) => ({
 const splitter: Splitter<string> = {
   name: 'test-split-splitter',
   split(env) {
-    return [`${env.item}-a`, `${env.item}-b`]
+    return [`${itemOf(env)}-a`, `${itemOf(env)}-b`]
   },
 }
 registry.registerSplitter('split-flow-entities', splitter)
@@ -41,7 +42,7 @@ function collectingTarget(scheme: string, sink: unknown[]): void {
         sink.length = 0
       },
       async write(env: Envelope<unknown>) {
-        sink.push(env.item)
+        sink.push(itemOf(env))
       },
       async close() {},
     }),

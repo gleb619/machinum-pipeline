@@ -3,6 +3,7 @@ import {
   type SourceContext,
   acquireListener,
   category,
+  createExchange,
   newExchangeId,
   registry,
   useCase,
@@ -239,12 +240,10 @@ export function createHttpSource<T>(uri: ParsedUri): Source<T> {
 
         try {
           const parsedBody = JSON.parse(body) as T
-          const envelope: Exchange<T> = {
+          const envelope: Exchange<T> = createExchange(parsedBody, {
             id: newExchangeId('http-'),
-            item: parsedBody,
             meta: {},
-            variables: [],
-          }
+          })
 
           receivedCount++
           if (maxCount !== undefined && receivedCount > maxCount) {

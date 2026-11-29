@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type ToolContext, createExchange } from '@mt/core'
+import { type ToolContext, createExchange, itemOf } from '@mt/core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { SchemaDocLlmCall } from '../normalization/schema/llm.js'
 import { createBatchTitleTranslator } from './batch-title-translator.js'
@@ -122,7 +122,7 @@ describe('createBatchTitleTranslator', () => {
       createExchange<TitleInput>(input[0] as TitleInput, { items: input }),
       ctx,
     )
-    expect(out.item).toEqual([{ text: '# Глава 1: Дорога' }, { text: '# Глава 2: Тьма' }])
+    expect(itemOf(out)).toEqual([{ text: '# Глава 1: Дорога' }, { text: '# Глава 2: Тьма' }])
   })
 
   it('wraps a single title back into one item', async () => {
@@ -134,7 +134,7 @@ describe('createBatchTitleTranslator', () => {
       createExchange({ text: '# Chapter 1: The Road', targetLang: 'ru' }),
       ctx,
     )
-    expect(out.item).toEqual({ text: '# Глава 1: Дорога' })
+    expect(itemOf(out)).toEqual({ text: '# Глава 1: Дорога' })
   })
 
   it('rejects a reply with the wrong line count as retryable', async () => {
@@ -177,7 +177,7 @@ describe('createBatchTitleTranslator', () => {
       captureCtx(captures),
     )
     expect(calls).toBe(0)
-    expect(out.item).toEqual([{ text: '# Глава 1: Дорога' }, { text: '# Глава 2: Тьма' }])
+    expect(itemOf(out)).toEqual([{ text: '# Глава 1: Дорога' }, { text: '# Глава 2: Тьма' }])
     expect(captures.infos).toContain('[titles] reused 2/2 from titles.json')
   })
 
@@ -211,7 +211,7 @@ describe('createBatchTitleTranslator', () => {
     expect(requests).toHaveLength(1)
     expect(requests[0]).toContain('Chapter 2: Dark')
     expect(requests[0]).not.toContain('Chapter 1')
-    expect(out.item).toEqual([{ text: '# Глава 1: Дорога' }, { text: '# Глава 2: Тьма' }])
+    expect(itemOf(out)).toEqual([{ text: '# Глава 1: Дорога' }, { text: '# Глава 2: Тьма' }])
   })
 
   it('retranslates a title whose EN heading changed', async () => {
@@ -238,7 +238,7 @@ describe('createBatchTitleTranslator', () => {
       ctx,
     )
     expect(calls).toBe(1)
-    expect(out.item).toEqual({ text: '# Глава 1: Дорога' })
+    expect(itemOf(out)).toEqual({ text: '# Глава 1: Дорога' })
   })
 
   it('warns once and translates everything when titles.json is malformed', async () => {
@@ -266,7 +266,7 @@ describe('createBatchTitleTranslator', () => {
     expect(calls).toBe(1)
     expect(captures.warns).toHaveLength(1)
     expect(captures.warns[0]).toContain('[titles]')
-    expect(out.item).toEqual({ text: '# Глава 1: Дорога' })
+    expect(itemOf(out)).toEqual({ text: '# Глава 1: Дорога' })
   })
 
   it('defaults the batch budget to 4096', async () => {
@@ -365,6 +365,6 @@ describe('createBatchTitleTranslator', () => {
       ctx,
     )
     expect(calls).toBe(1)
-    expect(out.item).toEqual({ text: '# Глава 1: Новый путь' })
+    expect(itemOf(out)).toEqual({ text: '# Глава 1: Новый путь' })
   })
 })

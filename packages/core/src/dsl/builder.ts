@@ -1,3 +1,4 @@
+import { itemOf } from '../exchange.js'
 import { parseFilterUri } from '../filter-uri.js'
 import { tryResolveFilter } from '../filters.js'
 import { type LogSeverity, log } from '../logging.js'
@@ -560,7 +561,7 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
     } = typeof options === 'string' ? { label: options } : (options ?? {})
     const severity: LogSeverity = level === 'log' ? 'info' : level
     return this.tap((ex) => {
-      log[severity](`[${label}] ${ex.id} ${renderLogItem(ex.item, truncate)}`)
+      log[severity](`[${label}] ${ex.id} ${renderLogItem(itemOf(ex), truncate)}`)
     })
   }
 

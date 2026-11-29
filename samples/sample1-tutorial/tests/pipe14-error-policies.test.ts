@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { mkdir, readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fromPersisted } from '@mt/core'
+import { fromPersisted, itemOf } from '@mt/core'
 import type { DeadLetterEntry } from '@mt/core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { BASE_ENV, MT_BIN, SAMPLE_DIR, privateProject } from './helpers.js'
@@ -86,7 +86,7 @@ async function deadLetterEntries(pipelineId: string): Promise<DeadLetterEntry[]>
 
 async function outputItems(relativePath: string): Promise<number[]> {
   const lines = (await readFile(join(root, relativePath), 'utf-8')).trimEnd().split('\n')
-  return lines.map((line) => fromPersisted<number>(JSON.parse(line)).item)
+  return lines.map((line) => itemOf(fromPersisted<number>(JSON.parse(line))))
 }
 
 function countOccurrences(haystack: string, needle: string): number {
@@ -142,7 +142,7 @@ describe('pipe14 error policies', () => {
 
     // The persisted envelope carries the payload (id + `item` variable), not the in-flight meta,
     // and the entry never leaks secret material (a spot-check, not a schema guarantee).
-    expect(fromPersisted<number>(entry.envelope).item).toBe(4)
+    expect(itemOf(fromPersisted<number>(entry.envelope))).toBe(4)
     expect(JSON.stringify(entry)).not.toMatch(/api[-_]?key|secret|password|token/i)
 
     // Logged, never silent: the engine names both the failure and the dead-letter write, and

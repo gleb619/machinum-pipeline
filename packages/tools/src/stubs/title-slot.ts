@@ -1,4 +1,4 @@
-import { category, defineTool, tool, withItem } from '@mt/core'
+import { category, defineTool, itemOf, tool, withItem } from '@mt/core'
 import type { TitleTranslatorState } from '../modification/chapter-translator.js'
 
 /**
@@ -21,8 +21,8 @@ export const stubTitleTranslateSlot = defineTool<TitleTranslatorState, TitleTran
   invoke: async (env, _ctx) =>
     withItem(
       env,
-      env.item.title
-        ? { ...env.item, translatedTitle: `[mock]${env.item.title}[/mock]` }
-        : env.item,
+      itemOf(env).title
+        ? { ...itemOf(env), translatedTitle: `[mock]${itemOf(env).title}[/mock]` }
+        : itemOf(env),
     ),
 })

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { writeDeadLetter } from '../../src/engine/dead-letter.js'
+import { createExchange } from '../../src/exchange.js'
 import { Store } from '../../src/store.js'
 import type { Envelope } from '../../src/types.js'
 
@@ -17,12 +18,10 @@ describe('writeDeadLetter', () => {
 
   it('writes a dead-letter entry to the dead-letter queue', async () => {
     const runId = 'test-run-id'
-    const envelope: Envelope<unknown> = {
-      id: 'ex-test',
-      variables: [],
-      item: { foo: 'bar' },
-      meta: {},
-    }
+    const envelope: Envelope<unknown> = createExchange(
+      { foo: 'bar' },
+      { id: 'ex-test', meta: {}, variables: [] },
+    )
     const error = new Error('Tool failed')
     const stepId = 'tool-step-1'
 
@@ -51,8 +50,14 @@ describe('writeDeadLetter', () => {
 
   it('appends multiple entries to the dead-letter queue', async () => {
     const runId = 'test-run-id'
-    const envelope1: Envelope<unknown> = { id: 'ex-test', variables: [], item: { id: 1 }, meta: {} }
-    const envelope2: Envelope<unknown> = { id: 'ex-test', variables: [], item: { id: 2 }, meta: {} }
+    const envelope1: Envelope<unknown> = createExchange(
+      { id: 1 },
+      { id: 'ex-test', meta: {}, variables: [] },
+    )
+    const envelope2: Envelope<unknown> = createExchange(
+      { id: 2 },
+      { id: 'ex-test', meta: {}, variables: [] },
+    )
 
     await writeDeadLetter(store, runId, envelope1, new Error('Error 1'), 'step-1')
     await writeDeadLetter(store, runId, envelope2, new Error('Error 2'), 'step-2')

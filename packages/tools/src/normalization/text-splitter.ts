@@ -3,6 +3,7 @@ import {
   defineStage,
   defineTool,
   itemArg,
+  itemOf,
   registry,
   setVariables,
   tool,
@@ -185,7 +186,7 @@ function tokenSplitStages(
   return [
     defineStage<Exchange<string>, TokenSplitState, ToolContext>('detect', async (env, ctx) => {
       const limit = maxTokens ?? resolveTunedNum('DEFAULT_MAX_TOKENS', DEFAULT_MAX_TOKENS, env, ctx)
-      const inputs = env.items ?? [env.item]
+      const inputs = env.items ?? [itemOf(env)]
       const used = new Set<string>()
       const groups: SplitGroup[] = []
       for (const input of inputs) {
@@ -474,10 +475,11 @@ async function splitSeriesMarkdown(
 }
 
 function textItem(env: Exchange<unknown>): string {
-  if (typeof env.item !== 'string') {
+  const payload = itemOf(env)
+  if (typeof payload !== 'string') {
     throw new Error('seriesSplitter: item must be a string')
   }
-  return env.item
+  return payload
 }
 
 /**

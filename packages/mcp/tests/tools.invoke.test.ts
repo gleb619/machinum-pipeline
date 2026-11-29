@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Exchange } from '@mt/core'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { handleToolsCall } from '../src/handlers.js'
 
@@ -8,12 +9,13 @@ import { handleToolsCall } from '../src/handlers.js'
  * The real `@mt/tools` package is an optional dependency of `@mt/mcp`; mock it
  * with a single hermetic tool so built-in resolution can be tested offline.
  */
-vi.mock('@mt/tools', () => {
+vi.mock('@mt/tools', async () => {
+  const { itemOf, withItem } = await import('@mt/core')
   const echoTool = {
     name: 'echo',
     version: '1.0.0',
     description: 'Echo the payload with a prefix.',
-    invoke: async (ex: { item?: unknown }) => ({ ...ex, item: `echo:${String(ex.item)}` }),
+    invoke: async (ex: Exchange<unknown>) => withItem(ex, `echo:${String(itemOf(ex))}`),
   }
   return { echoTool }
 })
@@ -56,11 +58,11 @@ async function createProject(
   const invoke =
     behavior === 'throw'
       ? "async () => {\n    throw new Error('boom')\n  }"
-      : 'async (ex) => ({ ...ex, item: `pipeline:${ex.item}` })'
+      : 'async (ex) => withItem(ex, `pipeline:${itemOf(ex)}`)'
   await writeFile(
     join(root, 'pipelines', 'tool.ts'),
     [
-      "import { definePipeline, defineTool } from '@mt/core'",
+      "import { definePipeline, defineTool, itemOf, withItem } from '@mt/core'",
       '',
       'const tool = defineTool<string, string>({',
       `  name: '${toolName}',`,
@@ -115,9 +117,10 @@ describe('tools.invoke — pipeline tools', () => {
     expect(call.isError).toBe(false)
     expect(call.data).toMatchObject({
       id: 'ex-1',
-      item: 'pipeline:hello',
       meta: { chapterId: 'c1' },
     })
+    const data = call.data as { variables: { name: string; value: unknown }[] }
+    expect(data.variables.filter((v) => v.name === 'item').at(-1)?.value).toBe('pipeline:hello')
   })
 
   it('normalizes a partial envelope with toExchange', async () => {
@@ -147,7 +150,8 @@ describe('tools.invoke — built-in tools', () => {
     )
 
     expect(call.isError).toBe(false)
-    expect(call.data).toMatchObject({ item: 'echo:hi' })
+    const data = call.data as { variables: { name: string; value: unknown }[] }
+    expect(data.variables.filter((v) => v.name === 'item').at(-1)?.value).toBe('echo:hi')
   })
 })
 

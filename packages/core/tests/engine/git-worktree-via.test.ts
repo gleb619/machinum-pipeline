@@ -8,6 +8,7 @@ import {
   createGitWorktreeSource,
   createGitWorktreeTarget,
 } from '../../src/engine/git-worktree-source.js'
+import { toExchange } from '../../src/exchange.js'
 import type { ParsedUri } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
 import { mockSource, mockTarget, setupGitRepo } from './git-worktree-helpers.js'
@@ -37,7 +38,7 @@ describe('createGitWorktreeSource (via param)', () => {
 
   it('resolves inner jsonl scheme and wraps in GitWorktreeSource', () => {
     // Register a mock jsonl source factory
-    const innerSource = mockSource([{ id: 'ex-test', variables: [], item: 'wrapped', meta: {} }])
+    const innerSource = mockSource([toExchange({ id: 'ex-test', item: 'wrapped', meta: {} })])
     registry.registerSource('jsonl', () => innerSource)
 
     const uri: ParsedUri = {

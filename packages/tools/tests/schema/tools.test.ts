@@ -1,4 +1,4 @@
-import { getVariable } from '@mt/core'
+import { createExchange, getVariable, itemOf } from '@mt/core'
 import type { Exchange } from '@mt/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { readDoc, schemaDocWriter, writeDoc } from '../../src/modification/schema-doc.js'
@@ -61,7 +61,7 @@ describe('summaryTool (LLM)', () => {
 
     const result = await summaryTool.invoke(envelopeOf(CHAPTER), toolContext())
 
-    expect(result.item).toBe(CHAPTER)
+    expect(itemOf(result)).toBe(CHAPTER)
     expect(getVariable(result, 'summary')).toBe(SUMMARY_REPLY)
     expect(getVariable(result, 'summaryLlm')).toMatchObject({ attempts: 1, fallbackUsed: false })
   })
@@ -286,13 +286,12 @@ describe('entitiesTool (LLM)', () => {
 
   it('processes batched envelopes', async () => {
     router = installRouter([ENTITIES_REPLY, 'index,name\n1,Darkwood\n2,Aldric'])
-    const env = {
+    const env = createExchange(CHAPTER, {
       id: 'ex-test',
-      variables: [],
-      item: CHAPTER,
-      items: [CHAPTER, CHAPTER_TWO],
       meta: {},
-    }
+      variables: [],
+      items: [CHAPTER, CHAPTER_TWO],
+    })
 
     const result = await entitiesTool.invoke(env, toolContext())
 
@@ -366,13 +365,12 @@ describe('schemaTool (LLM)', () => {
 
   it('processes batched envelopes', async () => {
     router = installRouter([SCHEMA_REPLY, 'graph TD\n    Archer --> Aldric'])
-    const env = {
+    const env = createExchange(CHAPTER, {
       id: 'ex-test',
-      variables: [],
-      item: CHAPTER,
-      items: [CHAPTER, CHAPTER_TWO],
       meta: {},
-    }
+      variables: [],
+      items: [CHAPTER, CHAPTER_TWO],
+    })
 
     const result = await schemaTool.invoke(env, toolContext())
 
@@ -496,7 +494,7 @@ describe('vocabularyTool (LLM)', () => {
     router = installRouter(['word\ndragon\ncastle\nwizard\nsword', VOCABULARY_REPLY])
 
     const result = await vocabularyTool.invoke(
-      { id: 'ex-test', variables: [], item: CHAPTER, meta: {} },
+      createExchange(CHAPTER, { id: 'ex-test', meta: {}, variables: [] }),
       toolContext(),
     )
 
@@ -509,7 +507,7 @@ describe('vocabularyTool (LLM)', () => {
     router = installRouter([VOCABULARY_REPLY])
 
     const result = await createVocabularyTool({ limit: 2 }).invoke(
-      { id: 'ex-test', variables: [], item: CHAPTER, meta: {} },
+      createExchange(CHAPTER, { id: 'ex-test', meta: {}, variables: [] }),
       toolContext(),
     )
 
@@ -571,7 +569,7 @@ describe('schema-doc pipeline shape', () => {
     env = await schemaTool.invoke(env, toolContext())
     const written = await schemaDocWriter.invoke(env, toolContext())
 
-    const md = String(written.item)
+    const md = String(itemOf(written))
     expect(md).toContain('## Summary')
     expect(md).toContain(SUMMARY_REPLY)
     expect(md).toContain('index,name')

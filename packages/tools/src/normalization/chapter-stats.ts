@@ -12,6 +12,7 @@ import {
   defineTool,
   getVariable,
   itemArg,
+  itemOf,
   metaArg,
   setVariable,
   tool,
@@ -169,8 +170,9 @@ export const collectChapterStats = defineTool<string, string>({
     const measure: ChapterMeasure = {
       n,
       id: String(n),
-      words: getVariable<number>(env, 'wordCount') ?? env.item.split(/\s+/).filter(Boolean).length,
-      bodyChars: bodyCharsOf(env.item),
+      words:
+        getVariable<number>(env, 'wordCount') ?? itemOf(env).split(/\s+/).filter(Boolean).length,
+      bodyChars: bodyCharsOf(itemOf(env)),
       tokens: getVariable<number>(env, 'tokenCount') ?? 0,
     }
     return setVariable(env, VAR_CHAPTER_STATS, measure)

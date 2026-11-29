@@ -3,11 +3,13 @@ import {
   defineStage,
   defineTool,
   itemArg,
+  itemOf,
   metaArg,
   setVariable,
   tool,
   useCase,
   variableArg,
+  withItem,
   wrap,
 } from '@mt/core'
 import type { Annotation, Envelope, Tool, ToolContext } from '@mt/core'
@@ -290,7 +292,7 @@ function proofreadCall(s: ProofreadJob, ctx: ToolContext): ProofreadCall {
 /** Stage: flavour-specific split of the item into numbered blocks plus the model payload. */
 const proofreadPrepareStage = defineStage(
   'prepare',
-  (s: ProofreadJob): ProofreadPrepared => ({ ...s, ...s.variant.prepare(s.env.item) }),
+  (s: ProofreadJob): ProofreadPrepared => ({ ...s, ...s.variant.prepare(itemOf(s.env)) }),
 )
 
 /** Stage: single call or one call per budget-sized group. */
@@ -337,9 +339,9 @@ const proofreadRunStage = defineStage(
 
 /** Stage: rebuild the item, publish the diagnostics meta and (when chunked) the chunk record. */
 const proofreadAssembleStage = defineStage('assemble', (s: ProofreadDone) => {
+  const wrapped = withItem(s.env, s.variant.wrap(s.blocks, s.run))
   const next: Envelope<string> = {
-    ...s.env,
-    item: s.variant.wrap(s.blocks, s.run),
+    ...wrapped,
     meta: { ...s.env.meta, [s.variant.metaKey]: s.meta },
   }
   if (s.chunks > 0 && s.budget && s.variant.chunksVariable) {

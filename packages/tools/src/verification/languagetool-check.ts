@@ -4,6 +4,7 @@ import {
   defineStage,
   defineTool,
   itemArg,
+  itemOf,
   setVariable,
   tool,
   useCase,
@@ -91,7 +92,7 @@ function textOf(value: unknown): string {
 
 function documentTexts(env: Exchange<unknown>): string[] {
   if (env.items !== undefined && env.items.length > 0) return env.items.map(textOf)
-  return [textOf(env.item)]
+  return [textOf(itemOf(env))]
 }
 
 async function mapWithConcurrency<T, U>(

@@ -1,6 +1,15 @@
 import { createHash } from 'node:crypto'
 import { isAbsolute, join } from 'node:path'
-import { category, defineTool, itemArg, setVariable, tool, variableArg, withItem } from '@mt/core'
+import {
+  category,
+  defineTool,
+  itemArg,
+  itemOf,
+  setVariable,
+  tool,
+  variableArg,
+  withItem,
+} from '@mt/core'
 import type { Exchange, ExchangeMeta, ToolContext } from '@mt/core'
 import { atomicWriteFile, ensureParentDir } from '../core/fs-write.js'
 import { tokenizeIndexText } from './tokenize-index.js'
@@ -259,7 +268,7 @@ export function defineExtractSearchDoc() {
       }),
     ],
     async invoke(env: Exchange<unknown>, ctx: ToolContext): Promise<Exchange<SearchDocInput>> {
-      const doc = normalizeSearchDoc(env.item, env.meta, env.id)
+      const doc = normalizeSearchDoc(itemOf(env), env.meta, env.id)
       if (doc.skipped === true) {
         ctx.run.logger.warn(`[search] skipped non-text item id=${doc.id}`)
       }
@@ -476,7 +485,8 @@ export function defineBuildSearchIndex(options: BuildSearchIndexOptions = {}) {
             ? options.outFile
             : join(ctx.run.global.project.root, options.outFile)
       const state = stateFor(ctx, outFile)
-      const items = env.items ?? (Array.isArray(env.item) ? env.item : [env.item])
+      const payload = itemOf(env)
+      const items = env.items ?? (Array.isArray(payload) ? payload : [payload])
       for (const item of items) {
         const doc = normalizeSearchDoc(item, env.meta, env.id)
         if (doc.skipped === true || doc.text.trim() === '') continue

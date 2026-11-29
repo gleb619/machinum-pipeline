@@ -4,6 +4,7 @@ import {
   defineTool,
   getVariable,
   itemArg,
+  itemOf,
   tool,
   variableArg,
   withItem,
@@ -54,7 +55,7 @@ const collectStage = defineStage('collect', (run: AnalyzeRun) => {
   const { env } = run
   return {
     ...run,
-    inputs: (env.items ?? [env.item]).flat(),
+    inputs: (env.items ?? [itemOf(env)]).flat(),
     summaries: getVariable<string[]>(env, 'summaryByItem') ?? [],
     tagged: getVariable<string[]>(env, 'taggedItems') ?? [],
   }

@@ -1,3 +1,4 @@
+import { itemOf } from '../../exchange.js'
 import type {
   CheckpointNode,
   Envelope,
@@ -246,7 +247,7 @@ export abstract class RunnerStreams extends RunnerTrace {
           const sourceStream = stream
           stream = (async function* () {
             for await (const env of sourceStream) {
-              const items = await fn(env.item)
+              const items = await fn(itemOf(env))
               yield* fanOut(env, items)
             }
           })()

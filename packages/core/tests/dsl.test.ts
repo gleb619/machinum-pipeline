@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PipelineBuilder, definePipeline, defineTool, source, target } from '../src/dsl.js'
+import { createExchange, itemOf } from '../src/exchange.js'
 import { Book, Chapter, Paragraph, ParagraphLine } from '../src/types.js'
 import type { Envelope, RetryPolicy } from '../src/types.js'
 import { registry } from '../src/uri.js'
@@ -9,10 +10,10 @@ registry.registerSource('jsonl', (uri) => ({
   uri: uri.raw,
   lifestyle: 'resumable',
   async *start() {
-    yield { item: {}, meta: {} }
+    yield createExchange({}, { meta: {} })
   },
   async *resume() {
-    yield { item: {}, meta: {} }
+    yield createExchange({}, { meta: {} })
   },
 }))
 registry.registerTarget('jsonl', (uri) => ({
@@ -254,15 +255,14 @@ describe('DSL', () => {
   })
 
   it('T002-12: Envelope structure is correct', () => {
-    const envelope: Envelope<string> = {
+    const envelope: Envelope<string> = createExchange('test-item', {
       id: 'ex-test',
-      variables: [],
-      item: 'test-item',
       meta: {
         chapterId: 'chap-1',
       },
-    }
-    expect(envelope.item).toBe('test-item')
+      variables: [],
+    })
+    expect(itemOf(envelope)).toBe('test-item')
     expect(envelope.meta.chapterId).toBe('chap-1')
   })
 })

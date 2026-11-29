@@ -1,5 +1,5 @@
 import type { Exchange, ParsedUri, RetryPolicy, Target, TargetContext } from '@mt/core'
-import { category, parseRetryAfterMs, useCase, withRetry } from '@mt/core'
+import { category, itemOf, parseRetryAfterMs, useCase, withRetry } from '@mt/core'
 import { parseBoolean, parseNonNegativeInt, parsePositiveInt } from './parse-options.js'
 import { registerWaypointPair } from './registration.js'
 
@@ -254,7 +254,7 @@ interface RequestBody {
  */
 function buildBody(env: Exchange<unknown>, config: HttpTargetConfig): RequestBody {
   const batched = config.batch && env.items !== undefined
-  const payload = batched ? env.items : env.item
+  const payload = batched ? env.items : itemOf(env)
   if (config.contentType === 'item') {
     return { body: JSON.stringify(payload), contentType: 'application/json' }
   }

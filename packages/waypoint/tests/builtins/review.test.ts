@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Envelope, ParsedUri, TargetContext } from '@mt/core'
+import { createExchange, toExchange } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createReviewTarget, renderGlossaryReview } from '../../src/review.js'
 
@@ -94,12 +95,11 @@ describe('review target', () => {
     const target = createReviewTarget(makeUri(file))
     await target.open(ctx)
     await target.write(
-      {
+      toExchange({
         id: 'e1',
         item: 'unused',
         meta: { glossary: GLOSSARY, source: 'chapters/glossary.json' },
-        variables: [],
-      },
+      }),
       ctx,
     )
     await target.close(ctx)
@@ -112,7 +112,10 @@ describe('review target', () => {
     const file = join(dir, 'from-string.md')
     const target = createReviewTarget(makeUri(file))
     await target.open(ctx)
-    await target.write({ item: JSON.stringify(GLOSSARY), meta: {} } as Envelope<string>, ctx)
+    await target.write(
+      createExchange(JSON.stringify(GLOSSARY), { meta: {} }) as Envelope<string>,
+      ctx,
+    )
     await target.close(ctx)
 
     const written = await readFile(file, 'utf-8')
@@ -123,7 +126,7 @@ describe('review target', () => {
     const target = createReviewTarget(makeUri(join(dir, 'x.md')))
     await target.open(ctx)
     await expect(
-      target.write({ id: 'e1', item: 'plain text', meta: {}, variables: [] }, ctx),
+      target.write(toExchange({ id: 'e1', item: 'plain text', meta: {} }), ctx),
     ).rejects.toThrow(/expects a glossary envelope/)
   })
 

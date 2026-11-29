@@ -1,4 +1,4 @@
-import { definePipeline, log, pipe } from '@mt/core'
+import { definePipeline, itemOf, log, pipe } from '@mt/core'
 import '@mt/filters'
 import '@mt/waypoint'
 
@@ -25,12 +25,12 @@ import '@mt/waypoint'
 // the survivors back; `pipe()` is just `definePipeline()` with child-oriented naming.
 const greaterThanThree = pipe({ id: 'pipe12-filter-child' })
   .subflow('filter://gt/3')
-  .tap((env) => log.info('pipe12 child kept', { childValue: env.item }))
+  .tap((env) => log.info('pipe12 child kept', { childValue: itemOf(env) }))
 
 export default definePipeline({ id: 'pipe12-filters' })
   .from('range://1..10')
   .subflow('filter://odd')
-  .filter((ex) => (ex.item as number) !== 5)
+  .filter((ex) => (itemOf(ex) as number) !== 5)
   .subflow(greaterThanThree)
-  .tap((env) => log.info('pipe12 filter kept', { keptValue: env.item }))
+  .tap((env) => log.info('pipe12 filter kept', { keptValue: itemOf(env) }))
   .to('md://./chapters/filters.md')

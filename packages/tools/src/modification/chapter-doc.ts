@@ -8,6 +8,7 @@ import {
   defineTool,
   getVariable,
   itemArg,
+  itemOf,
   metaArg,
   setVariable,
   tool,
@@ -343,7 +344,7 @@ type ChapterDocBuilt = ChapterDocFields & { doc: ChapterDocNode }
 const chapterDocFrontmatterStage = defineStage(
   'frontmatter',
   (env: Exchange<ChapterDocToolInput>) => {
-    const input = env.item
+    const input = itemOf(env)
     // No default: an absent number stays `undefined` so the frontmatter omits it
     // and downstream tools (chapterIndexer, emit filename) fall back to the
     // heading/title match instead of colliding on chapter1.md.
@@ -391,7 +392,7 @@ const chapterDocBuildStage = defineStage('build', (s: ChapterDocFields) => ({
     chapter: new Chapter({
       id: DOC_CHAPTER_ID,
       meta: { bookId: DOC_BOOK_ID },
-      text: `# ${s.env.item.title}\n\n${toChapterBody(s.env.item.body)}`,
+      text: `# ${itemOf(s.env).title}\n\n${toChapterBody(itemOf(s.env).body)}`,
       terms: s.terms,
     }),
   }),
@@ -478,7 +479,7 @@ const chapterDocIntentStage = defineStage('intent', (target: ChapterDocTarget) =
     name: 'chapter',
     subdir: '',
     filename: target.filename,
-    content: target.env.item,
+    content: itemOf(target.env),
   })
 })
 

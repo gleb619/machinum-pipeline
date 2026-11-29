@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { itemOf, toExchange } from '../src/exchange.js'
 import {
   FILTER_NAME_PATTERN,
   defineFilter,
@@ -17,7 +18,10 @@ const ctx = {} as FilterContext
 
 function odd() {
   return defineFilter('odd')
-    .when((ex) => typeof ex.item === 'number' && ex.item % 2 === 1)
+    .when((ex) => {
+      const i = itemOf(ex)
+      return typeof i === 'number' && i % 2 === 1
+    })
     .describe('Keeps odd numbers')
     .appliesTo('number')
     .register()
@@ -196,14 +200,14 @@ describe('filter params', () => {
   it('resolves a registered predicate and coerces params for the call', () => {
     const filter = defineFilter('gt')
       .params([{ name: 'n', in: 'path', type: 'number', required: true }])
-      .when((ex, params: FilterParams) => (ex.item as number) > (params.n as number))
+      .when((ex, params: FilterParams) => (itemOf(ex) as number) > (params.n as number))
       .register()
     const resolved = resolveFilter('filter://gt/5')
 
     expect(resolved.filter).toBe(filter)
     if (!('when' in resolved.filter)) throw new Error('expected a stateless filter')
-    expect(resolved.filter.when({ item: 6 } as never, resolved.params, ctx)).toBe(true)
-    expect(resolved.filter.when({ item: 4 } as never, resolved.params, ctx)).toBe(false)
+    expect(resolved.filter.when(toExchange({ item: 6 }) as never, resolved.params, ctx)).toBe(true)
+    expect(resolved.filter.when(toExchange({ item: 4 }) as never, resolved.params, ctx)).toBe(false)
   })
 })
 

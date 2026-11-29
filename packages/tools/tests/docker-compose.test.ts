@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getVariable } from '@mt/core'
+import { createExchange, getVariable, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { dockerComposeEmitter } from '../src/core/docker-compose.js'
@@ -27,7 +27,7 @@ describe('dockerComposeEmitter', () => {
     const tool = dockerComposeEmitter({ services: ['ollama', 'qdrant'] })
 
     const out = await tool.invoke(
-      { id: 'ex-test', variables: [], item: undefined, meta: {} },
+      createExchange(undefined, { id: 'ex-test', meta: {}, variables: [] }),
       ctxFor(testDir),
     )
 
@@ -43,7 +43,7 @@ describe('dockerComposeEmitter', () => {
     expect(content).toContain('- qdrant_data:/data')
     expect(content).not.toContain('lightrag')
 
-    expect(out.item).toEqual({
+    expect(itemOf(out)).toEqual({
       path: join(testDir, 'docker-compose.yml'),
       services: ['ollama', 'qdrant'],
       include: [],
@@ -57,7 +57,10 @@ describe('dockerComposeEmitter', () => {
   it('renders the lightrag placeholder preset', async () => {
     const tool = dockerComposeEmitter({ services: ['lightrag'] })
 
-    await tool.invoke({ id: 'ex-test', variables: [], item: undefined, meta: {} }, ctxFor(testDir))
+    await tool.invoke(
+      createExchange(undefined, { id: 'ex-test', meta: {}, variables: [] }),
+      ctxFor(testDir),
+    )
 
     const content = await readFile(join(testDir, 'docker-compose.yml'), 'utf-8')
     expect(content).toContain('image: lightrag/lightrag')
@@ -74,7 +77,7 @@ describe('dockerComposeEmitter', () => {
     await mkdir(join(testDir, 'deploy'), { recursive: true })
 
     const out = await tool.invoke(
-      { id: 'ex-test', variables: [], item: undefined, meta: {} },
+      createExchange(undefined, { id: 'ex-test', meta: {}, variables: [] }),
       ctxFor(testDir),
     )
 
@@ -82,13 +85,16 @@ describe('dockerComposeEmitter', () => {
     expect(content).toContain('include:')
     expect(content).toContain('  - ./base.yml')
     expect(content).toContain('  - ./extra/monitoring.yml')
-    expect(out.item.path).toBe(join(testDir, 'deploy', 'compose.yml'))
+    expect(itemOf(out).path).toBe(join(testDir, 'deploy', 'compose.yml'))
   })
 
   it('writes atomically (no temp sibling left behind)', async () => {
     const tool = dockerComposeEmitter({ services: ['ollama'] })
 
-    await tool.invoke({ id: 'ex-test', variables: [], item: undefined, meta: {} }, ctxFor(testDir))
+    await tool.invoke(
+      createExchange(undefined, { id: 'ex-test', meta: {}, variables: [] }),
+      ctxFor(testDir),
+    )
 
     expect(await readdir(testDir)).toEqual(['docker-compose.yml'])
   })

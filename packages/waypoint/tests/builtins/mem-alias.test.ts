@@ -1,5 +1,7 @@
 import type { Exchange, SourceContext, TargetContext } from '@mt/core'
-import { registry } from '@mt/core'
+import { registry, toExchange } from '@mt/core'
+import { createExchange } from '@mt/core'
+import { itemOf } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import { BUILTIN_SCHEME_ALIASES, schemeAliases } from '../../src/builtin-aliases.js'
 import '../../src/ephemeral.js'
@@ -8,7 +10,7 @@ const tctx = { run: { global: { settings: {} } } } as unknown as TargetContext
 const sctx = { run: { global: { settings: {} } } } as unknown as SourceContext
 
 function env(n: number): Exchange<number> {
-  return { id: `e${n}`, item: n, meta: {}, variables: {} } as unknown as Exchange<number>
+  return createExchange(n, { id: `e${n}`, meta: {} }) as unknown as Exchange<number>
 }
 
 async function write(uri: string, values: number[]): Promise<void> {
@@ -20,7 +22,8 @@ async function write(uri: string, values: number[]): Promise<void> {
 
 async function read(uri: string): Promise<number[]> {
   const out: number[] = []
-  for await (const e of registry.resolveSource<number>(uri).start(sctx)) out.push(e.item)
+  for await (const e of registry.resolveSource<number>(uri).start(sctx))
+    out.push(itemOf(toExchange(e)))
   return out
 }
 

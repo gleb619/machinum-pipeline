@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createExchange, variable } from '@mt/core'
+import { createExchange, itemOf, variable } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { OLLAMA_BASE_URL, OLLAMA_MODEL, ollamaHealth } from '../../src/core/ollama-tool.js'
 import type { ChatCompletionInput, ChatCompletionOutput } from '../../src/core/openrouter-tool.js'
@@ -110,7 +110,7 @@ export async function runLiveEval(): Promise<LiveEvalReport> {
         createExchange({ text: heading, targetLang: 'ru', sourceLang: 'en' }),
         ctx,
       )
-      const titleRu = title.item.translatedText
+      const titleRu = itemOf(title).translatedText
       const body = await bodyTool.invoke(
         createExchange(
           { text: titleRu },

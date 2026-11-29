@@ -1,4 +1,4 @@
-import { definePipeline, defineProcess, log } from '@mt/core'
+import { definePipeline, defineProcess, itemOf, log } from '@mt/core'
 import { createGitCommit, createGitStage } from '@mt/tools'
 import '@mt/waypoint'
 
@@ -115,7 +115,7 @@ export const gitPersistPipeline = definePipeline({ id: 'pipe11-git-persist' })
   .from('range://1..3')
   .flatMap(async (n: unknown) => [`persisted line ${String(n)}`])
   .tap((env) => {
-    log.info('pipe11 persist', { item: env.item })
+    log.info('pipe11 persist', { item: itemOf(env) })
   })
   .to(GIT_PERSIST_URI)
 

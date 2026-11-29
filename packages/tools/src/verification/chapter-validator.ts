@@ -3,6 +3,7 @@ import {
   defineStage,
   defineTool,
   itemArg,
+  itemOf,
   metaArg,
   tool,
   useCase,
@@ -96,7 +97,7 @@ export const forbiddenCharDetector = defineTool<string, string>({
     }),
   ],
   async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<string>> {
-    const text = env.item
+    const text = itemOf(env)
     const lines = text.split('\n')
     const forbidden: ForbiddenEntry[] = []
     let globalPos = 0
@@ -159,7 +160,7 @@ export const chapterValidator = defineTool<string, string>({
     const report = await runToolStages<string, ChapterReport>(
       { ctx, toolName: 'chapter-validator', exchangeId: env.id },
       'chapter-validator',
-      env.item,
+      itemOf(env),
       ...structureStages,
     )
     return setVariables(env, { valid: report.valid, errors: report.errors })
@@ -288,7 +289,7 @@ export const typoFinder = defineTool<FinderInput, FinderOutput>({
     const report = await runToolStages<TypoSeed, TypoReport>(
       { ctx, toolName: 'typo-finder', exchangeId: env.id },
       'typo-finder',
-      { text: env.item.text, existing },
+      { text: itemOf(env).text, existing },
       spellCheckStage,
       suggestionStage,
       mergeWarningsStage,
@@ -426,7 +427,7 @@ export const markdownFormatter = defineTool<MarkdownFormatterInput, MarkdownForm
     const result = await runToolStages<string, MarkdownFormatterOutput>(
       { ctx, toolName: 'markdown-formatter', exchangeId: env.id },
       'markdown-formatter',
-      env.item.text,
+      itemOf(env).text,
       bulletStage,
       tabStage,
       fenceStage,

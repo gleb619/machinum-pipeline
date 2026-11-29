@@ -1,4 +1,4 @@
-import { StageError, createExchange, getVariable } from '@mt/core'
+import { StageError, createExchange, getVariable, itemOf } from '@mt/core'
 import type {
   StageAfterInterceptor,
   StageBeforeInterceptor,
@@ -78,8 +78,8 @@ describe('chapter-doc build stage chain', () => {
       'before:record',
       'after:record',
     ])
-    expect(result.item).toContain('# Staged')
-    expect(result.item).toContain('number: 3')
+    expect(itemOf(result)).toContain('# Staged')
+    expect(itemOf(result)).toContain('number: 3')
   })
 
   it('carries chain, path, index, ctx and timing in the hook payload', async () => {

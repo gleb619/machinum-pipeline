@@ -1,4 +1,5 @@
 import type { ToolContext } from '@mt/core'
+import { createExchange, itemOf } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import type { ChatCompletionInput } from '../src/core/openrouter-tool.js'
 import type { ProofreadMeta } from '../src/modification/proofread.js'
@@ -18,13 +19,8 @@ import type { SchemaDocLlmCall } from '../src/normalization/schema/llm.js'
 
 const ctx = {} as ToolContext
 
-function makeEnv(item: string): {
-  id: string
-  item: string
-  meta: Record<string, unknown>
-  variables: []
-} {
-  return { id: 'ex-test', item, meta: {}, variables: [] }
+function makeEnv(item: string) {
+  return createExchange(item, { id: 'ex-test', meta: {}, variables: [] })
 }
 
 function mockProofreadPropertiesCall(): SchemaDocLlmCall & { calls: ChatCompletionInput[] } {
@@ -91,8 +87,8 @@ describe('proofreadTool', () => {
     const input = `The quick brown fox jump over the fence.\n\nShe said "hello" to him.`
     const call = mockProofreadCall()
     const out = await createProofreadTool({ call }).invoke(makeEnv(input), ctx)
-    expect(out.item).toContain('jump over the fence.[fixed]')
-    expect(out.item).toContain('She said "hello" to him.[fixed]')
+    expect(itemOf(out)).toContain('jump over the fence.[fixed]')
+    expect(itemOf(out)).toContain('She said "hello" to him.[fixed]')
     expect(out.meta.proofread as ProofreadMeta | undefined).toBeDefined()
     expect((out.meta.proofread as ProofreadMeta).proofreadXml).toContain('<proofread>')
   })
@@ -118,13 +114,17 @@ describe('proofreadTool', () => {
       completionTokens: 1,
     })
     const out = await createProofreadTool({ call }).invoke(makeEnv(input), ctx)
-    expect(out.item).toBe('The fox jumps over the fence.\n\nShe does not like apples.')
+    expect(itemOf(out)).toBe('The fox jumps over the fence.\n\nShe does not like apples.')
   })
 
   it('lets meta override the user prompt', async () => {
     const call = mockProofreadCall()
     await createProofreadTool({ call }).invoke(
-      { id: 'ex-test', item: 'One.', meta: { proofreadPrompt: '{{text}} short' }, variables: [] },
+      createExchange('One.', {
+        id: 'ex-test',
+        meta: { proofreadPrompt: '{{text}} short' },
+        variables: [],
+      }),
       ctx,
     )
     expect(call.calls[0]?.messages[0]?.content).toContain('short')
@@ -147,9 +147,9 @@ describe('proofreadXmlTool', () => {
 </results>`
     const call = mockProofreadCall('')
     const out = await createProofreadXmlTool({ call }).invoke(makeEnv(inputXml), ctx)
-    expect(out.item).toContain('<proofread>')
-    expect(out.item).toContain('<id>1</id>')
-    expect(out.item).toContain('She dont like apples')
+    expect(itemOf(out)).toContain('<proofread>')
+    expect(itemOf(out)).toContain('<id>1</id>')
+    expect(itemOf(out)).toContain('She dont like apples')
     expect(out.meta.proofreadXml as ProofreadMeta | undefined).toBeDefined()
   })
 
@@ -170,8 +170,8 @@ describe('proofreadPropertiesTool', () => {
     const input = '1=She dont like apples.\n2=The quick brown fox jump over the fence.'
     const call = mockProofreadPropertiesCall()
     const out = await createProofreadPropertiesTool({ call }).invoke(makeEnv(input), ctx)
-    expect(out.item).toContain('1=She do not like apples.')
-    expect(out.item).toContain('2=The quick brown fox jumps over the fence.')
+    expect(itemOf(out)).toContain('1=She do not like apples.')
+    expect(itemOf(out)).toContain('2=The quick brown fox jumps over the fence.')
     expect(out.meta.proofreadProperties as ProofreadMeta | undefined).toBeDefined()
   })
 
@@ -185,6 +185,6 @@ describe('proofreadPropertiesTool', () => {
       completionTokens: 1,
     })
     const out = await createProofreadPropertiesTool({ call }).invoke(makeEnv(input), ctx)
-    expect(out.item).toBe(input)
+    expect(itemOf(out)).toBe(input)
   })
 })

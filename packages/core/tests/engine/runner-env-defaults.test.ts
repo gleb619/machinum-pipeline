@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange } from '../../src/exchange.js'
 import type { Envelope, Pipeline, Tool } from '../../src/types.js'
 import type { GlobalContext, ToolContext } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -26,7 +27,7 @@ registry.registerSource('env-src', (_uri) => ({
   uri: _uri.raw,
   lifestyle: 'resumable' as const,
   async *start() {
-    yield { id: '1', item: 'x' }
+    yield createExchange('x', { id: '1' })
   },
 }))
 

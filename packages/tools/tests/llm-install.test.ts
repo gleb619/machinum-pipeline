@@ -1,4 +1,4 @@
-import { type ToolContext, withItem } from '@mt/core'
+import { type ToolContext, createExchange, itemOf, withItem } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   getInstalledLlmProvider,
@@ -97,17 +97,15 @@ describe('factory fallback (no explicit call)', () => {
     installLlmProvider(mockLlm({ source: ['Переведённый заголовок'] }))
     const translator = createTitleTranslator()
     const res = await translator.invoke(
-      {
-        id: 'ex-test',
-        variables: [],
-        item: { text: '# Hello\n\nBody text.', targetLang: 'ru' },
-        meta: {},
-      },
+      createExchange(
+        { text: '# Hello\n\nBody text.', targetLang: 'ru' },
+        { id: 'ex-test', meta: {}, variables: [] },
+      ),
       ctx,
     )
-    expect(res.item.text).toContain('Переведённый заголовок')
-    expect(res.item.text).toContain('Body text.')
-    expect(res.item.titleTranslated).toBe(true)
+    expect(itemOf(res).text).toContain('Переведённый заголовок')
+    expect(itemOf(res).text).toContain('Body text.')
+    expect(itemOf(res).titleTranslated).toBe(true)
   })
 
   it('createTitleTranslator with an explicit translate keeps it (no registry lookup)', async () => {
@@ -118,20 +116,18 @@ describe('factory fallback (no explicit call)', () => {
         version: '1.0.0',
         description: 'test double',
         async invoke(env) {
-          return withItem(env, { ...env.item, translatedText: `fixed:${env.item.text}` })
+          return withItem(env, { ...itemOf(env), translatedText: `fixed:${itemOf(env).text}` })
         },
       },
     })
     const res = await translator.invoke(
-      {
-        id: 'ex-test',
-        variables: [],
-        item: { text: '# Hello\n\nBody.', targetLang: 'ru' },
-        meta: {},
-      },
+      createExchange(
+        { text: '# Hello\n\nBody.', targetLang: 'ru' },
+        { id: 'ex-test', meta: {}, variables: [] },
+      ),
       ctx,
     )
-    expect(res.item.text).toContain('fixed:Hello')
-    expect(res.item.text).toContain('Body.')
+    expect(itemOf(res).text).toContain('fixed:Hello')
+    expect(itemOf(res).text).toContain('Body.')
   })
 })

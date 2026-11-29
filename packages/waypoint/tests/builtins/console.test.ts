@@ -1,4 +1,5 @@
 import type { Exchange, ParsedUri, TargetContext } from '@mt/core'
+import { createExchange, itemOf } from '@mt/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createConsoleTarget, renderConsoleExchange } from '../../src/console.js'
 
@@ -15,14 +16,12 @@ function makeUri(query: Record<string, string> = {}): ParsedUri {
   }
 }
 
-function makeEnv(overrides: Partial<Exchange<unknown>> = {}): Exchange<unknown> {
-  return {
-    id: 'ex-1',
-    item: 'hello',
-    meta: { chapterId: 'ch-1' },
-    variables: [],
-    ...overrides,
-  }
+type EnvOverrides = Partial<Exchange<unknown>> & { item?: unknown }
+
+function makeEnv(overrides: EnvOverrides = {}): Exchange<unknown> {
+  const { item = 'hello', ...rest } = overrides
+  const base = createExchange(item, { id: 'ex-1', meta: { chapterId: 'ch-1' } })
+  return { ...base, ...rest, meta: { ...base.meta, ...(rest.meta ?? {}) } }
 }
 
 afterEach(() => {
@@ -59,9 +58,13 @@ describe('renderConsoleExchange', () => {
   })
 
   it('renders the full envelope when requested and omits undefined items', () => {
-    expect(renderConsoleExchange(makeEnv(), { envelope: true, format: 'json' })).toBe(
-      '{"id":"ex-1","item":"hello","meta":{"chapterId":"ch-1"},"variables":[]}\n',
+    const envelope = JSON.parse(
+      renderConsoleExchange(makeEnv(), { envelope: true, format: 'json' }),
     )
+    expect(envelope.id).toBe('ex-1')
+    expect(itemOf(envelope)).toBe('hello')
+    expect(envelope.meta).toEqual({ chapterId: 'ch-1' })
+    expect(envelope.items).toBeUndefined()
   })
 
   it('includes items in the envelope when defined', () => {
@@ -69,9 +72,9 @@ describe('renderConsoleExchange', () => {
       envelope: true,
       format: 'json',
     })
-    expect(rendered).toBe(
-      '{"id":"ex-1","item":["a"],"items":["a"],"meta":{"chapterId":"ch-1"},"variables":[]}\n',
-    )
+    const envelope = JSON.parse(rendered)
+    expect(itemOf(envelope)).toEqual(['a'])
+    expect(envelope.items).toEqual(['a'])
   })
 })
 

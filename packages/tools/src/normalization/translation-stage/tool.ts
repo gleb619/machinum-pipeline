@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { defineTool, itemArg, metaArg, setVariables, variableArg, withItem } from '@mt/core'
+import { defineTool, itemArg, itemOf, metaArg, setVariables, variableArg, withItem } from '@mt/core'
 import type { ReportedTerm, ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../../core/chapters-uri.js'
 import { readCtx } from '../../core/llm-config.js'
@@ -226,7 +226,8 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
       }
       const chapters = exField<string[]>(env, 'chapters') ?? []
       // titleTranslator's assemble slot returns a batch as `item: [...]` (no `items`)
-      const outs = env.items ?? (Array.isArray(env.item) ? env.item : [env.item])
+      const payload = itemOf(env)
+      const outs = env.items ?? (Array.isArray(payload) ? payload : [payload])
       const titles = outs.map((t) => titleOf(typeof t === 'string' ? t : (t?.text ?? '')))
       const slots = new Set(options.slots ?? translateSlots())
       const { env: runEnv } = readCtx(ctx)

@@ -1,4 +1,4 @@
-import { createExchange, defineTool, getVariable } from '@mt/core'
+import { createExchange, defineTool, getVariable, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import { appendMdOutput, mdOutputEmitter } from '../src/core/md-outputs.js'
@@ -24,7 +24,10 @@ describe('appendMdOutput / mdOutputEmitter', () => {
 
   it('emitter honours when()', async () => {
     const e = mdOutputEmitter({ name: 'n', subdir: 'd', filename: () => 'f.md', when: () => false })
-    const out = await e.invoke({ id: 'ex-test', variables: [], item: 'md', meta: {} }, ctx)
+    const out = await e.invoke(
+      createExchange('md', { id: 'ex-test', meta: {}, variables: [] }),
+      ctx,
+    )
     expect(getVariable(out, 'mdOutputs')).toBeUndefined()
   })
 })
@@ -32,7 +35,7 @@ describe('appendMdOutput / mdOutputEmitter', () => {
 describe('schemaDocWriter slots', () => {
   it('default emits a schema subdir intent', async () => {
     const out = await schemaDocWriter.invoke(
-      { id: 'ex-test', variables: [], item: '# T', meta },
+      createExchange('# T', { id: 'ex-test', meta, variables: [] }),
       ctx,
     )
     const entries = getVariable(out, 'mdOutputs') as Array<{ subdir: string; filename: string }>
@@ -48,17 +51,20 @@ describe('schemaDocWriter slots', () => {
       version: '1',
       description: 'mock',
       invoke: async (env) => {
-        seen.push(env.item)
+        seen.push(itemOf(env))
         return { ...env, meta: { ...env.meta, mocked: true } }
       },
     })
     const custom = schemaDocWriter.with({ emit: mock })
-    const out = await custom.invoke({ id: 'ex-test', variables: [], item: '# T', meta }, ctx)
+    const out = await custom.invoke(
+      createExchange('# T', { id: 'ex-test', meta, variables: [] }),
+      ctx,
+    )
     expect(out.meta.mocked).toBe(true)
     expect(getVariable(out, 'mdOutputs')).toBeUndefined()
     expect(seen[0]).toContain('## Summary')
     const orig = await schemaDocWriter.invoke(
-      { id: 'ex-test', variables: [], item: '# T', meta },
+      createExchange('# T', { id: 'ex-test', meta, variables: [] }),
       ctx,
     )
     expect(getVariable(orig, 'mdOutputs')).toHaveLength(1)

@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { itemOf } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toolCommand } from '../../src/commands/tool.js'
 
@@ -19,11 +20,12 @@ vi.mock('node:fs', async (importOriginal) => {
 })
 
 const ECHO_PIPELINE = `
+import { itemOf, withItem } from '@mt/core'
 const echo = {
   name: 'echo',
   version: '1.0.0',
   description: 'Echo fixture tool',
-  invoke: async (env) => ({ item: 'echo:' + env.item, meta: env.meta }),
+  invoke: async (env) => withItem(env, 'echo:' + itemOf(env)),
 }
 export default {
   id: 'fixture-pipeline',
@@ -37,11 +39,12 @@ export default {
 `
 
 const OTHER_PIPELINE = `
+import { itemOf, withItem } from '@mt/core'
 const other = {
   name: 'other',
   version: '1.0.0',
   description: 'Other fixture tool',
-  invoke: async (env) => ({ item: 'other:' + env.item, meta: env.meta }),
+  invoke: async (env) => withItem(env, 'other:' + itemOf(env)),
 }
 export default {
   id: 'other-pipeline',
@@ -95,7 +98,9 @@ describe('toolCommand', () => {
       .mocked(console.log)
       .mock.calls.map((call) => call[0])
       .join('\n')
-    expect(JSON.parse(printed as string)).toEqual({ item: 'echo:hello', meta: {} })
+    const envelope = JSON.parse(printed as string)
+    expect(itemOf(envelope)).toBe('echo:hello')
+    expect(envelope.meta).toEqual({})
   })
 
   it('exits 1 and lists available tools for an unknown tool name', async () => {
@@ -134,7 +139,9 @@ describe('toolCommand', () => {
       .mocked(console.log)
       .mock.calls.map((call) => call[0])
       .join('\n')
-    expect(JSON.parse(printed as string)).toEqual({ item: 'other:hi', meta: {} })
+    const envelope = JSON.parse(printed as string)
+    expect(itemOf(envelope)).toBe('other:hi')
+    expect(envelope.meta).toEqual({})
   })
 
   it('reports an ambiguous tool name instead of picking one silently', async () => {

@@ -1,4 +1,5 @@
 import type { Envelope, ParsedUri, TargetContext } from '@mt/core'
+import { createExchange, toExchange } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import { createVoidTarget } from '../../src/void.js'
 
@@ -22,7 +23,7 @@ describe('void target', () => {
 
     await expect(target.open(ctx)).resolves.toBeUndefined()
     await expect(
-      target.write({ id: 'e1', item: 'anything', meta: { some: 'meta' }, variables: [] }, ctx),
+      target.write(toExchange({ id: 'e1', item: 'anything', meta: { some: 'meta' } }), ctx),
     ).resolves.toBeUndefined()
     await expect(target.close(ctx)).resolves.toBeUndefined()
   })
@@ -32,7 +33,7 @@ describe('void target', () => {
 
     await target.open(ctx)
     for (const item of [1, 'two', { three: 3 }, [4], null]) {
-      const env = { item: item as unknown, meta: {} } as Envelope<unknown>
+      const env = createExchange(item as unknown, { meta: {} }) as Envelope<unknown>
       await target.write(env, ctx)
     }
     await target.close(ctx)

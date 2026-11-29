@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GitWorktreeSource } from '../../src/engine/git-worktree-source.js'
 import { createWorktree } from '../../src/engine/git-worktree.js'
+import { itemOf, toExchange } from '../../src/exchange.js'
 import type { Envelope, Source, SourceContext } from '../../src/types.js'
 import { makeSourceContext, mockSource, setupGitRepo } from './git-worktree-helpers.js'
 
@@ -26,7 +27,7 @@ describe('GitWorktreeSource', () => {
   })
 
   it('delegates start() to the inner source without changing cwd', async () => {
-    const inner = mockSource([{ id: 'ex-test', variables: [], item: 'hello', meta: {} }])
+    const inner = mockSource([toExchange({ id: 'ex-test', item: 'hello', meta: {} })])
     const wrapper = new GitWorktreeSource(inner, worktreePath)
 
     const chdirSpy = vi.spyOn(process, 'chdir')
@@ -39,14 +40,14 @@ describe('GitWorktreeSource', () => {
     }
 
     expect(results).toHaveLength(1)
-    expect(results[0]?.item).toBe('hello')
+    expect(results[0] && itemOf(results[0])).toBe('hello')
     expect(process.cwd()).toBe(originalCwd)
     expect(chdirSpy).not.toHaveBeenCalled()
     chdirSpy.mockRestore()
   })
 
   it('delegates resume() to the inner source without changing cwd', async () => {
-    const inner = mockSource([{ id: 'ex-test', variables: [], item: 'resumed', meta: {} }])
+    const inner = mockSource([toExchange({ id: 'ex-test', item: 'resumed', meta: {} })])
     const wrapper = new GitWorktreeSource(inner, worktreePath)
 
     const chdirSpy = vi.spyOn(process, 'chdir')
@@ -60,7 +61,7 @@ describe('GitWorktreeSource', () => {
     }
 
     expect(results).toHaveLength(1)
-    expect(results[0]?.item).toBe('resumed')
+    expect(results[0] && itemOf(results[0])).toBe('resumed')
     expect(process.cwd()).toBe(originalCwd)
     expect(chdirSpy).not.toHaveBeenCalled()
     chdirSpy.mockRestore()
@@ -118,9 +119,9 @@ describe('GitWorktreeSource', () => {
       uri: 'mock://yielder',
       lifestyle: 'long-lived',
       async *start(_ctx: SourceContext): AsyncIterable<Envelope<string>> {
-        yield { id: 'ex-test', variables: [], item: 'a', meta: {} }
-        yield { id: 'ex-test', variables: [], item: 'b', meta: {} }
-        yield { id: 'ex-test', variables: [], item: 'c', meta: {} }
+        yield toExchange({ id: 'ex-test', item: 'a', meta: {} })
+        yield toExchange({ id: 'ex-test', item: 'b', meta: {} })
+        yield toExchange({ id: 'ex-test', item: 'c', meta: {} })
       },
     }
     const wrapper = new GitWorktreeSource(inner, worktreePath)

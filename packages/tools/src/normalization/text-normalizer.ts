@@ -2,6 +2,7 @@ import {
   category,
   defineTool,
   itemArg,
+  itemOf,
   setVariable,
   tool,
   useCase,
@@ -229,7 +230,7 @@ export function createTextNormalizer(options: TextNormalizerOptions = {}) {
       }),
     ],
     async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<string>> {
-      const input = env.item
+      const input = itemOf(env)
       const item = normalizeText(input, options)
       return setVariable(withItem(env, item), VAR_NORMALIZED, item !== input)
     },

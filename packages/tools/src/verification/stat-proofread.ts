@@ -1,4 +1,13 @@
-import { category, defineStage, defineTool, itemArg, tool, useCase, variableArg } from '@mt/core'
+import {
+  category,
+  defineStage,
+  defineTool,
+  itemArg,
+  itemOf,
+  tool,
+  useCase,
+  variableArg,
+} from '@mt/core'
 import { setVariable } from '@mt/core'
 import type { Exchange, Tool, ToolContext } from '@mt/core'
 import {
@@ -332,7 +341,7 @@ export function createStatProofread(options: StatProofreadOptions = {}): Tool<st
         { ctx, toolName: 'stat-proofread', exchangeId: env.id },
         'stat-proofread',
         {
-          text: env.item,
+          text: itemOf(env),
           options: {
             ...options,
             minCyrillicShare:

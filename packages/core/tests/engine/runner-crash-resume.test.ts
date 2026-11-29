@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AtomicStreamWriter } from '../../src/atomic.js'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange, itemOf } from '../../src/exchange.js'
 import type { Envelope, Pipeline, RunStateData, Target } from '../../src/types.js'
 import type { GlobalContext } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -59,12 +60,12 @@ registry.registerSource('crash-source', (uri) => ({
   lifestyle: 'resumable' as const,
   async *start() {
     sourceCalls.push('start')
-    for (const value of items) yield { item: { value }, meta: {} }
+    for (const value of items) yield createExchange({ value }, { meta: {} })
   },
   async *resume(_ctx, cursor: unknown) {
     sourceCalls.push(`resume:${String(cursor)}`)
     const from = typeof cursor === 'number' ? cursor : 0
-    for (const value of items.slice(from)) yield { item: { value }, meta: {} }
+    for (const value of items.slice(from)) yield createExchange({ value }, { meta: {} })
   },
 }))
 
@@ -75,7 +76,7 @@ registry.registerTarget('append-target', (uri) => ({
     appendCommitted = 0
   },
   async write(env: Envelope<unknown>) {
-    appendWritten.push((env.item as { value: number }).value)
+    appendWritten.push((itemOf(env) as { value: number }).value)
     appendCommitted = appendWritten.length
   },
   async close() {},
@@ -91,8 +92,8 @@ const gateTool = {
   version: '1.0.0',
   description: 'passes items through; parks item 6 while crashing',
   invoke: async (env: Envelope<{ value: number }>) => {
-    if (env.item.value === 6 && parkItem6) await new Promise(() => {})
-    return { item: env.item, meta: env.meta }
+    if (itemOf(env).value === 6 && parkItem6) await new Promise(() => {})
+    return createExchange(itemOf(env), { meta: env.meta })
   },
 }
 

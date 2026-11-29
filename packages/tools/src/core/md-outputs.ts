@@ -3,6 +3,7 @@ import {
   defineTool,
   getVariable,
   itemArg,
+  itemOf,
   setVariable,
   variableArg,
 } from '@mt/core'
@@ -34,7 +35,7 @@ export interface MdOutputEmitterConfig {
 }
 
 /**
- * Reusable emit slot: takes the markdown in `env.item` and appends a write intent
+ * Reusable emit slot: takes the markdown in `itemOf(env)` and appends a write intent
  * to the `mdOutputs` variable so an `md://` target writes it under its own root.
  * Swap it (e.g. via `tool.with({ emit })`) to redirect or mock output.
  *
@@ -64,7 +65,7 @@ export function mdOutputEmitter(config: MdOutputEmitterConfig): Tool<string, str
         name: config.name,
         subdir,
         filename: config.filename(meta),
-        content: ex.item,
+        content: itemOf(ex),
       })
     },
   })

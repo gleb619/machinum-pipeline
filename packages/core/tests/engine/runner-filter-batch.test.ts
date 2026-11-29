@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ErrorPolicy } from '../../src/contexts.js'
 import { Runner } from '../../src/engine/runner.js'
-import { itemOf } from '../../src/exchange.js'
+import { itemOf, toExchange } from '../../src/exchange.js'
 import { defineFilter, resetFilterRegistry } from '../../src/filters.js'
 import type { Envelope, Exchange, GlobalContext, Pipeline, Variable } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -85,7 +85,7 @@ function variable(name: string, value: unknown): Variable {
 
 /** A plain single-item envelope. */
 function plain(id: string, item: unknown, meta: Record<string, unknown> = {}): Envelope<unknown> {
-  return { id, item, meta, variables: [] }
+  return toExchange({ id, item, meta, variables: [] })
 }
 
 /** A batch package: `item` and `items` are the same array, as `toBatchEnvelope` builds it. */
@@ -95,7 +95,7 @@ function batch(
   meta: Record<string, unknown> = {},
   variables: Variable[] = [],
 ): Envelope<unknown> {
-  return { id, item: items, items, meta, variables }
+  return toExchange({ id, item: items, items, meta, variables })
 }
 
 function seed(...envelopes: Envelope<unknown>[]): void {
@@ -136,7 +136,10 @@ describe('runner filter step: batch members', () => {
 
   it('applies the predicate per member and keeps the package structure', async () => {
     defineFilter('odd')
-      .when((ex) => typeof ex.item === 'number' && ex.item % 2 === 1)
+      .when((ex) => {
+        const i = itemOf(ex)
+        return typeof i === 'number' && i % 2 === 1
+      })
       .register()
     seed(batch('batch-1', [1, 2, 3, 4], { index: 0 }, [variable('tag', 'keep')]))
 
@@ -146,7 +149,7 @@ describe('runner filter step: batch members', () => {
     const out = targetItems[0] as Exchange<unknown>
     expect(out.id).toBe('batch-1')
     expect(out.items).toEqual([1, 3])
-    expect(out.item).toEqual([1, 3])
+    expect(itemOf(out)).toEqual([1, 3])
     expect(itemOf(out)).toEqual([1, 3])
     expect(out.meta).toEqual({ index: 0 })
     expect(out.variables.find((v) => v.name === 'tag')?.value).toBe('keep')
@@ -164,7 +167,7 @@ describe('runner filter step: batch members', () => {
 
     await new Runner(pipeline('filter://capture'), globalContext).start()
 
-    expect(seen.map((ex) => ex.item)).toEqual(['a', 'b'])
+    expect(seen.map((ex) => itemOf(ex))).toEqual(['a', 'b'])
     expect(seen.every((ex) => ex.id === 'batch-1')).toBe(true)
     expect(seen.every((ex) => ex.items?.length === 2)).toBe(true)
     expect(seen.every((ex) => ex.meta.index === 7)).toBe(true)
@@ -173,7 +176,10 @@ describe('runner filter step: batch members', () => {
 
   it('drops a package left with zero members', async () => {
     defineFilter('odd')
-      .when((ex) => typeof ex.item === 'number' && ex.item % 2 === 1)
+      .when((ex) => {
+        const i = itemOf(ex)
+        return typeof i === 'number' && i % 2 === 1
+      })
       .register()
     seed(batch('batch-1', [2, 4, 6]))
 
@@ -184,14 +190,17 @@ describe('runner filter step: batch members', () => {
 
   it('judges plain and batch envelopes in one mixed stream', async () => {
     defineFilter('odd')
-      .when((ex) => typeof ex.item === 'number' && ex.item % 2 === 1)
+      .when((ex) => {
+        const i = itemOf(ex)
+        return typeof i === 'number' && i % 2 === 1
+      })
       .register()
     seed(plain('p1', 7), batch('b1', [1, 2, 3]), plain('p2', 2), batch('b2', [4, 6]))
 
     await new Runner(pipeline('filter://odd'), globalContext).start()
 
     expect(targetItems.map((env) => env.id)).toEqual(['p1', 'b1'])
-    expect(targetItems[0]?.item).toBe(7)
+    expect(targetItems[0] && itemOf(targetItems[0])).toBe(7)
     expect(targetItems[1]?.items).toEqual([1, 3])
   })
 
@@ -202,11 +211,14 @@ describe('runner filter step: batch members', () => {
         const members: number[] = []
         for await (const env of input) {
           if (env.items) for (const member of env.items) members.push(member as number)
-          else members.push(env.item as number)
+          else members.push(itemOf(env) as number)
         }
         seen.push(members)
         const mean = members.reduce((sum, value) => sum + value, 0) / members.length
-        return (ex) => typeof ex.item === 'number' && ex.item > mean
+        return (ex) => {
+          const i = itemOf(ex)
+          return typeof i === 'number' && i > mean
+        }
       })
       .register()
     seed(batch('b1', [1, 2, 3, 4]), plain('p1', 5))
@@ -216,13 +228,13 @@ describe('runner filter step: batch members', () => {
     expect(seen).toEqual([[1, 2, 3, 4, 5]])
     expect(targetItems.map((env) => env.id)).toEqual(['b1', 'p1'])
     expect(targetItems[0]?.items).toEqual([4])
-    expect(targetItems[1]?.item).toBe(5)
+    expect(targetItems[1] && itemOf(targetItems[1])).toBe(5)
   })
 
   it('fails the run at the failing member under fail-run', async () => {
     defineFilter('guard')
       .when((ex) => {
-        if (ex.item === 'boom') throw new Error('member exploded')
+        if (itemOf(ex) === 'boom') throw new Error('member exploded')
         return true
       })
       .register()
@@ -237,7 +249,7 @@ describe('runner filter step: batch members', () => {
   it('skips the whole package on a member throw under skip-item', async () => {
     defineFilter('guard')
       .when((ex) => {
-        if (ex.item === 'boom') throw new Error('member exploded')
+        if (itemOf(ex) === 'boom') throw new Error('member exploded')
         return true
       })
       .register()
@@ -252,7 +264,7 @@ describe('runner filter step: batch members', () => {
   it('writes the whole package to dead-letter on a member throw', async () => {
     defineFilter('guard')
       .when((ex) => {
-        if (ex.item === 'boom') throw new Error('member exploded')
+        if (itemOf(ex) === 'boom') throw new Error('member exploded')
         return true
       })
       .register()
@@ -269,7 +281,7 @@ describe('runner filter step: batch members', () => {
 
   it('logs one DEBUG line per dropped member with id, index and reason', async () => {
     defineFilter('tagged')
-      .when((ex) => (ex.item === 'drop' ? { keep: false, reason: 'tagged' } : { keep: true }))
+      .when((ex) => (itemOf(ex) === 'drop' ? { keep: false, reason: 'tagged' } : { keep: true }))
       .register()
     seed(batch('batch-1', ['keep', 'drop', 'keep']))
 

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange } from '../../src/exchange.js'
 import type { Envelope, Pipeline, RunEvent, Tool } from '../../src/types.js'
 import type { GlobalContext } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -93,7 +94,7 @@ describe('runner events.jsonl', () => {
   })
 
   it('appends started and done lines for a normal run', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-test', meta: {}, variables: [] }))
 
     const runner = new Runner(pipeline('events-happy', echoTool), context())
     await runner.start()
@@ -113,7 +114,7 @@ describe('runner events.jsonl', () => {
   })
 
   it('names each step-done event with its step id', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-test', meta: {}, variables: [] }))
 
     const runner = new Runner(pipeline('events-steps', echoTool), context())
     await runner.start()
@@ -125,8 +126,8 @@ describe('runner events.jsonl', () => {
   })
 
   it('records nested fork nodes as they complete', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: 'a', meta: {} })
-    sourceItems.push({ id: 'ex-test', variables: [], item: 'b', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-test', meta: {}, variables: [] }))
+    sourceItems.push(createExchange('b', { id: 'ex-test', meta: {}, variables: [] }))
 
     const child: Pipeline = {
       id: 'events-fork-child',
@@ -160,7 +161,7 @@ describe('runner events.jsonl', () => {
   })
 
   it('ends with a failed line carrying the error message', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-test', meta: {}, variables: [] }))
 
     const runner = new Runner(pipeline('events-fail', explodeTool), context())
     await expect(runner.start()).rejects.toThrow('exploder exploded')
@@ -174,7 +175,7 @@ describe('runner events.jsonl', () => {
   })
 
   it('appends paused and resumed lines around a pause', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-test', meta: {}, variables: [] }))
 
     let arrived = false
     let release = (): void => {}
@@ -218,7 +219,7 @@ describe('runner events.jsonl', () => {
   })
 
   it('appends a resumed line when a run is resumed from disk', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-test', meta: {}, variables: [] }))
 
     let explode = true
     const flakyTool: Tool<unknown, unknown> = {

@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createExchange, getVariable, variable } from '@mt/core'
+import { createExchange, getVariable, itemOf, variable } from '@mt/core'
 import type { Exchange, MdOutputEntry } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
@@ -30,22 +30,20 @@ describe('chapter record tools', () => {
 
   it('maps -> markdown -> unwrap', async () => {
     const mapped = await chapterRecordMapper.invoke(
-      {
-        id: 'ex-test',
-        variables: [],
-        item: { key: 'k', value: 'Chapter 2: A\nl1\n\nl2' },
-        meta: {},
-      },
+      createExchange(
+        { key: 'k', value: 'Chapter 2: A\nl1\n\nl2' },
+        { id: 'ex-test', meta: {}, variables: [] },
+      ),
       ctx,
     )
     expect(mapped.meta.chapterNum).toBe(2)
     const md = await lineTextToMarkdown.invoke(mapped, ctx)
-    expect(md.item.text).toBe('# Chapter 2: A\n\nl1\n\nl2\n')
+    expect(itemOf(md).text).toBe('# Chapter 2: A\n\nl1\n\nl2\n')
     const un = await unwrapMarkdownText.invoke(
-      { id: 'ex-test', variables: [], item: { text: '\\[sys\\]' } as never, meta: {} },
+      createExchange({ text: '\\[sys\\]' } as never, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
-    expect(un.item).toBe('[sys]')
+    expect(itemOf(un)).toBe('[sys]')
   })
 })
 
@@ -53,15 +51,22 @@ describe('llm typo fix / summary', () => {
   it('keeps the original when the line count changes; pass-through when disabled', async () => {
     const bad = createLlmTypoFix({ call: reply('a\nb') })
     expect(
-      (await bad.invoke({ id: 'ex-test', variables: [], item: 'x', meta: {} }, ctx)).item,
+      itemOf(
+        await bad.invoke(createExchange('x', { id: 'ex-test', meta: {}, variables: [] }), ctx),
+      ),
     ).toBe('x')
     const good = createLlmTypoFix({ call: reply(' fixed ') })
-    const out = await good.invoke({ id: 'ex-test', variables: [], item: 'x', meta: {} }, ctx)
-    expect(out.item).toBe('fixed')
+    const out = await good.invoke(
+      createExchange('x', { id: 'ex-test', meta: {}, variables: [] }),
+      ctx,
+    )
+    expect(itemOf(out)).toBe('fixed')
     expect(getVariable(out, 'llmFixed')).toBe(true)
     const off = createLlmTypoFix({ call: reply('never'), enabled: false })
     expect(
-      (await off.invoke({ id: 'ex-test', variables: [], item: 'x', meta: {} }, ctx)).item,
+      itemOf(
+        await off.invoke(createExchange('x', { id: 'ex-test', meta: {}, variables: [] }), ctx),
+      ),
     ).toBe('x')
   })
 

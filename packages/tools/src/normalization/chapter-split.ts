@@ -9,6 +9,7 @@ import {
   getVariable,
   hasSeparators,
   itemArg,
+  itemOf,
   joinChunks,
   metaArg,
   parseChunks,
@@ -213,11 +214,11 @@ export function createSplitChapterTool(options: SplitChapterToolOptions = {}) {
     defineStage<Exchange<string>, SplitChapterHead, ToolContext>('detect', (env) => ({
       env,
       orig: Number(env.meta.chapterNum ?? 0),
-      title: headingOf(env.item),
+      title: headingOf(itemOf(env)),
     })),
     defineStage<SplitChapterHead, SplitChapterParts, ToolContext>('split', async (s, ctx) => ({
       ...s,
-      parts: (await splitter(ctx).invoke(s.env, ctx)).item.map(String),
+      parts: itemOf(await splitter(ctx).invoke(s.env, ctx)).map(String),
     })),
     defineStage<SplitChapterParts, Exchange<string[]>, ToolContext>('record', (s) =>
       setVariable(withItem(s.env, s.parts), VAR_SPLIT_UNIT, {
@@ -489,7 +490,7 @@ export function createChapterPartSplitter(options: ChapterPartSplitterOptions = 
     Stage<ChapterChunks, Exchange<string>, ToolContext>,
   ] = [
     defineStage<Exchange<string>, ChapterBody, ToolContext>('frontmatter', (env) => {
-      const { frontmatter, body } = splitChapterFrontmatter(env.item)
+      const { frontmatter, body } = splitChapterFrontmatter(itemOf(env))
       return { env, frontmatter, body }
     }),
     defineStage<ChapterBody, ChapterChunks, ToolContext>('parts', (s, ctx) => {

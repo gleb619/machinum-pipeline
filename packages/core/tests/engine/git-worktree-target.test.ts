@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GitWorktreeTarget, createGitWorktreeTarget } from '../../src/engine/git-worktree-source.js'
 import { execGit } from '../../src/engine/git.js'
+import { itemOf, toExchange } from '../../src/exchange.js'
 import type { Envelope, ParsedUri } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
 import { makeTargetContext, mockTarget, setupGitRepo } from './git-worktree-helpers.js'
@@ -43,7 +44,7 @@ describe('GitWorktreeTarget', { timeout: 90_000 }, () => {
     expect(inner.opened).toBe(true)
 
     // Write
-    await target.write({ id: 'ex-test', variables: [], item: 'data1', meta: {} }, ctx)
+    await target.write(toExchange({ id: 'ex-test', item: 'data1', meta: {} }), ctx)
     expect(inner.written).toHaveLength(1)
 
     // Close: should commit + merge + clean up worktree
@@ -113,7 +114,7 @@ describe('GitWorktreeTarget', { timeout: 90_000 }, () => {
         uri: uri.raw,
         async open() {},
         async write(env: Envelope<string>) {
-          writeFileSync(uri.path, `${String(env.item)}\n`, { flag: 'a' })
+          writeFileSync(uri.path, `${String(itemOf(env))}\n`, { flag: 'a' })
         },
         async close() {},
       }
@@ -138,8 +139,8 @@ describe('GitWorktreeTarget', { timeout: 90_000 }, () => {
     expect(existsSync(wtPath)).toBe(true)
 
     await Promise.all([
-      target.write({ id: 'ex-test', variables: [], item: 'a', meta: {} }, ctx),
-      target.write({ id: 'ex-test', variables: [], item: 'b', meta: {} }, ctx),
+      target.write(toExchange({ id: 'ex-test', item: 'a', meta: {} }), ctx),
+      target.write(toExchange({ id: 'ex-test', item: 'b', meta: {} }), ctx),
     ])
 
     const outPath = join(wtPath, 'out.txt')
@@ -165,7 +166,7 @@ describe('GitWorktreeTarget', { timeout: 90_000 }, () => {
     )
 
     await expect(
-      target.write({ id: 'ex-test', variables: [], item: 'x', meta: {} }, makeTargetContext()),
+      target.write(toExchange({ id: 'ex-test', item: 'x', meta: {} }), makeTargetContext()),
     ).rejects.toThrow(/Target not opened/)
   })
 

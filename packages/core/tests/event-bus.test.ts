@@ -9,6 +9,7 @@ import {
   withRunContext,
 } from '../src/event-bus.js'
 import type { BusEvent } from '../src/event-bus.js'
+import { createExchange } from '../src/exchange.js'
 import type { Envelope, GlobalContext, Pipeline } from '../src/types.js'
 import { registry } from '../src/uri.js'
 
@@ -158,7 +159,7 @@ describe('event bus', () => {
   })
 
   it('carries the run id into emitEvent and closes the channel when the run ends', async () => {
-    sourceItems.push({ id: 'ex-bus', variables: [], item: 'a', meta: {} })
+    sourceItems.push(createExchange('a', { id: 'ex-bus', meta: {}, variables: [] }))
     const seen: BusEvent[] = []
     subscribeEvent('runner-chan', (event) => {
       seen.push(event)

@@ -25,7 +25,7 @@
 
 ### `range.ts`
 
-- Source-only integer generator: `range://<start>..<end>` yields `{ item: n, meta: {} }` per number
+- Source-only integer generator: `range://<start>..<end>` yields `n` as the `item` variable per number
   from `start` to `end` inclusive (`uri.path || uri.host` carries the range; the parser puts `1..10`
   in the host for `range://1..10`)
 - Direction derived from start/end comparison (`5..3` yields 5,4,3); `?step=` is a positive-integer
@@ -153,7 +153,7 @@ The `events://` scheme (`packages/waypoint/src/events.ts`) is asymmetric on purp
   run ended); a **lifecycle** subscription has no producer to wait for — its own run can never
   publish `done` before it ends — so it ends with the last *other* live run of the process. Both
   also end when `?limit=N` / `?timeout=<ms>` trigger. The yielded envelope is
-  `{ id, item: BusEvent, meta: { eventName, eventTs, eventRunId } }`. The source is
+  `{ id, meta: { eventName, eventTs, eventRunId }, variables }` (payload = the `item` variable, a `BusEvent`). The source is
   `lifestyle: 'long-lived'` — a live stream has no cursor to resume from.
 - **Target** — unchanged and **run-scoped**: it subscribes to `ctx.events` (the current run) and
   logs `[lifecycle] <type>` lines. A target belongs to one run, so it never watches the bus.
@@ -221,7 +221,7 @@ Runner's `commit=on-close` auto-commit: see [git.md](git.md).
 
 - Target-only bus publisher: `emit://<channel>[?payload=item|items|envelope|meta]` publishes
   one custom event per envelope with `emitEvent(channel, payload)`; default payload is
-  `env.item`, `envelope` sends `{ id, item, items?, meta, variables }`
+  `itemOf(env)`, `envelope` sends `{ id, items?, meta, variables }` (payload = the `item` variable)
 - The counterpart is the `events://<channel>` **source**; both ends must share a process
   (one `defineProcess([...]).parallel(true)` or one `mt run`). `emitEvent()` marks the run as
   the channel's emitter, so the channel closes when the run ends and a subscriber's live

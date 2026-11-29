@@ -1,4 +1,4 @@
-import { category, defineTool, itemArg, metaArg, tool, withItem, withMeta } from '@mt/core'
+import { category, defineTool, itemArg, itemOf, metaArg, tool, withItem, withMeta } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 
 /**
@@ -272,12 +272,12 @@ export const sftTriples = defineTool<string, string>({
     category(['serializer']),
   ],
   async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<string>> {
-    if (typeof env.item !== 'string') {
+    if (typeof itemOf(env) !== 'string') {
       throw new Error(
         'sft-triples: item must be a JSONL string (one record per line); use a json/jsonl source or a parser tool before this one',
       )
     }
-    const { jsonl, stats } = buildSftTriples(env.item)
+    const { jsonl, stats } = buildSftTriples(itemOf(env))
     return withMeta(withItem(env, jsonl), {
       recordsIn: stats.recordsIn,
       recordsOut: stats.recordsOut,

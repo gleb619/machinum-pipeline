@@ -4,6 +4,7 @@ import {
   defineTool,
   getVariable,
   itemArg,
+  itemOf,
   setVariable,
   tool,
   useCase,
@@ -116,7 +117,7 @@ export const chapterPairsLinter = defineTool<LineParityInput, LineParityInput>({
       'chapter-pairs-linter',
       {
         env,
-        pairs: env.items ?? [env.item],
+        pairs: env.items ?? [itemOf(env)],
         nums: getVariable<number[]>(env, 'chapterNums') ?? [],
       },
       jobsStage,

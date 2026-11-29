@@ -5,6 +5,7 @@ import {
   defineStage,
   defineTool,
   itemArg,
+  itemOf,
   mapConcurrent,
   setVariables,
   tool,
@@ -68,7 +69,7 @@ async function translateVia(
   ctx: ToolContext,
 ): Promise<TranslateOutput> {
   const res = await translator.invoke(withItem(ex, req), ctx)
-  return res.item
+  return itemOf(res)
 }
 
 function toTranslateInput(
@@ -112,7 +113,7 @@ async function mapState<A, B>(
   env: Exchange<A>,
   fn: (item: A, index: number) => Promise<B>,
 ): Promise<Exchange<B>> {
-  const items = env.items ?? [env.item]
+  const items = env.items ?? [itemOf(env)]
   const out: B[] = []
   for (let i = 0; i < items.length; i++) {
     out.push(await fn(items[i] as A, i))
@@ -216,7 +217,7 @@ type TitlesBuilt = { env: Exchange<TitleTranslatorState>; results: TitleTranslat
 const titlesBuildStage = defineStage(
   'build',
   async (env: Exchange<TitleTranslatorState>): Promise<TitlesBuilt> => {
-    const states = env.items ?? [env.item]
+    const states = env.items ?? [itemOf(env)]
     const results: TitleTranslatorOutput[] = []
     for (const state of states) {
       const translated = state.translatedTitle?.trim()
@@ -378,7 +379,7 @@ const paragraphSplit = defineTool<ParagraphTranslatorInput, ParagraphTranslatorS
   description: 'Splits the chapter body into paragraph texts.',
   args: [itemArg({ type: 'object', description: 'chapter markdown whose body is split' })],
   async invoke(env, _ctx) {
-    const input = env.item
+    const input = itemOf(env)
     try {
       const doc = readChapterDoc(input.text)
       return withItem(env, {
@@ -413,7 +414,7 @@ type ParagraphTranslateDone = ParagraphTranslateRun & { translated: string[] }
 const paragraphsTranslateStage = defineStage(
   'translate',
   async (s: ParagraphTranslateRun, ctx: ToolContext): Promise<ParagraphTranslateDone> => {
-    const state = s.env.item
+    const state = itemOf(s.env)
     const translated: string[] = []
     for await (const text of mapConcurrent(
       asAsync(state.paragraphs),
@@ -438,7 +439,7 @@ const paragraphsTranslateStage = defineStage(
 
 /** Stage: the translated texts merged into the state item. */
 const paragraphsTranslateRecordStage = defineStage('record', (s: ParagraphTranslateDone) =>
-  withItem(s.env, { ...s.env.item, translated: s.translated }),
+  withItem(s.env, { ...itemOf(s.env), translated: s.translated }),
 )
 
 /**
@@ -484,7 +485,7 @@ type ParagraphsAssembled = {
 const paragraphsRebuildStage = defineStage(
   'rebuild',
   async (env: Exchange<ParagraphTranslatorState>): Promise<ParagraphsAssembled> => {
-    const state = env.item
+    const state = itemOf(env)
     const translated = state.translated ?? []
     let text = translated.join('\n\n')
     if (!state.legacy && state.doc) {

@@ -4,6 +4,7 @@ import {
   defineTool,
   getVariable,
   itemArg,
+  itemOf,
   metaArg,
   setVariable,
   variableArg,
@@ -125,7 +126,7 @@ export function createSchemaTitles(options: SchemaTitlesOptions = {}) {
       const chapter = chapterNumberOf(member.meta, member.meta?.filePath, index + 1)
       return (
         (await readSchemaTitle(ctx.run.global.project.root, schemaDir, chapter, ctx.run.logger)) ??
-        (fallbackToHeading ? headingOf(member.item) : undefined) ??
+        (fallbackToHeading ? headingOf(itemOf(member)) : undefined) ??
         `Chapter ${chapter}`
       )
     },
@@ -166,7 +167,7 @@ export function createSchemaTitles(options: SchemaTitlesOptions = {}) {
     ],
     async invoke(env: Exchange<unknown>, ctx: ToolContext): Promise<Exchange<ChapterTitle[]>> {
       const collected = await collect.invoke(env, ctx)
-      const titles = toChapterTitles(collected.item)
+      const titles = toChapterTitles(itemOf(collected))
       const packaged = withItem(collected, titles)
       return setVariable(
         collected.items === undefined
@@ -230,7 +231,7 @@ export function createDictionaryTitleTranslator(options: DictionaryTitleTranslat
       env: Exchange<ChapterTitle[] | ChapterTitle>,
       ctx: ToolContext,
     ): Promise<Exchange<string>> {
-      return translate.invoke(withItem(env, toBatchEntries(env.item)), ctx)
+      return translate.invoke(withItem(env, toBatchEntries(itemOf(env))), ctx)
     },
   })
 }
@@ -268,7 +269,7 @@ export function createTitlePacketParser(options: TitlePacketParserOptions = {}) 
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<ChapterTitle[]>> {
       const parsed = await parse.invoke(env, ctx)
-      const titles = toChapterTitles(parsed.item)
+      const titles = toChapterTitles(itemOf(parsed))
       if (titles.some((title) => !Number.isInteger(title.chapter))) {
         throw new Error('title-packet-parser: chapter key must be an integer')
       }
@@ -330,7 +331,7 @@ export function createApplyTranslatedTitle(options: ApplyTranslatedTitleOptions 
     byIndex: true,
     keyOf,
     apply: (member, entry) => {
-      const text = replaceHeading(String(member.item), entry.value)
+      const text = replaceHeading(String(itemOf(member)), entry.value)
       return withMeta(withItem(member, text), { ...member.meta, lang })
     },
   })

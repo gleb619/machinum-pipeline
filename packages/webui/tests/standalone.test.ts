@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ParsedUri, Source, SourceContext } from '@mt/core'
+import { itemOf } from '@mt/core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type BackendHandle, startBackend } from '../server/standalone.js'
 
@@ -138,7 +139,7 @@ describe('standalone backend (h3 + node:http, no Nitro)', { timeout: 20_000 }, (
       body: JSON.stringify({ id: 9 }),
     })
     expect(posted.status).toBe(200)
-    expect((await next).value).toMatchObject({ item: { id: 9 } })
+    expect(itemOf((await next).value)).toEqual({ id: 9 })
 
     await iterator.return?.()
   })

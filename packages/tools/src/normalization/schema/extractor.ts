@@ -1,4 +1,4 @@
-import { setVariables } from '@mt/core'
+import { itemOf, setVariables } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import {
   type ChunkBudget,
@@ -97,7 +97,7 @@ export async function runExtractor<T, S = undefined>(
   const systemPrompt = resolved.systemPrompt ?? base.systemPrompt ?? ''
   const userPrompt = resolved.userPrompt ?? base.userPrompt ?? ''
   const state = (spec.createState?.(env) ?? undefined) as S
-  const inputs = env.items ?? [env.item]
+  const inputs = env.items ?? [itemOf(env)]
 
   const values: T[] = []
   const results: PromptRetryResult<T>[] = []

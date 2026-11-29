@@ -3,6 +3,7 @@ import {
   defineStage,
   defineTool,
   itemArg,
+  itemOf,
   setVariable,
   tool,
   useCase,
@@ -435,8 +436,8 @@ export function createLineParityLinter(options: LineParityLinterOptions = {}) {
         { ctx, toolName: 'line-parity-linter', exchangeId: env.id },
         'line-parity-linter',
         {
-          en: env.item.en,
-          ru: env.item.ru,
+          en: itemOf(env).en,
+          ru: itemOf(env).ru,
           previous: history.get(env),
           options: {
             ...options,

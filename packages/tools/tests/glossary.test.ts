@@ -1,4 +1,4 @@
-import { getVariable } from '@mt/core'
+import { createExchange, getVariable, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import { exchangeOf } from './exchange-helper.js'
@@ -121,7 +121,7 @@ describe('tool wrappers', () => {
       }),
     })
     const res = await tool.invoke(
-      { id: 'ex-test', variables: [], item: [CH1, CH2], items: [CH1, CH2], meta: {} },
+      createExchange([CH1, CH2], { id: 'ex-test', meta: {}, variables: [], items: [CH1, CH2] }),
       ctx,
     )
     const glossary = getVariable(res, 'glossary') as Glossary
@@ -132,7 +132,7 @@ describe('tool wrappers', () => {
   it('termTagger stores tagged copies in meta, item untouched', async () => {
     const g = buildGlossary(chapters)
     const res = await termTagger.invoke(exchangeOf(CH1, { glossary: g }), ctx)
-    expect(res.item).toBe(CH1)
+    expect(itemOf(res)).toBe(CH1)
     expect(getVariable(res, 'tagged')).toContain('<term id="arin-vale">Arin Vale</term>')
   })
 })

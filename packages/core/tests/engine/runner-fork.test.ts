@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { pipe } from '../../src/dsl.js'
 import { Runner } from '../../src/engine/runner.js'
+import { createExchange, itemOf, withItem } from '../../src/exchange.js'
 import { defineFilter, resetFilterRegistry } from '../../src/filters.js'
 import type { CheckpointNode, Envelope, Pipeline, RunStateData, Tool } from '../../src/types.js'
 import type { GlobalContext } from '../../src/types.js'
@@ -73,10 +74,7 @@ function multiplierTool(name = 'multiply'): Tool<{ value: number }, { value: num
     name,
     version: '1.0.0',
     description: 'Multiplies item.value by 10.',
-    invoke: async (env) => ({
-      ...env,
-      item: { value: (env.item as { value: number }).value * 10 },
-    }),
+    invoke: async (env) => withItem(env, { value: (itemOf(env) as { value: number }).value * 10 }),
   }
 }
 
@@ -114,8 +112,8 @@ describe('runner fork', () => {
   })
 
   it('runs child tool steps per parent envelope', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 1 }, meta: {} })
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 2 }, meta: {} })
+    sourceItems.push(createExchange({ value: 1 }, { id: 'ex-test', meta: {}, variables: [] }))
+    sourceItems.push(createExchange({ value: 2 }, { id: 'ex-test', meta: {}, variables: [] }))
 
     const child = childPipeline([
       { type: 'tool', config: { name: 'multiply', tool: multiplierTool() } },
@@ -123,22 +121,16 @@ describe('runner fork', () => {
 
     await new Runner(parentPipeline(child), globalContext).start()
 
-    expect(targetItems.map((env) => (env.item as { value: number }).value)).toEqual([10, 20])
+    expect(targetItems.map((env) => (itemOf(env) as { value: number }).value)).toEqual([10, 20])
   })
 
   it('supports batch/flatMap/tap inside the forked child', async () => {
-    sourceItems.push({
-      id: 'ex-test',
-      variables: [],
-      item: { value: 1 },
-      meta: { chapterId: 'c1' },
-    })
-    sourceItems.push({
-      id: 'ex-test',
-      variables: [],
-      item: { value: 2 },
-      meta: { chapterId: 'c2' },
-    })
+    sourceItems.push(
+      createExchange({ value: 1 }, { id: 'ex-test', meta: { chapterId: 'c1' }, variables: [] }),
+    )
+    sourceItems.push(
+      createExchange({ value: 2 }, { id: 'ex-test', meta: { chapterId: 'c2' }, variables: [] }),
+    )
 
     const tapped: Envelope<unknown>[] = []
     const child = childPipeline(
@@ -158,9 +150,9 @@ describe('runner fork', () => {
 
     // Each parent envelope is forked on its own: batch groups it alone, flatMap doubles it.
     // tap sees the full envelope: item is the batch group, meta carries the parent envelope's keys.
-    expect(tapped.map((env) => env.item)).toEqual([[{ value: 1 }], [{ value: 2 }]])
+    expect(tapped.map((env) => itemOf(env))).toEqual([[{ value: 1 }], [{ value: 2 }]])
     expect(tapped.map((env) => env.meta.chapterId)).toEqual(['c1', 'c2'])
-    expect(targetItems.map((env) => (env.item as { value: number }).value)).toEqual([
+    expect(targetItems.map((env) => (itemOf(env) as { value: number }).value)).toEqual([
       10, 10, 20, 20,
     ])
     expect(targetItems[0]?.meta.chapterId).toBe('c1')
@@ -168,7 +160,7 @@ describe('runner fork', () => {
   })
 
   it('supports a target inside the forked child (child output is a sink)', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 3 }, meta: {} })
+    sourceItems.push(createExchange({ value: 3 }, { id: 'ex-test', meta: {}, variables: [] }))
 
     const childWrites: Array<Envelope<unknown>> = []
     registry.registerTarget('fork-child-target', (_uri) => ({
@@ -187,13 +179,13 @@ describe('runner fork', () => {
 
     await new Runner(parentPipeline(child), globalContext).start()
 
-    expect(childWrites.map((env) => (env.item as { value: number }).value)).toEqual([30])
+    expect(childWrites.map((env) => (itemOf(env) as { value: number }).value)).toEqual([30])
     expect(targetItems).toHaveLength(0)
   })
 
   it('records one nested checkpoint node per forked envelope', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 1 }, meta: {} })
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 2 }, meta: {} })
+    sourceItems.push(createExchange({ value: 1 }, { id: 'ex-test', meta: {}, variables: [] }))
+    sourceItems.push(createExchange({ value: 2 }, { id: 'ex-test', meta: {}, variables: [] }))
 
     const child = childPipeline([
       { type: 'tool', config: { name: 'multiply', tool: multiplierTool() } },
@@ -208,7 +200,7 @@ describe('runner fork', () => {
   })
 
   it('fails the parent run when the child pipeline throws', async () => {
-    sourceItems.push({ id: 'ex-test', variables: [], item: { value: 1 }, meta: {} })
+    sourceItems.push(createExchange({ value: 1 }, { id: 'ex-test', meta: {}, variables: [] }))
 
     const child = childPipeline([
       {
@@ -228,31 +220,31 @@ describe('runner fork', () => {
 
   it('shrinks the stream with a named filter inside a pipe() fork branch', async () => {
     defineFilter('fork-odd')
-      .when((ex) => (ex.item as { value: number }).value % 2 === 1)
+      .when((ex) => (itemOf(ex) as { value: number }).value % 2 === 1)
       .register()
-    sourceItems.push({ id: 'ex-1', variables: [], item: { value: 1 }, meta: {} })
-    sourceItems.push({ id: 'ex-2', variables: [], item: { value: 2 }, meta: {} })
-    sourceItems.push({ id: 'ex-3', variables: [], item: { value: 3 }, meta: {} })
+    sourceItems.push(createExchange({ value: 1 }, { id: 'ex-1' }))
+    sourceItems.push(createExchange({ value: 2 }, { id: 'ex-2' }))
+    sourceItems.push(createExchange({ value: 3 }, { id: 'ex-3' }))
 
     // The documented filter-in-fork form: a pipe() child with a filter:// sub-source.
     const child = pipe({ id: 'odd-branch' }).subflow('filter://fork-odd')
 
     await new Runner(parentPipeline(child), globalContext).start()
 
-    expect(targetItems.map((env) => (env.item as { value: number }).value)).toEqual([1, 3])
+    expect(targetItems.map((env) => (itemOf(env) as { value: number }).value)).toEqual([1, 3])
     expect(targetItems.map((env) => env.id)).toEqual(['ex-1', 'ex-3'])
   })
 
   it('shrinks the stream with an inline .filter(cb) inside a fork branch', async () => {
-    sourceItems.push({ id: 'ex-1', variables: [], item: { value: 1 }, meta: {} })
-    sourceItems.push({ id: 'ex-2', variables: [], item: { value: 2 }, meta: {} })
+    sourceItems.push(createExchange({ value: 1 }, { id: 'ex-1' }))
+    sourceItems.push(createExchange({ value: 2 }, { id: 'ex-2' }))
 
     const child = pipe({ id: 'even-branch' }).filter(
-      (ex) => (ex.item as { value: number }).value % 2 === 0,
+      (ex) => (itemOf(ex) as { value: number }).value % 2 === 0,
     )
 
     await new Runner(parentPipeline(child), globalContext).start()
 
-    expect(targetItems.map((env) => (env.item as { value: number }).value)).toEqual([2])
+    expect(targetItems.map((env) => (itemOf(env) as { value: number }).value)).toEqual([2])
   })
 })

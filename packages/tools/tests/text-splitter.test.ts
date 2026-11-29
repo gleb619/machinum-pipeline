@@ -1,4 +1,4 @@
-import { createExchange, getVariable, registry } from '@mt/core'
+import { createExchange, getVariable, itemOf, registry } from '@mt/core'
 import type { SplitterContext, ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import {
@@ -41,23 +41,23 @@ describe('tokenSplitter', () => {
   it('does not split short chapters', async () => {
     const text = 'Short chapter with a few words.'
     const result = await tokenSplitter.invoke(
-      { id: 'ex-test', variables: [], item: text, meta: {} },
+      createExchange(text, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
-    expect(result.item).toHaveLength(1)
-    expect(result.item[0]).toBe(text)
+    expect(itemOf(result)).toHaveLength(1)
+    expect(itemOf(result)[0]).toBe(text)
     expect(getVariable(result, 'strategy')).toBe('paragraph')
   })
 
   it('splits very long chapters', async () => {
     const text = longText(500)
     const result = await tokenSplitter.invoke(
-      { id: 'ex-test', variables: [], item: text, meta: {} },
+      createExchange(text, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
-    expect(result.item.length).toBeGreaterThan(1)
+    expect(itemOf(result).length).toBeGreaterThan(1)
     expect(getVariable(result, 'split')).toBe(true)
-    expect(getVariable(result, 'chunkCount')).toBe(result.item.length)
+    expect(getVariable(result, 'chunkCount')).toBe(itemOf(result).length)
   })
 
   it('uses .with() to swap strategy', async () => {
@@ -66,14 +66,14 @@ describe('tokenSplitter', () => {
     expect(sentenceSplitter).not.toBe(tokenSplitter)
 
     const result = await sentenceSplitter.invoke(
-      { id: 'ex-test', variables: [], item: text, meta: {} },
+      createExchange(text, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     expect(getVariable(result, 'strategy')).toBe('sentence')
-    expect(result.item.length).toBeGreaterThan(1)
+    expect(itemOf(result).length).toBeGreaterThan(1)
 
     const original = await tokenSplitter.invoke(
-      { id: 'ex-test', variables: [], item: text, meta: {} },
+      createExchange(text, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     expect(getVariable(original, 'strategy')).toBe('paragraph')
@@ -83,11 +83,11 @@ describe('tokenSplitter', () => {
     const text = longText(1000)
     const lineSplitter = withStrategy(tokenSplitter, lineStrategy({ maxTokens: 100 }))
     const result = await lineSplitter.invoke(
-      { id: 'ex-test', variables: [], item: text, meta: {} },
+      createExchange(text, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     expect(getVariable(result, 'strategy')).toBe('line')
-    expect(result.item.length).toBeGreaterThan(1)
+    expect(itemOf(result).length).toBeGreaterThan(1)
   })
 })
 
@@ -236,11 +236,11 @@ describe('createTokenSplitter', () => {
     })
     const text = 'hello world this is longer than ten tokens maybe'
     const result = await splitter.invoke(
-      { id: 'ex-test', variables: [], item: text, meta: {} },
+      createExchange(text, { id: 'ex-test', meta: {}, variables: [] }),
       ctx,
     )
     expect(getVariable(result, 'strategy')).toBe('single')
-    expect(result.item).toEqual([text])
+    expect(itemOf(result)).toEqual([text])
   })
 })
 
@@ -483,7 +483,7 @@ describe('seriesSplitTool (backward compatibility)', () => {
     const tool = createSeriesSplitTool({ parts: 2 })
     const output = await tool.invoke(createExchange(LARGE), {} as ToolContext)
 
-    expect(output.item).toHaveLength(2)
+    expect(itemOf(output)).toHaveLength(2)
     expect(getVariable(output, 'series')).toBe('Chapter One')
     expect(getVariable(output, 'partCount')).toBe(2)
   })
@@ -492,7 +492,7 @@ describe('seriesSplitTool (backward compatibility)', () => {
     const tool = createSeriesSplitTool({ parts: 4 })
     const output = await tool.invoke(createExchange(SMALL), {} as ToolContext)
 
-    expect(output.item).toEqual([SMALL])
+    expect(itemOf(output)).toEqual([SMALL])
     expect(getVariable(output, 'series')).toBeUndefined()
     expect(getVariable(output, 'partCount')).toBeUndefined()
   })

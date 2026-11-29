@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getVariable } from '@mt/core'
+import { getVariable, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { dockerComposeEmitter } from '../src/core/docker-compose.js'
@@ -239,8 +239,8 @@ describe('languagetool-install', () => {
     expect(content).toContain('Java_Xmx: "1g"')
     expect(content).toContain('mem_limit: 1536m')
     expect(dockerCalls[0]).toEqual(['compose', '-f', join(testDir, 'compose.yml'), 'up', '-d'])
-    expect(out.item.ok).toBe(true)
-    expect(out.item.languageCount).toBe(1)
+    expect(itemOf(out).ok).toBe(true)
+    expect(itemOf(out).languageCount).toBe(1)
     expect(getVariable(out, 'languagetoolServer')).toMatchObject({ ok: true })
   })
 
@@ -252,9 +252,9 @@ describe('languagetool-install', () => {
     })
 
     const out = await tool.invoke(exchange(undefined), ctxFor(testDir))
-    expect(out.item.ok).toBe(false)
-    expect(out.item.error).toContain('docker compose up failed')
-    expect(out.item.error).toContain('no docker daemon')
+    expect(itemOf(out).ok).toBe(false)
+    expect(itemOf(out).error).toContain('docker compose up failed')
+    expect(itemOf(out).error).toContain('no docker daemon')
   })
 
   it('returns ok:false when the server never becomes ready', async () => {
@@ -270,8 +270,8 @@ describe('languagetool-install', () => {
     })
 
     const out = await tool.invoke(exchange(undefined), ctxFor(testDir))
-    expect(out.item.ok).toBe(false)
-    expect(out.item.error).toContain('not reachable')
+    expect(itemOf(out).ok).toBe(false)
+    expect(itemOf(out).error).toContain('not reachable')
   })
 })
 

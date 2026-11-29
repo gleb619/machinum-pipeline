@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import type { SourceContext, TargetContext } from '@mt/core'
 import type { Exchange, ExchangeInput, Source, Target } from '@mt/core'
 import type { ParsedUri } from '@mt/core'
-import { atomicWriteFile, category, useCase } from '@mt/core'
+import { atomicWriteFile, category, itemOf, useCase } from '@mt/core'
 import matter from 'gray-matter'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
@@ -57,7 +57,7 @@ export function createSchemaDocTarget(uri: ParsedUri): Target<string> {
       const metadata = exchangeField<SchemaDocMetadata>(env, 'metadata')
 
       // Extract title from the markdown item
-      const firstLine = (env.item as string).trim().split('\n')[0] || ''
+      const firstLine = (itemOf(env) as string).trim().split('\n')[0] || ''
       const title = firstLine.startsWith('# ') ? firstLine.slice(2).trim() : `Chapter ${chapterNum}`
 
       const filename = `chapter${chapterNum}.schema.md`
@@ -68,7 +68,7 @@ export function createSchemaDocTarget(uri: ParsedUri): Target<string> {
         chapter: chapterNum,
         wordCount: exchangeField<number>(env, 'wordCount') || 0,
         tokenCount: exchangeField<number>(env, 'tokenCount') || 0,
-        charLength: (env.item as string).length,
+        charLength: (itemOf(env) as string).length,
       }
 
       const lines: string[] = []

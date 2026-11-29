@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
+import { itemOf, withItem } from '../../src/exchange.js'
 import type {
   DebugSnapshot,
   GlobalContext,
@@ -30,7 +31,7 @@ function tool(name: string, transform: (item: unknown) => unknown): Tool<unknown
     version: '1.0.0',
     description: name,
     async invoke(ex) {
-      return { ...ex, item: transform(ex.item) }
+      return withItem(ex, transform(itemOf(ex)))
     },
   }
 }

@@ -14,13 +14,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createChapterOutputTarget } from '../../src/chapter-output.js'
 
 import '../../src/chapter-output.js'
+import { toExchange } from '@mt/core'
 
 let exchangeSeq = 0
 
 /** Full Exchange for a write: the target takes `Exchange<T>`, so fill the required fields. */
 function env(item: string, meta: ExchangeMeta = {}): Exchange<string> {
   exchangeSeq += 1
-  return { id: `e${exchangeSeq}`, item, meta, variables: [] }
+  return toExchange({ id: `e${exchangeSeq}`, item, meta })
 }
 
 describe('chapter-output target — path validation', () => {
