@@ -79,7 +79,7 @@ const listWindow = computed<ListWindow>(() => {
   })
 })
 
-const _slice = computed(() => visible.value.slice(listWindow.value.start, listWindow.value.end))
+const slice = computed(() => visible.value.slice(listWindow.value.start, listWindow.value.end))
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const empty = computed(() => lines.value.length === 0)

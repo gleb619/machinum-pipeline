@@ -49,7 +49,7 @@ const kind = computed<JsonKind>(() => {
   }
 })
 
-const _isBranch = computed(() => kind.value === 'object' || kind.value === 'array')
+const isBranch = computed(() => kind.value === 'object' || kind.value === 'array')
 const open = ref(props.depth < props.expandDepth)
 const expanded = ref(false)
 
@@ -64,7 +64,7 @@ const entries = computed<Array<{ key: string; value: unknown }>>(() => {
   return []
 })
 
-const _summary = computed(() => {
+const summary = computed(() => {
   const count = entries.value.length
   if (kind.value === 'array') return count === 0 ? '[]' : `[${count}]`
   return count === 0 ? '{}' : `{${count}}`
@@ -82,12 +82,12 @@ const isLong = computed(
   () => kind.value === 'string' && String(props.value).length > props.maxString,
 )
 
-const _leafText = computed(() => {
+const leafText = computed(() => {
   if (!isLong.value || expanded.value) return rawText.value
   return `${JSON.stringify(String(props.value).slice(0, props.maxString))}\u2026`
 })
 
-const _leafClass = computed(() => {
+const leafClass = computed(() => {
   switch (kind.value) {
     case 'string':
       return 'text-emerald-700'
@@ -100,7 +100,7 @@ const _leafClass = computed(() => {
   }
 })
 
-const _toggleLabel = computed(() => (open.value ? 'Collapse' : 'Expand'))
+const toggleLabel = computed(() => (open.value ? 'Collapse' : 'Expand'))
 </script>
 
 <template>
