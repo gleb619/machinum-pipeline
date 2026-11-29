@@ -1,4 +1,4 @@
-import { category, defineTool, tool } from '@mt/core'
+import { category, defineTool, itemArg, metaArg, tool, variableArg } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import type { SchemaDocMetadata } from '../../modification/schema-doc.js'
 import { metadataGroundTruth, parseMetadataRow, roundTripIssue } from './doc.js'
@@ -116,6 +116,77 @@ export function createMetadataTool(options?: SchemaDocLlmOptions) {
         meta: { alsoCovers: ['TL081'] },
       }),
       category(['extractor', 'llm']),
+    ],
+    args: [
+      itemArg({
+        type: 'string',
+        description: 'chapter markdown or schema-doc to fill the Metadata row for',
+      }),
+      metaArg({
+        name: 'chapterNum',
+        type: 'number',
+        description: 'source chapter number used when the document carries none',
+      }),
+      metaArg({
+        name: 'chapter',
+        type: 'number',
+        description: 'legacy source chapter number fallback',
+      }),
+      variableArg({
+        name: 'wordCount',
+        type: 'number',
+        description: 'pre-measured word count; falls back to meta.wordCount and the document',
+      }),
+      variableArg({
+        name: 'tokenCount',
+        type: 'number',
+        description: 'pre-measured token count; falls back to meta.tokenCount and the document',
+      }),
+      variableArg({
+        name: 'charLength',
+        type: 'number',
+        description: 'pre-measured character length; falls back to the document metadata',
+      }),
+      variableArg({
+        name: 'schemaDocLlm',
+        type: 'object',
+        description: 'LLM overrides (model, temperature, maxTokens, maxAttempts, routerUrl)',
+      }),
+      variableArg({
+        name: 'metadataPrompt',
+        type: 'string',
+        description: 'user prompt template override with `{{title}}` / `{{body}}` placeholders',
+      }),
+      variableArg({
+        name: 'metadataSystemPrompt',
+        type: 'string',
+        description: 'system prompt template override',
+      }),
+      variableArg({
+        name: 'metadata',
+        type: 'object',
+        direction: 'out',
+        description:
+          'validated `{ chapter, wordCount, tokenCount, charLength }` row set as an output variable',
+      }),
+      variableArg({
+        name: 'metadataLlm',
+        type: 'object',
+        direction: 'out',
+        description: 'LLM attempt metadata (attempts, tokens, model, fallbackUsed)',
+      }),
+      variableArg({
+        name: 'metadataByItem',
+        type: 'array',
+        direction: 'out',
+        description: 'per-item metadata rows set as an output variable when the envelope has items',
+      }),
+      variableArg({
+        name: 'metadataChunks',
+        type: 'array',
+        direction: 'out',
+        description: 'chunk records set as an output variable when the input was chunked',
+      }),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
       return runExtractor(SPEC, env, ctx, options ?? {}, {})

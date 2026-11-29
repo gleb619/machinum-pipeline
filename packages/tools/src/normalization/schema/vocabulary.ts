@@ -1,4 +1,4 @@
-import { category, defineTool, tool } from '@mt/core'
+import { category, defineTool, itemArg, tool, variableArg } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { VOCABULARY_DEFAULT_LIMIT, VOCABULARY_MAX_LIMIT } from '@mt/core'
 import type { ChunkModeOptions } from '../../core/chunk-processor.js'
@@ -170,6 +170,67 @@ export function createVocabularyTool(
         refs: [],
       }),
       category(['extractor', 'llm']),
+    ],
+    args: [
+      itemArg({
+        type: 'string',
+        description: 'chapter markdown or schema-doc to extract key terms from',
+      }),
+      variableArg({
+        name: 'knownWords',
+        type: 'array',
+        description: 'terms already known; matching vocabulary is excluded from the output',
+      }),
+      variableArg({
+        name: 'vocabularyLimit',
+        type: 'number',
+        description: 'maximum number of new terms to return',
+      }),
+      variableArg({
+        name: 'schemaDocLlm',
+        type: 'object',
+        description: 'LLM overrides (model, temperature, maxTokens, maxAttempts, routerUrl)',
+      }),
+      variableArg({
+        name: 'vocabularyPrompt',
+        type: 'string',
+        description: 'user prompt template override with `{{title}}` / `{{body}}` placeholders',
+      }),
+      variableArg({
+        name: 'vocabularySystemPrompt',
+        type: 'string',
+        description: 'system prompt template override',
+      }),
+      variableArg({
+        name: 'vocabulary',
+        type: 'array',
+        direction: 'out',
+        description: 'new key terms set as an output variable',
+      }),
+      variableArg({
+        name: 'knownWords',
+        type: 'array',
+        direction: 'out',
+        description: 'known terms accumulated with the newly extracted ones',
+      }),
+      variableArg({
+        name: 'vocabularyLlm',
+        type: 'object',
+        direction: 'out',
+        description: 'LLM attempt metadata (attempts, tokens, model, fallbackUsed)',
+      }),
+      variableArg({
+        name: 'vocabularyByItem',
+        type: 'array',
+        direction: 'out',
+        description: 'per-item terms set as an output variable when the envelope has items',
+      }),
+      variableArg({
+        name: 'vocabularyChunks',
+        type: 'array',
+        direction: 'out',
+        description: 'chunk records set as an output variable when the input was chunked',
+      }),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
       return runExtractor(spec, env, ctx, llmOptions, {

@@ -1,4 +1,4 @@
-import { category, defineTool, tool } from '@mt/core'
+import { category, defineTool, itemArg, tool, variableArg } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { MAX_ENTITIES } from '@mt/core'
 import type { ChunkModeOptions } from '../../core/chunk-processor.js'
@@ -122,6 +122,51 @@ export function createEntitiesTool(options?: SchemaDocLlmOptions & ChunkModeOpti
         refs: [],
       }),
       category(['extractor', 'llm']),
+    ],
+    args: [
+      itemArg({
+        type: 'string',
+        description: 'chapter markdown or schema-doc to extract named entities from',
+      }),
+      variableArg({
+        name: 'schemaDocLlm',
+        type: 'object',
+        description: 'LLM overrides (model, temperature, maxTokens, maxAttempts, routerUrl)',
+      }),
+      variableArg({
+        name: 'entitiesPrompt',
+        type: 'string',
+        description: 'user prompt template override with `{{title}}` / `{{body}}` placeholders',
+      }),
+      variableArg({
+        name: 'entitiesSystemPrompt',
+        type: 'string',
+        description: 'system prompt template override',
+      }),
+      variableArg({
+        name: 'entities',
+        type: 'array',
+        direction: 'out',
+        description: 'named entities as `{ index, name }` rows set as an output variable',
+      }),
+      variableArg({
+        name: 'entitiesLlm',
+        type: 'object',
+        direction: 'out',
+        description: 'LLM attempt metadata (attempts, tokens, model, fallbackUsed)',
+      }),
+      variableArg({
+        name: 'entitiesByItem',
+        type: 'array',
+        direction: 'out',
+        description: 'per-item entity lists set as an output variable when the envelope has items',
+      }),
+      variableArg({
+        name: 'entitiesChunks',
+        type: 'array',
+        direction: 'out',
+        description: 'chunk records set as an output variable when the input was chunked',
+      }),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
       return runExtractor(SPEC, env, ctx, llmOptions, {

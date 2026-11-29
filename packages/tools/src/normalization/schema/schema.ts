@@ -1,4 +1,4 @@
-import { category, defineTool, tool } from '@mt/core'
+import { category, defineTool, itemArg, tool, variableArg } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { MAX_SCHEMA_LINES } from '@mt/core'
 import { roundTripIssue, stripCodeFence } from './doc.js'
@@ -104,6 +104,51 @@ export function createSchemaTool(options?: SchemaDocLlmOptions) {
         refs: [],
       }),
       category(['extractor', 'llm']),
+    ],
+    args: [
+      itemArg({
+        type: 'string',
+        description: 'chapter markdown or schema-doc to build the structure diagram for',
+      }),
+      variableArg({
+        name: 'schemaDocLlm',
+        type: 'object',
+        description: 'LLM overrides (model, temperature, maxTokens, maxAttempts, routerUrl)',
+      }),
+      variableArg({
+        name: 'schemaPrompt',
+        type: 'string',
+        description: 'user prompt template override with `{{title}}` / `{{body}}` placeholders',
+      }),
+      variableArg({
+        name: 'schemaSystemPrompt',
+        type: 'string',
+        description: 'system prompt template override',
+      }),
+      variableArg({
+        name: 'schema',
+        type: 'string',
+        direction: 'out',
+        description: 'mermaid structure diagram set as an output variable',
+      }),
+      variableArg({
+        name: 'schemaLlm',
+        type: 'object',
+        direction: 'out',
+        description: 'LLM attempt metadata (attempts, tokens, model, fallbackUsed)',
+      }),
+      variableArg({
+        name: 'schemaByItem',
+        type: 'array',
+        direction: 'out',
+        description: 'per-item diagrams set as an output variable when the envelope has items',
+      }),
+      variableArg({
+        name: 'schemaChunks',
+        type: 'array',
+        direction: 'out',
+        description: 'chunk records set as an output variable when the input was chunked',
+      }),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
       return runExtractor(SPEC, env, ctx, options ?? {}, {})

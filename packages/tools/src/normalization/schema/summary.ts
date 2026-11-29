@@ -1,4 +1,4 @@
-import { category, defineTool, tool } from '@mt/core'
+import { category, defineTool, itemArg, tool, variableArg } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import {
   DEFAULT_CHUNK_CONCURRENCY,
@@ -192,6 +192,56 @@ export function createSummaryTool(options?: SchemaDocLlmOptions & SummaryChunkOp
       }),
       category(['extractor', 'llm']),
     ],
+    args: [
+      itemArg({
+        type: 'string',
+        description: 'chapter markdown or schema-doc to summarise',
+      }),
+      variableArg({
+        name: 'schemaDocLlm',
+        type: 'object',
+        description: 'LLM overrides (model, temperature, maxTokens, maxAttempts, routerUrl)',
+      }),
+      variableArg({
+        name: 'summaryPrompt',
+        type: 'string',
+        description: 'user prompt template override with `{{title}}` / `{{body}}` placeholders',
+      }),
+      variableArg({
+        name: 'summarySystemPrompt',
+        type: 'string',
+        description: 'system prompt template override',
+      }),
+      variableArg({
+        name: 'constants',
+        type: 'object',
+        description: 'tunable overrides such as `DEFAULT_CHUNK_CONCURRENCY` used when chunking',
+      }),
+      variableArg({
+        name: 'summary',
+        type: 'string',
+        direction: 'out',
+        description: 'chapter summary paragraph set as an output variable',
+      }),
+      variableArg({
+        name: 'summaryLlm',
+        type: 'object',
+        direction: 'out',
+        description: 'LLM attempt metadata (attempts, tokens, model, fallbackUsed)',
+      }),
+      variableArg({
+        name: 'summaryByItem',
+        type: 'array',
+        direction: 'out',
+        description: 'per-item summaries set as an output variable when the envelope has items',
+      }),
+      variableArg({
+        name: 'summaryChunks',
+        type: 'array',
+        direction: 'out',
+        description: 'chunk records set as an output variable when the input was chunked',
+      }),
+    ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
       return runExtractor(SUMMARY_SPEC, env, ctx, llmOptions, {
         chunkMode,
@@ -343,6 +393,62 @@ export function createNotesSummaryTool(options?: NotesSummaryOptions & SummaryCh
         meta: { alsoCovers: ['TL034'] },
       }),
       category(['extractor', 'llm']),
+    ],
+    args: [
+      itemArg({
+        type: 'string',
+        description: 'chapter markdown or schema-doc to extract summary notes from',
+      }),
+      variableArg({
+        name: 'schemaDocLlm',
+        type: 'object',
+        description: 'LLM overrides (model, temperature, maxTokens, maxAttempts, routerUrl)',
+      }),
+      variableArg({
+        name: 'summaryNotesPrompt',
+        type: 'string',
+        description: 'user prompt template override with `{{title}}` / `{{body}}` placeholders',
+      }),
+      variableArg({
+        name: 'summaryNotesSystemPrompt',
+        type: 'string',
+        description: 'system prompt template override',
+      }),
+      variableArg({
+        name: 'constants',
+        type: 'object',
+        description: 'tunable overrides such as `DEFAULT_CHUNK_CONCURRENCY` used when chunking',
+      }),
+      variableArg({
+        name: 'summaryNotes',
+        type: 'array',
+        direction: 'out',
+        description: 'dash-stripped summary notes set as an output variable',
+      }),
+      variableArg({
+        name: 'summary',
+        type: 'string',
+        direction: 'out',
+        description: 'the notes rendered as a `- ` bullet block set as an output variable',
+      }),
+      variableArg({
+        name: 'summaryNotesLlm',
+        type: 'object',
+        direction: 'out',
+        description: 'LLM attempt metadata (attempts, tokens, model, fallbackUsed)',
+      }),
+      variableArg({
+        name: 'summaryNotesByItem',
+        type: 'array',
+        direction: 'out',
+        description: 'per-item notes set as an output variable when the envelope has items',
+      }),
+      variableArg({
+        name: 'summaryNotesChunks',
+        type: 'array',
+        direction: 'out',
+        description: 'chunk records set as an output variable when the input was chunked',
+      }),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
       return runExtractor(spec, env, ctx, llmOptions, {
