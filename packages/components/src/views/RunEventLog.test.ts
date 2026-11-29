@@ -150,7 +150,7 @@ describe('RunEventLog', () => {
     const raw = JSON.stringify({ type: 'failed', ts: '2026-11-29T12:03:04.000Z', error: 'boom' })
     // A real ESC byte is built, not escaped, so the source stays free of control characters.
     const esc = String.fromCharCode(27)
-    const ansi = esc + '[31m' + raw + esc + '[0m'
+    const ansi = `${esc}[31m${raw}${esc}[0m`
     push({ raw: ansi })
     await flushPromises()
     const row = wrapper.get('[data-testid="run-event-row-0"]')

@@ -190,7 +190,7 @@ describe('mt.json imports', () => {
   })
 
   afterEach(async () => {
-    if (envBackup.MT_VAULT === undefined) delete process.env.MT_VAULT
+    if (envBackup.MT_VAULT === undefined) process.env.MT_VAULT = undefined
     else process.env.MT_VAULT = envBackup.MT_VAULT
     await rm(dir, { recursive: true, force: true })
   })

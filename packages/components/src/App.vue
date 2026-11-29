@@ -311,7 +311,7 @@ const activeRunId = computed<string | null>(() => {
 })
 
 /** Active explorer file path, for the Explorer sidebar's selected row. */
-const activeFilePath = computed<string | null>(() => {
+const _activeFilePath = computed<string | null>(() => {
   const id = activeTab.value?.id
   return id?.startsWith('file:') ? id.slice('file:'.length) : null
 })
@@ -327,9 +327,9 @@ const activeRoute = computed<ViewName | null>(() => {
 })
 
 /** The `run:` tab that is currently rendered; `null` for every other tab kind. */
-const activeRunTabId = computed<string | null>(() => {
+const _activeRunTabId = computed<string | null>(() => {
   const tab = activeTab.value
-  return tab && tab.id.startsWith('run:') ? tab.id.slice('run:'.length) : null
+  return tab?.id.startsWith('run:') ? tab.id.slice('run:'.length) : null
 })
 
 /** Ids started from this shell: known before the next `/api/runs` refresh lands (`startPipeline`). */

@@ -162,39 +162,43 @@ describe('router secrets', () => {
     expect(entries.b?.apiKey).toBe('beta')
   })
 
-  it('reads a store written, re-keyed and rotated by core (shared v3 format)', { timeout: 20_000 }, async () => {
-    // Non-literal specifier: Vitest still resolves and loads the core source, but TypeScript
-    // must not pull `packages/core/src` into the router program (the router has zero @mt/* deps).
-    const coreSpecifier = '../../core/src/secrets.ts'
-    const core = await import(/* @vite-ignore */ coreSpecifier)
-    const coreEnv = { MT_SECRETS_PATH: storePath, MT_SECRETS_PASSWORD: MASTER }
-    const NEW = 'router-compat-new-master'
-    await rm(storePath)
-    core.resetSecretStoreCache()
-    await core.setSecret({ name: 'one', secret: 'alpha' }, {}, coreEnv)
-    await core.generateSecretKey({ kid: 'prod' }, coreEnv)
-    await core.setSecret({ name: 'two', secret: 'beta' }, {}, coreEnv)
-    await core.rekeySecretStore({ newPassword: NEW }, coreEnv)
-    await core.rotateSecret(
-      { name: 'one', secret: 'alpha-2' },
-      {},
-      { ...coreEnv, MT_SECRETS_PASSWORD: NEW },
-    )
-    process.env.MT_SECRETS_PASSWORD = NEW
-    resetSecretStoreState()
-    await writeVault({
-      a: { provider: 'openrouter', apiKey: 'secrets:one' },
-      b: { provider: 'openrouter', apiKey: 'secrets:two' },
-    })
-    const entries = readVaultEntries([vaultFile])
-    expect(entries.a?.apiKey).toBe('alpha-2')
-    expect(entries.b?.apiKey).toBe('beta')
+  it(
+    'reads a store written, re-keyed and rotated by core (shared v3 format)',
+    { timeout: 20_000 },
+    async () => {
+      // Non-literal specifier: Vitest still resolves and loads the core source, but TypeScript
+      // must not pull `packages/core/src` into the router program (the router has zero @mt/* deps).
+      const coreSpecifier = '../../core/src/secrets.ts'
+      const core = await import(/* @vite-ignore */ coreSpecifier)
+      const coreEnv = { MT_SECRETS_PATH: storePath, MT_SECRETS_PASSWORD: MASTER }
+      const NEW = 'router-compat-new-master'
+      await rm(storePath)
+      core.resetSecretStoreCache()
+      await core.setSecret({ name: 'one', secret: 'alpha' }, {}, coreEnv)
+      await core.generateSecretKey({ kid: 'prod' }, coreEnv)
+      await core.setSecret({ name: 'two', secret: 'beta' }, {}, coreEnv)
+      await core.rekeySecretStore({ newPassword: NEW }, coreEnv)
+      await core.rotateSecret(
+        { name: 'one', secret: 'alpha-2' },
+        {},
+        { ...coreEnv, MT_SECRETS_PASSWORD: NEW },
+      )
+      process.env.MT_SECRETS_PASSWORD = NEW
+      resetSecretStoreState()
+      await writeVault({
+        a: { provider: 'openrouter', apiKey: 'secrets:one' },
+        b: { provider: 'openrouter', apiKey: 'secrets:two' },
+      })
+      const entries = readVaultEntries([vaultFile])
+      expect(entries.a?.apiKey).toBe('alpha-2')
+      expect(entries.b?.apiKey).toBe('beta')
 
-    process.env.MT_SECRETS_PASSWORD = MASTER
-    resetSecretStoreState()
-    await writeVault({ a: { provider: 'openrouter', apiKey: 'secrets:one' } }, 5)
-    expect(() => readVaultEntries([vaultFile])).toThrow('wrong master password')
-  })
+      process.env.MT_SECRETS_PASSWORD = MASTER
+      resetSecretStoreState()
+      await writeVault({ a: { provider: 'openrouter', apiKey: 'secrets:one' } }, 5)
+      expect(() => readVaultEntries([vaultFile])).toThrow('wrong master password')
+    },
+  )
 })
 
 describe('router secrets master key resolution', () => {

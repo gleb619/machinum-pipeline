@@ -17,7 +17,7 @@ beforeAll(() => {
   process.env.MT_VAULT = join(tmpdir(), `mt-mcp-test-no-vault-${process.pid}.json`)
 })
 afterAll(() => {
-  if (ORIGINAL_MT_VAULT === undefined) delete process.env.MT_VAULT
+  if (ORIGINAL_MT_VAULT === undefined) process.env.MT_VAULT = undefined
   else process.env.MT_VAULT = ORIGINAL_MT_VAULT
 })
 

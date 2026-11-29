@@ -32,7 +32,12 @@ describe('keepass backend', () => {
     dbPath = join(dir, 'secrets.kdbx')
     // HOME/MT_HOME point at the tmp dir: loadVault merges the user-level ~/.mt/vault.json,
     // which on a dev machine may hold entries a test must never see (or validate).
-    env = { HOME: dir, MT_HOME: join(dir, '.mt'), MT_KEEPASS_PATH: dbPath, MT_KEEPASS_PASSWORD: MASTER }
+    env = {
+      HOME: dir,
+      MT_HOME: join(dir, '.mt'),
+      MT_KEEPASS_PATH: dbPath,
+      MT_KEEPASS_PASSWORD: MASTER,
+    }
     resetKeepassCache()
   })
 

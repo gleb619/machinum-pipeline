@@ -42,7 +42,7 @@ const outCount = computed(() => stepItemEntries(props.trace, props.stepId ?? '')
 const pushedCount = computed(() => entries.value.length - inCount.value - outCount.value)
 
 const pageCount = computed(() => Math.max(1, Math.ceil(entries.value.length / PAGE_SIZE)))
-const pageEntries = computed(() =>
+const _pageEntries = computed(() =>
   entries.value.slice(page.value * PAGE_SIZE, page.value * PAGE_SIZE + PAGE_SIZE),
 )
 // biome-ignore lint/correctness/noUnusedVariables: used in template
