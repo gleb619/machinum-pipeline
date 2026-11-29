@@ -2,7 +2,6 @@ import { mkdir, readFile, readdir, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { atomicWriteFile } from '../atomic.js'
 import { DEFAULT_MT_CONFIG, loadGlobalContext, readMtConfig } from '../config.js'
-import { registerConfiguredFilters } from '../configured-filters.js'
 import { discoverPipelines } from '../discovery.js'
 import { Runner } from '../engine/runner.js'
 import { buildExplanation } from '../pipeline-explanation.js'
@@ -153,7 +152,6 @@ export async function mtExplain(args: AgentToolArgs, ctx: AgentToolContext): Pro
 export async function mtRun(args: AgentToolArgs, ctx: AgentToolContext): Promise<string> {
   const file = requiredStr(args, 'pipeline', 'mt_run')
   const name = str(args, 'name')
-  await registerConfiguredFilters(ctx.cwd)
   const runnable = await loadRunnable(projectPath(ctx, file), name, { projectRoot: ctx.cwd })
   const global = await loadGlobalContext(ctx.cwd)
 

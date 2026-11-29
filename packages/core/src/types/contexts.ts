@@ -2,6 +2,7 @@ import type { ErrorPolicy } from '../contexts.js'
 import type { MetricsRecorder } from '../metrics.js'
 import type { Book } from './domain.js'
 import type { Exchange } from './exchange.js'
+import type { Filter } from './filter.js'
 import type { Logger } from './logging.js'
 import type { RunEvents } from './run-events.js'
 import type { Settings } from './settings.js'
@@ -152,6 +153,12 @@ export interface GlobalContext {
   settings: Settings
   routerUrl?: string
   env: Record<string, string>
+  /**
+   * Project-scoped `filter://` declarations from `mt.json -> filters`, resolved at
+   * load time. Lookups fall back to the process-wide code registry; these entries
+   * are never written into it, so projects served by one process stay isolated.
+   */
+  filters?: Readonly<Record<string, Filter>>
   /**
    * Sensitive endpoint store. Attached as a NON-enumerable property so it never leaks
    * into JSON.stringify / spreads / checkpoints / logs. Access via `ctx.vault` only.

@@ -262,7 +262,11 @@ export abstract class RunnerTools extends RunnerNested {
     const inline = step.config.predicate as InlineFilterPredicate | undefined
     const ref = step.config.ref as FilterRef | undefined
     const named =
-      inline === undefined ? (ref?.kind === 'filter' ? ref : resolveFilter(uri)) : undefined
+      inline === undefined
+        ? ref?.kind === 'filter'
+          ? ref
+          : resolveFilter(uri, undefined, this.globalContext.filters)
+        : undefined
     const filterName = named ? named.filter.name : String(step.config.name ?? uri)
     const prepare: FilterPrepare | undefined =
       named && 'prepare' in named.filter ? named.filter.prepare : undefined

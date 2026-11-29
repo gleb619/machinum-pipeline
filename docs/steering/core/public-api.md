@@ -37,8 +37,8 @@ Re-exports everything needed by consumers:
   [pipeline-graph.ts](engine.md#pipeline-graphts--ui-graph));
   `loadRunnable`, `collectPipelines`, `Runnable`, `LoadRunnableOptions`, `CollectPipelinesOptions` (see
   [runnable-loader.ts](engine.md#runnable-loaderts--load-a-pipeline-or-process-module))
-- Declared filters: `parseFiltersConfig`, `registerConfiguredFilters`, `resetConfiguredFilterCache`,
-  `ConfiguredFilter`, `ConfiguredModuleFilter`, `ConfiguredBuiltinFilter` (see
-  [configured-filters.ts](engine.md#configured-filtersts--mtjson-filters))
+- Declared filters: `loadConfiguredFilters`, `parseFiltersConfig`, `registerConfiguredFilters`
+  (deprecated), `resetConfiguredFilterCache`, `ConfiguredFilter`, `ConfiguredModuleFilter`,
+  `ConfiguredBuiltinFilter` (see [configured-filters.ts](engine.md#configured-filtersts--mtjson-filters))
 - Module loading: `importPipelineModule`, `ImportPipelineOptions`, `PipelineModuleLoader` (see
   [module-loader.ts](engine.md#module-loaderts--pipeline-module-imports))

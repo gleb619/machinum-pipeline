@@ -22,6 +22,13 @@ import { MAX_URI_ALIAS_DEPTH } from './uri.js'
 export { FILTER_NAME_PATTERN, FILTER_RANGE_PATTERN, parseFilterUri }
 
 /**
+ * Project-scoped filters layered over the process-wide registry. `GlobalContext.filters`
+ * carries these and is looked up first; a config key that collides with a code-registered
+ * name is rejected at load time, so the two scopes never overlap.
+ */
+export type FilterOverrides = Readonly<Record<string, Filter>>
+
+/**
  * Named filters — the `filter://<name>` registry behind `.subflow('filter://…')`.
  *
  * A filter is one reusable predicate over a full Exchange: `true` keeps the envelope,
@@ -176,12 +183,16 @@ function formatAliasChain(chain: readonly string[], target: string): string {
  * An unknown name (including an alias pointing at a nonexistent filter), unknown/bad
  * parameter or alias cycle throws a `TypeError` prefixed with the op label.
  */
-export function resolveFilter(input: string | ParsedFilterUri, op?: string): ResolvedFilter {
+export function resolveFilter(
+  input: string | ParsedFilterUri,
+  op?: string,
+  overrides?: FilterOverrides,
+): ResolvedFilter {
   const { parsed: base, op: label } = parseInput(input, op)
   const { parsed, chain } = expandFilterAliases(base, label)
-  const filter = filters.get(parsed.name)
+  const filter = overrides?.[parsed.name] ?? filters.get(parsed.name)
   if (!filter) {
-    const known = filters.list().map((entry) => entry.name)
+    const known = [...Object.keys(overrides ?? {}), ...filters.list().map((entry) => entry.name)]
     const via = chain.length > 0 ? ` (alias chain ${formatAliasChain(chain, parsed.name)})` : ''
     throw new TypeError(
       `${label}: unknown filter '${parsed.name}'${via} — registered filters include ` +
@@ -201,11 +212,17 @@ export function resolveFilter(input: string | ParsedFilterUri, op?: string): Res
  * validated immediately; anything else is deferred to step initialization as a
  * `{ kind: 'pending' }` ref, because it may be a project `mt.json` declaration.
  */
-export function tryResolveFilter(input: string | ParsedFilterUri, op?: string): FilterRef {
+export function tryResolveFilter(
+  input: string | ParsedFilterUri,
+  op?: string,
+  overrides?: FilterOverrides,
+): FilterRef {
   const { parsed: base, op: label } = parseInput(input, op)
   const { parsed } = expandFilterAliases(base, label)
-  if (!filters.has(parsed.name)) return { kind: 'pending', uri: base.uri }
-  const resolved = resolveFilter(parsed, label)
+  if (overrides?.[parsed.name] === undefined && !filters.has(parsed.name)) {
+    return { kind: 'pending', uri: base.uri }
+  }
+  const resolved = resolveFilter(parsed, label, overrides)
   return { kind: 'filter', filter: resolved.filter, params: resolved.params }
 }
 

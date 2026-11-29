@@ -35,11 +35,12 @@ Tracked in [kanban](../../kanban.md); documented here so nobody re-derives them:
   (`packages/cli/src/utils/filters-config.ts`, used by `mt run`/`resume`/`explain`) and `mt install`,
   the `mt` umbrella root, `mt/filters`, and the binary's bundled modules. So an `mt.json` `filters`
   entry with `kind: "builtin"` resolves without a pipeline-module import.
-- `registerConfiguredFilters()` runs on the local `mt run` / `mt resume` / `mt explain` paths only -
-  `mt run --remote` (`utils/remote-run.ts`), `mt serve`/webui and the MCP server do not bind `mt.json`
-  filters (T341). A library process that imports `@mt/core` directly still imports `@mt/filters`
-  itself to get builtins.
-- The registry is process-wide; per-project isolation (T333) and further catalogue/plumbing items
+- `loadGlobalContext()` resolves `mt.json -> filters` into `GlobalContext.filters`, so every entry
+  point that builds a run context (CLI `run`/`resume`/`explain`, webui/`mt serve`, MCP) uses the
+  same project-scoped map. `mt run --remote` executes on the server, which builds its own context.
+  A library process that imports `@mt/core` directly still imports `@mt/filters` itself to get
+  builtins before the context is loaded.
+- The code registry is process-wide; project declarations are not (T333). Further catalogue/plumbing items
   (T332) are pending.
 - `mt inspect` has no filter stats section yet - per-step counts are visible in `events.jsonl`
   (`step-done` → `stats`) only (T345).

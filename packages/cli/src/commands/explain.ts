@@ -11,7 +11,8 @@ import type {
 // URI schemes must be registered here: core's explanation resolves them, but the webui deliberately
 // does not import @mt/waypoint, so nothing else registers them for the CLI.
 import '@mt/waypoint'
-import { registerConfiguredFilters } from '../utils/filters-config.js'
+// Side effect: registers the builtin `@mt/filters` set before `loadGlobalContext()`.
+import '../utils/filters-config.js'
 
 /**
  * `mt explain <pipeline.ts>` — describe the declared dataflow without running it.
@@ -140,9 +141,6 @@ export async function buildExplanation(
   pipelineName: string | undefined,
   projectRoot: string,
 ): Promise<PipelineExplanation> {
-  // Registered here as well as in core: the CLI wiring stays visible to the architectural test
-  // that guards "filters registered before the pipeline module loads" (idempotent per root).
-  await registerConfiguredFilters(projectRoot)
   return captureStdoutToStderr(() => buildExplanationCore(pipelineFile, pipelineName, projectRoot))
 }
 

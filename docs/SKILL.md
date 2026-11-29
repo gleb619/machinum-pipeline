@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (secrets/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.53.0 | 2026-11-28 -->
+<!-- skill-version: 1.54.0 | 2026-11-29 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters, translation-reply), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 
@@ -164,7 +164,8 @@ export default definePipeline({ id: 'translate', retry: { max: 3, backoffMs: 100
   package that keeps nothing is dropped whole; survivor ids/meta/variables stay. The pass is sequential
   and order-preserving. Drops log at DEBUG (`MT_LOG_LEVEL=debug`); every step ends with INFO
   `filter '<uri>' kept N dropped M` and `step-done` stats `{ filter, kept, dropped }` in `events.jsonl`.
-- Named filters resolve through the process-wide registry in `@mt/core`:
+- Named filters resolve through `GlobalContext.filters` (project `mt.json` declarations) and then the
+  process-wide code registry in `@mt/core`:
   `defineFilter(name).params([{ name, in: 'path'|'query', type: 'string'|'number'|'boolean'|'range' }])`
   `.describe('…').appliesTo('number'|'string'|'exchange')` then exactly one of
   `.when((ex, params, ctx) => …)` (stateless) or `.prepare(async (input, params, ctx) => predicate)`
@@ -192,16 +193,17 @@ export default definePipeline({ id: 'translate', retry: { max: 3, backoffMs: 100
   writes `slots/git.ts` (in-place `git://`, scoped commit) and `slots/metrics.ts` (`metrics` bus event).
   Distinct from `defineComposableTool` `slots` (those compose tools, not pipelines). v1 wraps only a root
   `.to()` (pipes ending in a target-owning subflow stay plain).
-- mt.json `filters` declares project-scoped names, bound before the pipeline module is imported so
-  `.subflow('filter://mine')` resolves at definition time:
+- mt.json `filters` declares project-scoped names, resolved into `GlobalContext.filters` (never the
+  process-wide code registry), so two projects served by one process cannot collide:
   `{ "short": { "kind": "builtin", "use": "min-length", "n": 200 } }` (binds an already-registered
   filter; every extra key is one of its params) or `{ "title-only": { "kind": "module",
   "from": "filters/title-only.ts" } }` (default export = predicate function or
   `{ when | predicate | prepare, params?, appliesTo?, description? }`; `from` must stay inside the
-  project tree). `describe` is optional catalogue text. A colliding name fails at load. Only local
-  `mt run` / `mt resume` / `mt explain` bind them (`--remote`, `mt serve` and MCP do not yet). A
-  `builtin` binding resolves against the builtin set the CLI registers, so no pipeline-side import
-  is needed.
+  project tree). `describe` is optional catalogue text. A colliding name fails at load.
+  `.subflow('filter://<name>')` is a pending ref at definition time and resolves at step
+  initialization (and in `mt explain`) against the project scope, then the code registry. A
+  `builtin` binding resolves against the builtin set the entry point imports (`mt` CLI/umbrella do),
+  so no pipeline-side import is needed.
 - `onError`: `fail-run` (default) | `skip-item` | `dead-letter` (-> `.mt/runs/<id>/dead-letter.jsonl`).
 - A **root** pipeline with a source and no target is valid: the Runner appends a `void://` target
   that discards the envelopes (and counts them for the checkpoint). Nested children keep their own
@@ -771,7 +773,7 @@ const off = subscribeEvent('chapterReady', (event) => log.info('got', event))
 | `unknown filter 'x' — registered filters include …` | name not in the filter registry | in a bare `@mt/core` library process import `@mt/filters` (or `mt/filters`); builtins are registered by the `mt` CLI/umbrella automatically; alternatively declare `filters.<name>` in `mt.json` or register it with `defineFilter()` |
 | `.filter(cb): expected a predicate function` | named filter passed to `.filter()` | use `.subflow('filter://odd')`; `.filter()` takes a predicate only |
 | `filter 'gt' requires parameter 'n'` / `has no option 'k'` | `filter://` URI params do not match the declaration | fix the URI (`filter://gt/5`, `filter://no-repetition?min=8`); see `pnpm filters` |
-| `filters.<name>.use: unknown filter '…'` | mt.json `builtin` binding naming something that is not a builtin or registered filter | builtins are registered by the CLI before `mt.json` is read; check the name via `pnpm filters` / `mt tools`, or register a custom filter in code or via a `kind: "module"` entry |
+| `filters.<name>.use: unknown filter '…'` | mt.json `builtin` binding naming something that is not a builtin or registered filter | the entry point must import the builtin set (`mt` CLI/umbrella do); check the name via `pnpm filters` / `mt tools`, or register a custom filter in code or via a `kind: "module"` entry |
 | `pipelineId mismatch` on resume | pipeline `id` changed | restore the id, or start a new run |
 | resume says no pipeline file | run predates recorded `pipelineFile` | `mt resume <id> <pipeline.ts>` |
 | `apiKey ... plaintext` rejected | raw key in vault | `mt vault add --api-key` (moves it to `secrets:`) or use a ref |

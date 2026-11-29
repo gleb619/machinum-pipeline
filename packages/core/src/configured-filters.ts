@@ -1,5 +1,4 @@
 import { extname, isAbsolute, relative, resolve } from 'node:path'
-import { readMtConfig } from './config.js'
 import { FILTER_NAME_PATTERN } from './filter-uri.js'
 import { filters, resolveFilter } from './filters.js'
 import { importPipelineModule } from './module-loader.js'
@@ -10,65 +9,33 @@ import type {
   FilterPredicate,
   FilterPrepare,
 } from './types.js'
+import type {
+  ConfiguredBuiltinFilter,
+  ConfiguredFilter,
+  ConfiguredModuleFilter,
+} from './types/config.js'
+
+export type { ConfiguredBuiltinFilter, ConfiguredFilter, ConfiguredModuleFilter }
 
 /**
  * `mt.json -> filters` — project-scoped `filter://<name>` declarations.
  *
- * Two kinds, both bound to the process-wide registry before a pipeline module is
- * imported, so `.subflow('filter://<name>')` resolves at definition time:
+ * Both kinds are resolved into `GlobalContext.filters` at load time, never written
+ * into the process-wide code registry:
  *
  * - `builtin`: an alias-like binding to an already registered filter, with config
  *   values merged over that filter's declared defaults.
  * - `module`: a project-tree module exporting a predicate (or a `defineFilter`
- *   registration) that is registered under the config key.
+ *   registration) exposed under the config key.
  *
  * A config key that collides with a code-registered filter or alias is a hard error.
+ * Two projects loaded in one process therefore cannot see each other's filters.
  */
-
-/** `filters.<name>` for a `kind: 'builtin'` entry. */
-export interface ConfiguredBuiltinFilter {
-  readonly kind: 'builtin'
-  /** Registry name of the filter this binding points at. */
-  readonly use: string
-  /** Optional catalogue description for the binding. */
-  readonly describe?: string
-  /** Declared params, merged over the target filter's defaults. */
-  readonly params: Readonly<Record<string, unknown>>
-}
-
-/** `filters.<name>` for a `kind: 'module'` entry. */
-export interface ConfiguredModuleFilter {
-  readonly kind: 'module'
-  /** Project-(mt.json-)relative `.ts`/`.js` path. */
-  readonly from: string
-  /** Optional catalogue description; overrides the module export's own. */
-  readonly describe?: string
-}
-
-export type ConfiguredFilter = ConfiguredBuiltinFilter | ConfiguredModuleFilter
 
 const RESERVED_KEYS = new Set(['kind', 'use', 'from', 'describe'])
 const MODULE_EXTENSIONS = new Set(['.ts', '.mts', '.cts', '.js', '.mjs', '.cjs'])
 const APPLIES_TO = new Set<FilterAppliesTo>(['number', 'string', 'exchange'])
 const PARAM_TYPES = new Set<FilterParamSpec['type']>(['string', 'number', 'boolean', 'range'])
-
-interface ProjectRegistration {
-  /** Stable origin so re-loading the same config is a no-op, not a duplicate error. */
-  readonly origin: object
-  readonly names: Set<string>
-}
-
-const projectRegistrations = new Map<string, ProjectRegistration>()
-
-function registrationFor(projectRoot: string): ProjectRegistration {
-  const key = resolve(projectRoot)
-  let registration = projectRegistrations.get(key)
-  if (!registration) {
-    registration = { origin: {}, names: new Set() }
-    projectRegistrations.set(key, registration)
-  }
-  return registration
-}
 
 function configError(detail: string): Error {
   return new Error(`Invalid mt.json: ${detail}`)
@@ -158,39 +125,54 @@ export function parseFiltersConfig(value: unknown): Record<string, ConfiguredFil
 }
 
 /**
- * Read `mt.json` at `projectRoot`, validate its `filters` block and register every
- * declaration. Must run before pipeline modules are imported; repeated calls for the
- * same project are idempotent and never throw duplicate-name errors.
+ * Validate one `mt.json -> filters` block and resolve every declaration into a
+ * project-scoped filter map for `GlobalContext.filters`. No process-wide registry
+ * mutation: repeated loads for different projects cannot collide, and repeated
+ * loads for the same project are idempotent (module imports are ESM-cached).
  *
- * Returns the declared config names in declaration order.
+ * Returns the declarations keyed by config name, in declaration order.
  */
-export async function registerConfiguredFilters(projectRoot: string): Promise<string[]> {
-  const config = await readMtConfig(projectRoot)
-  const declared = parseFiltersConfig((config as { filters?: unknown }).filters)
-  const registration = registrationFor(projectRoot)
+export async function loadConfiguredFilters(
+  projectRoot: string,
+  ...value: [] | [unknown]
+): Promise<Readonly<Record<string, Filter>>> {
+  // The one-argument form is a convenience for callers that only have the project root:
+  // read mt.json here instead of taking a dependency on config.ts at module load.
+  const block =
+    value.length > 0
+      ? value[0]
+      : (await import('./config.js')).readMtConfig(projectRoot).then((config) => config.filters)
+  const declared = parseFiltersConfig(block)
+  const loaded: Record<string, Filter> = {}
 
   for (const [name, entry] of Object.entries(declared)) {
-    if (!registration.names.has(name) && filters.has(name)) {
+    if (filters.has(name)) {
       throw configError(
         `${filterKey(name)}: filter '${name}' is already registered; duplicate names are not allowed`,
       )
     }
-    if (entry.kind === 'builtin') {
-      registerBuiltin(name, entry, registration.origin)
-    } else {
-      await registerModule(projectRoot, name, entry, registration.origin)
-    }
-    registration.names.add(name)
+    loaded[name] =
+      entry.kind === 'builtin'
+        ? buildBuiltinFilter(name, entry)
+        : await loadModuleFilter(projectRoot, name, entry)
   }
-  return Object.keys(declared)
+  return Object.freeze(loaded)
 }
 
-/** Drop the cached per-project origins. Test helper; the registry is left untouched. */
-export function resetConfiguredFilterCache(): void {
-  projectRegistrations.clear()
+/**
+ * @deprecated Use {@link loadConfiguredFilters} through `loadGlobalContext()`.
+ * Kept as a compatibility shim: it loads the block and returns the declared names
+ * without touching the process-wide registry.
+ */
+export async function registerConfiguredFilters(projectRoot: string): Promise<string[]> {
+  const loaded = await loadConfiguredFilters(projectRoot)
+  return Object.keys(loaded)
 }
 
-function registerBuiltin(name: string, entry: ConfiguredBuiltinFilter, origin: object): void {
+/** @deprecated No cache is kept; project filters live on each `GlobalContext`. */
+export function resetConfiguredFilterCache(): void {}
+
+function buildBuiltinFilter(name: string, entry: ConfiguredBuiltinFilter): Filter {
   const target = filters.get(entry.use)
   if (!target) {
     throw configError(
@@ -198,20 +180,50 @@ function registerBuiltin(name: string, entry: ConfiguredBuiltinFilter, origin: o
     )
   }
   const uri = buildTargetUri(name, entry.use, target, entry.params)
-  // Coerce/validate against the target's declared param specs before the alias is visible.
+  // Coerce/validate against the target's declared param specs before the entry is visible.
   try {
     resolveFilter(uri, filterKey(name))
   } catch (error) {
     throw configError(error instanceof Error ? error.message : String(error))
   }
-  filters.registerAlias(
-    {
-      alias: name,
-      target: uri,
-      ...(entry.describe === undefined ? {} : { description: entry.describe }),
-    },
-    origin,
+
+  const specs = withConfigDefaults(target.params, entry.params)
+  const description = entry.describe ?? target.description
+  const base = {
+    name,
+    ...(description === undefined ? {} : { description }),
+    ...(target.appliesTo === undefined ? {} : { appliesTo: target.appliesTo }),
+    ...(specs === undefined ? {} : { params: Object.freeze(specs) }),
+  }
+  return Object.freeze(
+    'when' in target ? { ...base, when: target.when } : { ...base, prepare: target.prepare },
   )
+}
+
+/**
+ * Turn config-provided params into defaults on the target's specs, so resolving
+ * `filter://<config-name>` (with no URI params) yields the config values, while an
+ * explicit URI param still wins. `resolved.params` holds the coerced config values.
+ */
+function withConfigDefaults(
+  specs: readonly FilterParamSpec[] | undefined,
+  provided: Readonly<Record<string, unknown>>,
+): readonly FilterParamSpec[] | undefined {
+  if (!specs) return undefined
+  return specs.map((spec) => {
+    if (!Object.hasOwn(provided, spec.name)) return spec
+    return { ...spec, default: defaultFor(provided[spec.name]) }
+  })
+}
+
+function defaultFor(value: unknown): string | number | boolean {
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return value
+  }
+  if (isPlainObject(value)) {
+    return `${String(value.from)}..${String(value.to)}`
+  }
+  return String(value)
 }
 
 /** Turn a config param bag into a `filter://` URI the target filter accepts. */
@@ -282,12 +294,11 @@ function formatParam(configName: string, param: string, value: unknown): string 
   )
 }
 
-async function registerModule(
+async function loadModuleFilter(
   projectRoot: string,
   name: string,
   entry: ConfiguredModuleFilter,
-  origin: object,
-): Promise<void> {
+): Promise<Filter> {
   const filePath = resolveModulePath(projectRoot, name, entry.from)
   let mod: Record<string, unknown>
   try {
@@ -302,7 +313,7 @@ async function registerModule(
 
   const definition = normalizeModuleExport(mod, name)
   const description = entry.describe ?? definition.description
-  const filter = {
+  return Object.freeze({
     name,
     ...(description === undefined ? {} : { description }),
     ...(definition.appliesTo === undefined ? {} : { appliesTo: definition.appliesTo }),
@@ -310,8 +321,7 @@ async function registerModule(
     ...(definition.when !== undefined
       ? { when: definition.when }
       : { prepare: definition.prepare }),
-  } as Filter
-  filters.register(filter, origin)
+  } as Filter)
 }
 
 interface ModuleDefinition {

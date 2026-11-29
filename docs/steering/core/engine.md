@@ -287,9 +287,10 @@ the pipelines a module offers. `LoadRunnableOptions.cacheBust` is passed through
 
 ### `configured-filters.ts` — `mt.json` filters
 
-`parseFiltersConfig(config)` turns `mt.json -> filters` entries (builtin names and module paths) into
-`ConfiguredFilter[]`; `registerConfiguredFilters(projectRoot)` installs them once per process,
-`resetConfiguredFilterCache()` clears that memo. Moved from `packages/cli/src/utils/filters-config.ts` (now a re-export).
+`parseFiltersConfig(config)` validates `mt.json -> filters`; `loadConfiguredFilters(projectRoot,
+config.filters)` resolves them into a project-scoped `GlobalContext.filters` map without touching the
+process-wide registry. `registerConfiguredFilters`/`resetConfiguredFilterCache` remain deprecated
+compatibility shims. Moved from `packages/cli/src/utils/filters-config.ts` (now a re-export).
 
 ### `module-loader.ts` — pipeline module imports
 

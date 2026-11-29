@@ -61,6 +61,11 @@ resolveFilter('filter://cheap')   // -> { filter, params, pathParams, uri } (ali
 listFilters(); listFilterAliases() // registry snapshots for reports
 ```
 
+The process-wide registry holds **code** registrations only. `loadGlobalContext()` resolves
+`mt.json -> filters` into `GlobalContext.filters`; engine step initialization calls
+`resolveFilter(uri, undefined, ctx.filters)` so a project declaration shadows nothing and never leaks
+into another project's run.
+
 - Exactly one of `.when()` (stateless) or `.prepare()` (stateful pre-pass) - both or neither is a
   definition-time `TypeError`.
 - `.prepare(async (input, params, ctx) => predicate)` receives an `AsyncIterable` of the step input
@@ -72,11 +77,13 @@ listFilters(); listFilterAliases() // registry snapshots for reports
 - Filters and aliases share **one namespace**, so a duplicate name across both is a hard
   `TypeError` (`filter 'x' is already registered; duplicate names are not allowed`); re-registering the
   *same* definition (same builder origin) is a no-op, so a double import is safe.
-- `resolveFilter()` expands aliases before looking for a filter, capped at `MAX_URI_ALIAS_DEPTH`
-  (10 hops, the same bound as URI scheme aliases) and rejecting cycles with the full chain
-  (`circular filter alias: a -> b -> a`). An unknown name throws a message listing the registered
-  filters. `tryResolveFilter()` is the non-throwing variant used by the DSL: `{ kind: 'filter', … }` or
-  `{ kind: 'pending', uri }` (the URI is kept, resolution deferred to step initialization).
+- `resolveFilter(input, op?, overrides?)` expands aliases before looking for a filter, capped at
+  `MAX_URI_ALIAS_DEPTH` (10 hops, the same bound as URI scheme aliases) and rejecting cycles with the
+  full chain (`circular filter alias: a -> b -> a`). `overrides` is the project-scoped
+  `GlobalContext.filters` record; lookups fall back to the code registry. An unknown name throws a
+  message listing both sets. `tryResolveFilter()` is the non-throwing variant used by the DSL:
+  `{ kind: 'filter', … }` or `{ kind: 'pending', uri }` (the URI is kept, resolution deferred to step
+  initialization).
 - Param coercion happens in the registry at resolve time: `string` verbatim, `number` must be finite,
   `boolean` accepts `true|1` / `false|0`, `range` is one positional `min..max`. Missing required,
   unknown option, extra positional, bad shape, `min`/`max` violation → `TypeError` carrying the op

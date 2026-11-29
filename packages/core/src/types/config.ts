@@ -1,5 +1,27 @@
 import type { LifecycleScripts, RemoteSyncMode } from '../config.js'
 import type { Settings } from './settings.js'
+
+/** `filters.<name>` for a `kind: 'builtin'` entry. */
+export interface ConfiguredBuiltinFilter {
+  readonly kind: 'builtin'
+  /** Registry name of the filter this binding points at. */
+  readonly use: string
+  /** Optional catalogue description for the binding. */
+  readonly describe?: string
+  /** Declared params, merged over the target filter's defaults. */
+  readonly params: Readonly<Record<string, unknown>>
+}
+
+/** `filters.<name>` for a `kind: 'module'` entry. */
+export interface ConfiguredModuleFilter {
+  readonly kind: 'module'
+  /** Project-(mt.json-)relative `.ts`/`.js` path. */
+  readonly from: string
+  /** Optional catalogue description; overrides the module export's own. */
+  readonly describe?: string
+}
+
+export type ConfiguredFilter = ConfiguredBuiltinFilter | ConfiguredModuleFilter
 /**
  * mt.json project configuration shape.
  */
@@ -55,6 +77,11 @@ export interface MtConfig {
   uris?: Record<string, string>
   /** Project metadata: `slot` names the default slot for template holes (default `'main'`). */
   meta?: MetaConfig
+  /**
+   * Project-scoped `filter://` declarations, resolved into `GlobalContext.filters`
+   * at load time and never written into the process-wide code registry.
+   */
+  filters?: Record<string, ConfiguredFilter>
   /**
    * Slot templates applied to matching pipelines by `loadRunnable()`.
    * Declaration order is outermost-first; a string is shorthand for `{ from }`.

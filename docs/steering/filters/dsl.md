@@ -37,8 +37,8 @@ pipe()                                          // child-pipeline sugar: defineP
   summaries stay readable. A named step uses the filter name as `StepInfo.name`.
 - Resolution timing: a code-registered filter (or an alias resolving to one) is resolved and its params
   validated **at definition time**; an unknown name stays `{ kind: 'pending', uri }` and resolves at
-  step initialization, where `mt.json` `filters` may have registered it in the meantime. Grammar errors
-  always fail fast at definition time.
+  step initialization against `GlobalContext.filters` (project `mt.json` declarations), then the code
+  registry. Grammar errors always fail fast at definition time.
 - `onError` can be set per step (`.subflow(...)` config / pipeline default / global default), exactly
   like any other step type; `onDrop` is not consulted by a filter step.
 - `pipe()` is `definePipeline()` with child-oriented naming (same builder class) - the idiomatic

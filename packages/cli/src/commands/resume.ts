@@ -13,7 +13,8 @@ import {
   useCase,
 } from '@mt/core'
 import type { Pipeline, Process, RunStateData } from '@mt/core'
-import { registerConfiguredFilters } from '../utils/filters-config.js'
+// Side effect: registers the builtin `@mt/filters` set before `loadGlobalContext()`.
+import '../utils/filters-config.js'
 import { DuplexLogger } from '../utils/logger.js'
 import type { LogFormat } from '../utils/logger.js'
 import { type RemoteRunFlags, resumeRemotePipeline } from '../utils/remote-run.js'
@@ -149,10 +150,6 @@ export async function resumeCommand(args: string[]): Promise<void> {
     )
   }
   const pipelineName = state.pipelineName
-
-  // Register project-scoped filters from the shared config before the owning pipeline
-  // is imported, so config filter names resolve at definition time.
-  await registerConfiguredFilters(projectRoot)
 
   // Load the pipeline that owns this run (possibly nested in a process export)
   const pipeline = await loadPipeline(pipelineFile, state.pipelineId, pipelineName)

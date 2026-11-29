@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ErrorPolicy } from '../../src/contexts.js'
 import { Runner } from '../../src/engine/runner.js'
-import { defineFilter, resetFilterRegistry } from '../../src/filters.js'
+import { defineFilter, filters, resetFilterRegistry } from '../../src/filters.js'
 import type { Envelope, Pipeline, Variable } from '../../src/types.js'
 import type { GlobalContext } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -224,6 +224,24 @@ describe('runner filter step', () => {
     await new Runner(pipeline('filter://even'), globalContext).start()
 
     expect(targetItems.map((env) => env.item)).toEqual([2, 4])
+  })
+
+  it('resolves a pending ref through the project-scoped context, not the process registry', async () => {
+    defineFilter('even')
+      .when((ex) => typeof ex.item === 'number' && ex.item % 2 === 0)
+      .register()
+    seed(1, 2, 3, 4)
+
+    const projectFilter = filters.get('even')
+    if (!projectFilter) throw new Error('expected the code filter')
+    const scoped = { ...projectFilter, name: 'scoped-even' }
+    await new Runner(pipeline('filter://scoped-even'), {
+      ...globalContext,
+      filters: { 'scoped-even': scoped },
+    }).start()
+
+    expect(targetItems.map((env) => env.item)).toEqual([2, 4])
+    expect(filters.has('scoped-even')).toBe(false)
   })
 
   it('fails at step initialization for an unknown pending filter', async () => {

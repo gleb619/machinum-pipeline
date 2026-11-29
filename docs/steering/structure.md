@@ -58,7 +58,7 @@ packages/core/src/
 ├── runnable-loader.ts # loadRunnable()/collectPipelines(): a module's Pipeline or Process
 ├── pipeline-explanation.ts # barrel over pipeline-explanation/: buildExplanation() model behind `mt explain`
 ├── pipeline-graph.ts # buildPipelineGraph(): UI node/edge model of one explained pipeline
-├── configured-filters.ts # parseFiltersConfig()/registerConfiguredFilters(): mt.json filters
+├── configured-filters.ts # parseFiltersConfig()/loadConfiguredFilters(): project mt.json filters
 ├── sync/             # manifest, scope, diff, apply (project sync)
 ├── index.ts          # Public re-exports
 └── engine/

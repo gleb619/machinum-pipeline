@@ -1,6 +1,6 @@
 import { relative, resolve } from 'node:path'
 import { DEFAULT_MT_CONFIG, readMtConfig } from '../config.js'
-import { registerConfiguredFilters } from '../configured-filters.js'
+import { loadConfiguredFilters } from '../configured-filters.js'
 import { isProcess } from '../process.js'
 import { loadRunnable } from '../runnable-loader.js'
 import type { LoadRunnableOptions } from '../runnable-loader.js'
@@ -26,17 +26,19 @@ export async function buildExplanation(
   projectRoot: string,
   options?: BuildExplanationOptions,
 ): Promise<PipelineExplanation> {
-  // Project-scoped mt.json filters resolve at definition time inside the pipeline module.
-  await registerConfiguredFilters(projectRoot)
+  const config = await readMtConfig(projectRoot)
+  // Project-scoped filters are resolved before the pipeline module is imported, but a
+  // pipeline built earlier carries pending refs that explain resolves through this context.
+  const projectFilters = await loadConfiguredFilters(projectRoot, config.filters)
   const runnable = await loadRunnable(resolve(projectRoot, pipelineFile), pipelineName, {
     ...options,
     projectRoot,
   })
-  const config = await readMtConfig(projectRoot)
   const settings = settingsOf(config)
   const defaults = effectiveDefaults(config)
   const warnings: string[] = []
-  const context = options?.explainContext ?? createExplainContext()
+  const context = options?.explainContext ?? createExplainContext(projectFilters)
+  if (context.filters === undefined) context.filters = projectFilters
 
   const explained: ExplainedRunnable = isProcess(runnable)
     ? {

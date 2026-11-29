@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
+import { loadConfiguredFilters } from './configured-filters.js'
 import type { ErrorPolicy, RetryStrategy } from './contexts.js'
 import { formatLogLine } from './logging.js'
 import type { GlobalContext, MtConfig, RemoteSyncConfig, RetryPolicy, Settings } from './types.js'
@@ -109,6 +110,7 @@ export async function loadGlobalContext(projectRoot: string): Promise<GlobalCont
     projectRoot,
     config.secrets?.envFile ?? DEFAULT_MT_CONFIG.secrets.envFile,
   )
+  const projectFilters = await loadConfiguredFilters(projectRoot, config.filters)
   const ctx: GlobalContext = {
     project: {
       name: config.project?.name ?? DEFAULT_MT_CONFIG.project.name,
@@ -121,6 +123,7 @@ export async function loadGlobalContext(projectRoot: string): Promise<GlobalCont
     },
     settings,
     env,
+    filters: projectFilters,
   }
   // Non-enumerable: keeps secrets out of JSON.stringify, spreads, checkpoints and logs.
   // Lenient refs: one broken vault entry warns and keeps its raw ref instead of blocking

@@ -55,14 +55,14 @@ filter namespace.
 
 ## mt.json `filters` block
 
-`mt.json -> filters` declares project-scoped names in the `filter://` namespace. The CLI
-(`packages/cli/src/utils/filters-config.ts`, `registerConfiguredFilters(projectRoot)`) binds them to the
-process-wide registry **before the pipeline module is imported**, so `.subflow('filter://<name>')`
-resolves at definition time. That shim imports `@mt/filters` for its side effect, so a `kind: "builtin"`
-entry can name any builtin without the pipeline module importing the package. `mt run`, `mt resume` and
-`mt explain` do this; repeated calls for the same project root are idempotent (a stable per-project
-origin, so re-loading never raises a duplicate error). The call returns the declared names in
-declaration order.
+`mt.json -> filters` declares project-scoped names in the `filter://` namespace. Each declaration is
+resolved by `loadGlobalContext()` into `GlobalContext.filters`; it is **never** written into the
+process-wide code registry, so two projects served by one `mt serve` process cannot see each other's
+filters. `mt run` loads the pipeline module before `loadGlobalContext()` (CLI order), so
+`.subflow('filter://<name>')` is a `pending` ref at definition time and resolves at step
+initialization (and in `mt explain`). The CLI shim (`packages/cli/src/utils/filters-config.ts`) still
+imports `@mt/filters` for its side effect, so a `kind: "builtin"` entry can name any builtin without
+the pipeline module importing the package.
 
 ```json
 {
@@ -80,26 +80,27 @@ declaration order.
 }
 ```
 
-The config key **is** the registry name (validated against `FILTER_NAME_PATTERN`), so `filter://short`
-and `filter://title-only` resolve to it. A key that collides with an existing filter or alias is a hard
-error (`filters.<name>: filter '<name>' is already registered; duplicate names are not allowed`) - no
-silent shadowing.
+The config key **is** the exposed name (validated against `FILTER_NAME_PATTERN`), so `filter://short`
+and `filter://title-only` resolve to it. A key that collides with a code-registered filter or alias is
+a hard error (`filters.<name>: filter '<name>' is already registered; duplicate names are not
+allowed`) - no silent shadowing. Repeated loads are idempotent and never mutate the registry; the same
+name in two projects is isolated by their own `GlobalContext`.
 
-**`kind: "builtin"`** (a binding, registered as an *alias* of the target):
+**`kind: "builtin"`** (a project-scoped binding of the target filter):
 
-- `use` is required: the registry name of an already registered filter (`kind`, `use`, `describe` plus any
-  other key). An unknown `use` fails with `unknown filter '<use>' — no registered filter with that name`,
-  so the builtin set must already be in the process (see [Gaps](ft-index.md#gaps-and-backlog)).
-- Every remaining top-level key is a parameter of that filter: `string`, finite `number`, `boolean`, or a
-  `{ "from": n, "to": n }` object for a `range`. Unknown key → `filter '<use>' has no parameter '<key>'`
-  (`(it takes no parameters)` when the target declares none); a missing required path param →
-  `filter '<use>' requires parameter '<name>'`; skipping an earlier path param and supplying a later one →
-  `path parameters must be supplied in order`.
-- Values are percent-encoded into a `filter://<use>/<path>?<query>` URI and validated with
-  `resolveFilter()` (coercion, defaults, `min`/`max`) *before* the alias becomes visible, so a bad config
-  fails at load, not mid-run.
+- `use` is required: the registry name of an already registered code filter (`kind`, `use`,
+  `describe` plus any other key). An unknown `use` fails with `unknown filter '<use> — no registered
+  filter with that name`, so the builtin set must already be in the process.
+- Every remaining top-level key is a parameter of that filter: `string`, finite `number`, `boolean`, or
+  a `{ "from": n, "to": n }` object for a `range`. Unknown key -> `filter '<use>' has no parameter
+  '<key>'` (`(it takes no parameters)` when the target declares none); a missing required path param
+  -> `filter '<use>' requires parameter '<name>'`; skipping an earlier path param and supplying a
+  later one -> `path parameters must be supplied in order`.
+- Values are percent-encoded into `filter://<use>/<path>?<query>` and validated with `resolveFilter()`
+  (coercion, defaults, `min`/`max`) at load. The binding then carries those values as defaults, so
+  `filter://short` resolves with the config params and an explicit URI param still wins.
 
-**`kind: "module"`** (a new filter, registered from a project file):
+**`kind: "module"`** (a new project-scoped filter):
 
 - `from` is required and must be relative to the mt.json directory, stay inside the project tree
   (absolute paths and `..` escapes are rejected), and end in `.ts`/`.mts`/`.cts`/`.js`/`.mjs`/`.cjs`.

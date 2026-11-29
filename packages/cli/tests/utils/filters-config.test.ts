@@ -5,21 +5,23 @@ import {
   Runner,
   defineFilter,
   filters,
+  readMtConfig,
   registry,
   resetFilterRegistry,
   resolveFilter,
   tryResolveFilter,
 } from '@mt/core'
-import type { Envelope, GlobalContext, ParsedUri, Pipeline } from '@mt/core'
+import type { Envelope, Filter, GlobalContext, ParsedUri, Pipeline } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-  parseFiltersConfig,
-  registerConfiguredFilters,
-  resetConfiguredFilterCache,
-} from '../../src/utils/filters-config.js'
+import { loadConfiguredFilters, parseFiltersConfig } from '../../src/utils/filters-config.js'
 
 async function writeConfig(root: string, filtersBlock: unknown): Promise<void> {
   await writeFile(join(root, 'mt.json'), JSON.stringify({ filters: filtersBlock }), 'utf-8')
+}
+
+async function loadFor(root: string): Promise<Readonly<Record<string, Filter>>> {
+  const config = await readMtConfig(root)
+  return loadConfiguredFilters(root, config.filters)
 }
 
 function registerNumberFilter(name = 'num-filter'): void {
@@ -166,37 +168,39 @@ describe('parseFiltersConfig', () => {
   })
 })
 
-describe('registerConfiguredFilters', () => {
+describe('loadConfiguredFilters', () => {
   let root: string
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'mt-filters-config-'))
     resetFilterRegistry()
-    resetConfiguredFilterCache()
   })
 
   afterEach(async () => {
     resetFilterRegistry()
-    resetConfiguredFilterCache()
     await rm(root, { recursive: true, force: true })
   })
 
-  it('binds a builtin to a registered filter, merging defaults with config params', async () => {
+  it('binds a builtin to a project-scoped filter, merging defaults with config params', async () => {
     registerNumberFilter()
     await writeConfig(root, {
       mine: { kind: 'builtin', use: 'num-filter' },
       wide: { kind: 'builtin', use: 'num-filter', factor: 2, min: 3, describe: 'wide' },
     })
 
-    await expect(registerConfiguredFilters(root)).resolves.toEqual(['mine', 'wide'])
+    const loaded = await loadFor(root)
+    expect(Object.keys(loaded)).toEqual(['mine', 'wide'])
 
-    expect(resolveFilter('filter://mine').params).toEqual({ factor: 1.5 })
-    expect(resolveFilter('filter://wide').params).toEqual({ factor: 2, min: 3 })
-    expect(filters.alias('wide')?.description).toBe('wide')
-    expect('filter' in tryResolveFilter('filter://wide')).toBe(true)
+    expect(resolveFilter('filter://mine', undefined, loaded).params).toEqual({ factor: 1.5 })
+    expect(resolveFilter('filter://wide', undefined, loaded).params).toEqual({
+      factor: 2,
+      min: 3,
+    })
+    expect(loaded.wide?.description).toBe('wide')
+    expect(tryResolveFilter('filter://wide', undefined, loaded).kind).toBe('filter')
   })
 
-  it('maps builtin path/range params onto the target URI', async () => {
+  it('maps builtin path/range params onto the project filter', async () => {
     registerPathFilter()
     defineFilter('within')
       .params([{ name: 'range', in: 'path', type: 'range', required: true }])
@@ -207,21 +211,19 @@ describe('registerConfiguredFilters', () => {
       'in-range': { kind: 'builtin', use: 'within', range: { from: 1, to: 3 } },
     })
 
-    await registerConfiguredFilters(root)
+    const loaded = await loadFor(root)
 
-    const over = resolveFilter('filter://over5')
-    expect(over.filter.name).toBe('over')
+    const over = resolveFilter('filter://over5', undefined, loaded)
+    expect(over.filter.name).toBe('over5')
     expect(over.params).toEqual({ n: 5 })
-    expect(over.pathParams).toEqual(['5'])
 
-    const within = resolveFilter('filter://in-range')
+    const within = resolveFilter('filter://in-range', undefined, loaded)
     expect(within.params).toEqual({ range: { from: 1, to: 3 } })
-    expect(within.pathParams).toEqual(['1..3'])
   })
 
   it('errors when the builtin target is unknown, naming the key and the filter', async () => {
     await writeConfig(root, { x: { kind: 'builtin', use: 'missing' } })
-    await expect(registerConfiguredFilters(root)).rejects.toThrow(
+    await expect(loadFor(root)).rejects.toThrow(
       "Invalid mt.json: filters.x.use: unknown filter 'missing'",
     )
   })
@@ -229,7 +231,7 @@ describe('registerConfiguredFilters', () => {
   it('errors on an undeclared builtin param', async () => {
     registerNumberFilter()
     await writeConfig(root, { x: { kind: 'builtin', use: 'num-filter', bogus: 1 } })
-    await expect(registerConfiguredFilters(root)).rejects.toThrow(
+    await expect(loadFor(root)).rejects.toThrow(
       "filters.x: filter 'num-filter' has no parameter 'bogus'",
     )
   })
@@ -237,7 +239,7 @@ describe('registerConfiguredFilters', () => {
   it('errors on a value the target filter cannot coerce', async () => {
     registerNumberFilter()
     await writeConfig(root, { x: { kind: 'builtin', use: 'num-filter', factor: 'abc' } })
-    await expect(registerConfiguredFilters(root)).rejects.toThrow(
+    await expect(loadFor(root)).rejects.toThrow(
       "filters.x: parameter 'factor' must be a number, got 'abc'",
     )
   })
@@ -247,18 +249,40 @@ describe('registerConfiguredFilters', () => {
       .when(() => true)
       .register()
     await writeConfig(root, { taken: { kind: 'builtin', use: 'taken' } })
-    await expect(registerConfiguredFilters(root)).rejects.toThrow(
+    await expect(loadFor(root)).rejects.toThrow(
       "filters.taken: filter 'taken' is already registered; duplicate names are not allowed",
     )
   })
 
-  it('is idempotent across repeated loads for the same project', async () => {
+  it('keeps the same name isolated between projects', async () => {
+    registerNumberFilter()
+    const other = await mkdtemp(join(tmpdir(), 'mt-filters-config-other-'))
+    try {
+      await writeConfig(root, { mine: { kind: 'builtin', use: 'num-filter', factor: 2 } })
+      await writeConfig(other, { mine: { kind: 'builtin', use: 'num-filter', factor: 3 } })
+
+      const first = await loadFor(root)
+      const second = await loadFor(other)
+
+      expect(resolveFilter('filter://mine', undefined, first).params).toEqual({ factor: 2 })
+      expect(resolveFilter('filter://mine', undefined, second).params).toEqual({ factor: 3 })
+      expect(filters.has('mine')).toBe(false)
+      expect(() => resolveFilter('filter://mine')).toThrow(/unknown filter 'mine'/)
+    } finally {
+      await rm(other, { recursive: true, force: true })
+    }
+  })
+
+  it('is idempotent across repeated loads and never touches the process registry', async () => {
     registerNumberFilter()
     await writeConfig(root, { mine: { kind: 'builtin', use: 'num-filter' } })
 
-    await registerConfiguredFilters(root)
-    await expect(registerConfiguredFilters(root)).resolves.toEqual(['mine'])
-    expect(filters.listAliases().filter((entry) => entry.alias === 'mine')).toHaveLength(1)
+    const first = await loadFor(root)
+    const second = await loadFor(root)
+    expect(Object.keys(second)).toEqual(['mine'])
+    expect(resolveFilter('filter://mine', undefined, second).params).toEqual({ factor: 1.5 })
+    expect(first).not.toBe(second)
+    expect(filters.has('mine')).toBe(false)
   })
 
   it('loads a module exporting a bare predicate', async () => {
@@ -269,9 +293,9 @@ describe('registerConfiguredFilters', () => {
     )
     await writeConfig(root, { 'non-trivial': { kind: 'module', from: './non-trivial.mjs' } })
 
-    await registerConfiguredFilters(root)
+    const loaded = await loadFor(root)
 
-    const resolved = resolveFilter('filter://non-trivial')
+    const resolved = resolveFilter('filter://non-trivial', undefined, loaded)
     expect(resolved.filter.name).toBe('non-trivial')
     const filter = resolved.filter
     if (!('when' in filter)) throw new Error('expected a stateless filter')
@@ -288,11 +312,11 @@ describe('registerConfiguredFilters', () => {
       'utf-8',
     )
     await writeConfig(root, { 'long-enough': { kind: 'module', from: './long-enough.mjs' } })
-    await registerConfiguredFilters(root)
+    const loaded = await loadFor(root)
 
     // The pipeline carries a pending ref, exactly as a definition loaded before mt.json
-    // would; the runner resolves it against the configured name at step initialization.
-    await new Runner(moduleFilterPipeline(), moduleRunContext).start()
+    // would; the runner resolves it against the project-scoped context at step init.
+    await new Runner(moduleFilterPipeline(), { ...moduleRunContext, filters: loaded }).start()
 
     expect(moduleRunWritten).toEqual(['long enough'])
   })
@@ -315,9 +339,9 @@ describe('registerConfiguredFilters', () => {
       stateful: { kind: 'module', from: './stateful.mjs', describe: 'config description' },
     })
 
-    await registerConfiguredFilters(root)
+    const loaded = await loadFor(root)
 
-    const resolved = resolveFilter('filter://stateful?min=4')
+    const resolved = resolveFilter('filter://stateful?min=4', undefined, loaded)
     expect(resolved.params).toEqual({ min: 4 })
     expect(resolved.filter.description).toBe('config description')
     expect(resolved.filter.appliesTo).toBe('number')
@@ -329,7 +353,7 @@ describe('registerConfiguredFilters', () => {
       escape: { kind: 'module', from: '../escape.mjs' },
       absolute: { kind: 'module', from: resolve(root, 'inside.mjs') },
     })
-    await expect(registerConfiguredFilters(root)).rejects.toThrow(
+    await expect(loadFor(root)).rejects.toThrow(
       "filters.escape.from: must stay inside the project tree, got '../escape.mjs'",
     )
   })
@@ -338,30 +362,28 @@ describe('registerConfiguredFilters', () => {
     await writeConfig(root, {
       absolute: { kind: 'module', from: resolve(root, 'inside.mjs') },
     })
-    await expect(registerConfiguredFilters(root)).rejects.toThrow(
-      'must be relative to the mt.json directory',
-    )
+    await expect(loadFor(root)).rejects.toThrow('must be relative to the mt.json directory')
   })
 
   it('rejects a module path with a non-JS/TS extension', async () => {
     await writeConfig(root, { x: { kind: 'module', from: './filters.txt' } })
-    await expect(registerConfiguredFilters(root)).rejects.toThrow(
+    await expect(loadFor(root)).rejects.toThrow(
       "filters.x.from: must point to a .ts or .js module, got './filters.txt'",
     )
   })
 
-  it('resolves config names at definition time (before a pipeline module loads)', async () => {
+  it('resolves config names through the project scope after a pending definition ref', async () => {
     registerNumberFilter()
     await writeConfig(root, { mine: { kind: 'builtin', use: 'num-filter' } })
 
     expect(tryResolveFilter('filter://mine')).toMatchObject({ kind: 'pending' })
-    await registerConfiguredFilters(root)
-    expect(tryResolveFilter('filter://mine').kind).toBe('filter')
+    const loaded = await loadFor(root)
+    expect(tryResolveFilter('filter://mine', undefined, loaded).kind).toBe('filter')
   })
 })
 
 describe('config filters wiring (architectural)', () => {
-  it('run/resume/explain register mt.json filters before importing the pipeline', async () => {
+  it('CLI commands load builtins and rely on loadGlobalContext for project filters', async () => {
     const { readFile } = await import('node:fs/promises')
     const { join: joinPath } = await import('node:path')
 
@@ -370,14 +392,18 @@ describe('config filters wiring (architectural)', () => {
         joinPath(import.meta.dirname, '..', '..', 'src', 'commands', file),
         'utf-8',
       )
-      const registerAt = source.indexOf('registerConfiguredFilters(')
-      expect(registerAt, `${file} calls registerConfiguredFilters`).toBeGreaterThan(-1)
-      for (const loader of ['loadRunnable(', 'loadPipeline(']) {
-        const loadAt = source.indexOf(loader)
-        if (loadAt !== -1) {
-          expect(registerAt, `${file}: registration before ${loader}`).toBeLessThan(loadAt)
-        }
-      }
+      expect(source, `${file} imports the builtin side effect`).toContain(
+        "import '../utils/filters-config.js'",
+      )
+      expect(source, `${file} must not register config filters process-wide`).not.toContain(
+        'registerConfiguredFilters(',
+      )
     }
+
+    const configSource = await readFile(
+      joinPath(import.meta.dirname, '..', '..', '..', 'core', 'src', 'config.ts'),
+      'utf-8',
+    )
+    expect(configSource).toContain('loadConfiguredFilters(projectRoot, config.filters)')
   })
 })

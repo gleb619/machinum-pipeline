@@ -426,7 +426,7 @@ export {
   resolveFilter,
   tryResolveFilter,
 } from './filters.js'
-export type { FilterAliasBuilder, FilterBuilder } from './filters.js'
+export type { FilterAliasBuilder, FilterBuilder, FilterOverrides } from './filters.js'
 export {
   defineSchemeAlias,
   defineWaypointAlias,
@@ -484,6 +484,7 @@ export type {
   Runnable,
 } from './runnable-loader.js'
 export {
+  loadConfiguredFilters,
   parseFiltersConfig,
   registerConfiguredFilters,
   resetConfiguredFilterCache,

@@ -25,11 +25,13 @@ import type { AnnotationInfo, ExplainedPipeline, ExplainedStep } from './types.j
 export interface ExplainContext {
   memo: WeakMap<Pipeline, ExplainedPipeline>
   visiting: Set<Pipeline>
+  /** Project-scoped filters from `GlobalContext.filters`, used for pending refs. */
+  filters?: Readonly<Record<string, Filter>>
 }
 
 /** Fresh context; `buildExplanation` reuses one for every pipeline of the same runnable. */
-export function createExplainContext(): ExplainContext {
-  return { memo: new WeakMap(), visiting: new Set() }
+export function createExplainContext(filters?: Readonly<Record<string, Filter>>): ExplainContext {
+  return { memo: new WeakMap(), visiting: new Set(), ...(filters === undefined ? {} : { filters }) }
 }
 
 export function explainPipeline(
@@ -343,7 +345,7 @@ function explainStep(
         ref?.kind === 'filter'
           ? { filter: ref.filter, params: ref.params }
           : ref?.kind === 'pending'
-            ? tryResolvePendingFilter(ref.uri)
+            ? tryResolvePendingFilter(ref.uri, context.filters)
             : undefined
       if (resolved) {
         return {
@@ -385,15 +387,16 @@ function filterStepDescription(filter: Filter, params: FilterParams): string {
 }
 
 /**
- * A `pending` ref may be a project `mt.json` declaration loaded later; if the registry
- * already knows the name (e.g. registered after the pipeline module ran), explain it like
- * a resolved filter. Resolution failures are silent here — the URI is retried at step init.
+ * A `pending` ref may be a project `mt.json` declaration; explain it like a resolved filter
+ * when the project scope or code registry knows the name. Resolution failures are silent
+ * here — the URI is retried at step init.
  */
 function tryResolvePendingFilter(
   uri: string,
+  filters?: Readonly<Record<string, Filter>>,
 ): { filter: Filter; params: FilterParams } | undefined {
   try {
-    const resolved = resolveFilter(uri)
+    const resolved = resolveFilter(uri, undefined, filters)
     return { filter: resolved.filter, params: resolved.params }
   } catch {
     return undefined
