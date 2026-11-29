@@ -158,7 +158,7 @@ describe('RunEventLog', () => {
     expect(row.text()).toContain('failed — boom')
     expect(row.text()).not.toContain('[31m')
     expect(row.attributes('title')).toBe(raw)
-    expect(row.get('[data-testid="run-event-expand-0"]').exists()).toBe(true)
+    expect(row.find('[data-testid="run-event-expand-0"]').exists()).toBe(true)
 
     await wrapper.get('[data-testid="run-event-expand-0"]').trigger('click')
     expect(wrapper.get('[data-testid="run-event-payload-0"]').text()).toContain('"error": "boom"')

@@ -13,6 +13,7 @@ const TRACE: RunStepTrace = {
   before: { id: 'e1', item: { chapterId: 'ch-1' }, meta: {}, variables: [] },
   after: {
     id: 'e2',
+    item: { chapterId: 'ch-1' },
     items: [{ chapterId: 'ch-1' }, { chapterId: 'ch-2' }],
     meta: {},
     variables: [],
@@ -42,7 +43,7 @@ describe('RunItemInspector', () => {
 
     await wrapper.setProps({ stepId: 'demo#1', trace: TRACE })
     expect(wrapper.get('[data-testid="run-item-toggle"]').attributes('aria-expanded')).toBe('true')
-    expect(wrapper.get('[data-testid="run-item-body"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="run-item-body"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="run-item-summary"]').text()).toContain('in 1')
     expect(wrapper.get('[data-testid="run-item-summary"]').text()).toContain('out 2')
 

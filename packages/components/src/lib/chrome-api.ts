@@ -36,6 +36,8 @@ export interface DebugVariable {
 export interface DebugExchange {
   id: string
   item: unknown
+  /** Runtime-only multi-item payload (never persisted); wins over `item` when present. */
+  items?: unknown[]
   meta: Record<string, unknown>
   variables: DebugVariable[]
 }

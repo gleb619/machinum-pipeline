@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  type RunEventLine,
   eventLevel,
   filterEventLines,
   levelPasses,
@@ -119,8 +120,8 @@ describe('level and query filters', () => {
   })
 
   it('searches the rendered text and the raw line, case-insensitively', () => {
-    expect(matchesQuery(rows[0] ?? rows[1], ' START ')).toBe(true)
-    expect(matchesQuery(rows[2] ?? rows[0], 'boom')).toBe(true)
+    expect(matchesQuery(rows[0] as RunEventLine, ' START ')).toBe(true)
+    expect(matchesQuery(rows[2] as RunEventLine, 'boom')).toBe(true)
     expect(filterEventLines(rows, 'ALL', 'noise')).toHaveLength(1)
     expect(filterEventLines(rows, 'ALL', 'nothing')).toHaveLength(0)
   })
