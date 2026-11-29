@@ -12,6 +12,7 @@ import {
 } from 'vue'
 import DrawerSizeToggle from '../components/DrawerSizeToggle.vue'
 import ValueViewModes from '../components/ValueViewModes.vue'
+import { pauseRun, resumeRun, stopRun } from '../lib/api'
 import {
   type DebugExchange,
   type InspectDocument,
@@ -19,8 +20,6 @@ import {
   fetchInspect,
 } from '../lib/chrome-api'
 import { BUTTONS, HOTKEYS, stateColor, stateLabel } from '../lib/contract'
-import { pauseRun, resumeRun, stopRun } from '../lib/api'
-import { ICONS } from '../shell/icons'
 import { useDrawerSize } from '../lib/drawer-size'
 import { type ListWindow, windowedList } from '../lib/list-window'
 import {
@@ -42,11 +41,12 @@ import {
   traceRowFor,
   traceStepRows,
 } from '../lib/run-detail'
-import { type LiveRun, subscribeLiveRuns } from '../lib/transport/live-runs'
-import { useUiSettingsStore } from '../lib/ui-settings-context'
-import { pipelineTab, tabToHash } from '../workspace/routes'
 import type { RunEventLine } from '../lib/run-events'
 import { trimEventLines } from '../lib/run-events'
+import { type LiveRun, subscribeLiveRuns } from '../lib/transport/live-runs'
+import { useUiSettingsStore } from '../lib/ui-settings-context'
+import { ICONS } from '../shell/icons'
+import { pipelineTab, tabToHash } from '../workspace/routes'
 import RunEventLog from './RunEventLog.vue'
 import RunFlowPane from './RunFlowPane.vue'
 import RunInspectDrawer from './RunInspectDrawer.vue'

@@ -45,15 +45,12 @@ afterEach(() => {
 })
 
 function installFetch(): void {
-  vi.stubGlobal(
-    'fetch',
-    async (input: string, init?: RequestInit) => {
-      const headers = (init?.headers ?? {}) as Record<string, string>
-      calls.push({ url: String(input), headers, at: Date.now() })
-      const next = responses.shift()
-      return next ? next() : fakeResponse([])
-    },
-  )
+  vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+    const headers = (init?.headers ?? {}) as Record<string, string>
+    calls.push({ url: String(input), headers, at: Date.now() })
+    const next = responses.shift()
+    return next ? next() : fakeResponse([])
+  })
 }
 
 const OPEN = { type: 'started', ts: '2026-11-29T12:00:00.000Z', runId: 'r1' }

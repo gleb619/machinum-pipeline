@@ -1,7 +1,18 @@
 <script setup lang="ts">
-import { nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, computed, ref, watch } from 'vue'
-import { subscribeRunEvents } from '../lib/run-event-stream'
+import {
+  computed,
+  nextTick,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  ref,
+  watch,
+} from 'vue'
 import { TEXT, eventLevelColor } from '../lib/contract'
+import { type ListWindow, windowedList } from '../lib/list-window'
+import { prettyJson } from '../lib/run-detail'
+import { subscribeRunEvents } from '../lib/run-event-stream'
 import {
   LEVEL_FILTERS,
   type LevelFilter,
@@ -12,8 +23,6 @@ import {
   stepPatchFromEvent,
   trimEventLines,
 } from '../lib/run-events'
-import { prettyJson } from '../lib/run-detail'
-import { type ListWindow, windowedList } from '../lib/list-window'
 
 /**
  * Event log (layout.md §10.10, right pane).

@@ -184,9 +184,7 @@ export function levelPasses(level: EventLevel, filter: LevelFilter): boolean {
 export function matchesQuery(line: RunEventLine, query: string): boolean {
   const needle = query.trim().toLowerCase()
   if (needle.length === 0) return true
-  return (
-    line.text.toLowerCase().includes(needle) || line.raw.toLowerCase().includes(needle)
-  )
+  return line.text.toLowerCase().includes(needle) || line.raw.toLowerCase().includes(needle)
 }
 
 /** Visible rows for the current filter + search, in arrival order. */

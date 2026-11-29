@@ -65,7 +65,10 @@ export function pushedItemEntries(lines: readonly RunEventLine[]): RunItemEntry[
     items.forEach((item, index) => {
       const envelopeId = asString(payload.id)
       out.push({
-        id: envelopeId.length > 0 && items.length === 1 ? envelopeId : `${envelopeId || 'push'}#${index}`,
+        id:
+          envelopeId.length > 0 && items.length === 1
+            ? envelopeId
+            : `${envelopeId || 'push'}#${index}`,
         payload: item,
         meta,
         stepId,
@@ -102,7 +105,8 @@ export function stepItemCount(
 ): number | null {
   const items = exchangeItems(trace ? (side === 'before' ? trace.before : trace.after) : null)
   if (items.length > 0) return items.length
-  if (stats && typeof stats.kept === 'number') return side === 'before' ? stats.kept + (stats.dropped ?? 0) : stats.kept
+  if (stats && typeof stats.kept === 'number')
+    return side === 'before' ? stats.kept + (stats.dropped ?? 0) : stats.kept
   return null
 }
 

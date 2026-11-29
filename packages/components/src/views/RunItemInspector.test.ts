@@ -51,7 +51,11 @@ describe('RunItemInspector', () => {
   })
 
   it('lists the traced items in/out and renders the selected payload', async () => {
-    const wrapper = mountInspector({ stepId: 'demo#1', trace: TRACE, lines: pushed([{ id: 'p9' }]) })
+    const wrapper = mountInspector({
+      stepId: 'demo#1',
+      trace: TRACE,
+      lines: pushed([{ id: 'p9' }]),
+    })
     const rows = wrapper.findAll('li')
     // In/out come from the traced exchanges, the push row from the stream; labels prefer ids.
     expect(rows.map((row) => [row.get('span').text(), row.get('button').text()])).toEqual([

@@ -226,9 +226,7 @@ describe('RunEventLog', () => {
     expect(followButton()).toBe('false')
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '/' }))
-    expect(document.activeElement).toBe(
-      wrapper.get('[data-testid="run-event-search"]').element,
-    )
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="run-event-search"]').element)
   })
 
   it('drops the old stream and clears rows when the run id changes', async () => {
