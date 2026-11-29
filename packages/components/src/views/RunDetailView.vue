@@ -18,7 +18,9 @@ import {
   type RunStepTrace,
   fetchInspect,
 } from '../lib/chrome-api'
-import { stateColor, stateLabel } from '../lib/contract'
+import { BUTTONS, HOTKEYS, stateColor, stateLabel } from '../lib/contract'
+import { pauseRun, resumeRun, stopRun } from '../lib/api'
+import { ICONS } from '../shell/icons'
 import { useDrawerSize } from '../lib/drawer-size'
 import { type ListWindow, windowedList } from '../lib/list-window'
 import {
@@ -43,24 +45,36 @@ import {
 import { type LiveRun, subscribeLiveRuns } from '../lib/transport/live-runs'
 import { useUiSettingsStore } from '../lib/ui-settings-context'
 import { pipelineTab, tabToHash } from '../workspace/routes'
+import type { RunEventLine } from '../lib/run-events'
+import { trimEventLines } from '../lib/run-events'
+import RunEventLog from './RunEventLog.vue'
 import RunFlowPane from './RunFlowPane.vue'
 import RunInspectDrawer from './RunInspectDrawer.vue'
+import RunItemInspector from './RunItemInspector.vue'
 
 /**
  * Run detail tab — same two-pane language as the pipeline workspace.
  *
  * Info side: state/timings, checkpoint tree, aggregated logs, dead letters and the replay
  * before/after snapshot. Flow side: the pipeline graph with a runtime overlay. `Inspect` opens the
- * agent-readable runtime "explain" drawer.
+ * agent-readable runtime "explain" drawer. `Events` is the layout.md §10.10 arrangement: steps on
+ * the left, the live `events.jsonl` log on the right, the item inspector along the bottom.
  */
 const props = defineProps<{ runId: string }>()
 
 const emit = defineEmits<{
   /** Open the run's pipeline in the studio editor (same target the info grid link uses). */
   'open-pipeline': [declared: string]
+  /** Header action result; the shell owns the toast/notification surface. */
+  toast: [message: string]
+  /**
+   * Run state as this tab's own stream reports it (§10.10: the tab badge follows the tab's stream,
+   * not only the shared runs list).
+   */
+  'run-state': [state: string]
 }>()
 
-type RunMode = 'info' | 'split' | 'flow'
+type RunMode = 'info' | 'split' | 'flow' | 'events'
 type RefreshMode = 'manual' | '5s' | '10s' | '30s' | '60s'
 
 /** Refresh cadence choices: `manual` never polls; the rest reload the inspect document. */
@@ -97,6 +111,16 @@ const mode = ref<RunMode>('info')
 const modePinned = ref(false)
 const focusStepId = ref<string | null>(null)
 const now = ref(Date.now())
+/**
+ * Rows streamed by the events pane, shared with the item inspector so the tab keeps exactly one
+ * SSE subscription (§10.10 "Data").
+ */
+const eventLines = ref<RunEventLine[]>([])
+/** stepId → state, patched in place by `step-done`/`failed` events; never reorders the rows. */
+const stepPatches = ref<Record<string, string>>({})
+/** Run state as this tab's stream reported it; fresher than the inspect snapshot. */
+const streamState = ref<string | null>(null)
+const actionPending = ref(false)
 let loadSeq = 0
 let copyTimer: ReturnType<typeof setTimeout> | undefined
 let tick: ReturnType<typeof setInterval> | undefined
@@ -130,15 +154,28 @@ const timings = computed(() => stepTimings(doc.value))
 const stepGrid = computed<RunStepTiming[]>(() =>
   timings.value.map((timing) => {
     const row = traceRowFor(doc.value, timing.stepId)
-    if (!row) return timing
-    return {
-      ...timing,
-      ...(row.durationMs === undefined ? {} : { durationMs: row.durationMs }),
-      ...(timing.startedAt === undefined && row.startedAt ? { startedAt: row.startedAt } : {}),
-      ...(timing.finishedAt === undefined && row.endedAt ? { finishedAt: row.endedAt } : {}),
-    }
+    const patched = stepPatches.value[timing.stepId]
+    const base: RunStepTiming = row
+      ? {
+          ...timing,
+          ...(row.durationMs === undefined ? {} : { durationMs: row.durationMs }),
+          ...(timing.startedAt === undefined && row.startedAt ? { startedAt: row.startedAt } : {}),
+          ...(timing.finishedAt === undefined && row.endedAt ? { finishedAt: row.endedAt } : {}),
+        }
+      : timing
+    return patched && patched !== base.state ? { ...base, state: patched } : base
   }),
 )
+/**
+ * Step id → kind (`type` from the runtime trace). §10.10 prints it on every timeline row; a step the
+ * trace never recorded has no kind and renders `—`.
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const stepKinds = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {}
+  for (const row of doc.value?.trace ?? []) map[row.stepId] = row.type
+  return map
+})
 /**
  * Step id → compact duration, reusing the steps-grid rows (checkpoint pre-order enriched from
  * the trace). Every step list prints the same value on its right edge.
@@ -405,6 +442,18 @@ const logFiles = computed(() => logFileNames(doc.value))
  * Pipeline name chip: unnamed pipelines export as `default`, which is noise in a header. The id
  * already shows in the flow, so skip the chip entirely in that case.
  */
+/**
+ * State for the §5 badge and the header actions: this tab's own stream wins over the inspect
+ * snapshot, which is only as fresh as the last load.
+ */
+const runState = computed(() => streamState.value ?? doc.value?.state ?? '')
+const liveRun = computed(() => runState.value === 'running' || runState.value === 'pending')
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const canPause = computed(() => liveRun.value)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const canResume = computed(() => runState.value === 'paused')
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const canStop = computed(() => liveRun.value || runState.value === 'paused')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const pipelineLabel = computed(() => {
   const name = doc.value?.pipelineName
@@ -419,8 +468,7 @@ const startedCompact = computed(() => {
 const duration = computed(() => {
   const current = doc.value
   if (!current?.startedAt) return '—'
-  const live = current.state === 'running' || current.state === 'pending'
-  const end = live || !current.updatedAt ? now.value : Date.parse(current.updatedAt)
+  const end = liveRun.value || !current.updatedAt ? now.value : Date.parse(current.updatedAt)
   return formatElapsed(current.startedAt, Number.isFinite(end) ? end : now.value)
 })
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -445,7 +493,8 @@ function stepDot(state: string): string {
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function setMode(next: RunMode): void {
-  if (next !== 'info' && !hasFlow.value) return
+  // Only the flow-backed modes need `pipelineFile`; §10.10's events layout works without it.
+  if (next !== 'info' && next !== 'events' && !hasFlow.value) return
   mode.value = next
   modePinned.value = true
 }
@@ -562,12 +611,69 @@ function syncTick(): void {
     clearInterval(tick)
     tick = undefined
   }
-  const state = doc.value?.state
+  const state = runState.value
   if (state !== 'running' && state !== 'pending') return
   now.value = Date.now()
   tick = setInterval(() => {
     now.value = Date.now()
   }, 1_000)
+}
+
+/**
+ * The tab's stream reported a run state. `streamState` overlays the inspect snapshot until the next
+ * successful load, which is read later and is therefore authoritative.
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onStreamState(state: string): void {
+  if (streamState.value === state) return
+  streamState.value = state
+  emit('run-state', state)
+  syncTick()
+}
+
+/** §10.10: a `step-done`/`failed` event patches its row in place; rows are never reordered. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onStepPatch(patch: { stepId: string; state: string }): void {
+  stepPatches.value = { ...stepPatches.value, [patch.stepId]: patch.state }
+}
+
+/** Kept for the item inspector: the tab shares the one stream instead of opening a second. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onEventLine(line: RunEventLine): void {
+  eventLines.value = trimEventLines([...eventLines.value, line])
+}
+
+/**
+ * Header action (`Pause` / `Resume` / `Stop`).
+ *
+ * Failures surface as a toast — a 404 from a run that is no longer live in this process must not
+ * take the tab down. On success the optimistic state keeps the badge honest while the stream and
+ * the reload catch up.
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+async function act(
+  request: (runId: string) => Promise<void>,
+  label: string,
+  next: string,
+): Promise<void> {
+  if (actionPending.value) return
+  actionPending.value = true
+  try {
+    await request(props.runId)
+    emit('toast', `Run ${props.runId} ${label}`)
+    onStreamState(next)
+    await load(true)
+  } catch (err) {
+    emit('toast', `Error: ${err instanceof Error ? err.message : 'Unknown'}`)
+  } finally {
+    actionPending.value = false
+  }
+}
+
+/** Same button-title convention as the shell toolbar (`Toolbar.hint`). */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function hint(label: string, shortcut: string): string {
+  return `${label} (${shortcut})`
 }
 
 /**
@@ -582,6 +688,10 @@ async function load(quiet = false): Promise<void> {
     const document = await fetchInspect(props.runId)
     if (seq !== loadSeq) return
     doc.value = document
+    // A fresh read is newer than the stream overlay: it replaces both, and the badge follows it.
+    streamState.value = null
+    stepPatches.value = {}
+    emit('run-state', document.state)
     if (!modePinned.value) mode.value = document.pipelineFile ? 'split' : 'info'
     if (!document.pipelineFile && mode.value !== 'info') {
       mode.value = 'info'
@@ -670,6 +780,9 @@ watch(
     stepOpen.value = false
     selectedStepId.value = null
     focusStepId.value = null
+    eventLines.value = []
+    stepPatches.value = {}
+    streamState.value = null
     modePinned.value = false
     mode.value = 'info'
     void load()
@@ -764,8 +877,8 @@ onBeforeUnmount(() => {
           <h1 class="truncate font-mono text-sm font-semibold text-gray-900">
             Run {{ doc?.runId ?? runId }}
           </h1>
-          <span v-if="doc" class="text-xs font-medium uppercase" :class="stateColor(doc.state)">{{
-            stateLabel(doc.state)
+          <span v-if="runState" class="text-xs font-medium uppercase" :class="stateColor(runState)">{{
+            stateLabel(runState)
           }}</span>
           <button
             v-if="doc"
@@ -859,6 +972,69 @@ onBeforeUnmount(() => {
             @click="setMode('flow')"
           >
             Flow
+          </button>
+          <button
+            type="button"
+            data-testid="run-mode-events"
+            class="border-l border-gray-300 px-2 py-1 font-medium"
+            :class="mode === 'events' ? 'bg-gray-200 text-gray-900' : 'text-gray-600 hover:bg-gray-100'"
+            :aria-pressed="mode === 'events'"
+            title="Steps, live events and items (layout.md §10.10)"
+            @click="setMode('events')"
+          >
+            Events
+          </button>
+        </div>
+        <div
+          class="inline-flex items-center gap-1 text-[11px]"
+          role="group"
+          aria-label="Run actions"
+          data-testid="run-detail-actions"
+        >
+          <button
+            v-if="canPause"
+            type="button"
+            data-testid="run-detail-pause"
+            class="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2 py-1 font-medium text-amber-700 hover:border-amber-400 disabled:opacity-40"
+            :disabled="actionPending"
+            :title="hint(BUTTONS.pause, HOTKEYS.pause)"
+            :aria-keyshortcuts="HOTKEYS.pause"
+            @click="act(pauseRun, 'paused', 'paused')"
+          >
+            <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" stroke="none" class="h-3 w-3">
+              <path v-for="d in ICONS.pauseSolid" :key="d" :d="d" />
+            </svg>
+            <span>{{ BUTTONS.pause }}</span>
+          </button>
+          <button
+            v-if="canResume"
+            type="button"
+            data-testid="run-detail-resume"
+            class="inline-flex items-center gap-1 rounded-md border border-green-300 bg-white px-2 py-1 font-medium text-green-700 hover:border-green-400 disabled:opacity-40"
+            :disabled="actionPending"
+            :title="hint(BUTTONS.resume, HOTKEYS.resume)"
+            :aria-keyshortcuts="HOTKEYS.resume"
+            @click="act(resumeRun, 'resumed', 'running')"
+          >
+            <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" stroke="none" class="h-3 w-3">
+              <path v-for="d in ICONS.playSolid" :key="d" :d="d" />
+            </svg>
+            <span>{{ BUTTONS.resume }}</span>
+          </button>
+          <button
+            v-if="canStop"
+            type="button"
+            data-testid="run-detail-stop"
+            class="inline-flex items-center gap-1 rounded-md border border-red-300 bg-white px-2 py-1 font-medium text-red-700 hover:border-red-400 disabled:opacity-40"
+            :disabled="actionPending"
+            :title="hint(BUTTONS.stop, HOTKEYS.stop)"
+            :aria-keyshortcuts="HOTKEYS.stop"
+            @click="act(stopRun, 'stopped', 'paused')"
+          >
+            <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" stroke="none" class="h-3 w-3">
+              <path v-for="d in ICONS.stopSolid" :key="d" :d="d" />
+            </svg>
+            <span>{{ BUTTONS.stop }}</span>
           </button>
         </div>
         <button
@@ -960,16 +1136,22 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <div
-      v-else-if="doc"
-      class="flex min-h-0 flex-1 gap-3 py-3"
-      :class="mode === 'split' ? 'flex-col lg:flex-row' : 'flex-col'"
-    >
+    <div v-else-if="doc" class="flex min-h-0 flex-1 flex-col gap-2 py-3">
+      <div
+        class="flex min-h-0 flex-1 gap-3"
+        :class="mode === 'split' || mode === 'events' ? 'flex-col lg:flex-row' : 'flex-col'"
+      >
       <div
         v-show="mode !== 'flow'"
         data-testid="run-detail-info-pane"
         class="min-h-0 overflow-y-auto pr-1"
-        :class="mode === 'split' ? 'min-h-[240px] lg:w-[40%] lg:min-w-[300px]' : 'flex-1'"
+        :class="
+          mode === 'split'
+            ? 'min-h-[240px] lg:w-[40%] lg:min-w-[300px]'
+            : mode === 'events'
+              ? 'min-h-[240px] lg:w-[45%] lg:min-w-[300px]'
+              : 'flex-1'
+        "
       >
         <section
           data-testid="run-detail-info"
@@ -1203,6 +1385,12 @@ onBeforeUnmount(() => {
                 timing.stepId
               }}</span>
               <span
+                class="w-14 shrink-0 truncate text-[10px] uppercase text-gray-400"
+                :data-testid="`run-detail-timing-kind-${timing.stepId}`"
+                :title="stepKinds[timing.stepId] ? 'Step kind' : 'Kind not recorded'"
+                >{{ stepKinds[timing.stepId] ?? '—' }}</span
+              >
+              <span
                 class="ml-auto shrink-0 tabular-nums text-gray-500"
                 :data-testid="`run-detail-timing-duration-${timing.stepId}`"
                 >{{ formatStepDuration(timing) }}</span
@@ -1345,22 +1533,40 @@ onBeforeUnmount(() => {
 
       </div>
 
-      <div
-        v-if="mode !== 'info'"
-        class="min-h-0"
-        :class="mode === 'split' ? 'min-h-[320px] flex-1' : 'flex-1'"
-      >
-        <RunFlowPane
-          :pipeline-file="doc.pipelineFile ?? null"
-          :pipeline-id="doc.pipelineId"
-          :pipeline-name="doc.pipelineName ?? null"
-          :run-states="runStates"
-          :focus-step-id="focusStepId"
-          :steps="stepIndexRefs"
-          @select-node="onFlowSelect"
-          @open-details="onFlowDetails"
-        />
+        <div v-if="mode === 'events'" class="flex min-h-[280px] flex-1 flex-col">
+          <RunEventLog
+            :run-id="runId"
+            @run-state="onStreamState"
+            @step-patch="onStepPatch"
+            @line="onEventLine"
+            @toast="(message) => emit('toast', message)"
+          />
+        </div>
+        <div
+          v-if="mode === 'split' || mode === 'flow'"
+          class="min-h-0"
+          :class="mode === 'split' ? 'min-h-[320px] flex-1' : 'flex-1'"
+        >
+          <RunFlowPane
+            :pipeline-file="doc.pipelineFile ?? null"
+            :pipeline-id="doc.pipelineId"
+            :pipeline-name="doc.pipelineName ?? null"
+            :run-states="runStates"
+            :focus-step-id="focusStepId"
+            :steps="stepIndexRefs"
+            @select-node="onFlowSelect"
+            @open-details="onFlowDetails"
+          />
+        </div>
       </div>
+
+      <RunItemInspector
+        v-if="mode === 'events'"
+        :run-id="runId"
+        :step-id="selectedStepId"
+        :trace="stepTrace"
+        :lines="eventLines"
+      />
     </div>
 
     <div

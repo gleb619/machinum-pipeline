@@ -55,6 +55,23 @@ export function workerStatusColor(status: string): string {
   }
 }
 
+/**
+ * Event-log severity → Tailwind colour class (layout.md §10.10). Same §5 palette as `stateColor`;
+ * an event level is not a run state, so it gets its own mapping instead of overloading that one.
+ */
+export function eventLevelColor(level: string): string {
+  switch (level) {
+    case 'error':
+      return 'text-red-400'
+    case 'warn':
+      return 'text-yellow-400'
+    case 'info':
+      return 'text-blue-400'
+    default:
+      return 'text-gray-600'
+  }
+}
+
 /** Literal button labels (layout.md §4, §10.3). Word only — the glyph is a decorative SVG. */
 export const BUTTONS = {
   run: 'Run',
@@ -95,6 +112,11 @@ export const TEXT = {
   loadingWorkers: 'Loading workers...',
   noWorkers: 'No workers registered.',
   noRunSelected: 'No run selected.',
+  loadingEvents: 'Loading events...',
+  noEvents: 'No events recorded.',
+  noMatchingEvents: 'No matching events.',
+  loadingItems: 'Loading items...',
+  noItems: 'No items recorded for this step.',
 } as const
 
 /** Router token slot (layout.md §4): session storage, header only, never in the URL. */

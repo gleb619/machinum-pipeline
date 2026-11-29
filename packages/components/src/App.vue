@@ -326,6 +326,12 @@ const activeRoute = computed<ViewName | null>(() => {
   return tab.id.startsWith('run:') ? 'runs' : null
 })
 
+/** The `run:` tab that is currently rendered; `null` for every other tab kind. */
+const activeRunTabId = computed<string | null>(() => {
+  const tab = activeTab.value
+  return tab && tab.id.startsWith('run:') ? tab.id.slice('run:'.length) : null
+})
+
 /** Ids started from this shell: known before the next `/api/runs` refresh lands (`startPipeline`). */
 const startedRunIds = new Set<string>()
 
@@ -399,11 +405,26 @@ const runDrawerPending = ref(false)
 const editorRef = ref<EditorPaneHandle | null>(null)
 const graphRef = ref<GraphPaneHandle | null>(null)
 
+/**
+ * Run id → state, as the open `run:` tab last reported it. §10.10: the tab badge follows the tab's
+ * own stream, so it is fresher than the polled runs list and overlays it here.
+ */
+const tabRunStates = ref<Record<string, string>>({})
+
 const runStates = computed<Record<string, string>>(() => {
   const map: Record<string, string> = {}
   for (const run of runs.value) map[run.id] = run.state
+  for (const [runId, state] of Object.entries(tabRunStates.value)) {
+    if (map[runId] !== state) map[runId] = state
+  }
   return map
 })
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onTabRunState(runId: string | null, state: string): void {
+  if (runId === null || tabRunStates.value[runId] === state) return
+  tabRunStates.value = { ...tabRunStates.value, [runId]: state }
+}
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const statusRun = computed<{ id: string; state?: string } | null>(() => {
@@ -1538,6 +1559,7 @@ onBeforeUnmount(() => {
                       @open-pipeline="onOpenPipeline"
                       @open-run="onOpenRun"
                       @open-pipelines="onOpenPipelines"
+                      @run-state="(state: string) => onTabRunState(activeRunTabId, state)"
                       @change="onSettingsChange"
                       @reset="onSettingsReset"
                     />
