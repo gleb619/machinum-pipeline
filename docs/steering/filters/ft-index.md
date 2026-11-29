@@ -31,10 +31,11 @@
 
 Tracked in [kanban](../../kanban.md); documented here so nobody re-derives them:
 
-- The `mt` runtime imports `@mt/filters` for its builtins: the CLI shim
+- The `mt` runtime imports `@mt/filters` for its builtins: the CLI entry point, the CLI shim
   (`packages/cli/src/utils/filters-config.ts`, used by `mt run`/`resume`/`explain`) and `mt install`,
   the `mt` umbrella root, `mt/filters`, and the binary's bundled modules. So an `mt.json` `filters`
-  entry with `kind: "builtin"` resolves without a pipeline-module import.
+  entry with `kind: "builtin"` resolves without a pipeline-module import, including on `mt serve` and
+  `mt mcp`, whose pipeline modules are lazily imported.
 - `loadGlobalContext()` resolves `mt.json -> filters` into `GlobalContext.filters`, so every entry
   point that builds a run context (CLI `run`/`resume`/`explain`, webui/`mt serve`, MCP) uses the
   same project-scoped map. `mt run --remote` executes on the server, which builds its own context.

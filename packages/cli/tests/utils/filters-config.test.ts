@@ -406,4 +406,39 @@ describe('config filters wiring (architectural)', () => {
     )
     expect(configSource).toContain('loadConfiguredFilters(projectRoot, config.filters)')
   })
+
+  it('pipeline-loading entry points never bind config filters process-wide', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const { join: joinPath } = await import('node:path')
+    const packages = joinPath(import.meta.dirname, '..', '..', '..')
+
+    // `loadGlobalContext()` is the only project scope since T333, so an entry point that imports a
+    // pipeline module must not reach for the deprecated shim: it resolves declarations but
+    // registers nothing, leaving the caller with a filter map it throws away.
+    for (const file of [
+      joinPath('cli', 'src', 'utils', 'remote-run', 'index.ts'),
+      joinPath('cli', 'src', 'commands', 'install.ts'),
+      joinPath('mcp', 'src', 'handlers', 'pipelines.ts'),
+      joinPath('mcp', 'src', 'handlers', 'invoke.ts'),
+      joinPath('webui', 'server', 'routes', 'api', 'runs', 'start.ts'),
+      joinPath('webui', 'server', 'routes', 'api', 'install.ts'),
+      joinPath('webui', 'server', 'utils', 'find-tool.ts'),
+      joinPath('webui', 'server', 'utils', 'pipeline-graph-cache.ts'),
+    ]) {
+      const source = await readFile(joinPath(packages, file), 'utf-8')
+      expect(source, `${file} must not use the deprecated shim`).not.toContain(
+        'registerConfiguredFilters(',
+      )
+    }
+  })
+
+  it('the CLI entry imports the builtin filters for lazy serve/mcp modules', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const { join: joinPath } = await import('node:path')
+    const source = await readFile(
+      joinPath(import.meta.dirname, '..', '..', 'src', 'index.ts'),
+      'utf-8',
+    )
+    expect(source).toContain("import '@mt/filters'")
+  })
 })

@@ -202,8 +202,9 @@ export default definePipeline({ id: 'translate', retry: { max: 3, backoffMs: 100
   project tree). `describe` is optional catalogue text. A colliding name fails at load.
   `.subflow('filter://<name>')` is a pending ref at definition time and resolves at step
   initialization (and in `mt explain`) against the project scope, then the code registry. A
-  `builtin` binding resolves against the builtin set the entry point imports (`mt` CLI/umbrella do),
-  so no pipeline-side import is needed.
+  `builtin` binding resolves against the builtin set the entry point imports (`mt` CLI, including
+  its lazily loaded `serve`/`mcp` servers, and the umbrella do), so no pipeline-side import is
+  needed.
 - `onError`: `fail-run` (default) | `skip-item` | `dead-letter` (-> `.mt/runs/<id>/dead-letter.jsonl`).
 - A **root** pipeline with a source and no target is valid: the Runner appends a `void://` target
   that discards the envelopes (and counts them for the checkpoint). Nested children keep their own

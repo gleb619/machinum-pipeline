@@ -16,6 +16,12 @@ mt mcp           # via CLI (lazy-imports @mt/mcp/server)
 node packages/mcp/dist/server.js
 ```
 
+`pipelines.run` and `tools.invoke` import project pipeline modules, so a `filter://` name declared in
+`mt.json` resolves through the `GlobalContext` each run loads (`loadGlobalContext(projectRoot)`), at
+step initialization rather than at import time. `mt mcp` supplies the builtin `@mt/filters` set through
+the CLI entry point; an embedding that calls `startMcpServer` directly must `import '@mt/filters'` for
+`kind: "builtin"` bindings.
+
 ## Exposed MCP Methods
 
 Implemented in `src/handlers.ts`:

@@ -7,6 +7,10 @@ import { fileURLToPath } from 'node:url'
 // Vault refs `vlt:` / `keepass:` resolve through the core registry only once @mt/plugins has
 // registered its backends; every command in this process loads the vault, so register here.
 import '@mt/plugins'
+// Builtin filters for `mt.json -> filters` builtin bindings. `mt run`/`resume`/`explain`
+// also import the CLI filters shim, but `mt serve` and `mt mcp` load project pipelines in
+// lazily imported server modules, so the entry point wires the builtin set for them.
+import '@mt/filters'
 
 import { explainCommand } from './commands/explain.js'
 import { infoCommand } from './commands/info.js'

@@ -30,11 +30,13 @@ import directions).
 
 **Registration is a side effect.** `import '@mt/filters'` registers every builtin and builtin alias,
 like `@mt/waypoint` registers waypoints. The code registry is **process-wide**, so an importing
-process sees the full builtin set. The `mt` runtime imports the package itself: `@mt/cli` (its
-`filters-config.ts` shim and `mt install`) and the `mt` umbrella (`mt` root, `mt/filters`, the
-single-file binary's bundled modules) register the builtins before `mt.json` is read. `@mt/core`
-cannot import it (layering); library users importing `@mt/core` directly still import `@mt/filters`
-themselves.
+process sees the full builtin set. The `mt` runtime imports the package itself: `@mt/cli` (the entry
+point, its `filters-config.ts` shim and `mt install`) and the `mt` umbrella (`mt` root, `mt/filters`,
+the single-file binary's bundled modules) register the builtins before `mt.json` is read. The entry
+point matters for `mt serve` and `mt mcp`: those load project pipelines in lazily imported server
+modules that reach `@mt/core` directly, so the builtin set must already be installed when
+`loadGlobalContext()` resolves a `kind: "builtin"` binding. `@mt/core` cannot import it (layering);
+library users importing `@mt/core` directly still import `@mt/filters` themselves.
 
 `mt.json -> filters` is **not** part of that process-wide registry: each declaration is resolved into
 `GlobalContext.filters` at load time, so two projects in one `mt serve` process never collide.

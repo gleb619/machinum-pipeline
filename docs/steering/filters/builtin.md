@@ -60,9 +60,14 @@ resolved by `loadGlobalContext()` into `GlobalContext.filters`; it is **never** 
 process-wide code registry, so two projects served by one `mt serve` process cannot see each other's
 filters. `mt run` loads the pipeline module before `loadGlobalContext()` (CLI order), so
 `.subflow('filter://<name>')` is a `pending` ref at definition time and resolves at step
-initialization (and in `mt explain`). The CLI shim (`packages/cli/src/utils/filters-config.ts`) still
-imports `@mt/filters` for its side effect, so a `kind: "builtin"` entry can name any builtin without
-the pipeline module importing the package.
+initialization (and in `mt explain`). That ordering is why an entry point that imports a pipeline
+module needs no filter-registration step: `mt run` (local and `--remote`), `mt resume`, `mt explain`
+and `mt install` resolve the project's filters through the context they load, the webui
+`runs/start`/`install` routes and the MCP `pipelines.run`/`tools.invoke` handlers do the same, and the
+graph/explain path resolves them inside `buildExplanation()`. The CLI shim
+(`packages/cli/src/utils/filters-config.ts`) still imports `@mt/filters` for its side effect, so a
+`kind: "builtin"` entry can name any builtin without the pipeline module importing the package;
+`mt serve` and `mt mcp` get that builtin set from the CLI entry point instead of the shim.
 
 ```json
 {
