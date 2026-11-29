@@ -44,6 +44,7 @@
     "@mt/waypoint": "workspace:*"
   },
   "devDependencies": {
+    "@types/chai": "^5.2.2",
     "@types/node": "^20.14.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",

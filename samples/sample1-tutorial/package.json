@@ -38,6 +38,7 @@
     "@mt/waypoint": "workspace:*"
   },
   "devDependencies": {
+    "@types/chai": "^5.2.2",
     "@types/node": "^20.14.0",
     "lorem-ipsum": "^3.0.0",
     "tsx": "^4.19.0",

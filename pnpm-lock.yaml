@@ -602,6 +602,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/waypoint
     devDependencies:
+      '@types/chai':
+        specifier: ^5.2.2
+        version: 5.2.3
       '@types/node':
         specifier: ^20.14.0
         version: 20.19.39
@@ -636,6 +639,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/waypoint
     devDependencies:
+      '@types/chai':
+        specifier: ^5.2.2
+        version: 5.2.3
       '@types/node':
         specifier: ^20.14.0
         version: 20.19.39
