@@ -6,7 +6,7 @@ import {
   composePromptBlocks,
   wrapPromptInput,
 } from '../core/prompt-blocks.js'
-import { type Glossary, type GlossaryTerm, stripTerms } from './term-tagger.js'
+import { type Glossary, type GlossaryTerm, countTerms, stripTerms } from './term-tagger.js'
 import { genderFlipsAt, resolveGlossaryAtChapter } from './term-timeline.js'
 import type { GenderFlipEntry } from './term-timeline.js'
 
@@ -69,7 +69,7 @@ export interface TranslationPrompt {
   systemPrompt: string
   /** The text to translate with `<term>` tags removed. */
   userPrompt: string
-  /** Terms whose id occurs in `text` (and only those). */
+  /** Terms the unit uses: its `<term id>` tags, or the occurrence scan when it carries none. */
   usedTerms: GlossaryTerm[]
   /** Subset of `usedTerms` without a `ru` translation yet. */
   untranslatedTerms: GlossaryTerm[]
@@ -167,6 +167,18 @@ export function parseReportedTerms(reply: string): ReportedTerm[] {
 /** Ids of all `<term id="..">` tags in a text, first occurrence order, unique. */
 export function termIdsIn(text: string): string[] {
   return [...new Set([...text.matchAll(TERM_ID_RE)].map((m) => m[1] as string))]
+}
+
+/**
+ * Ids of the glossary terms a unit uses. A tagged unit reports its `<term id>` tags; an
+ * untagged unit (a chapter the tagger never ran on) falls back to the occurrence scan — the
+ * same longest-first, code-skipping matching {@link countTerms} uses for the glossary index —
+ * so the prompt still injects the terms the unit actually contains.
+ */
+export function usedTermIds(text: string, glossary: Glossary): string[] {
+  const tagged = termIdsIn(text)
+  if (tagged.length > 0) return tagged
+  return [...countTerms(text, glossary).keys()]
 }
 
 /**
@@ -289,7 +301,8 @@ function flipNoteLines(terms: GlossaryTerm[], flips: Map<string, GenderFlipEntry
 
 /**
  * Builds the system + user prompt for translating one unit (line/paragraph). Only the glossary
- * entries whose `<term id>` appears in the unit are injected; terms with `ru: null` are listed
+ * entries the unit uses are injected: the `<term id>` tags when the unit carries them, else the
+ * occurrence scan of the unit text ({@link usedTermIds}); terms with `ru: null` are listed
  * separately with a transliterate-consistently instruction.
  *
  * Locked terms are ALWAYS injected — even when their `<term id>` does not occur in the unit —
@@ -307,7 +320,7 @@ export function buildTranslationPrompt(input: TranslationPromptInput): Translati
   const termsEnabled = input.terms ?? translateTermsEnabled()
   const { glossary, flips } = resolveGlossaryAndFlips(input)
   const byId = new Map(glossary.terms.map((t) => [t.id, t]))
-  const usedTerms = termIdsIn(input.text)
+  const usedTerms = usedTermIds(input.text, glossary)
     .map((id) => byId.get(id))
     .filter((t): t is GlossaryTerm => t !== undefined)
   const known = usedTerms.filter((t) => t.ru !== null && t.ru.trim() !== '')
@@ -378,7 +391,7 @@ function buildHandBuiltSystemPrompt(
 ): string {
   const { glossary, flips } = resolveGlossaryAndFlips(input)
   const byId = new Map(glossary.terms.map((t) => [t.id, t]))
-  const usedTerms = termIdsIn(input.text)
+  const usedTerms = usedTermIds(input.text, glossary)
     .map((id) => byId.get(id))
     .filter((t): t is GlossaryTerm => t !== undefined)
   const known = usedTerms.filter((t) => t.ru !== null && t.ru.trim() !== '')

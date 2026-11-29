@@ -1,7 +1,5 @@
 import { mapConcurrent } from '@mt/core'
-import { countTerms, stripTerms } from '../term-tagger.js'
 import type { Glossary, GlossaryTerm } from '../term-tagger.js'
-import { termIdsIn } from '../translation-prompt.js'
 import { debugDump } from './debug.js'
 import {
   type LineJob,
@@ -23,22 +21,6 @@ export function pinnedTerms(glossary: Glossary): GlossaryTerm[] {
 }
 
 /**
- * Fails loudly when a chapter with pinned glossary terms reaches the translator untagged: the
- * prompt would carry an empty glossary block and the model would transliterate on its own
- * (`Надия`, `Дойл`) instead of using the pinned forms (`Надя`, `Доул`). A chapter with no
- * occurrence of any pinned term is still fine untagged.
- */
-function assertGlossaryTags(tagged: string, glossary: Glossary): void {
-  const pinned = pinnedTerms(glossary)
-  if (pinned.length === 0 || termIdsIn(tagged).length > 0) return
-  const occurrences = countTerms(stripTerms(tagged), { terms: pinned })
-  if (occurrences.size === 0) return
-  throw new Error(
-    `translate: ${occurrences.size} pinned glossary term(s) occur in the chapter text but no <term> tag is present; the chapter was not tagged before translation (glossary has ${pinned.length} pinned term(s))`,
-  )
-}
-
-/**
  * Translates a `<term>`-tagged EN chapter. Blank lines and fenced code are kept, the first `# `
  * heading becomes `# <titleRu>`. With the default `blockLines: 1` every other line is one LLM
  * call; `blockLines > 1` groups consecutive lines into `xml`-mode requests of that size, keeps
@@ -48,7 +30,6 @@ export async function translateTaggedChapter(
   tagged: string,
   opts: TranslateLinesOptions,
 ): Promise<string> {
-  assertGlossaryTags(tagged, opts.glossary)
   const src = tagged.split('\n')
   let fence = false
   let headingDone = false

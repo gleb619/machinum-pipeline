@@ -89,6 +89,27 @@ describe('buildTranslationPrompt', () => {
     expect(q.systemPrompt).not.toContain('Glossary')
     expect(q.systemPrompt).not.toContain('summary')
   })
+
+  it('falls back to the occurrence scan on untagged units', () => {
+    const q = buildTranslationPrompt({
+      text: 'Arin met Zorg at the Iron Keep.',
+      glossary,
+    })
+    expect(q.usedTerms.map((t) => t.id)).toEqual(['arin', 'zorg', 'keep'])
+    expect(q.untranslatedTerms.map((t) => t.id)).toEqual(['zorg'])
+    expect(q.systemPrompt).toContain('Arin = Арин')
+    expect(q.systemPrompt).toContain('Iron Keep = Железная крепость')
+    expect(q.systemPrompt).not.toContain('Silver River')
+  })
+
+  it('prefers the tags over the scan when the unit is tagged', () => {
+    // 'Silver River' occurs as text but carries no tag: the tag filter wins
+    const q = buildTranslationPrompt({
+      text: `${TAGGED} The Silver River shone.`,
+      glossary,
+    })
+    expect(q.usedTerms.map((t) => t.id)).toEqual(['arin', 'zorg', 'keep'])
+  })
 })
 
 describe('buildTranslationPrompt with locked terms', () => {

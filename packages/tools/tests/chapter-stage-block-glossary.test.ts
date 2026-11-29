@@ -63,7 +63,7 @@ describe('block translation', () => {
     expect(ru).toBe('# Глава 1\n\nАрин ушёл\nАрин ушёл')
   })
 
-  it('refuses an untagged chapter when the glossary has pinned terms', async () => {
+  it('translates an untagged chapter, injecting pinned terms via the occurrence scan', async () => {
     const pinnedGlossary = {
       terms: [
         {
@@ -77,15 +77,21 @@ describe('block translation', () => {
         },
       ],
     }
+    const systems: string[] = []
     await expect(
       translateTaggedChapter('# Chapter 1\n\nArin left.', {
         glossary: pinnedGlossary,
         summary: '',
         titleRu: 'Глава 1',
         concurrency: 1,
-        ask: async () => 'Арин ушёл',
+        ask: async (system) => {
+          systems.push(system)
+          return 'Арин ушёл'
+        },
       }),
-    ).rejects.toThrow(/not tagged/)
+    ).resolves.toBe('# Глава 1\n\nАрин ушёл')
+    // no <term> tags anywhere, yet the prompt carries the pinned rendering
+    expect(systems.some((system) => system.includes('Arin = Арин'))).toBe(true)
     // an untagged chapter without any pinned occurrence is still translated
     await expect(
       translateTaggedChapter('# Chapter 1\n\nNobody here.', {
