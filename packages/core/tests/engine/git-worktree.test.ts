@@ -12,15 +12,19 @@ import {
 import { autoCommit, execGit } from '../../src/engine/git.js'
 import { setupGitRepo } from './git-worktree-helpers.js'
 
-// Real `git rebase`/`merge` calls run slower when the workspace builds and tests in
-// parallel; the 5s default trips on load only, so give the suite a wider margin.
+// Each test spawns ~25 real `git` processes: a few ms each with a warm page cache,
+// but 300ms+ under `pnpm test` parallelism, which alone pushes one test past the 5s
+// default. Nothing here waits on a lock, so widen both bounds instead of retrying.
 describe('git-worktree engine', { timeout: 30_000 }, () => {
   let repoRoot: string
 
+  // The hook runs `setupGitRepo`, which is itself a handful of git spawns on the
+  // same cold/laden process path; the 10s hook default would fail with the same
+  // "timed out" message the tests used to.
   beforeEach(() => {
     repoRoot = mkdtempSync(join(tmpdir(), 'test-git-worktree-'))
     setupGitRepo(repoRoot)
-  })
+  }, 30_000)
 
   afterEach(() => {
     try {
