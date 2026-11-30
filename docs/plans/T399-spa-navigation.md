@@ -11,7 +11,7 @@ Remove the last full-page reloads: switching projects and opening deep links mus
 ## Time
 
 Planned: 1h
-Estimated: -
+Estimated: 21m11s
 
 ## Steps
 
