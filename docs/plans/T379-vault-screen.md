@@ -11,7 +11,7 @@ Replace the Vault stub (T379) with a read-only secret inventory: backends (`vlt:
 ## Time
 
 Planned: 45m
-Estimated: -
+Estimated: 17m12s
 
 ## Steps
 
