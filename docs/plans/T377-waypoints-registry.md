@@ -11,7 +11,7 @@ Replace the Waypoints stub (T377) with the URI-scheme registry: scheme, lifestyl
 ## Time
 
 Planned: 45m
-Estimated: -
+Estimated: 12m43s
 
 ## Steps
 
