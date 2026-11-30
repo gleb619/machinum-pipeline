@@ -29,9 +29,9 @@ import { resolveTranslateBudget } from './translation-stage/config.js'
  * Split oversized chapters and give every part a stable book-wide sequential id.
  *
  * The series splitter keeps the source chapter number on every part. The aggregation stage
- * renumbers the whole book 1..N and records the mapping in `schema/chapter-map.json`.
- * Identity case: when nothing is oversized no chapter files are written and downstream keeps
- * reading the source directory.
+ * renumbers the whole book 1..N and writes every chapter (split part or whole) as
+ * `normalized/chapter<id>.md`, so downstream phases read one canonical md directory.
+ * Identity case: nothing is oversized, so the directory is a renumbered copy of the book.
  */
 
 export function readStats(path: string): StatsArtifact {
@@ -64,8 +64,9 @@ export interface SplitUnit {
 
 export interface SplitPlan {
   map: ChapterMap
-  /** Renumbered chapter markdown, empty when nothing was split. */
+  /** Renumbered chapter markdown of the whole book, one entry per id. */
   files: { id: number; markdown: string }[]
+  /** True when at least one source chapter became more than one part. */
   split: boolean
 }
 
@@ -92,9 +93,10 @@ export function rewriteHeading(markdown: string, title: string): string {
 }
 
 /**
- * Renumber the book id-sequentially in source order. Parts of one source chapter keep a
- * contiguous id range; the map round-trips (`orig` + `part`/`of` reconstructs the original
- * numbering). No timestamps, no randomness: the same units serialize byte-identically.
+ * Renumber the book id-sequentially in source order and emit every chapter, split or not.
+ * Parts of one source chapter keep a contiguous id range; the map round-trips (`orig` +
+ * `part`/`of` reconstructs the original numbering). No timestamps, no randomness: the same
+ * units serialize byte-identically.
  */
 export function planSplit(units: readonly SplitUnit[]): SplitPlan {
   const ordered = [...units].sort((left, right) => left.orig - right.orig)
@@ -109,17 +111,12 @@ export function planSplit(units: readonly SplitUnit[]): SplitPlan {
     for (let index = 0; index < of; index++) {
       id += 1
       map[String(id)] = { orig: unit.orig, part: index + 1, of }
-      if (!split) continue
       const part = unit.parts[index] ?? ''
       files.push({ id, markdown: rewriteHeading(part, partTitleOf(base, id, index + 1, of)) })
     }
   }
 
   return { map, files, split }
-}
-
-export function serializeChapterMap(map: ChapterMap): string {
-  return `${JSON.stringify(map, null, 2)}\n`
 }
 
 /** Variable carrying one chapter's {@link SplitUnit} to the aggregation stage. */
@@ -282,9 +279,9 @@ interface SplitPlanned extends SplitUnits {
 }
 
 /**
- * Aggregation stage: renumber the book and emit `schema/chapter-map.json` (plus
- * `split/chapter<id>.md` only when at least one chapter was split). Chain phases:
- * `collect` (units from the batch members), `plan` (renumber), `emit` (write intents).
+ * Aggregation stage: renumber the book and emit every chapter as `normalized/chapter<id>.md`
+ * (split parts and whole chapters alike). Chain phases: `collect` (units from the batch
+ * members), `plan` (renumber), `emit` (write intents).
  */
 const writeSplitStages: [
   Stage<Exchange<unknown>, SplitUnits, ToolContext>,
@@ -309,22 +306,15 @@ const writeSplitStages: [
   })),
   defineStage<SplitPlanned, Exchange<unknown>, ToolContext>('emit', (s) => {
     let out = withItem(s.env, '')
-    if (s.plan.split) {
-      for (const file of s.plan.files) {
-        out = appendMdOutput(out, {
-          name: 'split-chapter',
-          subdir: 'split',
-          filename: `chapter${file.id}.md`,
-          content: file.markdown,
-        })
-      }
+    for (const file of s.plan.files) {
+      out = appendMdOutput(out, {
+        name: 'normalized-chapter',
+        subdir: 'normalized',
+        filename: `chapter${file.id}.md`,
+        content: file.markdown,
+      })
     }
-    return appendMdOutput(out, {
-      name: 'chapter-map',
-      subdir: 'schema',
-      filename: 'chapter-map.json',
-      content: serializeChapterMap(s.plan.map),
-    })
+    return out
   }),
 ]
 
@@ -332,7 +322,7 @@ export const writeSplitOutputs = defineTool<unknown, unknown>({
   name: 'write-split-outputs',
   version: '1.0.0',
   description:
-    'Renumbers the book sequentially and emits chapter-map.json; emits split/chapter<id>.md when a chapter was split.',
+    'Renumbers the book sequentially and emits the full book as normalized/chapter<id>.md, split parts included.',
   args: [
     variableArg({
       name: 'splitUnit',
@@ -344,13 +334,13 @@ export const writeSplitOutputs = defineTool<unknown, unknown>({
       name: 'mdOutputs',
       type: 'array',
       direction: 'out',
-      description: 'chapter-map.json (and split/chapter<id>.md when split) md output intents',
+      description: 'normalized/chapter<id>.md md output intents for the whole book',
     }),
   ],
   annotations: [
     tool('TL265', {
       name: 'write-split-outputs',
-      description: 'Renumbers split chapters and emits the book chapter map.',
+      description: 'Renumbers the book and emits the full normalized chapter directory.',
       refs: ['UC056'],
     }),
     category(['serializer']),

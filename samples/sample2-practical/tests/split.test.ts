@@ -1,49 +1,52 @@
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, readdir, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ChapterMapEntry } from '@mt/tools'
-import { type StatsArtifact, chapterBodyOf } from '@mt/tools'
-import { chapterNumberOf } from '@mt/tools'
+import { type StatsArtifact, chapterBodyOf, chapterNumberOf } from '@mt/tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { hasSplit, qualitySourceUri } from '../lib/config.js'
 import { CHAPTERS, SAMPLE_DIR, clean, run, writeFileAt } from './helpers.js'
 
 const SCHEMA_DIR = join(CHAPTERS, 'schema')
 const STATS_FILE = join(SCHEMA_DIR, 'stats.json')
-const MAP_FILE = join(SCHEMA_DIR, 'chapter-map.json')
-const SPLIT_DIR = join(CHAPTERS, 'split')
+const NORMALIZED_DIR = join(CHAPTERS, 'normalized')
 const BOOK_DIR = join(SAMPLE_DIR, '..', '..', 'books', 'book2')
 const CHAPTER_COUNT = 21
 /** A middle chapter, so the split shifts every chapter after it — renumbering, not appending. */
 const FIXTURE_ORIG = 3
 
-type ChapterMap = Record<string, ChapterMapEntry>
-type MappedEntry = { id: number } & ChapterMapEntry
+interface NormalizedChapter {
+  id: number
+  markdown: string
+  /** Body without the H1, so a shifted chapter can be found by its source body. */
+  body: string
+  heading: string
+}
 
 let hasFailure = false
-let identityMap = ''
+let identitySnapshot: Record<string, string> = {}
 let fixtureRoot = ''
 let fixtureBook = ''
 let fixtureOut = ''
 
-function parseMap(text: string): ChapterMap {
-  return JSON.parse(text) as ChapterMap
+function headingOf(markdown: string): string {
+  return /^#[ \t]+([^\r\n]*)/m.exec(markdown)?.[1]?.trim() ?? ''
 }
 
-function mappedEntries(map: ChapterMap): MappedEntry[] {
-  return Object.entries(map).map(([id, entry]) => ({ id: Number(id), ...entry }))
-}
-
-function groupByOrigin(entries: readonly MappedEntry[]): Map<number, MappedEntry[]> {
-  const groups = new Map<number, MappedEntry[]>()
-  for (const entry of entries) {
-    const list = groups.get(entry.orig) ?? []
-    list.push(entry)
-    groups.set(entry.orig, list)
-  }
-  return groups
+/** Every `chapter<id>.md` under `dir`, ascending by id. */
+async function readNormalized(dir: string): Promise<NormalizedChapter[]> {
+  const files = (await readdir(dir)).filter((file) => /^chapter\d+\.md$/.test(file))
+  const chapters = await Promise.all(
+    files.map(async (file) => {
+      const markdown = await readFile(join(dir, file), 'utf-8')
+      return {
+        id: Number(/^chapter(\d+)\.md$/.exec(file)?.[1]),
+        markdown,
+        body: chapterBodyOf(markdown),
+        heading: headingOf(markdown),
+      }
+    }),
+  )
+  return chapters.sort((left, right) => left.id - right.id)
 }
 
 /** sha256 of every file under `dir` (fork-free determinism check across a rerun). */
@@ -128,10 +131,10 @@ function runFixture(): void {
 }
 
 beforeAll(async () => {
-  await clean(STATS_FILE, MAP_FILE, SPLIT_DIR, join(SAMPLE_DIR, '.mt'))
+  await clean(STATS_FILE, NORMALIZED_DIR, join(SAMPLE_DIR, '.mt'))
   run('01-normalization.ts', { pipeline: 'stats', timeout: 120_000 })
   run('01-normalization.ts', { pipeline: 'split', timeout: 120_000 })
-  identityMap = await readFile(MAP_FILE, 'utf-8')
+  identitySnapshot = await snapshot(NORMALIZED_DIR)
 
   await buildFixture()
   runStatsFixture()
@@ -144,23 +147,24 @@ afterEach(({ task }) => {
 
 afterAll(async () => {
   if (fixtureRoot) await rm(fixtureRoot, { recursive: true, force: true })
-  if (!hasFailure) await clean(STATS_FILE, MAP_FILE, SPLIT_DIR, join(SAMPLE_DIR, '.mt'))
+  if (!hasFailure) await clean(STATS_FILE, NORMALIZED_DIR, join(SAMPLE_DIR, '.mt'))
 })
 
 describe('split', () => {
-  it('keeps book2 whole: identity map, no split copies', () => {
-    const map = parseMap(identityMap)
-    expect(Object.keys(map)).toHaveLength(CHAPTER_COUNT)
-    for (let n = 1; n <= CHAPTER_COUNT; n++) {
-      expect(map[String(n)]).toEqual({ orig: n, part: 1, of: 1 })
+  it('writes the whole book as a renumbered identity copy', async () => {
+    const chapters = await readNormalized(NORMALIZED_DIR)
+    expect(chapters.map((chapter) => chapter.id)).toEqual(
+      Array.from({ length: CHAPTER_COUNT }, (_, index) => index + 1),
+    )
+    for (const chapter of chapters) {
+      const source = await readFile(join(BOOK_DIR, `chapter-${chapter.id}.en.md`), 'utf-8')
+      expect(chapter.markdown).toBe(source)
     }
-    expect(existsSync(SPLIT_DIR)).toBe(false)
   })
 
   it('reruns byte-identically', async () => {
     run('01-normalization.ts', { pipeline: 'split', timeout: 120_000 })
-    expect(await readFile(MAP_FILE, 'utf-8')).toBe(identityMap)
-    expect(existsSync(SPLIT_DIR)).toBe(false)
+    expect(await snapshot(NORMALIZED_DIR)).toEqual(identitySnapshot)
   })
 
   it('splits a middle oversized chapter and renumbers the rest of the book', async () => {
@@ -169,78 +173,41 @@ describe('split', () => {
     ) as StatsArtifact
     expect(stats.oversize).toEqual([FIXTURE_ORIG])
 
-    const entries = mappedEntries(
-      parseMap(await readFile(join(fixtureOut, 'schema', 'chapter-map.json'), 'utf-8')),
-    )
-    const total = entries.length
-    expect(entries.map((entry) => entry.id)).toEqual([...Array(total)].map((_, i) => i + 1))
-
-    const byOrigin = groupByOrigin(entries)
-    expect([...byOrigin.keys()].sort((left, right) => left - right)).toEqual(
-      [...Array(CHAPTER_COUNT)].map((_, i) => i + 1),
+    const chapters = await readNormalized(join(fixtureOut, 'normalized'))
+    const total = chapters.length
+    expect(chapters.map((chapter) => chapter.id)).toEqual(
+      Array.from({ length: total }, (_, index) => index + 1),
     )
 
-    const oversized = byOrigin.get(FIXTURE_ORIG) ?? []
-    const parts = oversized.length
-    expect(parts).toBeGreaterThanOrEqual(2)
-    expect(oversized.map((entry) => entry.part)).toEqual(oversized.map((_, i) => i + 1))
-    expect(oversized.every((entry) => entry.of === parts)).toBe(true)
-    expect(oversized.map((entry) => entry.id)).toEqual(
-      Array.from({ length: parts }, (_, index) => FIXTURE_ORIG + index),
+    const parts = chapters.filter((chapter) => chapter.heading.includes('(part '))
+    const partCount = parts.length
+    expect(partCount).toBeGreaterThanOrEqual(2)
+    expect(parts.map((chapter) => chapter.id)).toEqual(
+      Array.from({ length: partCount }, (_, index) => FIXTURE_ORIG + index),
     )
-    expect(total).toBe(CHAPTER_COUNT + parts - 1)
+    for (const [index, part] of parts.entries()) {
+      expect(part.heading).toBe(`Chapter ${part.id}: Giant (part ${index + 1}/${partCount})`)
+    }
+    expect(total).toBe(CHAPTER_COUNT + partCount - 1)
 
-    // The source was split in the middle: every later chapter moved down by `parts - 1`.
-    for (let orig = FIXTURE_ORIG + 1; orig <= CHAPTER_COUNT; orig++) {
-      const shifted = byOrigin.get(orig) ?? []
-      expect(shifted).toHaveLength(1)
-      expect(shifted[0]?.id).toBe(orig + parts - 1)
+    // Chapters before the split keep their id; every later chapter moves down by partCount - 1.
+    for (let orig = 1; orig <= CHAPTER_COUNT; orig++) {
+      if (orig === FIXTURE_ORIG) continue
+      const source = await readFile(join(BOOK_DIR, `chapter-${orig}.en.md`), 'utf-8')
+      // The fixture replaced chapter 3 only, so an unsplit source body identifies its chapter.
+      const expectedId = orig < FIXTURE_ORIG ? orig : orig + partCount - 1
+      const match = chapters.find((chapter) => chapter.body === chapterBodyOf(source))
+      expect(match?.id, `original chapter ${orig}`).toBe(expectedId)
+      expect(chapterNumberOf(match?.markdown ?? '', 0)).toBe(expectedId)
     }
 
-    // ids contiguous per source chapter, ascending with the source numbering
-    let next = 1
-    for (const origin of [...byOrigin.keys()].sort((left, right) => left - right)) {
-      const originParts = byOrigin.get(origin) ?? []
-      expect(originParts.map((entry) => entry.part)).toEqual(originParts.map((_, i) => i + 1))
-      expect(originParts.every((entry) => entry.of === originParts.length)).toBe(true)
-      expect(originParts.map((entry) => entry.id)).toEqual(originParts.map((_, i) => next + i))
-      next += originParts.length
-    }
-
-    const files = (await readdir(join(fixtureOut, 'split'))).sort(
-      (left, right) => Number(left.replace(/\D/g, '')) - Number(right.replace(/\D/g, '')),
-    )
-    expect(files).toEqual([...Array(total)].map((_, i) => `chapter${i + 1}.md`))
-    for (const entry of entries) {
-      const markdown = await readFile(join(fixtureOut, 'split', `chapter${entry.id}.md`), 'utf-8')
-      expect(chapterNumberOf(markdown, 0)).toBe(entry.id)
-      const heading = /^#[ \t]+([^\r\n]*)/m.exec(markdown)?.[1]?.trim()
-      if (entry.of > 1) {
-        expect(heading).toBe(`Chapter ${entry.id}: Giant (part ${entry.part}/${entry.of})`)
-      } else {
-        expect(heading).not.toContain('(part ')
-      }
-    }
-
-    // the fixture run must not touch the real sample artefacts
-    expect(await readFile(MAP_FILE, 'utf-8')).toBe(identityMap)
-  })
-
-  it('routes downstream stages to the split directory after a split', () => {
-    const previous = process.env.MT_PROJECT_ROOT
-    process.env.MT_PROJECT_ROOT = fixtureRoot
-    try {
-      expect(hasSplit()).toBe(true)
-      expect(qualitySourceUri()).toBe(`md://${join(fixtureOut, 'split')}`)
-    } finally {
-      if (previous === undefined) Reflect.deleteProperty(process.env, 'MT_PROJECT_ROOT')
-      else process.env.MT_PROJECT_ROOT = previous
-    }
+    // The fixture run must not touch the real sample artefacts.
+    expect(await snapshot(NORMALIZED_DIR)).toEqual(identitySnapshot)
   })
 
   it('reruns a split fixture byte-identically', async () => {
-    const before = await snapshot(fixtureOut)
+    const before = await snapshot(join(fixtureOut, 'normalized'))
     runFixture()
-    expect(await snapshot(fixtureOut)).toEqual(before)
+    expect(await snapshot(join(fixtureOut, 'normalized'))).toEqual(before)
   })
 })

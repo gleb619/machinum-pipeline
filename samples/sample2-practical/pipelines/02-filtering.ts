@@ -2,25 +2,15 @@ import { definePipeline, defineProcess } from '@mt/core'
 // Registers every builtin `filter://` implementation process-wide. The `mt` runtime registers them
 // too; the explicit import keeps this module self-contained as a bare library import.
 import '@mt/filters'
-import {
-  collectChapterStats,
-  createSplitChapterTool,
-  tokenCounterBatchCached,
-  wordCounter,
-  writeSplitOutputs,
-  writeStats,
-} from '@mt/tools'
 import '@mt/waypoint'
 import { minChapterChars } from '../lib/config.js'
 
 /**
- * Phase 1b — filtering: chapter cleanup before any translator or splitter sees the text.
+ * Phase 1b — filtering example: the keep/drop side of the engine on the same book.
+ * Deterministic and offline: no LLM calls.
  *
- * Junk chapters are dropped as values, not errors, so a dirty book degrades instead of failing
- * the run. Everything here is deterministic and offline: no LLM calls.
- *
- *   books/book2 → non-empty → min-length → (inline guard) → md/
- *   books/book2 → non-empty → min-length → series-filter → split → md/
+ * The canonical split + book-wide renumbering lives in `01-normalization.ts`; this module keeps
+ * only the filter demos, so a reader can see `filter://` on its own.
  */
 
 /**
@@ -41,50 +31,16 @@ export const cleanup = definePipeline({ id: 'practical-filter-cleanup' })
   .filter((ex) => Number(ex.meta.chapterNum) > 0)
   .to('md://./chapters/filtered/cleanup')
 
-/** Measure every chapter of the book → `schema/stats.json`, the splitter's threshold source. */
-const statsMeasureChild = definePipeline({ id: 'practical-filter-stats-measure' })
-  .use(wordCounter)
-  .use(tokenCounterBatchCached)
-  .use(collectChapterStats)
-
-const statsAggregateChild = definePipeline({
-  id: 'practical-filter-stats-aggregate',
-}).use(writeStats)
-
-const seriesStats = definePipeline({ id: 'practical-filter-series-stats' })
-  .from('@book2')
-  .subflow('batch://members', statsMeasureChild)
-  .subflow('batch://', statsAggregateChild)
-  .to('@schema')
-
-const splitChapter = createSplitChapterTool()
-
-const splitChild = definePipeline({ id: 'practical-filter-split-child' }).use(splitChapter)
-
-const splitAggregateChild = definePipeline({ id: 'practical-filter-split-aggregate' }).use(
-  writeSplitOutputs,
-)
-
 /**
  * Keep only chapters longer than 1.5x the book average (`filter://series-filter`, the readable
- * alias of `filter://chapter-longer-than-avg?factor=1.5`) and hand exactly those to the split
- * tool, so the splitter never inspects a chapter it cannot split.
+ * alias of `filter://chapter-longer-than-avg?factor=1.5`) → `chapters/filtered/series/`. The
+ * filter derives the average from the cleaned stream itself, so it needs no stats artefact.
  */
-const seriesSplitRun = definePipeline({ id: 'practical-filter-series-split-run' })
+export const seriesFilter = definePipeline({ id: 'practical-filter-series' })
   .from('@book2')
   .subflow('filter://non-empty')
   .subflow(`filter://min-length/${MIN_CHAPTER_CHARS}`)
   .subflow('filter://series-filter')
-  .subflow('batch://members', splitChild)
-  .subflow('batch://?size=1000', splitAggregateChild)
-  .to('md://./chapters/filtered/series-split')
+  .to('md://./chapters/filtered/series')
 
-/**
- * `seriesSplit` is self-sufficient: the stats stage runs first so the splitter always finds the
- * book threshold, even when no earlier phase wrote `schema/stats.json`.
- */
-export const seriesSplit = defineProcess([seriesStats, seriesSplitRun], {
-  id: 'practical-filter-series-split',
-})
-
-export default defineProcess([cleanup, seriesStats, seriesSplitRun], { id: 'practical-filtering' })
+export default defineProcess([cleanup, seriesFilter], { id: 'practical-filtering' })

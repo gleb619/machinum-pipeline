@@ -29,18 +29,19 @@ per stage.
 
 | Phase | Entry point | Stages (named exports) |
 |---|---|---|
-| Normalization | `pipelines/01-normalization.ts` | `extractEn` → `stats` → `split` |
+| Normalization | `pipelines/01-normalization.ts` | `extractEn` → `clean` → `stats` → `split` |
 | Preparation | `pipelines/03-preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossaryIndex` → `quality` → `preprocess` → `fixateChunks` |
 | Translation | `pipelines/04-translation.ts` | `translateChunks` → `translateTitles` → `assemble` |
-| Filtering (example) | `pipelines/02-filtering.ts` | `cleanup` → `seriesSplit` |
+| Filtering (example) | `pipelines/02-filtering.ts` | `cleanup` → `seriesFilter` |
 
 | Stage export | Job |
 |---|---|
 | `01-normalization.ts#extractEn` | `books/book2` → `chapters/en/chapter<N>.md` (skips `index.md` / `plot.md`) |
-| `01-normalization.ts#stats` | measure every chapter → `chapters/schema/stats.json` |
-| `01-normalization.ts#split` | split oversized chapters → `chapters/schema/chapter-map.json` (+ `chapters/split/`) |
+| `01-normalization.ts#clean` | drop blank, trivial and unnumbered chapters → `chapters/clean/chapter<N>.md` (`@clean`) |
+| `01-normalization.ts#stats` | measure every clean chapter → `chapters/schema/stats.json` |
+| `01-normalization.ts#split` | split chapters over the stats threshold and renumber the whole book → `chapters/normalized/chapter<N>.md` (`@normalized`); an identity copy when nothing is oversized |
 | `02-filtering.ts#cleanup` | drop blank/whitespace-only/stub chapters → `chapters/filtered/cleanup/` |
-| `02-filtering.ts#seriesSplit` | keep chapters over 1.5x the average, then split those → `chapters/filtered/series-split/` |
+| `02-filtering.ts#seriesFilter` | keep chapters over 1.5x the average → `chapters/filtered/series/` |
 | `03-preparation.ts#summary` | per-chapter summary → `chapters/schema/chapter<N>.summary.md` (prompt context only) |
 | `03-preparation.ts#ner` | book entities → `chapters/schema/entities.json` + per-chapter projections |
 | `03-preparation.ts#vocabulary` | statistical n-grams → `chapters/schema/vocabulary.json` |
@@ -74,25 +75,31 @@ docs themselves; the `titles.json` of older runs is ignored and can be deleted.
 comes from `MT_BATCH_SIZE`, declared once on each default process (`100` here), so the stages
 need no `?size=` query.
 
+`clean` drops blank, trivial and unnumbered chapters through the registry filters and writes
+`chapters/clean/chapter<N>.md` (`@clean`). `split` runs on the same cleaned stream: it splits the
+chapters over the stats threshold and renumbers the full book 1..N into
+`chapters/normalized/chapter<N>.md` (`@normalized`). The directory is always written — when
+nothing is oversized it is a renumbered identity copy — so later phases can read one static
+alias instead of probing a side artefact.
+
 `extractEn` uses the `chapter://` source: it recognises chapter files (authored or normalized
 names), skips `index.md`/`plot.md` and stamps `meta.chapterNum`; `.to('@en')` then writes
 `chapter<N>.md`. No `flatMap`/`chapterIndexer` step is needed. `@book2` itself is a `chapter://`
 alias, so every chapter stage reads the book through it directly; the other chapter-source aliases
-in `mt.json` are `@en-chapters` and `@ru-chapters`.
+in `mt.json` are `@en-chapters`, `@ru-chapters`, `@clean` and `@normalized`.
 
 ## Filtering example (`filter://`)
 
 `pipelines/02-filtering.ts` is the keep/drop side of the engine on the same book: deterministic,
-offline, no LLM calls.
+offline, no LLM calls. Split and renumbering moved to `01-normalization.ts`; this module keeps the
+filter demos only.
 
 - `cleanup` — `filter://non-empty` → `filter://min-length/<N>` → `.filter(cb)` → md. Empty,
   whitespace-only and stub chapters are dropped as values (counted and logged, never an error),
   so a dirty book degrades instead of failing the run.
-- `seriesSplit` — the same cleanup, then `filter://series-filter` (the readable alias of
-  `filter://chapter-longer-than-avg?factor=1.5`), then the existing split tool. Only chapters
-  above the threshold reach the splitter; normal chapters never pay for a split attempt. It reads
-  `chapters/schema/stats.json`, so run `pnpm run runner:stats` first (the `split` stage does the
-  same).
+- `seriesFilter` — the same cleanup, then `filter://series-filter` (the readable alias of
+  `filter://chapter-longer-than-avg?factor=1.5`) → `chapters/filtered/series/`. The filter derives
+  the 1.5x average from the cleaned stream itself, so it needs no stats artefact.
 
 The min-length threshold `N` resolves highest priority first: env `MT_MIN_CHAPTER_CHARS` →
 mt.json setting `filter.minChapterChars` → the core default `DEFAULT_MIN_CHAPTER_CHARS` (200).
@@ -106,10 +113,11 @@ reference: [`docs/steering/filters.md`](../../docs/steering/filters.md).
 
 Output lands under `chapters/filtered/` in the project root; fixtures and setups repoint it by
 editing the `chapters` entry of `uris` in mt.json. On the stock
-`book2` every chapter is healthy, so `cleanup` keeps all 21 and `seriesSplit` has nothing above the
+`book2` every chapter is healthy, so `cleanup` keeps all 21 and `seriesFilter` has nothing above the
 threshold; `tests/filtering.test.ts` injects empty, stub and 3x-sized chapters to exercise the drops
-and the split hand-off. `tests/split.test.ts` keeps stock book2 on the identity map and proves the
-middle-3x fixture splits, renumbers every later chapter and routes downstream to `chapters/split/`.
+and the oversized hand-off. `tests/split.test.ts` keeps stock book2 as an identity copy in
+`chapters/normalized/` and proves the middle-3x fixture splits, renumbers every later chapter and
+writes the full book.
 
 ## Slot git binding (`slots.git`)
 

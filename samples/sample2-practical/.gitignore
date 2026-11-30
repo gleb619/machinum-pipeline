@@ -5,6 +5,7 @@ chapters/schema/*.json
 chapters/book/
 chapters/split/
 chapters/clean/
+chapters/normalized/
 chapters/titles.json
 chapters/glossary.json
 chapters/glossary-index.json

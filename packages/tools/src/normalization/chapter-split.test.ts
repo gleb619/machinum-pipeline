@@ -20,7 +20,6 @@ import {
   readChapterMap,
   readStats,
   rewriteHeading,
-  serializeChapterMap,
   splitProduced,
   writeSplitOutputs,
 } from './chapter-split.js'
@@ -105,18 +104,11 @@ describe('planSplit', () => {
     expect(plan.files[2]?.markdown.startsWith('# Chapter 3: Ash')).toBe(true)
   })
 
-  it('is the identity case when no chapter was split', () => {
+  it('always emits the full book in the identity case', () => {
     const plan = planSplit([unit(1, 'Chapter 1: A', ['# Chapter 1: A\n\nX.\n'])])
     expect(plan.split).toBe(false)
-    expect(plan.files).toEqual([])
+    expect(plan.files).toEqual([{ id: 1, markdown: '# Chapter 1: A\n\nX.\n' }])
     expect(plan.map).toEqual({ '1': { orig: 1, part: 1, of: 1 } })
-  })
-
-  it('serializes the map deterministically with a trailing newline', () => {
-    const map = planSplit([unit(1, 'Chapter 1: A', ['# Chapter 1: A\n\nX.\n'])]).map
-    expect(serializeChapterMap(map)).toBe(
-      '{\n  "1": {\n    "orig": 1,\n    "part": 1,\n    "of": 1\n  }\n}\n',
-    )
   })
 })
 
@@ -257,7 +249,7 @@ describe('createSplitChapterTool', () => {
 })
 
 describe('writeSplitOutputs', () => {
-  it('emits the renumbered parts plus chapter-map.json', async () => {
+  it('emits the full renumbered book as normalized chapters', async () => {
     const members = [
       setVariable(
         createExchange(LARGE),
@@ -280,20 +272,15 @@ describe('writeSplitOutputs', () => {
     const out = await writeSplitOutputs.invoke(batch, CTX)
     const outputs = getVariable<MdOutputEntry[]>(out, MD_OUTPUTS_VARIABLE) ?? []
     expect(outputs.map((entry) => `${entry.subdir}/${entry.filename}`)).toEqual([
-      'split/chapter1.md',
-      'split/chapter2.md',
-      'split/chapter3.md',
-      'schema/chapter-map.json',
+      'normalized/chapter1.md',
+      'normalized/chapter2.md',
+      'normalized/chapter3.md',
     ])
     expect(outputs[0]?.content.startsWith('# Chapter 1: Salt Row (part 1/2)')).toBe(true)
-    expect(JSON.parse(outputs[3]?.content ?? '{}')).toEqual({
-      '1': { orig: 1, part: 1, of: 2 },
-      '2': { orig: 1, part: 2, of: 2 },
-      '3': { orig: 2, part: 1, of: 1 },
-    })
+    expect(outputs[2]?.content.startsWith('# Chapter 3: Ash')).toBe(true)
   })
 
-  it('emits only chapter-map.json when nothing was split', async () => {
+  it('emits the renumbered identity book when nothing was split', async () => {
     const members = [
       setVariable(
         createExchange(LARGE),
@@ -308,7 +295,8 @@ describe('writeSplitOutputs', () => {
     const out = await writeSplitOutputs.invoke(batch, CTX)
     const outputs = getVariable<MdOutputEntry[]>(out, MD_OUTPUTS_VARIABLE) ?? []
     expect(outputs).toHaveLength(1)
-    expect(outputs[0]).toMatchObject({ subdir: 'schema', filename: 'chapter-map.json' })
+    expect(outputs[0]).toMatchObject({ subdir: 'normalized', filename: 'chapter1.md' })
+    expect(outputs[0]?.content).toBe('# Chapter 1: A\n\nX.\n')
   })
 
   it('throws when the split stage did not run', async () => {

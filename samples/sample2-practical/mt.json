@@ -32,6 +32,8 @@
   "uris": {
     "book2": "chapter://../../books/book2",
     "chapters": "md://./chapters",
+    "clean": "chapter://./chapters/clean",
+    "normalized": "chapter://./chapters/normalized",
     "en": "md://./chapters/en",
     "ru": "md://./chapters/ru",
     "schema": "md://./chapters/schema",

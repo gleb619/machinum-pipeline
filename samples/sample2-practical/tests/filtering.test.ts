@@ -12,12 +12,6 @@ const TINY_CHAPTER = 23
 const BLANK_CHAPTER = 24
 const GIANT_CHAPTER = 25
 
-interface ChapterMapEntry {
-  orig: number
-  part: number
-  of: number
-}
-
 let fixtureRoot = ''
 let outRoot = ''
 
@@ -32,7 +26,7 @@ function chapterFiles(files: readonly string[]): number[] {
 /**
  * Synthetic book: the 21 real book2 chapters plus four dirty ones — an empty file, a one-line
  * stub, a whitespace-only file, and chapter 3's body three times over (≈3x the mean, so the
- * series filter keeps it and the splitter has something to split).
+ * series filter keeps it).
  */
 async function buildFixture(): Promise<void> {
   fixtureRoot = await mkdtemp(join(tmpdir(), 'mt-filter-'))
@@ -77,7 +71,7 @@ async function buildFixture(): Promise<void> {
   )
 }
 
-function runFilter(stage: 'cleanup' | 'seriesSplit'): void {
+function runFilter(stage: 'cleanup' | 'seriesFilter'): void {
   run(join(SAMPLE_DIR, 'pipelines', '02-filtering.ts'), {
     pipeline: stage,
     cwd: fixtureRoot,
@@ -88,7 +82,7 @@ function runFilter(stage: 'cleanup' | 'seriesSplit'): void {
 beforeAll(async () => {
   await buildFixture()
   runFilter('cleanup')
-  runFilter('seriesSplit')
+  runFilter('seriesFilter')
 }, 240_000)
 
 afterAll(async () => {
@@ -107,50 +101,15 @@ describe('filtering', () => {
     expect(files).not.toContain(`chapter${BLANK_CHAPTER}.md`)
   })
 
-  it('keeps only the oversized chapter for the split hand-off', async () => {
-    const map = JSON.parse(
-      await readFile(
-        join(outRoot, 'filtered', 'series-split', 'schema', 'chapter-map.json'),
-        'utf-8',
-      ),
-    ) as Record<string, ChapterMapEntry>
-    const entries = Object.entries(map).map(([id, entry]) => ({ id: Number(id), ...entry }))
-
-    expect(entries.length).toBeGreaterThanOrEqual(2)
-    expect(entries.every((entry) => entry.orig === GIANT_CHAPTER)).toBe(true)
-    expect(entries.map((entry) => entry.id)).toEqual(entries.map((_, index) => index + 1))
-    expect(entries.map((entry) => entry.part)).toEqual(entries.map((_, index) => index + 1))
-    expect(entries.every((entry) => entry.of === entries.length)).toBe(true)
-  })
-
-  it('writes one split file per renumbered part and nothing else', async () => {
-    const map = JSON.parse(
-      await readFile(
-        join(outRoot, 'filtered', 'series-split', 'schema', 'chapter-map.json'),
-        'utf-8',
-      ),
-    ) as Record<string, ChapterMapEntry>
-    const total = Object.keys(map).length
-
-    const splitDir = join(outRoot, 'filtered', 'series-split', 'split')
-    const files = await readdir(splitDir)
-    expect(chapterFiles(files)).toEqual([...Array.from({ length: total }, (_, index) => index + 1)])
-
-    const top = await readdir(join(outRoot, 'filtered', 'series-split'))
-    expect(top.sort()).toEqual(['schema', 'split'])
+  it('keeps only the oversized chapter for the series hand-off', async () => {
+    const files = await readdir(join(outRoot, 'filtered', 'series'))
+    expect(chapterFiles(files)).toEqual([GIANT_CHAPTER])
   })
 
   it('is deterministic across a rerun', async () => {
-    const before = await readFile(
-      join(outRoot, 'filtered', 'series-split', 'schema', 'chapter-map.json'),
-      'utf-8',
-    )
-    runFilter('seriesSplit')
-    expect(
-      await readFile(
-        join(outRoot, 'filtered', 'series-split', 'schema', 'chapter-map.json'),
-        'utf-8',
-      ),
-    ).toBe(before)
+    const file = join(outRoot, 'filtered', 'series', `chapter${GIANT_CHAPTER}.md`)
+    const before = await readFile(file, 'utf-8')
+    runFilter('seriesFilter')
+    expect(await readFile(file, 'utf-8')).toBe(before)
   })
 })

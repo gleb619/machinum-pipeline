@@ -35,7 +35,7 @@ Adding a new sample: see [adding-a-sample.md](adding-a-sample.md).
 
 | Phase | Entry point | Stages | Artefacts |
 |---|---|---|---|
-| Normalization | `pipelines/01-normalization.ts` | `extract-en` → `stats` → `split` | `chapters/en/`, `schema/stats.json`, `schema/chapter-map.json` (+ `chapters/split/`) |
+| Normalization | `pipelines/01-normalization.ts` | `extract-en` → `clean` → `stats` → `split` | `chapters/en/`, `chapters/clean/`, `schema/stats.json`, `chapters/normalized/` |
 | Preparation | `pipelines/03-preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossary-index` → `quality` → `preprocess` → `fixate-chunks` | summaries, entities, vocabulary, glossary, index, quality verdict, conditional `chapters/clean/`, fixated `chapters/prepared/<lang>/chapter<N>.md` chunks |
 | Translation | `pipelines/04-translation.ts` | `translate-chunks` → `translate-titles` → `assemble` | `chapters/ru/`, `chapters/book/` |
 
@@ -49,8 +49,9 @@ context).
 | Stage export | Artefact | Backend |
 |---|---|---|
 | `01-normalization.ts#extractEn` | `chapters/en/chapter<N>.md` | CPU |
+| `01-normalization.ts#clean` | `chapters/clean/chapter<N>.md` (junk chapters dropped) | CPU |
 | `01-normalization.ts#stats` | `chapters/schema/stats.json` | CPU |
-| `01-normalization.ts#split` | `chapters/schema/chapter-map.json` (+ `chapters/split/` only when a chapter is oversized) | CPU |
+| `01-normalization.ts#split` | `chapters/normalized/chapter<N>.md` — the full renumbered book, an identity copy when nothing is oversized (`@normalized`) | CPU |
 | `03-preparation.ts#summary` | `chapters/schema/chapter<N>.summary.md` | LLM |
 | `03-preparation.ts#ner` | `chapters/schema/entities.json` + `chapters/schema/chapter<N>.entities.json` | LLM |
 | `03-preparation.ts#vocabulary` | `chapters/schema/vocabulary.json` | CPU |
