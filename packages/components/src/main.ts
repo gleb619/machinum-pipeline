@@ -1,6 +1,7 @@
 import { createApp } from 'vue'
 import App from './App.vue'
 import { installProjectHeader, projectFromPath, setActiveProject } from './lib/project'
+import { registerServiceWorker } from './lib/pwa'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 import './styles/tokens.scss'
@@ -14,3 +15,5 @@ setActiveProject(projectFromPath(window.location.pathname))
 installProjectHeader()
 
 createApp(App).mount('#app')
+// Production builds only; see lib/pwa.ts for the scope rules behind the /mt gateway.
+registerServiceWorker()
