@@ -16,7 +16,7 @@ shared Monaco model/worker on deactivated tabs, and verify the effect with a bro
 ## Time
 
 Planned: 2h
-Estimated: -
+Estimated: 30m
 
 ## Steps
 
