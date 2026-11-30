@@ -1,15 +1,16 @@
 /**
- * Optional project selector support (docs/plans/ui-chrome-followups.md).
+ * Optional project selector support (docs/plans/ui-chrome-followups.md, T399).
  *
  * The selected project is a path segment before the fragment: `/mt/p/<id>/#/pipelines`.
  * The path is cosmetic for routing (the SPA still boots from `index.html`); every request
  * carries the id as the `x-mt-project` header and the server maps it to a sibling project
  * root. Without a segment the server keeps `MT_PROJECT_ROOT`.
  *
- * Selecting a project reloads the SPA so tabs, editor buffers and every loaded store start
- * from the new root instead of leaking state across projects.
+ * The context is reactive: switching projects (or a back/forward popstate) updates the ref
+ * in place, so the shell can refetch its stores and prune tabs without a full reload.
  */
 
+import { shallowRef } from 'vue'
 import { PROJECT_HEADER } from './projects-api'
 
 const SEGMENT = 'p'
@@ -44,15 +45,16 @@ export function projectPath(id: string | null, pathname: string = location.pathn
   return `${prefix}${SEGMENT}/${encodeURIComponent(id)}/`
 }
 
-let activeProject: string | null = null
+/** Reactive project id: the fetch-header wrapper and the shell both read this. */
+export const activeProjectRef = shallowRef<string | null>(null)
 
 /** The id mirrored into every request header; `null` means `MT_PROJECT_ROOT`. */
 export function activeProjectId(): string | null {
-  return activeProject
+  return activeProjectRef.value
 }
 
 export function setActiveProject(id: string | null): void {
-  activeProject = id !== null && id.length > 0 ? id : null
+  activeProjectRef.value = id !== null && id.length > 0 ? id : null
 }
 
 const HEADER_INSTALLED = Symbol.for('mt.project-header')
@@ -63,9 +65,9 @@ interface InstallableWindow {
 }
 
 function withProjectHeader(init?: RequestInit): RequestInit {
-  if (activeProject === null) return init ?? {}
+  if (activeProjectRef.value === null) return init ?? {}
   const headers = new Headers(init?.headers)
-  headers.set(PROJECT_HEADER, activeProject)
+  headers.set(PROJECT_HEADER, activeProjectRef.value)
   return { ...init, headers }
 }
 
@@ -83,8 +85,13 @@ export function installProjectHeader(): void {
   target[HEADER_INSTALLED] = true
 }
 
-/** Reload the SPA under another project (`null` = default root). */
+/**
+ * Switch project in place (T399): push history, update the reactive context and let the shell
+ * refetch. No `location.assign`, so the document survives and back/forward walks the stack
+ * through `popstate`.
+ */
 export function navigateToProject(id: string | null): void {
   const target = `${projectPath(id, location.pathname)}${location.search}${location.hash}`
-  location.assign(target)
+  window.history.pushState({ project: id }, '', target)
+  setActiveProject(id)
 }

@@ -2,8 +2,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { Pane } from 'splitpanes'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.vue'
-import { runTool, startRun } from './lib/api'
+import { listPipelines, runTool, startRun } from './lib/api'
 import { fetchInspect, runInstall } from './lib/chrome-api'
+import { activeProjectId, setActiveProject } from './lib/project'
 import { readToolRunRequest } from './lib/tool-run-cache'
 import { forceLiveTier, liveState, onLiveState } from './lib/transport/live-runs'
 import EditorPane from './panes/EditorPane.vue'
@@ -208,6 +209,72 @@ describe('App transport status', () => {
       .querySelector('[data-testid="status-sse-modal-force-poll"]')
       ?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(forceLiveTier).toHaveBeenCalledWith('poll')
+    wrapper.unmount()
+  })
+})
+
+describe('App project switch (T399)', () => {
+  afterEach(() => {
+    setActiveProject(null)
+    window.history.replaceState(null, '', '/')
+    vi.mocked(listPipelines).mockReset()
+    vi.mocked(listPipelines).mockResolvedValue([
+      { path: 'samples/demo.ts', declared: 'samples/demo.ts' },
+    ])
+  })
+
+  it('switches project in place: history updates, same document, stores refetch', async () => {
+    vi.mocked(listPipelines)
+      .mockResolvedValueOnce([{ path: 'samples/demo.ts', declared: 'samples/demo.ts' }])
+      .mockResolvedValue([{ path: 'other/book.ts', declared: 'other/book.ts' }])
+    const documentBefore = document
+    const wrapper = mount(App)
+    await flushPromises()
+    vi.mocked(listPipelines).mockClear()
+    expect(wrapper.get('[data-testid="project-select"]').element).toBeInstanceOf(HTMLSelectElement)
+
+    await wrapper.get('[data-testid="project-select"]').setValue('sample1')
+    await flushPromises()
+
+    // Same document: no load event, no location.assign round trip.
+    expect(document).toBe(documentBefore)
+    expect(window.location.pathname).toBe('/p/sample1/')
+    expect(activeProjectId()).toBe('sample1')
+    // Stores refetched under the new project context (the sidebar list is App store fed).
+    expect(vi.mocked(listPipelines).mock.calls.length).toBeGreaterThanOrEqual(1)
+    expect(wrapper.get('[data-testid="sidebar-pipelines-list"]').text()).toContain('other/book.ts')
+    wrapper.unmount()
+  })
+
+  it('back/forward walks the project history and refetches without a reload', async () => {
+    vi.mocked(listPipelines)
+      .mockResolvedValueOnce([{ path: 'samples/demo.ts', declared: 'samples/demo.ts' }])
+      .mockResolvedValue([{ path: 'other/book.ts', declared: 'other/book.ts' }])
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="project-select"]').setValue('sample1')
+    await flushPromises()
+    expect(activeProjectId()).toBe('sample1')
+    vi.mocked(listPipelines).mockClear()
+
+    // Back: same document, project context returns to the default root.
+    window.history.back()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await flushPromises()
+
+    expect(window.location.pathname).toBe('/')
+    expect(activeProjectId()).toBeNull()
+    expect(vi.mocked(listPipelines).mock.calls.length).toBeGreaterThanOrEqual(1)
+    wrapper.unmount()
+  })
+
+  it('adopts the project from a deep-link path at boot', async () => {
+    window.history.replaceState(null, '', '/p/sample1/')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    expect(activeProjectId()).toBe('sample1')
     wrapper.unmount()
   })
 })

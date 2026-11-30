@@ -27,7 +27,7 @@ import type { ToolbarTarget } from './types'
  * this component only mirrors `autosave` and emits `select-autosave`.
  *
  * The project selector only renders when `/api/projects` finds more than one sibling project;
- * selecting one emits `select-project` and App reloads the SPA under that project.
+ * selecting one emits `select-project` and App switches in place (history API + store refetch).
  */
 const props = withDefaults(
   defineProps<{

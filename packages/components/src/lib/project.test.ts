@@ -30,16 +30,33 @@ describe('project path helpers', () => {
     expect(projectPath(null, '/mt/p/demo/')).toBe('/mt/')
   })
 
-  it('navigates with the same search and fragment', () => {
-    const assign = vi.fn()
+  it('switches in place with the same search and fragment', () => {
+    const pushState = vi.fn()
+    vi.stubGlobal('window', { history: { pushState } })
     vi.stubGlobal('location', {
       pathname: '/mt/p/demo/',
       search: '',
       hash: '#/runs',
-      assign,
     })
     navigateToProject('sample1')
-    expect(assign).toHaveBeenCalledWith('/mt/p/sample1/#/runs')
+
+    expect(pushState).toHaveBeenCalledWith({ project: 'sample1' }, '', '/mt/p/sample1/#/runs')
+    expect(activeProjectId()).toBe('sample1')
+  })
+
+  it('stays in place when navigating to the active project', () => {
+    const pushState = vi.fn()
+    vi.stubGlobal('window', { history: { pushState } })
+    setActiveProject('demo')
+    vi.stubGlobal('location', {
+      pathname: '/mt/p/demo/',
+      search: '',
+      hash: '#/pipelines',
+    })
+    navigateToProject('demo')
+
+    expect(pushState).toHaveBeenCalledWith({ project: 'demo' }, '', '/mt/p/demo/#/pipelines')
+    expect(activeProjectId()).toBe('demo')
   })
 })
 

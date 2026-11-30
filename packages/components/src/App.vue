@@ -32,7 +32,12 @@ import { fetchInspect } from './lib/chrome-api'
 import { ROUTER_TOKEN_KEY } from './lib/contract'
 import { installDirtyGuard } from './lib/dirty-guard'
 import { type NotificationSeverity, useNotifications } from './lib/notifications'
-import { activeProjectId, navigateToProject } from './lib/project'
+import {
+  activeProjectRef,
+  navigateToProject,
+  projectFromPath,
+  setActiveProject,
+} from './lib/project'
 import { type ProjectOption, fetchProjects } from './lib/projects-api'
 import { type ScriptRunRef, startScript } from './lib/scripts-api'
 import { readCachedToolRun, readToolRunRequest, rememberToolRun } from './lib/tool-run-cache'
@@ -44,6 +49,7 @@ import {
   mergeLiveRuns,
   onLiveState,
   reconcileRuns,
+  resetRunsTransport,
   subscribeLiveRuns,
 } from './lib/transport/live-runs'
 import type { UiSettingsPatch } from './lib/ui-settings'
@@ -389,7 +395,7 @@ const activePipeline = computed<string | null>(() => {
 /** Projects next to the serve root; the selector is hidden unless there are two. */
 const projects = ref<ProjectOption[]>([])
 const currentProject = computed<string | null>(
-  () => activeProjectId() ?? projects.value.find((entry) => entry.current)?.id ?? null,
+  () => activeProjectRef.value ?? projects.value.find((entry) => entry.current)?.id ?? null,
 )
 
 /**
@@ -1273,6 +1279,8 @@ function onResized(payload: SplitpanesResizedPayload): void {
 
 /** Load precedence: URL > `mt-workspace` restore > default (§10.9 "Deep links and restore"). */
 function boot(): void {
+  // Deep link (`/mt/p/<id>/`): the header wrapper reads this before any API call goes out.
+  setActiveProject(projectFromPath(window.location.pathname))
   const restored = loadWorkspace()
   const resolved = resolveRoute({ hash: window.location.hash, restored })
   workspace.setState(resolved.state)
@@ -1390,6 +1398,44 @@ async function loadProjects(): Promise<void> {
   if (document) projects.value = document.projects
 }
 
+/**
+ * T399: a project switch keeps the same document. Stores tied to the old root are reset,
+ * document tabs are dropped (generic view tabs survive), the live transport reconnects under
+ * the new `x-mt-project` header, and every boot loader runs again.
+ */
+async function onProjectChanged(): Promise<void> {
+  pipelines.value = []
+  pipelineIds.value = undefined
+  runs.value = []
+  runIds.value = undefined
+  toolRuns.value = {}
+  lastToolRunId.value = null
+  routerCost.value = undefined
+  startedRunIds.clear()
+  const kept = state.value.tabs.filter((tab) => tab.kind === 'view')
+  workspace.setState({
+    tabs: kept.length > 0 ? kept : [viewTab('pipelines')],
+    activeId: kept[0]?.id ?? 'view:pipelines',
+  })
+  resetRunsTransport()
+  connectLive()
+  void uiStore.hydrate()
+  void loadDocuments()
+  void loadRouterCost()
+  void loadProjects()
+}
+
+watch(activeProjectRef, (next, prev) => {
+  if (next === prev) return
+  void onProjectChanged()
+})
+
+/** Back/forward (and external pushState) land here; hash-only walks never change the project. */
+function onPopState(): void {
+  const next = projectFromPath(window.location.pathname)
+  if (next !== activeProjectRef.value) setActiveProject(next)
+}
+
 async function loadRouterCost(): Promise<void> {
   let token = ''
   try {
@@ -1404,27 +1450,37 @@ async function loadRouterCost(): Promise<void> {
 let disposeDirtyGuard: (() => void) | undefined
 let unsubscribeLive: (() => void) | undefined
 
-onMounted(() => {
-  boot()
-  window.addEventListener('hashchange', onHashChange)
-  void uiStore.hydrate()
-  void loadDocuments()
-  void loadRouterCost()
-  void loadProjects()
+/** (Re)subscribe the shell to the shared transport; used at mount and after a project switch. */
+function connectLive(): void {
+  unwatchLiveRuns?.()
+  unwatchLiveState?.()
+  unsubscribeLive?.()
   unwatchLiveRuns = subscribeLiveRuns(applyLiveRuns)
   unwatchLiveState = onLiveState(() => scheduleOfflinePoll())
-  document.addEventListener('visibilitychange', onVisibilityChange)
-  scheduleOfflinePoll()
-  disposeDirtyGuard = installDirtyGuard(() => dirtyIds.value.length > 0)
   // The shell owns the one app-wide transport; the status bar only renders what it reports.
   live.value = liveState()
   unsubscribeLive = onLiveState((state) => {
     live.value = state
   })
+}
+
+onMounted(() => {
+  boot()
+  window.addEventListener('hashchange', onHashChange)
+  window.addEventListener('popstate', onPopState)
+  void uiStore.hydrate()
+  void loadDocuments()
+  void loadRouterCost()
+  void loadProjects()
+  connectLive()
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  scheduleOfflinePoll()
+  disposeDirtyGuard = installDirtyGuard(() => dirtyIds.value.length > 0)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('hashchange', onHashChange)
+  window.removeEventListener('popstate', onPopState)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   unwatchLiveRuns?.()
   unwatchLiveState?.()

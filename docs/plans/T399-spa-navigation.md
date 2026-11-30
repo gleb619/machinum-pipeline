@@ -15,10 +15,10 @@ Estimated: 21m11s
 
 ## Steps
 
-- [ ] Replace `navigateToProject` (`location.assign`) with `history.pushState` + project-context change + targeted refetch.
-- [ ] Make project context reactive (`x-mt-project` header source) instead of read once at boot.
-- [ ] Refetch pipelines/runs/settings/editor state on project change and prune tabs that do not exist in the new project.
-- [ ] Add Playwright coverage: switch project, back/forward, no document reload.
+- [x] Replace `navigateToProject` (`location.assign`) with `history.pushState` + project-context change + targeted refetch.
+- [x] Make project context reactive (`x-mt-project` header source) instead of read once at boot.
+- [x] Refetch pipelines/runs/settings/editor state on project change and prune tabs that do not exist in the new project.
+- [x] Add Playwright coverage: switch project, back/forward, no document reload.
 
 ## Done when
 
