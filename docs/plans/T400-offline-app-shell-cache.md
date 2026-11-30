@@ -11,7 +11,7 @@ Serve the UI resources from a versioned service-worker cache so the shell, fonts
 ## Time
 
 Planned: 1h
-Estimated: -
+Estimated: 21m42s
 
 ## Steps
 
