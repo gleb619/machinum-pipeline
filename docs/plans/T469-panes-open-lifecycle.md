@@ -20,14 +20,14 @@ Estimated: 22m30s
 
 ## Steps
 
-- [ ] S3a: `ExplainPanel`, `InspectPanel`, `RunInspectDrawer` load in `onMounted`; parents use
+- [x] S3a: `ExplainPanel`, `InspectPanel`, `RunInspectDrawer` load in `onMounted`; parents use
       `v-if`; both emit `close` instead of reacting to an `open` prop.
-- [ ] S3b: `RunDrawer` and `StatusTransportModal` expose `open(payload)`/`close()` via
+- [x] S3b: `RunDrawer` and `StatusTransportModal` expose `open(payload)`/`close()` via
       `defineExpose`; `logLevel` persists from the select's `@change`; cleanup stays in
       `onBeforeUnmount`.
-- [ ] S3c: `GraphRunDialog` resets via a per-node `:key` or `open()`; phase changes happen in the
+- [x] S3c: `GraphRunDialog` resets via a per-node `:key` or `open()`; phase changes happen in the
       run/result handlers (`emit('result')`, `emit('error')`), not in a watcher.
-- [ ] Tests: open/close/reopen each surface; node switch resets the dialog; run result and error
+- [x] Tests: open/close/reopen each surface; node switch resets the dialog; run result and error
       phases; log-level persistence.
 
 ## Done when

@@ -134,6 +134,19 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
   } as unknown as typeof ResizeObserver
 }
 
+/**
+ * `ExplainPanel` is an async chunk and since T469 it mounts only while `explainOpen` is set, so its
+ * dynamic import starts at the action under test. vite-node needs several event-loop turns to
+ * resolve one import, which a single `flushPromises` does not cover.
+ */
+async function waitForPane(wrapper: ReturnType<typeof mount>, testId: string): Promise<void> {
+  for (let turn = 0; turn < 200; turn++) {
+    await flushPromises()
+    if (wrapper.find(`[data-testid="${testId}"]`).exists()) return
+    await new Promise<void>((resolve) => setTimeout(resolve, 1))
+  }
+}
+
 beforeEach(() => {
   window.localStorage.clear()
   window.history.replaceState(null, '', '/')
@@ -528,7 +541,7 @@ describe('App shell', () => {
     await flushPromises()
 
     await wrapper.get('[data-testid="explain-button"]').trigger('click')
-    await flushPromises()
+    await waitForPane(wrapper, 'explain-panel')
     expect(wrapper.find('[data-testid="explain-panel"]').exists()).toBe(true)
 
     window.history.replaceState(null, '', '/#/p/samples/other.ts')

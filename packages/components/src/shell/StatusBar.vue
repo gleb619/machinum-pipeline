@@ -6,6 +6,7 @@ import { shortRunId } from '../workspace/routes'
 import StatusTransportModal from './StatusTransportModal.vue'
 import { ICONS, type IconName } from './icons'
 import { TIER_CLASS, TIER_GLYPH, TIER_HINT, TIER_LABEL, idleLiveState } from './transport-status'
+import type { StatusTransportModalHandle } from './types'
 
 /**
  * Studio status bar (layout.md §10.7).
@@ -32,6 +33,11 @@ const props = defineProps<{
 }>()
 
 const trigger = ref<HTMLButtonElement | null>(null)
+/**
+ * The modal owns its visibility (T469): StatusBar drives it through the exposed handle and keeps
+ * `statusOpen` only as the mirror `aria-expanded` needs.
+ */
+const statusModal = ref<StatusTransportModalHandle | null>(null)
 const statusOpen = ref(false)
 
 /** Solid playback glyphs from the shared shell set (same source as `toolbar-pause`). */
@@ -73,14 +79,18 @@ const sseHint = computed(() => `${sseLabel.value}: ${TIER_HINT[tier.value]}`)
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function toggleStatus(): void {
-  statusOpen.value = !statusOpen.value
+  if (statusOpen.value) {
+    statusModal.value?.close()
+    return
+  }
+  statusOpen.value = true
+  statusModal.value?.open()
 }
 
 /** The trigger owns the focus restore; the modal never touches the element that opened it. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-function onStatusOpenChange(open: boolean): void {
-  statusOpen.value = open
-  if (open) return
+function onStatusClose(): void {
+  statusOpen.value = false
   void nextTick(() => trigger.value?.focus())
 }
 </script>
@@ -135,11 +145,11 @@ function onStatusOpenChange(open: boolean): void {
     <span v-if="cursor" class="font-mono">Ln {{ cursor.line }}, Col {{ cursor.col }}</span>
 
     <StatusTransportModal
-      :open="statusOpen"
+      ref="statusModal"
       :live="live"
       :run-id="runId"
       :run-state="state"
-      @update:open="onStatusOpenChange"
+      @close="onStatusClose"
     />
   </footer>
 </template>

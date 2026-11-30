@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import DrawerSizeToggle from '../components/DrawerSizeToggle.vue'
 import type { InspectDocument } from '../lib/chrome-api'
 import { useDrawerSize } from '../lib/drawer-size'
@@ -11,15 +11,16 @@ import MarkdownLog from '../panes/MarkdownLog.vue'
  * `Inspect` drawer for one run: the pipeline explanation (same model as the Explain drawer) plus
  * the runtime facts of this execution.
  *
- * The explanation is fetched lazily when the drawer opens, keyed on the run's `pipelineFile`. A
- * failed fetch never blocks the drawer: the report degrades to runtime-only with a one-line
+ * Mounting **is** opening (T469): the parent renders it behind `v-if` and keys it by the run's
+ * `pipelineFile`, so the explanation is fetched in `onMounted` and a run whose document arrives
+ * (or changes pipeline) after the click remounts and fetches then. Closing emits `close`.
+ *
+ * A failed fetch never blocks the drawer: the report degrades to runtime-only with a one-line
  * notice. Everything the run recorded (steps, timings, exchanges, logs, checkpoint) is local.
  */
 const props = defineProps<{
   /** Inspect document of the active run (`null` while loading). */
   doc: InspectDocument | null
-  /** Drawer visibility. */
-  open: boolean
 }>()
 
 const emit = defineEmits<{ close: [] }>()
@@ -68,7 +69,6 @@ function close(): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (!props.open) return
   if (event.key === 'Escape') {
     event.stopPropagation()
     close()
@@ -121,22 +121,10 @@ function flashCopy(message: string): void {
   }, 1_500)
 }
 
-watch(
-  () => [props.open, props.doc?.pipelineFile] as const,
-  ([open]) => {
-    if (!open) {
-      explainSeq += 1
-      explanation.value = null
-      explanationError.value = null
-      copyMessage.value = ''
-      return
-    }
-    void loadExplanation()
-  },
-  { immediate: true },
-)
-
-onMounted(() => window.addEventListener('keydown', onKeydown))
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  void loadExplanation()
+})
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   if (copyTimer !== undefined) clearTimeout(copyTimer)
@@ -145,7 +133,6 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    v-if="open"
     data-testid="run-inspect-drawer"
     role="dialog"
     aria-modal="true"

@@ -66,7 +66,7 @@ import GraphPane from './panes/GraphPane.vue'
 import GraphRunDialog from './panes/GraphRunDialog.vue'
 import RunDrawer from './panes/RunDrawer.vue'
 import type { EditorStepArg, EditorStepPayload } from './panes/editor-run-actions'
-import type { EditorPaneHandle, GraphPaneHandle } from './panes/types'
+import type { EditorPaneHandle, GraphPaneHandle, RunDrawerHandle } from './panes/types'
 import HotkeyHost from './shell/HotkeyHost.vue'
 import PlaceholderPane from './shell/PlaceholderPane.vue'
 import Sidebar from './shell/Sidebar.vue'
@@ -445,7 +445,14 @@ const dirtyIds = computed(() => {
   return ids
 })
 
-/** Run drawer: opens after a run starts, stays out of the way for plain tab browsing. */
+/**
+ * Run drawer: opens after a run starts, stays out of the way for plain tab browsing.
+ *
+ * T469: the drawer owns its visibility and App opens it through {@link runDrawerRef}; the three
+ * refs below are the shell's mirror of that state, because the start paths branch on them (an
+ * optimistic pending open must not hide a run that was already on screen).
+ */
+const runDrawerRef = ref<RunDrawerHandle | null>(null)
 const runDrawerId = ref<string | null>(null)
 const runDrawerOpen = ref(false)
 /**
@@ -453,6 +460,22 @@ const runDrawerOpen = ref(false)
  * the drawer immediately with a skeleton keeps the click responsive and shows the run is starting.
  */
 const runDrawerPending = ref(false)
+
+/** Show the drawer for one run; `pending: true` renders the pre-id start skeleton. */
+function showRunDrawer(payload: { runId?: string | null; pending?: boolean } = {}): void {
+  runDrawerId.value = payload.runId ?? null
+  runDrawerPending.value = payload.pending === true
+  runDrawerOpen.value = true
+  runDrawerRef.value?.open({ ...payload })
+}
+
+/** Hide the drawer; the next open decides its own phase. */
+function hideRunDrawer(): void {
+  runDrawerId.value = null
+  runDrawerPending.value = false
+  runDrawerOpen.value = false
+  runDrawerRef.value?.close()
+}
 
 const editorRef = ref<EditorPaneHandle | null>(null)
 const graphRef = ref<GraphPaneHandle | null>(null)
@@ -544,15 +567,13 @@ function onEditorToast(message: string): void {
 
 /** Show the drawer skeleton before the start request resolves (replay / Run step). */
 function openRunDrawerPending(): void {
-  runDrawerPending.value = true
-  runDrawerId.value = null
-  runDrawerOpen.value = true
+  showRunDrawer({ pending: true })
 }
 
-/** A closed drawer never stays pending: the next open decides its own phase. */
-function onRunDrawerOpenChange(open: boolean): void {
-  runDrawerOpen.value = open
-  if (!open) runDrawerPending.value = false
+/** The drawer closed itself (button, backdrop, Esc): drop the mirror flags. */
+function onRunDrawerClose(): void {
+  runDrawerOpen.value = false
+  runDrawerPending.value = false
 }
 
 /**
@@ -600,9 +621,7 @@ async function startPipeline(
         source: 'run',
       })
     }
-    runDrawerPending.value = false
-    runDrawerId.value = runId
-    runDrawerOpen.value = true
+    showRunDrawer({ runId })
     // Preview tabs for the first two extras only: a process with many children must not spam
     // the strip. The drawer already follows `runIds[0]`.
     for (const id of runIds.slice(1, 3)) {
@@ -615,10 +634,9 @@ async function startPipeline(
     // Only close a drawer this path opened optimistically. A real run was on screen before the
     // attempt: put it back instead of hiding the user's drawer.
     if (runDrawerPending.value) {
-      runDrawerPending.value = false
       const restore = previous.open && previous.id !== null
-      runDrawerId.value = restore ? previous.id : null
-      runDrawerOpen.value = restore
+      if (restore) showRunDrawer({ runId: previous.id })
+      else hideRunDrawer()
     }
     notifyFailure('Run failed', failure, 'run', {
       label: 'Retry',
@@ -684,10 +702,7 @@ async function onRun(): Promise<void> {
     exportName = (await fetchInspect(target.ref)).pipelineName
   } catch {
     // Do not leave a skeleton from a failed inspect: the fallback start opens its own.
-    if (runDrawerPending.value) {
-      runDrawerPending.value = false
-      runDrawerOpen.value = false
-    }
+    if (runDrawerPending.value) hideRunDrawer()
     exportName = undefined
   }
   await startPipeline(
@@ -936,6 +951,15 @@ const runDialogNode = computed(() => {
   }
 })
 
+/**
+ * Dialog instance identity (T469): the sheet resets on mount and never watches `node`, so another
+ * editor step must swap the instance rather than mutate the form the user is looking at.
+ */
+const runDialogKey = computed(() => {
+  const state = runDialogState.value
+  return state ? `${state.declared}|${state.pipelineName ?? ''}|${state.toolName}` : ''
+})
+
 function openRunDialog(state: RunDialogState): void {
   runDialogState.value = state
   runDialogResult.value = null
@@ -1055,6 +1079,21 @@ function onToggleHints(): void {
   uiStore.set({ editor: { showHints: !showHints.value } })
 }
 
+/**
+ * Explain instance identity (T469): the drawer loads in `onMounted` and never watches its props,
+ * so switching pipeline or explain scope must swap the instance instead of mutating it.
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const explainKey = computed(() => {
+  const target = explainTarget.value
+  return `${activePipeline.value ?? ''}|${target?.pipelineName ?? ''}|${target?.stepIndex ?? ''}`
+})
+
+/** The drawer emits `close`; it owns no visibility state of its own. */
+function onExplainClose(): void {
+  explainOpen.value = false
+}
+
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onExplain(): void {
   if (!activePipeline.value) return
@@ -1120,7 +1159,7 @@ function onOpenScriptRun(id: string): void {
 }
 
 function onRunDrawerDetails(runId: string): void {
-  runDrawerOpen.value = false
+  hideRunDrawer()
   workspace.openTab(runTab(runId))
 }
 
@@ -1803,14 +1842,16 @@ onBeforeUnmount(() => {
 
     <component
       :is="ExplainPanel"
-      v-if="ExplainPanel && activePipeline"
+      v-if="explainOpen && ExplainPanel && activePipeline"
+      :key="explainKey"
       :declared="activePipeline"
       :target="explainTarget"
-      v-model:open="explainOpen"
+      @close="onExplainClose"
     />
 
     <GraphRunDialog
       v-if="runDialogOpen && runDialogNode"
+      :key="runDialogKey"
       :node="runDialogNode"
       :container="activePipeline"
       :result="runDialogResult"
@@ -1823,10 +1864,8 @@ onBeforeUnmount(() => {
     />
 
     <RunDrawer
-      :run-id="runDrawerId"
-      :pending="runDrawerPending"
-      :open="runDrawerOpen"
-      @update:open="onRunDrawerOpenChange"
+      ref="runDrawerRef"
+      @close="onRunDrawerClose"
       @open-details="onRunDrawerDetails"
     />
 

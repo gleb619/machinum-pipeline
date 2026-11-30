@@ -1,10 +1,11 @@
-import { mount } from '@vue/test-utils'
+import { type VueWrapper, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUN_LOG_LEVEL_STORAGE_KEY } from '../lib/api'
 import { type DebugSnapshot, type InspectDocument, fetchInspect } from '../lib/chrome-api'
 import { type RunDetailInfo, fetchRunInfo } from '../lib/run-detail'
 import { type LiveRun, liveTier, onLiveState, subscribeLiveRuns } from '../lib/transport/live-runs'
 import RunDrawer from './RunDrawer.vue'
+import type { RunDrawerHandle } from './types'
 
 vi.mock('../lib/chrome-api', () => ({ fetchInspect: vi.fn() }))
 vi.mock('../lib/run-detail', async (importOriginal) => {
@@ -69,8 +70,18 @@ const DEBUG: DebugSnapshot = {
   at: '2026-01-01T00:00:09.000Z',
 }
 
-function mountDrawer(open = true) {
-  return mount(RunDrawer, { props: { runId: 'abcdef12-3456', open } })
+/**
+ * The drawer owns its visibility (T469): tests drive the same `open()` handle App calls, so opening
+ * and closing go through the production path instead of a prop.
+ */
+function handle(wrapper: VueWrapper): RunDrawerHandle {
+  return wrapper.vm as unknown as RunDrawerHandle
+}
+
+function mountDrawer(payload: { runId?: string | null; pending?: boolean } = {}) {
+  const wrapper = mount(RunDrawer)
+  handle(wrapper).open({ runId: 'abcdef12-3456', ...payload })
+  return wrapper
 }
 
 beforeEach(() => {
@@ -126,28 +137,70 @@ describe('RunDrawer', () => {
     expect(wrapper.emitted('open-details')).toEqual([['abcdef12-3456']])
 
     await wrapper.get('[data-testid="run-drawer-close"]').trigger('click')
-    expect(wrapper.emitted('update:open')).toEqual([[false]])
+    expect(wrapper.emitted('close')).toHaveLength(1)
     wrapper.unmount()
   })
 
-  it('closes from the backdrop and Escape', async () => {
+  it('closes from the backdrop and from Escape', async () => {
     const wrapper = mountDrawer()
     await drain()
 
     await wrapper.get('[data-testid="run-drawer-backdrop"]').trigger('click')
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    // Closing hides the surface, so a stray Escape afterwards is a no-op.
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(wrapper.emitted('close')).toHaveLength(1)
 
-    expect(wrapper.emitted('update:open')).toEqual([[false], [false]])
+    handle(wrapper).open({ runId: 'abcdef12-3456' })
+    await drain()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(wrapper.emitted('close')).toHaveLength(2)
     wrapper.unmount()
   })
 
-  it('does not fetch while closed', async () => {
-    const wrapper = mountDrawer(false)
+  it('stays idle until it is opened, then opens, closes and reopens on demand', async () => {
+    // App keeps the drawer mounted (T469): nothing renders or fetches before `open()` is called.
+    const wrapper = mount(RunDrawer)
+    const drawer = handle(wrapper)
     await drain()
 
     expect(fetchRunInfoMock).not.toHaveBeenCalled()
     expect(fetchInspectMock).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="run-drawer"]').exists()).toBe(false)
+
+    drawer.open({ runId: 'abcdef12-3456' })
+    await drain()
+    expect(fetchRunInfoMock).toHaveBeenCalledWith('abcdef12-3456')
+    expect(wrapper.get('[data-testid="run-drawer"]').text()).toContain('demo-pipe')
+
+    drawer.close()
+    await drain()
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="run-drawer"]').exists()).toBe(false)
+
+    // Reopening the same run refetches instead of trusting the cached body.
+    fetchRunInfoMock.mockClear()
+    drawer.open({ runId: 'abcdef12-3456' })
+    await drain()
+    expect(fetchRunInfoMock).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('[data-testid="run-drawer"]').text()).toContain('demo-pipe')
+    wrapper.unmount()
+  })
+
+  it('drops the previous run when opened for another one', async () => {
+    fetchRunInfoMock
+      .mockResolvedValueOnce(run('running'))
+      .mockResolvedValueOnce({ ...run('done'), id: '99887766-0000', pipelineId: 'other-pipe' })
+    const wrapper = mountDrawer()
+    await drain()
+    expect(wrapper.get('header').text()).toContain('Run abcdef12')
+
+    handle(wrapper).open({ runId: '99887766-0000' })
+    await drain()
+
+    expect(wrapper.get('header').text()).toContain('Run 99887766')
+    expect(wrapper.get('[data-testid="run-drawer"]').text()).toContain('other-pipe')
+    expect(fetchRunInfoMock).toHaveBeenLastCalledWith('99887766-0000')
     wrapper.unmount()
   })
 
@@ -246,7 +299,7 @@ describe('RunDrawer', () => {
   })
 
   it('shows the starting skeleton when opened eagerly before a run id exists', async () => {
-    const wrapper = mount(RunDrawer, { props: { runId: null, open: true, pending: true } })
+    const wrapper = mountDrawer({ runId: null, pending: true })
     await drain()
 
     expect(wrapper.find('[data-testid="run-drawer-loading"]').exists()).toBe(true)

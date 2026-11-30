@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import DrawerSizeToggle from '../components/DrawerSizeToggle.vue'
 import { useDrawerSize } from '../lib/drawer-size'
 import {
@@ -15,12 +15,14 @@ import {
  *
  * Read-only JSON explanation for the active pipeline, rendered as a compact right-hand drawer.
  * The server builds the model with `buildExplanation`; this component never imports pipeline code.
+ *
+ * Mounting **is** opening (T469): the parent renders it behind `v-if` and keys it by `declared` +
+ * target, so the model loads in `onMounted` and switching pipeline or scope remounts instead of
+ * re-watching a prop. Closing emits `close`; the parent owns the visibility.
  */
 const props = defineProps<{
   /** `declared` of the active `pipeline:` tab. */
   declared: string
-  /** Drawer visibility; use `v-model:open`. */
-  open: boolean
   /**
    * Optional partial explanation: keep steps `1..stepIndex` of one pipeline. `null`/omitted keeps
    * the full-pipeline model. The server may clamp `stepIndex`; the rendered note prefers
@@ -30,7 +32,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  'update:open': [open: boolean]
+  close: []
 }>()
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -165,32 +167,25 @@ async function load(): Promise<void> {
 }
 
 function close(): void {
-  emit('update:open', false)
+  emit('close')
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (!props.open) return
   if (event.key === 'Escape') {
     event.stopPropagation()
     close()
   }
 }
 
-watch(
-  () => [props.open, props.declared, props.target?.pipelineName, props.target?.stepIndex] as const,
-  ([open]) => {
-    if (open) void load()
-  },
-  { immediate: true },
-)
-
-onMounted(() => window.addEventListener('keydown', onKeydown))
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  void load()
+})
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
   <div
-    v-if="open"
     data-testid="explain-panel"
     role="dialog"
     aria-modal="true"

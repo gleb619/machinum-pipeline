@@ -291,9 +291,8 @@ describe('GraphRunDialog', () => {
     expect(localStorage.getItem('mt-drawer-size:graph-run')).toBe('xl')
   })
 
-  it('opens in the form phase and resets the form when the node changes', async () => {
-    const wrapper = dialog({ name: 'translate', version: '2.1.0', args: ARGS }, false)
-    await wrapper.setProps({ open: true })
+  it('opens in the form phase; another node means a fresh instance, not a reset callback', async () => {
+    const wrapper = dialog({ name: 'translate', version: '2.1.0', args: ARGS })
 
     expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('form')
     expect(
@@ -301,12 +300,16 @@ describe('GraphRunDialog', () => {
     ).toBe('en')
 
     await wrapper.get('[data-testid="graph-run-arg-lang"]').setValue('de')
-    await wrapper.setProps({ node: { name: 'summarize', version: '1.0.0', args: ARGS } })
+    await wrapper.setProps({ open: false })
+    expect(wrapper.find('[data-testid="graph-run-dialog"]').exists()).toBe(false)
 
-    expect(wrapper.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('form')
-    expect(
-      (wrapper.get('[data-testid="graph-run-arg-lang"]').element as HTMLInputElement).value,
-    ).toBe('en')
+    // GraphPane keys the drawer by node identity (T469), so switching nodes mounts a form seeded
+    // from the new node's args instead of mutating the old one.
+    const next = dialog({ name: 'summarize', version: '1.0.0', args: ARGS })
+    expect(next.get('[data-testid="graph-run-dialog"]').attributes('data-phase')).toBe('form')
+    expect((next.get('[data-testid="graph-run-arg-lang"]').element as HTMLInputElement).value).toBe(
+      'en',
+    )
   })
 
   it('renders as a right-side drawer with a brief node/version/pipeline/args block', () => {

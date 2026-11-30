@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import DrawerSizeToggle from '../components/DrawerSizeToggle.vue'
 import { type InspectCheckpointNode, type InspectDocument, fetchInspect } from '../lib/chrome-api'
 import { useDrawerSize } from '../lib/drawer-size'
@@ -10,16 +10,17 @@ import { useDrawerSize } from '../lib/drawer-size'
  * Read-only: run state and the checkpoint tree. Dead letters and the log tail stay in the JSON
  * payload (`run-detail-inspect` renders them from the same document); this view is a stub kept
  * for the shared-layout contract.
+ *
+ * Mounting **is** opening (T469): the parent renders it behind `v-if` and keys it by `runId`, so
+ * the document loads in `onMounted` and closing only emits `close` — the parent drops the instance.
  */
 const props = defineProps<{
   /** Active run id; empty when the workspace has no `run:` tab. */
   runId: string
-  /** Drawer visibility; use `v-model:open`. */
-  open: boolean
 }>()
 
 const emit = defineEmits<{
-  'update:open': [open: boolean]
+  close: []
 }>()
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -74,32 +75,25 @@ async function load(): Promise<void> {
 }
 
 function close(): void {
-  emit('update:open', false)
+  emit('close')
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (!props.open) return
   if (event.key === 'Escape') {
     event.stopPropagation()
     close()
   }
 }
 
-watch(
-  () => [props.open, props.runId] as const,
-  ([open]) => {
-    if (open) void load()
-  },
-  { immediate: true },
-)
-
-onMounted(() => window.addEventListener('keydown', onKeydown))
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  void load()
+})
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
   <div
-    v-if="open"
     data-testid="inspect-panel"
     role="dialog"
     aria-modal="true"

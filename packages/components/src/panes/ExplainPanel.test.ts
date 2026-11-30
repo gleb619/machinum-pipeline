@@ -1,6 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { type PipelineExplanation, fetchExplanation } from '../lib/explain-api'
+import {
+  type ExplainTargetRequest,
+  type PipelineExplanation,
+  fetchExplanation,
+} from '../lib/explain-api'
 import ExplainPanel from './ExplainPanel.vue'
 
 vi.mock('../lib/explain-api', () => ({ fetchExplanation: vi.fn() }))
@@ -74,9 +78,9 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-function mountPanel(open = true) {
+function mountPanel(overrides: { declared?: string; target?: ExplainTargetRequest | null } = {}) {
   return mount(ExplainPanel, {
-    props: { declared: 'pipelines/normalization.ts', open },
+    props: { declared: 'pipelines/normalization.ts', ...overrides },
   })
 }
 
@@ -139,11 +143,19 @@ const NESTED: PipelineExplanation = {
 }
 
 describe('ExplainPanel', () => {
-  it('does not fetch or render while closed', () => {
-    const wrapper = mountPanel(false)
-    expect(wrapper.find('[data-testid="explain-panel"]').exists()).toBe(false)
-    expect(fetchMock).not.toHaveBeenCalled()
-    wrapper.unmount()
+  it('reopens as a fresh mount that loads its own model', async () => {
+    const first = mountPanel()
+    await flushPromises()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    first.unmount()
+
+    // Closing is an unmount and reopening a new instance (T469): the parent owns visibility
+    // through `v-if` and keys the panel by `declared` + target.
+    const second = mountPanel({ declared: 'pipelines/other.ts' })
+    await flushPromises()
+    expect(second.find('[data-testid="explain-panel"]').exists()).toBe(true)
+    expect(fetchMock).toHaveBeenLastCalledWith('pipelines/other.ts')
+    second.unmount()
   })
 
   it('shows a skeleton while the explanation is loading', async () => {
@@ -185,7 +197,7 @@ describe('ExplainPanel', () => {
   it('renders nested pipelines and the parallel badge', async () => {
     fetchMock.mockResolvedValue({ declared: 'pipelines/ladder.ts', explanation: NESTED })
     const wrapper = mount(ExplainPanel, {
-      props: { declared: 'pipelines/ladder.ts', open: true },
+      props: { declared: 'pipelines/ladder.ts' },
     })
     await flushPromises()
 
@@ -212,7 +224,7 @@ describe('ExplainPanel', () => {
     await wrapper.get('[data-testid="explain-close"]').trigger('click')
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
 
-    expect(wrapper.emitted('update:open')).toEqual([[false], [false]])
+    expect(wrapper.emitted('close')).toHaveLength(2)
     wrapper.unmount()
   })
 
@@ -243,7 +255,6 @@ describe('ExplainPanel', () => {
     const wrapper = mount(ExplainPanel, {
       props: {
         declared: 'pipelines/normalization.ts',
-        open: true,
         target: { pipelineName: 'normalize', stepIndex: 1 },
       },
     })
@@ -267,7 +278,6 @@ describe('ExplainPanel', () => {
     const wrapper = mount(ExplainPanel, {
       props: {
         declared: 'pipelines/normalization.ts',
-        open: true,
         target: { pipelineName: 'normalize', stepIndex: 42 },
       },
     })
@@ -281,20 +291,22 @@ describe('ExplainPanel', () => {
     wrapper.unmount()
   })
 
-  it('refetches when the explain target changes', async () => {
+  it('loads another target through a remount, not a prop watch', async () => {
     const wrapper = mountPanel()
     await flushPromises()
-    await wrapper.setProps({ target: { stepIndex: 2 } })
+    wrapper.unmount()
+
+    const scoped = mountPanel({ target: { stepIndex: 2 } })
     await flushPromises()
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(fetchMock).toHaveBeenLastCalledWith('pipelines/normalization.ts', { stepIndex: 2 })
-    wrapper.unmount()
+    scoped.unmount()
   })
 
   it('keeps the full-model request when the target is null', async () => {
     const wrapper = mount(ExplainPanel, {
-      props: { declared: 'pipelines/normalization.ts', open: true, target: null },
+      props: { declared: 'pipelines/normalization.ts', target: null },
     })
     await flushPromises()
 
@@ -316,14 +328,17 @@ describe('ExplainPanel', () => {
     wrapper.unmount()
   })
 
-  it('refetches when the drawer reopens for another pipeline', async () => {
+  it('releases the Escape listener when it is unmounted', async () => {
     const wrapper = mountPanel()
     await flushPromises()
-    await wrapper.setProps({ open: false })
-    await wrapper.setProps({ declared: 'pipelines/other.ts', open: true })
-    await flushPromises()
 
-    expect(fetchMock).toHaveBeenLastCalledWith('pipelines/other.ts')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    const closes = wrapper.emitted('close')
+    expect(closes).toHaveLength(1)
+
+    // The parent unmounts the drawer to close it (T469), so the global listener must go with it.
     wrapper.unmount()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(closes).toHaveLength(1)
   })
 })

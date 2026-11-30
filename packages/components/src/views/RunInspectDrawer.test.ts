@@ -89,7 +89,7 @@ afterEach(() => {
 
 function mountDrawer(overrides: Record<string, unknown> = {}) {
   return mount(RunInspectDrawer, {
-    props: { doc: DOC, open: true, ...overrides },
+    props: { doc: DOC, ...overrides },
   })
 }
 
@@ -143,11 +143,21 @@ describe('RunInspectDrawer', () => {
     wrapper.unmount()
   })
 
-  it('does not render when closed', async () => {
-    const wrapper = mountDrawer({ open: false })
+  it('mounting is opening: a remount renders again and loads the explanation afresh', async () => {
+    const wrapper = mountDrawer()
     await flushPromises()
-    expect(wrapper.find('[data-testid="run-inspect-drawer"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="run-inspect-drawer"]').exists()).toBe(true)
+
+    // RunDetailView keeps the drawer behind `v-if` and keys it (T469): closing is an unmount, so a
+    // reopen is a new instance that fetches its own model.
     wrapper.unmount()
+    const fetchMock = stubExplain()
+    const reopened = mountDrawer()
+    await flushPromises()
+
+    expect(reopened.find('[data-testid="run-inspect-drawer"]').exists()).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    reopened.unmount()
   })
 
   it('closes through the button, the backdrop and Escape', async () => {

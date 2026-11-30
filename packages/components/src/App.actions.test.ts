@@ -15,7 +15,6 @@ import { BUTTONS } from './lib/contract'
 import { useNotifications } from './lib/notifications'
 import EditorPane from './panes/EditorPane.vue'
 import GraphPane from './panes/GraphPane.vue'
-import RunDrawer from './panes/RunDrawer.vue'
 import { idleLiveState } from './shell/transport-status'
 
 vi.mock('./graph/api', () => ({
@@ -111,6 +110,19 @@ function activeTitle(wrapper: ReturnType<typeof mount>): string {
   return active.text().replace('×', '').replace(/\s+/g, ' ').trim()
 }
 
+/**
+ * `ExplainPanel` is an async chunk and since T469 it mounts only while `explainOpen` is set, so its
+ * dynamic import starts at the action under test. vite-node needs several event-loop turns to
+ * resolve one import, which a single `flushPromises` does not cover.
+ */
+async function waitForPane(wrapper: ReturnType<typeof mount>, testId: string): Promise<void> {
+  for (let turn = 0; turn < 200; turn++) {
+    await flushPromises()
+    if (wrapper.find(`[data-testid="${testId}"]`).exists()) return
+    await new Promise<void>((resolve) => setTimeout(resolve, 1))
+  }
+}
+
 beforeEach(() => {
   window.localStorage.clear()
   window.history.replaceState(null, '', '/')
@@ -200,7 +212,9 @@ describe('App shell actions', () => {
     // The skeleton is up while the start POST is still unresolved.
     expect(wrapper.find('[data-testid="run-drawer-loading"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="run-drawer-pending"]').text()).toContain('Starting run')
-    expect(wrapper.findComponent(RunDrawer).props('pending')).toBe(true)
+    expect(wrapper.get('[role="dialog"][aria-label="Run"]').attributes('data-phase')).toBe(
+      'pending',
+    )
 
     const firstRunId = 'dac5ffcf-20261127-blue-khec'
     const runIds = [
@@ -212,10 +226,8 @@ describe('App shell actions', () => {
     resolveStart({ runId: firstRunId, runIds, family: 'dac5ffcf' })
     await flushPromises()
 
-    const drawer = wrapper.findComponent(RunDrawer)
-    expect(drawer.props('pending')).toBe(false)
-    expect(drawer.props('runId')).toBe(firstRunId)
-    expect(drawer.props('open')).toBe(true)
+    // Opening the started run is the handle call (T469), so the drawer's own header names it.
+    expect(wrapper.get('[aria-label="Run dac5ffcf"]').attributes('data-phase')).not.toBe('pending')
     expect(wrapper.find('[data-testid="run-drawer-pending"]').exists()).toBe(false)
 
     // First two extras only: the third extra never gets a tab.
@@ -271,7 +283,9 @@ describe('App shell actions', () => {
 
       // The inspect failure falls back to the whole module instead of freezing the drawer.
       expect(vi.mocked(startRun)).toHaveBeenCalledWith('samples/demo.ts', {})
-      expect(wrapper.findComponent(RunDrawer).props('pending')).toBe(false)
+      // The drawer is open for the started run now (T469), not the eager skeleton.
+      const stillPending = wrapper.find('[data-testid="run-drawer-pending"]')
+      expect(stillPending.exists() ? stillPending.text() : '').not.toContain('Starting run')
       wrapper.unmount()
     } finally {
       globalThis.fetch = originalFetch
@@ -334,7 +348,7 @@ describe('App shell actions', () => {
       declared: 'samples/demo.ts',
       stepIndex: 2,
     })
-    await flushPromises()
+    await waitForPane(wrapper, 'explain-panel')
 
     expect(wrapper.find('[data-testid="explain-panel"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="explain-scope"]').text()).toContain('up to step 2')
@@ -359,7 +373,7 @@ describe('App shell actions', () => {
     await flushPromises()
 
     wrapper.findComponent(GraphPane).vm.$emit('explain-target', { stepIndex: 3 })
-    await flushPromises()
+    await waitForPane(wrapper, 'explain-panel')
 
     expect(wrapper.find('[data-testid="explain-panel"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="explain-scope"]').text()).toContain('up to step 3')

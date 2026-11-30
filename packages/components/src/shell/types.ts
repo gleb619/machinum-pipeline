@@ -16,3 +16,15 @@ export interface ToolbarTarget {
 
 /** Tab-strip overflow menu actions (layout.md §10.9). */
 export type TabMenuAction = 'close-others' | 'close-left' | 'close-right' | 'close-all'
+
+/**
+ * Imperative methods exposed by the transport status modal (T469). The modal owns its visibility
+ * so opening runs one path (lock the page, subscribe, fetch the active run, focus) instead of
+ * reacting to an `open` prop.
+ */
+export interface StatusTransportModalHandle {
+  /** Show the modal and load everything it reports. */
+  open(): void
+  /** Hide it, release the page lock and drop the subscription. */
+  close(): void
+}

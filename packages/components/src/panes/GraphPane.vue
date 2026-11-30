@@ -304,6 +304,15 @@ const policyOpen = ref(false)
 const runPipelineName = computed(() =>
   runDialogOpen.value ? actionPayload().pipelineName : undefined,
 )
+/**
+ * Dialog identity (T469). The run drawer resets by being remounted: moving the selection to another
+ * node changes this key, which is what the drawer's `node` watcher used to do.
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const runDialogKey = computed(() => {
+  const node = selectedNode.value
+  return [node?.name ?? '', node?.version ?? '', runPipelineName.value ?? ''].join('|')
+})
 
 const ANNOTATION_BADGE: Readonly<Record<string, string>> = {
   tool: 'border-green-300 bg-green-100 text-green-700',
@@ -1383,7 +1392,11 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
       <p v-else-if="isEmpty" class="text-gray-500">{{ TEXT.noPipelines }}</p>
     </div>
 
+    <!-- Mounting is opening (T469): the key swaps the instance when the selection moves to another
+         node, which is the form reset GraphRunDialog used to watch for. -->
     <GraphRunDialog
+      v-if="runDialogOpen"
+      :key="runDialogKey"
       :node="selectedNode"
       :pipeline-name="runPipelineName"
       :container="selectedContainer?.label ?? selectedPipelineName"

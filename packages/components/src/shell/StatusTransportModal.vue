@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import DrawerSizeToggle from '../components/DrawerSizeToggle.vue'
 import { type InspectDocument, fetchInspect } from '../lib/chrome-api'
 import { TEXT, clock, stateColor, stateLabel } from '../lib/contract'
@@ -14,20 +14,23 @@ import {
 } from '../lib/transport/live-runs'
 import { shortRunId } from '../workspace/routes'
 import { TIER_CLASS, TIER_GLYPH, TIER_HINT, TIER_LABEL } from './transport-status'
+import type { StatusTransportModalHandle } from './types'
 
 /**
  * Transport status modal (layout.md §10.7, T442; absorbs T402).
  *
- * Opened from the footer's `status-sse` segment. It teleports to `body` because the footer is a
- * `flex … overflow-hidden` row inside an `h-screen overflow-hidden` root: an in-place panel would
- * be clipped. Everything the ladder knows is here (tier and why, retries, next upgrade attempt,
- * cursor, last event) plus the active run's state, log tail and dead letters (T402 content).
+ * Opened from the footer's `status-sse` segment through the exposed `open()` handle (T469): the
+ * modal owns its visibility, so the page lock, the live subscription, the run fetch and the focus
+ * move all happen once in `open()` and are released in `close()`. It teleports to `body` because
+ * the footer is a `flex … overflow-hidden` row inside an `h-screen overflow-hidden` root: an
+ * in-place panel would be clipped. Everything the ladder knows is here (tier and why, retries,
+ * next upgrade attempt, cursor, last event) plus the active run's state, log tail and dead letters
+ * (T402 content).
  *
  * The manual tier buttons are overrides, not switches: after a forced tier fails `failureThreshold`
  * times the ladder downgrades on its own again.
  */
 const props = defineProps<{
-  open: boolean
   /** Live transport snapshot; the shell owns the subscription. */
   live: LiveState
   /** Active run tab's id (`statusRun`), when there is one. */
@@ -37,7 +40,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  'update:open': [open: boolean]
+  close: []
 }>()
 
 const STATUS_TEXT = {
@@ -61,6 +64,8 @@ const STATUS_TEXT = {
 } as const
 
 const panel = ref<HTMLElement | null>(null)
+/** The modal owns its visibility; the footer only mirrors it for `aria-expanded`. */
+const visible = ref(false)
 /** Modal width modes (`sm`/`md`/`xl`), persisted per surface like every other drawer. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const { size, widthClass, setSize } = useDrawerSize('status-transport')
@@ -116,7 +121,25 @@ function collectFailedSteps(node: InspectDocument['checkpoint'], out: string[] =
 }
 
 function close(): void {
-  emit('update:open', false)
+  if (!visible.value) return
+  visible.value = false
+  detachLive()
+  sequence += 1
+  inspect.value = null
+  inspectError.value = null
+  inspectLoading.value = false
+  unlockPage()
+  emit('close')
+}
+
+/** Show the modal: lock the page, follow the live feed, load the active run, take the focus. */
+function open(): void {
+  if (visible.value) return
+  visible.value = true
+  lockPage()
+  attachLive()
+  void loadInspect(props.runId)
+  void nextTick(() => panel.value?.focus())
 }
 
 /**
@@ -153,7 +176,7 @@ function focusables(): HTMLElement[] {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (!props.open) return
+  if (!visible.value) return
   if (event.key === 'Escape') {
     event.stopPropagation()
     close()
@@ -189,7 +212,7 @@ function onNetworkChange(): void {
 
 /** Navigating changes the active run, so the modal closes instead of showing a stale one. */
 function onHashChange(): void {
-  if (props.open) close()
+  if (visible.value) close()
 }
 
 async function loadInspect(runId: string | undefined): Promise<void> {
@@ -205,10 +228,10 @@ async function loadInspect(runId: string | undefined): Promise<void> {
   inspectError.value = null
   try {
     const doc = await fetchInspect(id)
-    if (seq !== sequence || !props.open) return
+    if (seq !== sequence || !visible.value) return
     inspect.value = doc
   } catch (error) {
-    if (seq !== sequence || !props.open) return
+    if (seq !== sequence || !visible.value) return
     inspectError.value = error instanceof Error ? error.message : 'inspect failed'
   } finally {
     if (seq === sequence) inspectLoading.value = false
@@ -220,7 +243,7 @@ function attachLive(): void {
   liveRev = null
   unwatchLive = subscribeLiveRuns((runs: LiveRun[]) => {
     const id = props.runId?.trim()
-    if (!props.open || !id) return
+    if (!visible.value || !id) return
     const entry = runs.find((run) => run.id === id)
     if (!entry || entry.rev === liveRev) return
     liveRev = entry.rev
@@ -256,26 +279,7 @@ async function copyLastError(): Promise<void> {
   }, 1500)
 }
 
-watch(
-  () => [props.open, props.runId] as const,
-  ([open, runId], previous) => {
-    if (!open) {
-      detachLive()
-      sequence += 1
-      inspect.value = null
-      inspectError.value = null
-      inspectLoading.value = false
-      unlockPage()
-      return
-    }
-    if (previous?.[0] && previous[1] === runId) return
-    lockPage()
-    attachLive()
-    void loadInspect(runId)
-    void nextTick(() => panel.value?.focus())
-  },
-  { immediate: true },
-)
+defineExpose<StatusTransportModalHandle>({ open, close })
 
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
@@ -298,7 +302,7 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <div
-      v-if="open"
+      v-if="visible"
       class="fixed inset-0 z-50 flex items-end justify-center p-3 sm:items-center"
       data-testid="status-sse-modal-root"
     >

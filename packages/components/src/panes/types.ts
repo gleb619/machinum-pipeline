@@ -111,3 +111,17 @@ export interface GraphPaneHandle {
   /** Refetch the graph for the current `declared` pipeline. */
   reload(): Promise<void>
 }
+
+/**
+ * Imperative methods exposed by the run drawer (T469). The drawer owns its visibility: App calls
+ * `open()` with the run to show instead of flipping an `open` prop the drawer would have to watch.
+ */
+export interface RunDrawerHandle {
+  /**
+   * Show the drawer for `runId`. `pending: true` renders the start skeleton (no run id yet); a
+   * `runId` other than the one on screen resets the body before refetching.
+   */
+  open(payload?: { runId?: string | null; pending?: boolean }): void
+  /** Hide the drawer, stop the poll fallback and drop the live subscription. */
+  close(): void
+}

@@ -1673,6 +1673,13 @@ onBeforeUnmount(() => {
       </aside>
     </div>
 
-    <RunInspectDrawer :doc="doc" :open="inspectOpen" @close="inspectOpen = false" />
+    <!-- Mounting is opening (T469): the drawer fetches its explanation in `onMounted`, and the key
+         swaps the instance when the run document arrives or names another pipeline file. -->
+    <RunInspectDrawer
+      v-if="inspectOpen"
+      :key="`${runId}|${doc?.pipelineFile ?? ''}`"
+      :doc="doc"
+      @close="inspectOpen = false"
+    />
   </div>
 </template>

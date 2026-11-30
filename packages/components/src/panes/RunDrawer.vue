@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import DrawerSizeToggle from '../components/DrawerSizeToggle.vue'
 import ExchangeContextView from '../components/ExchangeContextView.vue'
 import { RUN_LOG_LEVELS, type RunLogLevel, readRunLogLevel, writeRunLogLevel } from '../lib/api'
@@ -14,25 +14,22 @@ import {
   fetchRunInfo,
 } from '../lib/run-detail'
 import { type LiveRun, liveTier, onLiveState, subscribeLiveRuns } from '../lib/transport/live-runs'
+import type { RunDrawerHandle } from './types'
 
 /** Timer fallback cadence while the transport is `offline` and the run is pending or running. */
 const POLL_MS = 1_000
 
-const props = withDefaults(
-  defineProps<{
-    runId: string | null
-    open: boolean
-    /**
-     * An eager open: `startRun` has been dispatched but no run id exists yet. Renders the waiting
-     * skeleton instead of an empty body so the click feels immediate.
-     */
-    pending?: boolean
-  }>(),
-  { pending: false },
-)
+/**
+ * The drawer owns its visibility (T469): App calls the exposed `open()` with the run to show, so
+ * nothing reacts to an `open`/`runId` prop. `pending` is the eager open — `startRun` is in flight
+ * and no run id exists yet, so the body renders the waiting skeleton.
+ */
+const visible = ref(false)
+const runId = ref<string | null>(null)
+const pending = ref(false)
 
 const emit = defineEmits<{
-  'update:open': [open: boolean]
+  close: []
   'open-details': [runId: string]
 }>()
 
@@ -63,7 +60,7 @@ let unwatchState: (() => void) | undefined
 let liveRev: string | null = null
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const heading = computed(() => (props.runId ? `Run ${shortId(props.runId)}` : 'Run'))
+const heading = computed(() => (runId.value ? `Run ${shortId(runId.value)}` : 'Run'))
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const elapsed = computed(() =>
   run.value?.startedAt ? formatElapsed(run.value.startedAt, checkedAt.value ?? Date.now()) : '—',
@@ -83,7 +80,7 @@ const logCount = computed<number | null>(
 const pausedSides = computed(() => (debug.value ? debugSides(debug.value) : {}))
 /** Nothing to render yet: an eager open or the first summary fetch still in flight. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const showSkeleton = computed(() => props.pending || (loading.value && run.value === null))
+const showSkeleton = computed(() => pending.value || (loading.value && run.value === null))
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const pausedStepName = computed(() => {
   // `step` is a name on legacy snapshots and a `{ stepId, name, index, type }` record on new ones.
@@ -152,14 +149,42 @@ async function copyError(): Promise<void> {
 }
 
 function close(): void {
+  if (!visible.value) return
+  visible.value = false
+  pending.value = false
   stopPolling()
   detachLive()
-  emit('update:open', false)
+  emit('close')
 }
+
+/**
+ * Show one run. A new `runId` drops the previous body (the old run stays reachable through its
+ * tab); `pending: true` keeps the skeleton until the start request names the run.
+ */
+function open(payload: { runId?: string | null; pending?: boolean } = {}): void {
+  const nextRunId = payload.runId ?? null
+  const previousRunId = runId.value
+  stopPolling()
+  detachLive()
+  sequence += 1
+  runId.value = nextRunId
+  pending.value = payload.pending === true
+  if (previousRunId !== nextRunId || run.value?.id !== nextRunId) {
+    run.value = null
+    inspect.value = null
+    checkedAt.value = null
+    error.value = null
+  }
+  visible.value = true
+  attachLive()
+  void load()
+}
+
+defineExpose<RunDrawerHandle>({ open, close })
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function openDetails(): void {
-  if (props.runId) emit('open-details', props.runId)
+  if (runId.value) emit('open-details', runId.value)
 }
 
 function stopPolling(): void {
@@ -175,16 +200,16 @@ function schedule(): void {
   stopPolling()
   // Live snapshots drive the drawer above `offline`; the timer exists only as the last resort.
   if (liveTier() !== 'offline') return
-  if (!props.open || !isLive(run.value?.state)) return
+  if (!visible.value || !isLive(run.value?.state)) return
   timer = setTimeout(() => void load(), POLL_MS)
 }
 
 /** One pushed snapshot: refetch only when this run's files changed since the last refetch. */
 function onLiveRuns(next: LiveRun[]): void {
-  if (!props.open) return
-  const runId = props.runId?.trim()
-  if (!runId) return
-  const entry = next.find((row) => row.id === runId)
+  if (!visible.value) return
+  const id = runId.value?.trim()
+  if (!id) return
+  const entry = next.find((row) => row.id === id)
   if (entry === undefined || entry.rev === liveRev) return
   liveRev = entry.rev
   void load()
@@ -206,10 +231,10 @@ function detachLive(): void {
   liveRev = null
 }
 
-async function loadInspect(runId: string, seq: number): Promise<void> {
+async function loadInspect(id: string, seq: number): Promise<void> {
   try {
-    const doc = await fetchInspect(runId)
-    if (seq !== sequence || !props.open) return
+    const doc = await fetchInspect(id)
+    if (seq !== sequence || !visible.value) return
     inspect.value = doc
   } catch {
     // The summary remains useful when the inspect endpoint is unavailable.
@@ -217,16 +242,16 @@ async function loadInspect(runId: string, seq: number): Promise<void> {
 }
 
 async function load(): Promise<void> {
-  const runId = props.runId?.trim()
-  if (!props.open || !runId) return
+  const id = runId.value?.trim()
+  if (!visible.value || !id) return
 
   const seq = ++sequence
   loading.value = run.value === null
   let shouldPoll = false
 
   try {
-    const info = await fetchRunInfo(runId)
-    if (seq !== sequence || !props.open) return
+    const info = await fetchRunInfo(id)
+    if (seq !== sequence || !visible.value) return
     run.value = info
     checkedAt.value = Date.now()
     error.value = null
@@ -234,10 +259,10 @@ async function load(): Promise<void> {
     // Also refetch when the run settles: a replay-to-step run pauses, and its debug snapshot
     // only exists after that, so the drawer must not wait for a reopen to show it.
     if (!shouldPoll || info.checkpoint === undefined || info.logTail === undefined) {
-      void loadInspect(runId, seq)
+      void loadInspect(id, seq)
     }
   } catch (err) {
-    if (seq !== sequence || !props.open) return
+    if (seq !== sequence || !visible.value) return
     error.value = err instanceof Error ? err.message : 'Failed to load run'
   } finally {
     if (seq === sequence) {
@@ -249,33 +274,18 @@ async function load(): Promise<void> {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (!props.open) return
+  if (!visible.value) return
   if (event.key === 'Escape') {
     event.stopPropagation()
     close()
   }
 }
 
-watch(logLevel, (value) => writeRunLogLevel(value === '' ? null : value))
-
-watch(
-  () => [props.open, props.runId] as const,
-  ([open, runId], previous) => {
-    stopPolling()
-    detachLive()
-    sequence += 1
-    if (!open) return
-    if (previous === undefined || runId !== previous[1] || run.value?.id !== runId) {
-      run.value = null
-      inspect.value = null
-      checkedAt.value = null
-      error.value = null
-    }
-    attachLive()
-    void load()
-  },
-  { immediate: true },
-)
+/** Sticky preference: the select's change is the only writer, so no watcher mirrors it (T459). */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function persistLogLevel(): void {
+  writeRunLogLevel(logLevel.value === '' ? null : logLevel.value)
+}
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => {
@@ -287,7 +297,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="open">
+  <div v-if="visible">
     <div
       data-testid="run-drawer-backdrop"
       class="fixed inset-0 z-30 bg-gray-900/20"
@@ -475,6 +485,7 @@ onBeforeUnmount(() => {
               v-model="logLevel"
               data-testid="run-drawer-log-level"
               class="rounded border border-gray-300 bg-white px-1.5 py-0.5 text-[11px] text-gray-800 focus:border-gray-400 focus:outline-none"
+              @change="persistLogLevel"
             >
               <option value="">Default</option>
               <option v-for="level in RUN_LOG_LEVELS" :key="level" :value="level">

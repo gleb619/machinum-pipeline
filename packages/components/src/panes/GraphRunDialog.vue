@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import DrawerSizeToggle from '../components/DrawerSizeToggle.vue'
 import type { GraphToolArg } from '../graph/api'
 import type { ToolRunResult } from '../lib/api'
@@ -67,8 +67,12 @@ const editor = ref<InstanceType<typeof JsonInputEditor> | null>(null)
 /**
  * `form` collects the input, `waiting` holds the drawer open while the graph invokes the tool,
  * `result` shows the summary plus the inline `ToolRunView`.
+ *
+ * Derived, not watched (T469): `runStarted` is the only phase state the handlers touch and the
+ * outcome comes straight off the props, so switching nodes is a remount (`:key` on the parent)
+ * rather than a reset callback.
  */
-const phase = ref<Phase>('form')
+const runStarted = ref(false)
 /** Exchange the submitted form expands to, so phase 2 can show what the tool consumed. */
 const submittedInput = ref<unknown>(undefined)
 /**
@@ -78,9 +82,32 @@ const submittedInput = ref<unknown>(undefined)
  */
 const seenResultId = ref<string | null>(null)
 const seenError = ref<string | null>(null)
-/** Phase-2 payload actually on screen; props only feed it through the watcher. */
-const shownResult = ref<ToolRunResult | null>(null)
-const shownError = ref<string | null>(null)
+
+/** True when the supplied result was produced by the selected node's own tool. */
+const resultMatchesNode = computed(() => {
+  const result = props.result
+  if (!result) return false
+  return !props.node || result.toolName === props.node.name
+})
+/** The parent's outcome, gated on this drawer having asked for it (and not dismissed it). */
+const incomingResult = computed<ToolRunResult | null>(() => {
+  const result = props.result
+  if (!result || result.id === seenResultId.value) return null
+  return runStarted.value || resultMatchesNode.value ? result : null
+})
+/** A failure only belongs to the run this drawer started; a stale one must not greet a fresh form. */
+const shownError = computed<string | null>(() => {
+  const error = props.error
+  if (!error || error === seenError.value) return null
+  return runStarted.value || incomingResult.value !== null ? error : null
+})
+/** An error replaces the summary rather than stacking below it. */
+const shownResult = computed(() => (shownError.value === null ? incomingResult.value : null))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const phase = computed<Phase>(() => {
+  if (shownResult.value !== null || shownError.value !== null) return 'result'
+  return runStarted.value ? 'waiting' : 'form'
+})
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const argCountLabel = computed(() => {
@@ -119,11 +146,11 @@ function reset(): void {
 function dismissPrevious(): void {
   seenResultId.value = props.result?.id ?? null
   seenError.value = props.error ?? null
-  shownResult.value = null
-  shownError.value = null
 }
 
+/** Closing drops the pending state; the outcome itself stays dismissed once seen. */
 function close(): void {
+  runStarted.value = false
   emit('update:open', false)
 }
 
@@ -223,14 +250,14 @@ function submit(): void {
   if (args.value.length > 0) {
     dismissPrevious()
     submittedInput.value = exchangeFromArgs(values.value)
-    phase.value = 'waiting'
+    runStarted.value = true
     emit('run', { args: { ...values.value } })
     return
   }
   if (!editor.value?.validate()) return
   dismissPrevious()
   submittedInput.value = parseJson(json.value)
-  phase.value = 'waiting'
+  runStarted.value = true
   emit('run', { json: json.value })
 }
 
@@ -247,7 +274,7 @@ function parseJson(text: string): unknown {
 function again(): void {
   dismissPrevious()
   submittedInput.value = undefined
-  phase.value = 'form'
+  runStarted.value = false
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -258,65 +285,11 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
-const nodeKey = computed(() =>
-  [props.node?.name ?? '', props.node?.version ?? '', props.pipelineName ?? ''].join('|'),
-)
-/** True when the supplied result was produced by the selected node's own tool. */
-const resultMatchesNode = computed(() => {
-  const result = props.result
-  if (!result) return false
-  return !props.node || result.toolName === props.node.name
-})
-
-watch(
-  nodeKey,
-  () => {
-    reset()
-    phase.value = 'form'
-  },
-  { immediate: true },
-)
-
-watch(
-  () => [props.open, props.result ?? null, props.error ?? null] as const,
-  ([open, result, error]) => {
-    if (!open) return
-    const resultId = result?.id ?? null
-    if (
-      result &&
-      resultId !== seenResultId.value &&
-      (phase.value === 'waiting' || resultMatchesNode.value)
-    ) {
-      shownResult.value = result
-      shownError.value = null
-      phase.value = 'result'
-      return
-    }
-    // A failure is only shown for the run this drawer started: a stale error from another
-    // node must never greet a fresh form.
-    if (
-      error &&
-      error !== seenError.value &&
-      (phase.value === 'waiting' || phase.value === 'result')
-    ) {
-      shownError.value = error
-      shownResult.value = null
-      phase.value = 'result'
-    }
-  },
-  { immediate: true },
-)
-
-watch(
-  () => props.open,
-  (open) => {
-    if (!open) return
-    if (props.result || props.error) return
-    shownResult.value = null
-    shownError.value = null
-    phase.value = 'form'
-  },
-)
+/**
+ * The form seeds itself during setup. Selecting another node remounts the drawer through the
+ * parent's `:key`, which is the reset (T469) — no watcher mirrors `node`/`open`/`result` here.
+ */
+reset()
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))

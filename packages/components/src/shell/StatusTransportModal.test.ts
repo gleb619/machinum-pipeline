@@ -1,9 +1,10 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { type VueWrapper, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type InspectDocument, fetchInspect } from '../lib/chrome-api'
 import type { LiveState } from '../lib/transport/live'
 import { forceLiveTier, retryLiveTransport, subscribeLiveRuns } from '../lib/transport/live-runs'
 import StatusTransportModal from './StatusTransportModal.vue'
+import type { StatusTransportModalHandle } from './types'
 
 vi.mock('../lib/transport/live-runs', () => ({
   subscribeLiveRuns: vi.fn(() => () => {}),
@@ -23,6 +24,8 @@ const fetchInspectMock = vi.mocked(fetchInspect)
 const subscribeMock = vi.mocked(subscribeLiveRuns)
 
 let host: HTMLElement
+/** Wrappers this file mounted; unmounted in `afterEach` so no Teleport outlives its container. */
+const mounted: VueWrapper[] = []
 
 function live(patch: Partial<LiveState> = {}): LiveState {
   return {
@@ -67,13 +70,22 @@ function text(id: string): string {
   return modal()?.querySelector(`[data-testid="${id}"]`)?.textContent?.trim() ?? ''
 }
 
-function open(props: Record<string, unknown> = {}) {
+/** The modal owns its visibility (T469): tests open it through the exposed handle. */
+function modalHandle(wrapper: VueWrapper): StatusTransportModalHandle {
+  return wrapper.vm as unknown as StatusTransportModalHandle
+}
+
+async function open(props: Record<string, unknown> = {}) {
   host = document.createElement('div')
   document.body.appendChild(host)
-  return mount(StatusTransportModal, {
-    props: { open: true, live: live(), ...props },
+  const wrapper = mount(StatusTransportModal, {
+    props: { live: live(), ...props },
     attachTo: host,
   })
+  mounted.push(wrapper)
+  modalHandle(wrapper).open()
+  await flushPromises()
+  return wrapper
 }
 
 beforeEach(() => {
@@ -82,6 +94,15 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  // A still-mounted Teleport patching into a cleared body throws after the test; unmount first.
+  for (const wrapper of mounted) {
+    try {
+      wrapper.unmount()
+    } catch {
+      // The test already tore it down.
+    }
+  }
+  mounted.length = 0
   vi.clearAllMocks()
   document.documentElement.style.overflow = ''
   document.documentElement.style.paddingRight = ''
@@ -90,16 +111,28 @@ afterEach(() => {
 })
 
 describe('StatusTransportModal', () => {
-  it('renders nothing while closed', () => {
+  it('renders nothing until it is opened', async () => {
     host = document.createElement('div')
     document.body.appendChild(host)
-    mount(StatusTransportModal, { props: { open: false, live: live() }, attachTo: host })
+    const wrapper = mount(StatusTransportModal, {
+      props: { live: live(), runId: 'abcdef12-3456' },
+      attachTo: host,
+    })
+    mounted.push(wrapper)
+    await flushPromises()
     expect(modal()).toBeNull()
     expect(fetchInspectMock).not.toHaveBeenCalled()
+    expect(document.documentElement.style.overflow).toBe('')
+
+    modalHandle(wrapper).open()
+    await flushPromises()
+    expect(modal()).not.toBeNull()
+    expect(fetchInspectMock).toHaveBeenCalledWith('abcdef12-3456')
+    wrapper.unmount()
   })
 
-  it('locks the layout contract: teleported overlay, clamped panel, internal scroll', () => {
-    open({ runId: 'abcdef12-3456' })
+  it('locks the layout contract: teleported overlay, clamped panel, internal scroll', async () => {
+    await open({ runId: 'abcdef12-3456' })
     const root = document.querySelector('[data-testid="status-sse-modal-root"]')
     const panel = modal()
     if (panel === null || root === null) throw new Error('the dialog did not teleport to body')
@@ -123,7 +156,7 @@ describe('StatusTransportModal', () => {
   })
 
   it('cycles the width through md → xl → sm and persists it', async () => {
-    open()
+    await open()
     const panel = () => modal()
     const toggle = () => panel()?.querySelector('[data-testid="drawer-size-toggle"]')
 
@@ -146,15 +179,14 @@ describe('StatusTransportModal', () => {
     expect(panel()?.classList.contains('w-[480px]')).toBe(true)
   })
 
-  it('honours the persisted width on open', () => {
+  it('honours the persisted width on open', async () => {
     localStorage.setItem('mt-drawer-size:status-transport', 'xl')
-    open()
+    await open()
     expect(modal()?.classList.contains('w-1/2')).toBe(true)
   })
 
   it('keeps Escape, backdrop and close working with the size toggle present', async () => {
-    const wrapper = open()
-    await flushPromises()
+    const wrapper = await open()
     const panel = modal()
     const focusables = Array.from(panel?.querySelectorAll<HTMLElement>('button') ?? [])
     const toggle = panel?.querySelector('[data-testid="drawer-size-toggle"]')
@@ -162,11 +194,11 @@ describe('StatusTransportModal', () => {
     expect(focusables).toContain(toggle)
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-    expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
+    expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
-  it('reports the tier, the cursor, the retries and the last error', () => {
-    open({
+  it('reports the tier, the cursor, the retries and the last error', async () => {
+    await open({
       live: live({
         tier: 'poll',
         since: 17,
@@ -185,16 +217,16 @@ describe('StatusTransportModal', () => {
     expect(text('status-sse-modal-last-event')).not.toBe('no events yet')
   })
 
-  it('says so when the feed never delivered anything', () => {
-    open({ live: live({ tier: 'offline' }) })
+  it('says so when the feed never delivered anything', async () => {
+    await open({ live: live({ tier: 'offline' }) })
     expect(text('status-sse-modal-tier')).toContain('offline')
     expect(text('status-sse-modal-last-event')).toBe('no events yet')
     expect(text('status-sse-modal-error')).toBe('none')
     expect(text('status-sse-modal-upgrade')).toBe('not scheduled')
   })
 
-  it('forces a tier and retries through the shared transport', () => {
-    open({ live: live({ tier: 'poll' }) })
+  it('forces a tier and retries through the shared transport', async () => {
+    await open({ live: live({ tier: 'poll' }) })
     const panel = modal()
 
     panel
@@ -208,8 +240,8 @@ describe('StatusTransportModal', () => {
     expect(retryLiveTransport).toHaveBeenCalled()
   })
 
-  it('disables the force button of the tier already in use', () => {
-    open({ live: live({ tier: 'poll' }) })
+  it('disables the force button of the tier already in use', async () => {
+    await open({ live: live({ tier: 'poll' }) })
     expect(
       modal()
         ?.querySelector('[data-testid="status-sse-modal-force-poll"]')
@@ -223,7 +255,7 @@ describe('StatusTransportModal', () => {
   })
 
   it('shows the run info, the log tail and the errors of the active run', async () => {
-    open({ runId: 'abcdef12-3456', runState: 'failed' })
+    await open({ runId: 'abcdef12-3456', runState: 'failed' })
     await flushPromises()
 
     expect(fetchInspectMock).toHaveBeenCalledWith('abcdef12-3456')
@@ -236,22 +268,22 @@ describe('StatusTransportModal', () => {
 
   it('states empty logs and dead letters explicitly', async () => {
     fetchInspectMock.mockResolvedValue(doc({ logTail: [], deadLetters: [] }))
-    open({ runId: 'abcdef12-3456' })
+    await open({ runId: 'abcdef12-3456' })
     await flushPromises()
 
     expect(text('status-sse-modal-log-empty')).toBe('No log lines.')
     expect(text('status-sse-modal-dead-letters-empty')).toBe('No dead letters.')
   })
 
-  it('says so when no run tab is active', () => {
-    open()
+  it('says so when no run tab is active', async () => {
+    await open()
     expect(fetchInspectMock).not.toHaveBeenCalled()
     expect(text('status-sse-modal-run-empty')).toBe('No run selected.')
   })
 
   it('surfaces an inspect failure with a retry', async () => {
     fetchInspectMock.mockRejectedValue(new Error('Run not found'))
-    open({ runId: 'abcdef12-3456' })
+    await open({ runId: 'abcdef12-3456' })
     await flushPromises()
 
     expect(text('status-sse-modal-run-error')).toContain('Run not found')
@@ -267,7 +299,7 @@ describe('StatusTransportModal', () => {
   })
 
   it('refetches the run only when the live snapshot reports a new rev', async () => {
-    open({ runId: 'abcdef12-3456' })
+    await open({ runId: 'abcdef12-3456' })
     await flushPromises()
     expect(fetchInspectMock).toHaveBeenCalledTimes(1)
 
@@ -282,23 +314,63 @@ describe('StatusTransportModal', () => {
     expect(fetchInspectMock).toHaveBeenCalledTimes(2)
   })
 
-  it('closes on Escape, on the backdrop and on the close button', async () => {
-    const wrapper = open()
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-    expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
+  it('re-fetches when the active run tab changes', async () => {
+    const wrapper = await open({ runId: 'abcdef12-3456' })
+    await flushPromises()
+    expect(fetchInspectMock).toHaveBeenNthCalledWith(1, 'abcdef12-3456')
 
+    // Navigating closes the modal (hashchange); the next open names the new run (T469).
+    modalHandle(wrapper).close()
+    await flushPromises()
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(modal()).toBeNull()
+
+    await wrapper.setProps({ runId: 'fedcba65-4321' })
+    modalHandle(wrapper).open()
+    await flushPromises()
+
+    expect(fetchInspectMock).toHaveBeenNthCalledWith(2, 'fedcba65-4321')
+    expect(modal()).not.toBeNull()
+    wrapper.unmount()
+  })
+
+  it('stops fetching once closed', async () => {
+    const wrapper = await open({ runId: 'abcdef12-3456' })
+    modalHandle(wrapper).close()
+    await flushPromises()
+
+    const sink = subscribeMock.mock.calls[0]?.[0]
+    sink?.([{ id: 'abcdef12-3456', state: 'running', rev: 'r2' }])
+    await flushPromises()
+    expect(fetchInspectMock).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('closes on Escape, on the backdrop and on the close button', async () => {
+    const wrapper = await open()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(modal()).toBeNull()
+
+    // Reopening shows the surface again; each affordance then closes it exactly once.
+    modalHandle(wrapper).open()
+    await flushPromises()
     document
       .querySelector('[data-testid="status-sse-modal-backdrop"]')
       ?.dispatchEvent(new Event('click'))
+    expect(wrapper.emitted('close')).toHaveLength(2)
+
+    modalHandle(wrapper).open()
+    await flushPromises()
     modal()
       ?.querySelector('[data-testid="status-sse-modal-close"]')
       ?.dispatchEvent(new Event('click'))
-    expect(wrapper.emitted('update:open')).toHaveLength(3)
+    expect(wrapper.emitted('close')).toHaveLength(3)
   })
 
   it('moves focus into the dialog and keeps Tab inside it', async () => {
-    open({ live: live({ lastError: 'sse: HTTP 502' }) })
-    await flushPromises()
+    await open({ live: live({ lastError: 'sse: HTTP 502' }) })
     const panel = modal()
     expect(document.activeElement).toBe(panel)
 
@@ -315,8 +387,8 @@ describe('StatusTransportModal', () => {
     expect(document.activeElement).toBe(last)
   })
 
-  it('leaves the page scroll alone while the shell does not scroll', () => {
-    open()
+  it('leaves the page scroll alone while the shell does not scroll', async () => {
+    await open()
     expect(document.documentElement.style.overflow).toBe('')
   })
 
@@ -326,12 +398,11 @@ describe('StatusTransportModal', () => {
       get: () => 2000,
     })
     try {
-      const wrapper = open()
+      const wrapper = await open()
       expect(document.documentElement.style.overflow).toBe('hidden')
       expect(document.documentElement.style.paddingRight).not.toBe('')
 
-      wrapper.setProps({ open: false })
-      await flushPromises()
+      modalHandle(wrapper).close()
       expect(document.documentElement.style.overflow).toBe('')
       expect(document.documentElement.style.paddingRight).toBe('')
     } finally {
@@ -339,13 +410,13 @@ describe('StatusTransportModal', () => {
     }
   })
 
-  it('releases everything when it unmounts while open', () => {
+  it('releases everything when it unmounts while open', async () => {
     Object.defineProperty(document.documentElement, 'scrollHeight', {
       configurable: true,
       get: () => 2000,
     })
     try {
-      const wrapper = open({ runId: 'abcdef12-3456' })
+      const wrapper = await open({ runId: 'abcdef12-3456' })
       expect(document.documentElement.style.overflow).toBe('hidden')
       wrapper.unmount()
       expect(modal()).toBeNull()
@@ -357,9 +428,12 @@ describe('StatusTransportModal', () => {
     }
   })
 
-  it('closes when the route changes under it', () => {
-    const wrapper = open()
+  it('closes when the route changes under it', async () => {
+    const wrapper = await open()
     window.dispatchEvent(new Event('hashchange'))
-    expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
+    await flushPromises()
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(modal()).toBeNull()
+    wrapper.unmount()
   })
 })

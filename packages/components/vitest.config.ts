@@ -12,6 +12,7 @@ const happyDom = [
   'src/panes/ExplainPanel.test.ts',
   'src/panes/GraphPane*.test.ts',
   'src/panes/GraphRunDialog.test.ts',
+  'src/panes/InspectPanel.test.ts',
   'src/panes/JsonInputEditor.test.ts',
   'src/panes/MarkdownLog.test.ts',
   'src/panes/RunDrawer.test.ts',

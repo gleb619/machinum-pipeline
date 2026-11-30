@@ -2,7 +2,7 @@
   "version": 1,
   "files": {
     "packages/components/src/App.vue": {
-      "calls": 2,
+      "calls": 1,
       "imports": 1
     },
     "packages/components/src/components/NotificationHost.vue": {
@@ -17,10 +17,6 @@
       "calls": 1,
       "imports": 1
     },
-    "packages/components/src/panes/ExplainPanel.vue": {
-      "calls": 1,
-      "imports": 1
-    },
     "packages/components/src/panes/FileCodeViewer.vue": {
       "calls": 2,
       "imports": 1
@@ -29,24 +25,8 @@
       "calls": 3,
       "imports": 1
     },
-    "packages/components/src/panes/GraphRunDialog.vue": {
-      "calls": 3,
-      "imports": 1
-    },
-    "packages/components/src/panes/InspectPanel.vue": {
-      "calls": 1,
-      "imports": 1
-    },
     "packages/components/src/panes/PipelineCodeEditor.vue": {
       "calls": 3,
-      "imports": 1
-    },
-    "packages/components/src/panes/RunDrawer.vue": {
-      "calls": 2,
-      "imports": 1
-    },
-    "packages/components/src/shell/StatusTransportModal.vue": {
-      "calls": 1,
       "imports": 1
     },
     "packages/components/src/shell/TabStrip.vue": {
@@ -58,10 +38,6 @@
       "imports": 1
     },
     "packages/components/src/views/RunDetailView.vue": {
-      "calls": 1,
-      "imports": 1
-    },
-    "packages/components/src/views/RunInspectDrawer.vue": {
       "calls": 1,
       "imports": 1
     }
