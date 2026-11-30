@@ -35,3 +35,5 @@ Estimated: 22m30s
 - The five files contain no `watch(`/`watchEffect(`; their existing tests plus the new cases are
   green (`pnpm --filter=@mt/components exec vitest run src/panes src/shell` or the file list).
 <!-- provenance: row=267618eaa699 -->
+- `pnpm exec biome ci packages/components/src` passes on the touched files.
+- `pnpm --filter=@mt/components typecheck` (vue-tsc) exits 0 with the refactored files.
