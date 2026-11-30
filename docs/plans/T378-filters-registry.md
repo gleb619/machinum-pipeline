@@ -11,7 +11,7 @@ Replace the Filters stub (T378) with the `filter://` catalogue: names, parameter
 ## Time
 
 Planned: 45m
-Estimated: -
+Estimated: 12m43s
 
 ## Steps
 
