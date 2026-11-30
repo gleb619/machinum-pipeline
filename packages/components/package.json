@@ -25,6 +25,7 @@
     "@vue/test-utils": "^2.6.0",
     "autoprefixer": "^10.4.0",
     "dagre": "^0.8.5",
+    "happy-dom": "^21.0.4",
     "jsdom": "^31.0.1",
     "monaco-editor": "^0.58.0",
     "postcss": "^8.4.0",

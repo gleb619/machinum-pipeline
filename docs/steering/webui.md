@@ -276,6 +276,11 @@ Dev HMR is configured by `packages/components/vite.config.ts` through `MT_UI_HMR
 endpoint. A WS-blocking gateway logs failed `wss://…` attempts and the UI keeps working; the production
 build has no HMR client at all. See [installation/docker.md](../guiding/installation/docker.md).
 
+**Test environments.** `packages/components/vitest.config.ts` defaults to `node`; suites that mount
+components or touch DOM APIs run in `happy-dom`, and only `App.actions` (phased data-attribute flush)
+plus `lib/notifications` (clipboard-unavailable case) still use `jsdom`. New pure-logic test files get
+the node default for free — add a glob only when the suite genuinely needs DOM APIs.
+
 ## Key Files
 
 ```text
