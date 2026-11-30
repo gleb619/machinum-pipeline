@@ -16,7 +16,7 @@ S3a–c (policy §Migration S3): panels and drawers load when mounted, not when 
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 1h30m
-Estimated: -
+Estimated: 22m30s
 
 ## Steps
 
