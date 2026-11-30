@@ -30,7 +30,7 @@ the human had written the wrapped version by hand — but the human never does.
 | Builder has `.before/.after/.around`; interceptors wrap every tool invoke and are inherited by nested scopes | `core/src/dsl/builder.ts`, `engine/interceptors.ts` |
 | `git://<path>?via=<scheme>` = worktree wrapper of ONE inner scheme+path, rooted at `cwd`; result reaches the tree via ff-merge (skipped when dirty) | `core/src/engine/git-worktree-source.ts` |
 | In-place commit: target `?commit=on-close` → `autoCommit(project.root, undefined, [outputPath])`, fixed message, scope = URI path only | `core/src/engine/runner/tools.ts:469`, `engine/git.ts` |
-| Composite schemes (`registerComposite`), `@alias` expansion, `mt.json uris` | `core/src/uri/registry.ts` |
+| `@alias` expansion, `mt.json uris` | `core/src/uri/registry.ts` |
 | Engine already records per-tool timings (SQLite `.mt/metrics.db`) | `core/src/metrics*.ts` |
 | `meta.commitMessage`, git tools | `tools/src/modification/git-tools.ts` |
 | `mt init` writes `mt.json`; `mt install` runs `scripts.install`; pipelines load through `loadRunnable()` | `cli/src/commands/{init,install}.ts`, `core/src/runnable-loader.ts` |
@@ -86,7 +86,7 @@ How they meet: the interpreter runs the human's pipe through `pipe-template`. A 
   template uses this — no wrapper, only an interceptor).
 
 `git://` with `inner=` is the in-place mode: it wraps the host endpoint without relocating IO. The `slot`
-param is the only syntax a template author writes; there is no `+` composite form.
+param is the only syntax a template author writes.
 
 ```ts
 const slotPipe = definePipeline({ id: 'pipe-template' }, gitPipe)
@@ -140,8 +140,7 @@ const slotPipe = definePipeline({ id: 'pipe-template' }, gitPipe)
 Same scheme, new mode. A template hole is written `git://?slot=<name>`; `applyTemplate` fills it to
 `git://?slot=<name>&inner=<host endpoint>`, and the `git` scheme dispatches on `inner=` (no `via=`) to
 wrap the host's real endpoint **in place**. The worktree form `git://<path>?via=<scheme>` is unchanged;
-`git://?slot=<name>` alone is a definition-time placeholder that throws if it ever runs. Composite `a+b`
-syntax is not used (removed elsewhere).
+`git://?slot=<name>` alone is a definition-time placeholder that throws if it ever runs.
 
 | Piece | Behaviour |
 |---|---|
