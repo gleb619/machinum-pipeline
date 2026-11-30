@@ -212,9 +212,8 @@ export const RUN_LOG_LEVELS: readonly RunLogLevel[] = ['debug', 'info', 'warn', 
 /**
  * `localStorage` key holding the studio's sticky "next run log level".
  *
- * Local-only on purpose: writing `settings.ui` to the project's tracked `mt.json` is T445, and
- * the durable `UiSettings` store owns its whole document, so a run-level extra key would be
- * dropped on the next settings write.
+ * Local-only on purpose: the durable `UiSettings` document (`.mt/ui-settings.json`, T445) owns its
+ * whole payload, so a run-level extra key would be dropped on the next settings write.
  */
 export const RUN_LOG_LEVEL_STORAGE_KEY = 'mt-run-log-level'
 

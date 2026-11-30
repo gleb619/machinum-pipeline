@@ -65,18 +65,27 @@ changes the route keeps serving the last good graphs and revalidates in the back
 
 ## UI settings
 
-`GET /api/ui/settings` → `{ ui }` reads `mt.json -> settings.ui` through `readMtConfig`, so
-`imports` are merged. `PUT /api/ui/settings` takes `{ ui }`, validates the same field rules as the
-client schema (`components/lib/ui-settings.ts`: `mode`, clamped `split`, `sidebar.collapsed`,
-`sidebar.panel`, free-form `editor`, free-form `policies`) and deep-merges **only the supplied
-fields** into the base `mt.json` with `atomicWriteFile`. `policies` stores flow run-policy overrides
+`GET /api/ui/settings` → `{ ui }` returns the durable document: `mt.json -> settings.ui` read
+through `readMtConfig` (so `imports` are merged) as a **read-only base**, with
+`.mt/ui-settings.json` deep-merged over it. `PUT /api/ui/settings` takes `{ ui }`, validates the same
+field rules as the client schema (`components/lib/ui-settings.ts`: `mode`, clamped `split`,
+`sidebar.collapsed`, `sidebar.panel`, free-form `editor`, free-form `policies`) and deep-merges
+**only the supplied fields** into that overlay file with `atomicWriteFile`; the answer is the
+effective document (base under overlay). `policies` stores flow run-policy overrides
 as `{ global?: Policy, nodes: { [nodeId]: Policy } }` (`retry`, `onError`, `concurrency`); the graph
-details panel writes per-node entries and Settings writes `global`. Imported files are never written. A missing `mt.json` is
-created; malformed input is 400; a malformed existing file stays untouched (500).
+details panel writes per-node entries and Settings writes `global`.
+
+`mt.json` and every imported config file are never written: UI preferences belong to the machine,
+not the project, and a tracked `mt.json` rewrite dirties the repo (and reorders its keys). `.mt/` is
+gitignored at the repo root and in every sample, so the overlay never reaches git and stays out of
+the sync scope. A missing project `mt.json` is no longer created; a missing or corrupt overlay is
+treated as `{}` (the base wins), while a malformed `mt.json` still answers 500 and leaves both files
+untouched; malformed input is 400.
 
 The browser keeps `localStorage['mt-ui-settings']` as an immediate override. Precedence is
-local > server > built-in `UI_DEFAULTS`; the store writes local first and debounces the PUT by
-300 ms. Old keys `mt-sidebar`, `mt-split`, `mt-graph-visible` migrate once and are removed.
+local > overlay > `mt.json` base (with imports) > built-in `UI_DEFAULTS`; the store writes local
+first and debounces the PUT by 300 ms. Old keys `mt-sidebar`, `mt-split`, `mt-graph-visible` migrate
+once and are removed.
 
 Viewer/drawer/memory preferences ride the same document: `views: { [surface]: 'pretty'|'diff'|'raw' }`,
 `drawerSizes: { [kind]: 'sm'|'md'|'xl' }` and `memory: { keepAliveTabs (1-20), maxOpenTabs (0-100,

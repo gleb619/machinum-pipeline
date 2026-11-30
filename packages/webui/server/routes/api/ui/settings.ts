@@ -5,11 +5,15 @@ import { type H3Event, defineEventHandler, readBody, setResponseStatus } from 'h
 import { serveRootOf } from '../../../utils/sync-root.js'
 
 /**
- * `GET /api/ui/settings` → `{ ui }` (mt.json settings.ui, imports merged).
- * `PUT /api/ui/settings` ← `{ ui: {...} }`, deep-merged into the **base** mt.json atomically.
+ * `GET /api/ui/settings` → `{ ui }`: `mt.json -> settings.ui` (imports merged) as a read-only
+ * base, with the `.mt/ui-settings.json` overlay merged over it.
+ * `PUT /api/ui/settings` ← `{ ui: {...} }`, deep-merged into the overlay atomically.
+ *
+ * UI preferences belong to the machine, not the project, so `mt.json` and every imported config
+ * file are never written; `.mt/` is gitignored (repo root and each sample).
  *
  * The route mirrors the client field rules from `components/lib/ui-settings.ts`; the two lists
- * must stay in sync. Imported config files are never written.
+ * must stay in sync.
  */
 
 const MODES = ['editor', 'split', 'flow'] as const
@@ -228,17 +232,26 @@ function deepMerge(
   return out
 }
 
-async function readBaseConfig(path: string): Promise<Record<string, unknown>> {
-  let raw: string
+/** Gitignored, machine-owned durable copy of `settings.ui`, resolved under the project root. */
+function overlayPathOf(projectRoot: string): string {
+  return join(projectRoot, '.mt', 'ui-settings.json')
+}
+
+/** `mt.json -> settings.ui` with `imports` merged; a malformed file throws (500). */
+async function readBaseUi(projectRoot: string): Promise<Record<string, unknown>> {
+  const config = await readMtConfig(projectRoot)
+  const settings = isPlainObject(config.settings) ? config.settings : {}
+  return isPlainObject(settings.ui) ? settings.ui : {}
+}
+
+/** `.mt/ui-settings.json` → its `ui` object; missing, unreadable or corrupt starts from `{}`. */
+async function readOverlayUi(path: string): Promise<Record<string, unknown>> {
   try {
-    raw = await readFile(path, 'utf-8')
-  } catch (error) {
-    if ((error as { code?: string }).code === 'ENOENT') return {}
-    throw error
+    const value: unknown = JSON.parse(await readFile(path, 'utf-8'))
+    return isPlainObject(value) && isPlainObject(value.ui) ? value.ui : {}
+  } catch {
+    return {}
   }
-  const value: unknown = JSON.parse(raw)
-  if (!isPlainObject(value)) throw new Error(`Invalid mt.json at ${path}: expected an object`)
-  return value
 }
 
 function badRequest(event: H3Event, message: string) {
@@ -251,9 +264,9 @@ export default defineEventHandler(async (event) => {
   const method = event.method
 
   if (method === 'GET') {
-    const config = await readMtConfig(projectRoot)
-    const settings = isPlainObject(config.settings) ? config.settings : {}
-    return { ui: isPlainObject(settings.ui) ? settings.ui : {} }
+    const base = await readBaseUi(projectRoot)
+    const overlay = await readOverlayUi(overlayPathOf(projectRoot))
+    return { ui: deepMerge(base, overlay) }
   }
 
   if (method !== 'PUT') {
@@ -267,12 +280,12 @@ export default defineEventHandler(async (event) => {
   const parsed = parsePatch(body.ui)
   if ('error' in parsed) return badRequest(event, parsed.error)
 
-  const path = join(projectRoot, 'mt.json')
-  const base = await readBaseConfig(path)
-  const settings = isPlainObject(base.settings) ? base.settings : {}
-  const currentUi = isPlainObject(settings.ui) ? settings.ui : {}
-  const ui = deepMerge(currentUi, parsed.patch as Record<string, unknown>)
-  const next = { ...base, settings: { ...settings, ui } }
-  await atomicWriteFile(path, `${JSON.stringify(next, null, 2)}\n`)
-  return { ui }
+  // Reading the base first means a malformed mt.json is a 500 before anything is written.
+  const base = await readBaseUi(projectRoot)
+  const overlayPath = overlayPathOf(projectRoot)
+  const ui = deepMerge(await readOverlayUi(overlayPath), parsed.patch as Record<string, unknown>)
+  await atomicWriteFile(overlayPath, `${JSON.stringify({ ui }, null, 2)}\n`, {
+    createParent: true,
+  })
+  return { ui: deepMerge(base, ui) }
 })

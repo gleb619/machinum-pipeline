@@ -258,8 +258,7 @@ describe('SettingsView', () => {
   it('names where the settings live', () => {
     const wrapper = mountSettings()
     const storage = wrapper.get('[data-testid="settings-storage"]').text()
-    expect(storage).toContain('mt.json')
-    expect(storage).toContain('settings.ui')
+    expect(storage).toContain('.mt/ui-settings.json')
     expect(storage).toContain("localStorage['mt-ui-settings']")
   })
 })

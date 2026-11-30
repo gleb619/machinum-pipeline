@@ -2,9 +2,10 @@
  * Durable UI settings (layout.md §10.2, §10.6).
  *
  * One document for every shell preference:
- * `localStorage['mt-ui-settings']` is the immediate cache, `mt.json -> settings.ui` the durable
- * copy. Precedence is local > server > built-in. Writes land in local storage first and reach the
- * server through a debounced `PUT /api/ui/settings`.
+ * `localStorage['mt-ui-settings']` is the immediate cache, `.mt/ui-settings.json` (gitignored) the
+ * durable copy; `mt.json -> settings.ui` is a read-only base. Precedence is local > durable > base
+ * > built-in. Writes land in local storage first and reach the server through a debounced
+ * `PUT /api/ui/settings`.
  */
 
 import { reactive } from 'vue'

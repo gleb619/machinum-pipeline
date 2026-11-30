@@ -16,7 +16,7 @@ import { type Theme, applyTheme, readTheme } from '../theme'
 import { VIEW_NAMES, VIEW_TITLES, type ViewName } from '../workspace/routes'
 
 /**
- * Settings screen for `mt.json -> settings.ui` (layout.md §10.2).
+ * Settings screen for the shell `settings.ui` document (layout.md §10.2).
  *
  * Read-only: the shell owns the store and applies every patch. This view only renders the
  * current document and emits the smallest change it wants.
@@ -504,7 +504,8 @@ function onPolicyConcurrencyChange(event: Event): void {
 
     <div class="flex items-center justify-between gap-3">
       <p data-testid="settings-storage" class="text-[11px] text-gray-500">
-        Stored in <code class="font-mono text-gray-600">mt.json → settings.ui</code> and cached in
+        Stored in <code class="font-mono text-gray-600">.mt/ui-settings.json</code> (gitignored) and
+        cached in
         <code class="font-mono text-gray-600">localStorage['mt-ui-settings']</code>.
       </p>
       <button

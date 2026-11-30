@@ -144,9 +144,10 @@ is open-or-focus, never a second copy:
   another screen.
 - The header places the compact **Explain** button immediately before the layout group; it is disabled unless a
   `pipeline:` tab is active and toggles the right-hand explanation drawer.
-- Shell preferences live in `mt.json -> settings.ui` (`mode`, `split`, `sidebar`, `editor`) and are mirrored to
-  `localStorage['mt-ui-settings']`. Precedence: local > server > built-in. The old `mt-sidebar`, `mt-split` and
-  `mt-graph-visible` keys migrate once and are removed.
+- Shell preferences are durable in `.mt/ui-settings.json` (gitignored; `mt.json -> settings.ui` is a
+  read-only base) (`mode`, `split`, `sidebar`, `editor`) and are mirrored to
+  `localStorage['mt-ui-settings']`. Precedence: local > overlay > `mt.json` base > built-in. The old
+  `mt-sidebar`, `mt-split` and `mt-graph-visible` keys migrate once and are removed.
 - The Explain drawer is a right-hand overlay for the active `pipeline:` tab, fed by
   `GET /api/pipelines/explain?declared=`. It renders the pure explanation model (per-pipeline steps,
   descriptions, cardinality, retry/onError, warnings); it never imports pipeline code.

@@ -24,7 +24,7 @@ Two read-only routes feed the UI pipeline viewer. Both take one query parameter,
   no run directory. Each module version is imported once per request process and explained with a
   shared `ExplainContext`, so a ladder DAG's reused stages are explained once.
   The on-disk cache fingerprint hashes only graph-relevant config (`uris`, `filters`, `defaults`,
-  `settings` minus `settings.ui`); Studio layout writes to `mt.json` no longer invalidate it.
+  `settings` minus `settings.ui`); Studio layout writes go to `.mt/ui-settings.json`, never `mt.json`.
 - `GET /api/pipelines/source?declared=…` → `{ declared, path, text }`. Raw file text, no import, no
   execution; never cached, so the editor sees the current bytes.
 - `GET /api/pipelines/explain?declared=…` → `{ declared, explanation }`. The pure

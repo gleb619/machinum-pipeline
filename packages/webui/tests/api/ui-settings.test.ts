@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -43,8 +44,12 @@ function put(handle: BackendHandle, body: unknown): Promise<Response> {
   })
 }
 
-async function readConfig(root: string): Promise<Record<string, unknown>> {
-  return JSON.parse(await readFile(join(root, 'mt.json'), 'utf-8')) as Record<string, unknown>
+function overlayPath(root: string): string {
+  return join(root, '.mt', 'ui-settings.json')
+}
+
+async function readOverlay(root: string): Promise<{ ui?: unknown }> {
+  return JSON.parse(await readFile(overlayPath(root), 'utf-8')) as { ui?: unknown }
 }
 
 describe('GET /api/ui/settings', () => {
@@ -71,17 +76,44 @@ describe('GET /api/ui/settings', () => {
     const response = await fetch(`${handle.url}/api/ui/settings`)
     expect(await response.json()).toEqual({ ui: {} })
   })
+
+  it('merges the .mt/ui-settings.json overlay over the mt.json base', async () => {
+    const { handle } = await startProject({
+      'mt.json': JSON.stringify({
+        settings: { ui: { mode: 'editor', split: 30, views: { tool: 'raw' } } },
+      }),
+      '.mt/ui-settings.json': JSON.stringify({ ui: { mode: 'flow' } }),
+    })
+
+    const response = await fetch(`${handle.url}/api/ui/settings`)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      ui: { mode: 'flow', split: 30, views: { tool: 'raw' } },
+    })
+  })
+
+  it('treats a corrupt overlay as absent', async () => {
+    const { handle } = await startProject({
+      'mt.json': JSON.stringify({ settings: { ui: { mode: 'editor' } } }),
+      '.mt/ui-settings.json': 'not json',
+    })
+
+    const response = await fetch(`${handle.url}/api/ui/settings`)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ui: { mode: 'editor' } })
+  })
 })
 
 describe('PUT /api/ui/settings', () => {
-  it('deep-merges only the supplied fields into the base mt.json', async () => {
+  it('deep-merges only the supplied fields into the overlay and leaves mt.json byte-identical', async () => {
+    const mtJson = JSON.stringify({
+      imports: ['./imported.json'],
+      settings: { ui: { mode: 'editor', split: 30 }, theme: 'dark' },
+      pipelines: ['pipelines/one.ts'],
+    })
     const imported = JSON.stringify({ settings: { ui: { mode: 'flow' } } })
     const { root, handle } = await startProject({
-      'mt.json': JSON.stringify({
-        imports: ['./imported.json'],
-        settings: { ui: { mode: 'editor', split: 30 }, theme: 'dark' },
-        pipelines: ['pipelines/one.ts'],
-      }),
+      'mt.json': mtJson,
       'imported.json': imported,
       'pipelines/one.ts': 'export default {}\n',
     })
@@ -90,32 +122,44 @@ describe('PUT /api/ui/settings', () => {
       ui: { mode: 'split', sidebar: { collapsed: true, panel: 'pipelines' } },
     })
     expect(response.status).toBe(200)
+    // The overlay wins over both mt.json and its imports, so the answer and the next GET agree.
     const expected = {
       mode: 'split',
       split: 30,
       sidebar: { collapsed: true, panel: 'pipelines' },
     }
     expect(await response.json()).toEqual({ ui: expected })
-
-    const base = await readConfig(root)
-    expect(base.settings).toEqual({ ui: expected, theme: 'dark' })
-    expect(base.pipelines).toEqual(['pipelines/one.ts'])
+    expect(await readFile(join(root, 'mt.json'), 'utf-8')).toBe(mtJson)
     expect(await readFile(join(root, 'imported.json'), 'utf-8')).toBe(imported)
+    expect(await readOverlay(root)).toEqual({
+      ui: { mode: 'split', sidebar: { collapsed: true, panel: 'pipelines' } },
+    })
 
     const get = await fetch(`${handle.url}/api/ui/settings`)
-    // The imported file still wins for `mode`: GET sees the merged config, the write only touched
-    // the base file, so the durable and the effective value disagree until the import is updated.
-    expect(await get.json()).toEqual({ ui: { mode: 'flow', split: 30, sidebar: expected.sidebar } })
+    expect(await get.json()).toEqual({ ui: expected })
   })
 
-  it('creates mt.json when the project has none', async () => {
+  it('never writes mt.json, not even when the project has none', async () => {
     const { root, handle } = await startProject({})
     await rm(join(root, 'mt.json'), { force: true })
 
     const response = await put(handle, { ui: { mode: 'flow' } })
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ ui: { mode: 'flow' } })
-    expect(await readConfig(root)).toEqual({ settings: { ui: { mode: 'flow' } } })
+    expect(existsSync(join(root, 'mt.json'))).toBe(false)
+    expect(await readOverlay(root)).toEqual({ ui: { mode: 'flow' } })
+  })
+
+  it('rewrites a corrupt overlay from the patch instead of failing', async () => {
+    const { root, handle } = await startProject({
+      'mt.json': JSON.stringify({ settings: { ui: { split: 40 } } }),
+      '.mt/ui-settings.json': 'not json',
+    })
+
+    const response = await put(handle, { ui: { mode: 'flow' } })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ui: { mode: 'flow', split: 40 } })
+    expect(await readOverlay(root)).toEqual({ ui: { mode: 'flow' } })
   })
 
   it('clamps the split and rejects malformed fields with 400', async () => {
@@ -151,7 +195,8 @@ describe('PUT /api/ui/settings', () => {
   })
 
   it('persists view modes, drawer sizes and memory under one document', async () => {
-    const { root, handle } = await startProject({ 'mt.json': JSON.stringify({}) })
+    const mtJson = JSON.stringify({})
+    const { root, handle } = await startProject({ 'mt.json': mtJson })
 
     const first = await put(handle, {
       ui: {
@@ -180,7 +225,8 @@ describe('PUT /api/ui/settings', () => {
       memory: { keepAliveTabs: 4, maxOpenTabs: 30, pauseBackground: false },
     }
     expect(await second.json()).toEqual({ ui: merged })
-    expect((await readConfig(root)).settings).toEqual({ ui: merged })
+    expect(await readOverlay(root)).toEqual({ ui: merged })
+    expect(await readFile(join(root, 'mt.json'), 'utf-8')).toBe(mtJson)
 
     const get = await fetch(`${handle.url}/api/ui/settings`)
     expect(await get.json()).toEqual({ ui: merged })
@@ -201,7 +247,7 @@ describe('PUT /api/ui/settings', () => {
     expect(await unlimited.json()).toEqual({
       ui: { memory: { keepAliveTabs: 1, maxOpenTabs: 0 } },
     })
-    expect((await readConfig(root)).settings).toEqual({
+    expect(await readOverlay(root)).toEqual({
       ui: { memory: { keepAliveTabs: 1, maxOpenTabs: 0 } },
     })
   })
@@ -213,5 +259,6 @@ describe('PUT /api/ui/settings', () => {
     const response = await put(handle, { ui: { mode: 'flow' } })
     expect(response.status).toBe(500)
     expect(await readFile(join(root, 'mt.json'), 'utf-8')).toBe('{ not json')
+    expect(existsSync(overlayPath(root))).toBe(false)
   })
 })
