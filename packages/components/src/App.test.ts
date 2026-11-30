@@ -21,6 +21,51 @@ vi.mock('./graph/api', () => ({
   }),
 }))
 
+const editorHandleMocks = vi.hoisted(() => ({
+  revealLine: vi.fn(),
+  focus: vi.fn(),
+  format: vi.fn(),
+  find: vi.fn(),
+  nextMarker: vi.fn(),
+}))
+
+// The panes fetch through `fetchSource` (webui endpoint), not `lib/api`.
+vi.mock('./panes/source', () => ({
+  fetchSource: vi.fn().mockResolvedValue({
+    declared: 'samples/demo.ts',
+    path: '/p/samples/demo.ts',
+    text: 'definePipeline()',
+  }),
+}))
+
+// Monaco never enters jsdom: a stub exposes the imperative handle EditorPane delegates to.
+vi.mock('./panes/PipelineCodeEditor.vue', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    __esModule: true,
+    default: defineComponent({
+      name: 'PipelineCodeEditor',
+      props: {
+        value: { type: String, required: true },
+        theme: { type: String, required: true },
+        dirty: { type: Boolean, default: false },
+        lenses: { type: Array, default: () => [] },
+      },
+      emits: ['update:value', 'change', 'save', 'markers', 'cursor', 'lens-action'],
+      setup(props, { expose }) {
+        expose({
+          revealLine: editorHandleMocks.revealLine,
+          focus: editorHandleMocks.focus,
+          format: editorHandleMocks.format,
+          find: editorHandleMocks.find,
+          nextMarker: editorHandleMocks.nextMarker,
+        })
+        return () => h('div', { 'data-testid': 'editor-code' }, props.value)
+      },
+    }),
+  }
+})
+
 vi.mock('./lib/api', () => ({
   RUN_LOG_LEVELS: ['debug', 'info', 'warn', 'error', 'silent'],
   readRunLogLevel: vi.fn().mockReturnValue(null),
@@ -592,6 +637,83 @@ describe('App shell', () => {
 
     expect(activeTitle(wrapper)).toBe('demo.ts')
     expect(window.location.hash).toBe('#/p/samples/demo.ts')
+    wrapper.unmount()
+  })
+})
+
+describe('pipeline tab panes (T266 wiring)', () => {
+  async function mountSplitPipeline() {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    window.localStorage.setItem('mt-ui-settings', JSON.stringify({ mode: 'split' }))
+    const wrapper = mount(App)
+    // EditorPane debounces its first source load by 500 ms (SOURCE_DEBOUNCE_MS).
+    await vi.advanceTimersByTimeAsync(500)
+    await flushPromises()
+    return wrapper
+  }
+
+  it('mounts EditorPane and GraphPane with the tab declared on a pipeline tab', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = await mountSplitPipeline()
+
+      const editor = wrapper.findComponent(EditorPane)
+      const graph = wrapper.findComponent(GraphPane)
+      expect(editor.exists()).toBe(true)
+      expect(graph.exists()).toBe(true)
+      expect(editor.props('declared')).toBe('samples/demo.ts')
+      expect(graph.props('declared')).toBe('samples/demo.ts')
+      // The async editor resolved: the pane is past its loading skeleton.
+      expect(wrapper.findComponent({ name: 'PipelineCodeEditor' }).exists()).toBe(true)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reveals the editor line when the graph pane emits select-step', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = await mountSplitPipeline()
+
+      editorHandleMocks.revealLine.mockClear()
+      wrapper.findComponent(GraphPane).vm.$emit('select-step', { line: 7 })
+      await flushPromises()
+
+      expect(editorHandleMocks.revealLine).toHaveBeenCalledWith(7)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('mounts the old view without panes for a view tab', async () => {
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.find('button[aria-label="Router"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findComponent(EditorPane).exists()).toBe(false)
+    expect(wrapper.findComponent(GraphPane).exists()).toBe(false)
+    expect(wrapper.find('[data-testid="main-pane"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="router-view"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('renders the run-not-found empty state for an unknown run tab', async () => {
+    window.localStorage.setItem(
+      'mt-workspace',
+      JSON.stringify({ tabs: ['run:deadbeef-dead'], activeId: 'run:deadbeef-dead' }),
+    )
+    const wrapper = mount(App)
+    await flushPromises()
+
+    const empty = wrapper.get('[data-testid="run-not-found"]')
+    expect(empty.text()).toContain('Run not found')
+    expect(empty.text()).toContain('deadbeef-dead')
+    expect(wrapper.findComponent(EditorPane).exists()).toBe(false)
+    expect(wrapper.findComponent(GraphPane).exists()).toBe(false)
     wrapper.unmount()
   })
 })
