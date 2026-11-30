@@ -11,7 +11,7 @@ Replace the Tools sidebar stub (T376) with a registry built from the tool catalo
 ## Time
 
 Planned: 45m
-Estimated: -
+Estimated: 17m12s
 
 ## Steps
 
