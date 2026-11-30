@@ -1,7 +1,16 @@
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 
+import {
+  type ViteManifest,
+  cacheVersion,
+  collectPrecache,
+  renderServiceWorker,
+} from './src/lib/sw-build'
 import { resolveHmrConfig, stripViteClientScript } from './src/lib/vite-hmr-config'
 
 /**
@@ -30,10 +39,67 @@ const noHmrClient: Plugin = {
   },
 }
 
+const packageRoot = fileURLToPath(new URL('.', import.meta.url))
+
+/** Relative POSIX paths of every file under `dir`, sorted for a deterministic build hash. */
+function walk(dir: string, root = dir): string[] {
+  const files: string[] = []
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) files.push(...walk(path, root))
+    else files.push(relative(root, path).split(sep).join('/'))
+  }
+  return files.sort()
+}
+
+/**
+ * Generate `dist/sw.js` after the bundle is written (T400). The precache list comes from Vite's
+ * build manifest plus the emitted `assets/` directory, so the entry JS/CSS, fonts and Monaco worker
+ * chunks are all covered; the cache version is a hash of that build.
+ */
+function offlineShell(): Plugin {
+  let outDir = 'dist'
+  return {
+    name: 'mt:offline-shell',
+    apply: 'build',
+    configResolved(config) {
+      outDir = config.build.outDir
+    },
+    closeBundle() {
+      const dir = resolve(packageRoot, outDir)
+      const template = readFileSync(join(packageRoot, 'sw', 'service-worker.js'), 'utf8')
+      let manifestRaw = '{}'
+      try {
+        manifestRaw = readFileSync(join(dir, '.vite', 'manifest.json'), 'utf8')
+      } catch {
+        // The manifest is opt-in only through this config; an empty list is still a valid shell.
+      }
+      const files = walk(dir).filter((file) => !file.startsWith('.vite/') && file !== 'sw.js')
+      const manifest = JSON.parse(manifestRaw) as ViteManifest
+      const precache = collectPrecache(manifest, files)
+      const indexHtml = files.includes('index.html')
+        ? readFileSync(join(dir, 'index.html'), 'utf8')
+        : ''
+      const version = cacheVersion([manifestRaw, indexHtml, ...files])
+      writeFileSync(join(dir, 'sw.js'), renderServiceWorker(template, { version, precache }))
+    },
+  }
+}
+
 export default defineConfig(({ command }) => {
   const hmr = resolveHmrConfig(command, process.env)
   return {
-    plugins: hmr === false ? [vue(), noHmrClient] : [vue()],
+    plugins: hmr === false ? [vue(), noHmrClient, offlineShell()] : [vue(), offlineShell()],
+    build: {
+      manifest: true,
+    },
+    // Relative JS/CSS asset URLs keep one build working at `/` (binary) and `/mt/` (gateway): the
+    // Monaco `?worker` chunks and CSS fonts resolve against their chunk/stylesheet instead of a
+    // hard-coded `/assets/` root that would escape the `/mt/` service-worker scope. The HTML entry
+    // stays root-absolute, as before; the gateway prefixes it.
+    experimental: {
+      renderBuiltUrl: () => ({ relative: true }),
+    },
     server: {
       proxy: {
         '/api': 'http://localhost:3000',

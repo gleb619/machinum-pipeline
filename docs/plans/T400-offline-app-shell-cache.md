@@ -15,10 +15,10 @@ Estimated: 21m42s
 
 ## Steps
 
-- [ ] Precache `index.html`, hashed JS/CSS, fonts and Monaco worker chunks at install time using the build manifest.
-- [ ] Use a cache-first strategy for static assets and network-first with cache fallback for `/api/*` GETs.
-- [ ] Prefix every cached URL with the `/mt` base and version the cache by build hash; clean old caches on activate.
-- [ ] Test offline in Chrome DevTools and with Playwright `context.set_offline(True)`.
+- [x] Precache `index.html`, hashed JS/CSS, fonts and Monaco worker chunks at install time using the build manifest.
+- [x] Use a cache-first strategy for static assets and network-first with cache fallback for `/api/*` GETs.
+- [x] Prefix every cached URL with the `/mt` base and version the cache by build hash; clean old caches on activate.
+- [x] Test offline in Chrome (ad-hoc Playwright `context.set_offline(true)` pass) and with a node simulation of the generated worker.
 
 ## Done when
 

@@ -1,5 +1,6 @@
 import { createApp } from 'vue'
 import App from './App.vue'
+import { registerAppShell } from './lib/offline'
 import { installProjectHeader, projectFromPath, setActiveProject } from './lib/project'
 import { registerServiceWorker } from './lib/pwa'
 import '@vue-flow/core/dist/style.css'
@@ -13,6 +14,7 @@ import './shell/shell.css'
 // carries the id as a header while the fragment stays the workspace route.
 setActiveProject(projectFromPath(window.location.pathname))
 installProjectHeader()
+registerAppShell()
 
 createApp(App).mount('#app')
 // Production builds only; see lib/pwa.ts for the scope rules behind the /mt gateway.

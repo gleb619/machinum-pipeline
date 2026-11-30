@@ -150,6 +150,27 @@ async function tryRead(path: string | undefined): Promise<Buffer | null> {
   }
 }
 
+/**
+ * Cache policy for the UI shell (T400): the service worker and `index.html` may change without a
+ * new URL, so browsers must revalidate them; Vite hashes every `assets/` name, so those are
+ * immutable. `Service-Worker-Allowed` lets `/mt/sw.js` claim origin scope and cover root `/api/*`
+ * GETs when the UI is mounted behind a path prefix.
+ */
+function setUiCacheHeaders(event: H3Event, file: string): void {
+  if (file === '/sw.js') {
+    setResponseHeader(event, 'Cache-Control', 'no-cache')
+    setResponseHeader(event, 'Service-Worker-Allowed', '/')
+    return
+  }
+  if (file === '/index.html') {
+    setResponseHeader(event, 'Cache-Control', 'no-cache')
+    return
+  }
+  if (file.startsWith('/assets/')) {
+    setResponseHeader(event, 'Cache-Control', 'public, max-age=31536000, immutable')
+  }
+}
+
 function uiHandler(lookup: UiLookup) {
   return defineEventHandler(async (event: H3Event) => {
     const method = event.method
@@ -167,6 +188,7 @@ function uiHandler(lookup: UiLookup) {
     }
     if (!body) throw createError({ statusCode: 404, statusMessage: 'Not found' })
     setResponseHeader(event, 'Content-Type', MIME[extname(file)] ?? 'application/octet-stream')
+    setUiCacheHeaders(event, file)
     return method === 'HEAD' ? '' : body
   })
 }

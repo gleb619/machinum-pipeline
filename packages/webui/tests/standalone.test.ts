@@ -34,8 +34,10 @@ describe('standalone backend (h3 + node:http, no Nitro)', { timeout: 20_000 }, (
     await mkdir(join(dir, '.mt', 'runs', 'r1'), { recursive: true })
     await writeFile(join(dir, '.mt', 'runs', 'r1', 'state.json'), '{"state":"running"}')
     await writeFile(join(dir, '.mt', 'runs', 'r1', 'events.jsonl'), '{"type":"started"}\n')
-    await mkdir(join(dir, 'ui'), { recursive: true })
+    await mkdir(join(dir, 'ui', 'assets'), { recursive: true })
     await writeFile(join(dir, 'ui', 'index.html'), '<div id="app"></div>')
+    await writeFile(join(dir, 'ui', 'sw.js'), 'self.addEventListener("install", () => {})\n')
+    await writeFile(join(dir, 'ui', 'assets', 'app-abc.js'), 'export {}\n')
     process.chdir(dir)
     handle = await startBackend({ port: 0, host: '127.0.0.1', uiDir: join(dir, 'ui') })
   })
@@ -86,6 +88,19 @@ describe('standalone backend (h3 + node:http, no Nitro)', { timeout: 20_000 }, (
     expect(await (await fetch(`${handle.url}/`)).text()).toContain('id="app"')
     expect(await (await fetch(`${handle.url}/some/route`)).text()).toContain('id="app"')
     expect((await fetch(`${handle.url}/api/nope`)).status).toBe(404)
+  })
+
+  it('serves the service worker and shell with revalidation, assets as immutable', async () => {
+    const sw = await fetch(`${handle.url}/sw.js`)
+    expect(sw.headers.get('content-type')).toContain('text/javascript')
+    expect(sw.headers.get('cache-control')).toBe('no-cache')
+    expect(sw.headers.get('service-worker-allowed')).toBe('/')
+
+    const shell = await fetch(`${handle.url}/`)
+    expect(shell.headers.get('cache-control')).toBe('no-cache')
+
+    const asset = await fetch(`${handle.url}/assets/app-abc.js`)
+    expect(asset.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
   })
 
   it('shares its port with an hs:// source without losing /api/*', async () => {

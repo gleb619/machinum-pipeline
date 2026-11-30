@@ -265,11 +265,10 @@ The Vue 3 components package (`@mt/components`) is served by the standalone runt
 it through `findUiDir()` in `packages/cli/src/commands/serve.ts` (npm layout, or `MT_UI_DIR` to point at an
 explicit directory); `packages/mt/scripts/build-bin.ts` embeds the same `dist/` into the single-file binary. The installable PWA shell (manifest, icons, `offline-sw.js`, the `/mt` prefix rules) is documented in [webui/pwa.md](webui/pwa.md).
 
-Dev HMR is configured by `packages/components/vite.config.ts` through `MT_UI_HMR*` (dev-only, ignored by
-`vite build`): `MT_UI_HMR=off` disables it, `MT_UI_HMR_PATH` sets the WebSocket path (tunnelstack `/mt/`),
-`MT_UI_HMR_CLIENT_PORT` / `MT_UI_HMR_PROTOCOL` (`ws` \| `wss`) point the client at the public tunnel
-endpoint. A WS-blocking gateway logs failed `wss://…` attempts and the UI keeps working; the production
-build has no HMR client at all. See [installation/docker.md](../guiding/installation/docker.md).
+Dev HMR is configured by `packages/components/vite.config.ts` through `MT_UI_HMR*` (dev-only, ignored by `vite build`): `MT_UI_HMR=off` disables it, `MT_UI_HMR_PATH` sets the WebSocket path (tunnelstack `/mt/`), `MT_UI_HMR_CLIENT_PORT` / `MT_UI_HMR_PROTOCOL` (`ws` \| `wss`) point the client at the public tunnel endpoint.
+A WS-blocking gateway logs failed `wss://…` attempts and the UI keeps working; the production build has no HMR client at all. See [installation/docker.md](../guiding/installation/docker.md).
+
+Offline shell: [webui/offline-shell.md](webui/offline-shell.md) — generated `sw.js`, versioned cache, static/API strategies.
 
 **Test environments.** `packages/components/vitest.config.ts` defaults to `node`; suites that mount
 components or touch DOM APIs run in `happy-dom`, and only `App.actions` (phased data-attribute flush)

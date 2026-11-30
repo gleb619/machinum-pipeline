@@ -100,6 +100,31 @@ suite(suiteName, () => {
     expect(workers.length).toBeGreaterThanOrEqual(2)
   })
 
+  it('keeps worker and font asset URLs relative so /mt stays in scope', () => {
+    // Absolute `/assets/...` in a chunk or stylesheet escapes the `/mt/` service-worker scope and
+    // loads from the wrong origin path when the gateway does not rewrite JS/CSS.
+    for (const name of emittedAssets()) {
+      const code = readFileSync(join(assetsDir, name), 'utf8')
+      expect(code, name).not.toMatch(/new Worker\(\s*["']\/assets\//)
+    }
+    const styles = readdirSync(assetsDir).filter((name) => name.endsWith('.css'))
+    for (const name of styles) {
+      expect(readFileSync(join(assetsDir, name), 'utf8'), name).not.toContain('url(/assets/')
+    }
+  })
+
+  it('generates the offline service worker with the whole shell precache', () => {
+    const swPath = join(distDir, 'sw.js')
+    expect(existsSync(swPath)).toBe(true)
+    const sw = readFileSync(swPath, 'utf8')
+    expect(sw).toMatch(/const VERSION = "[0-9a-f]{12}"/)
+    expect(sw).toContain('mt-shell-')
+    for (const name of emittedAssets()) {
+      if (/(editor|ts)\.worker-.*\.js$/.test(name)) expect(sw).toContain(name)
+    }
+    expect(sw).toContain('index.html')
+  })
+
   it('keeps the editor pane chunk small and the runtime below the ceiling', () => {
     const pane = emittedAssets().find((name) => /^PipelineCodeEditor-.*\.js$/.test(name))
     expect(pane).toBeDefined()
