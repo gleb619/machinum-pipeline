@@ -11,7 +11,7 @@ When the API is down or the browser is offline, keep the shell usable: cached da
 ## Time
 
 Planned: 1h
-Estimated: -
+Estimated: 17m57s
 
 ## Steps
 
