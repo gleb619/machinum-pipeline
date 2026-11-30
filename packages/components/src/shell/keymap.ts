@@ -22,6 +22,7 @@ export type CommandId =
   | 'next-tab'
   | 'prev-tab'
   | 'close-tab'
+  | 'toggle-history'
 
 interface Binding {
   readonly code: string
@@ -47,6 +48,7 @@ const BINDINGS: readonly Binding[] = [
   { code: 'BracketRight', command: 'next-tab' },
   { code: 'BracketLeft', command: 'prev-tab' },
   { code: 'KeyW', command: 'close-tab' },
+  { code: 'KeyH', command: 'toggle-history' },
 ]
 
 /** A text field owns its keystrokes; global shortcuts must not steal `Alt+F` etc. from it. */

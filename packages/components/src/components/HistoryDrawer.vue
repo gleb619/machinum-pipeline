@@ -1,59 +1,125 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useDrawerSize } from '../lib/drawer-size'
+import {
+  type HistoryStatus,
+  type HistoryStatusAvailable,
+  fetchHistoryStatus,
+} from '../lib/history-api'
+import { onHistoryDrawerToggle } from '../lib/history-drawer-bus'
 import { ICONS } from '../shell/icons'
 import DrawerSizeToggle from './DrawerSizeToggle.vue'
+import HistoryGitPanel from './HistoryGitPanel.vue'
+import HistorySnapshotsPanel from './HistorySnapshotsPanel.vue'
 
 /**
- * Project-history entry for the navbar (layout.md §10.3).
+ * Project-history drawer (layout.md §10.3, T455) over the T452 (git) and T454 (snapshot)
+ * endpoints. No network request until the drawer first opens; the first open fetches
+ * `/api/history/status` once and picks the default tab from it. Requests are cached per drawer
+ * session (tabs do not refetch when revisited); closing the drawer aborts in-flight requests.
  *
- * Stub shell for T452 (git-backed history) and T454 (`.history` snapshot fallback). The trigger
- * sits immediately left of the notification bell and opens a right drawer with two tabs; both
- * bodies are placeholders that name the task which fills them (T455 is the drawer UI itself).
- *
- * No network calls: the drawer only renders the stub copy, so it is safe to open offline and in
- * a project that is neither a git repo nor has snapshots yet.
+ * Servers without the endpoints answer 404, which the client maps to an "unavailable" result:
+ * the drawer then shows a single empty panel naming the reason instead of failing.
  */
 
 type HistoryTab = 'git' | 'snapshots'
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const props = defineProps<{
+  /** Active pipeline tab's declared path; `null` falls back to whole-project history. */
+  declared?: string | null
+}>()
+
 const open = ref(false)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const { size, widthClass, setSize } = useDrawerSize('history')
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const tab = ref<HistoryTab>('git')
+const status = ref<HistoryStatus | null>(null)
+const statusError = ref<string | null>(null)
+const loadingStatus = ref(false)
+
+const visited = ref<Record<HistoryTab, boolean>>({ git: false, snapshots: false })
+const controller = shallowRef<AbortController | null>(null)
+/** Never-aborting fallback; panels only render while a session controller exists. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const fallback = new AbortController()
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const TABS: ReadonlyArray<{ id: HistoryTab; label: string; task: string; note: string }> = [
-  {
-    id: 'git',
-    label: 'Git',
-    task: 'T452',
-    note: 'Commits, per-file diffs and branches read from the project repository (read-only).',
-  },
-  {
-    id: 'snapshots',
-    label: 'Snapshots',
-    task: 'T454',
-    note: 'Content-addressed copies of files written through mt, for projects without git.',
-  },
-]
+const gitStatus = computed<HistoryStatusAvailable | null>(() =>
+  status.value?.available && status.value.mode === 'git' ? status.value : null,
+)
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
+const snapshotsAvailable = computed(
+  () => status.value?.available === true && status.value.mode !== 'off',
+)
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const emptyReason = computed(() => {
+  const current = status.value
+  if (!current) return null
+  if (!current.available) return current.hint ?? current.reason
+  if (current.mode === 'off') return 'Project history is disabled (MT_HISTORY=off).'
+  return null
+})
+
+async function loadStatus(): Promise<void> {
+  const ctrl = new AbortController()
+  controller.value = ctrl
+  loadingStatus.value = true
+  statusError.value = null
+  try {
+    const result = await fetchHistoryStatus(ctrl.signal)
+    status.value = result
+    const git = result.available && result.mode === 'git'
+    tab.value = git ? 'git' : 'snapshots'
+    visited.value = { git, snapshots: !git }
+  } catch (cause) {
+    if (ctrl.signal.aborted) return
+    statusError.value = cause instanceof Error ? cause.message : String(cause)
+  } finally {
+    loadingStatus.value = false
+  }
+}
+
 function toggle(): void {
   open.value = !open.value
+  if (open.value) {
+    if (!status.value && !loadingStatus.value) void loadStatus()
+  } else {
+    close()
+  }
 }
 
 function close(): void {
   open.value = false
+  controller.value?.abort()
+  controller.value = null
+  status.value = null
+  statusError.value = null
+  visited.value = { git: false, snapshots: false }
+}
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function selectTab(next: HistoryTab): void {
+  tab.value = next
+  visited.value = { ...visited.value, [next]: true }
 }
 
 function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape' && open.value) close()
 }
 
-onMounted(() => document.addEventListener('keydown', onKeydown))
-onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
+let unsubscribe: (() => void) | null = null
+onMounted(() => {
+  document.addEventListener('keydown', onKeydown)
+  unsubscribe = onHistoryDrawerToggle(toggle)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onKeydown)
+  unsubscribe?.()
+  controller.value?.abort()
+})
 </script>
 
 <template>
@@ -65,8 +131,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
       :aria-expanded="open"
       aria-controls="history-drawer"
       aria-label="Project history"
-      title="Project history"
-      data-tooltip="Project history"
+      title="Project history (Alt+H)"
+      data-tooltip="Project history (Alt+H)"
       data-tooltip-align="end"
       class="relative inline-flex h-7 w-7 items-center justify-center rounded-md border border-gray-300 bg-gray-100 text-gray-600 transition-opacity hover:opacity-80"
       @click="toggle"
@@ -120,61 +186,111 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
         </header>
 
         <div
-          data-testid="history-tabs"
-          role="tablist"
-          aria-label="History source"
-          class="flex shrink-0 items-center gap-1 border-b border-gray-200 px-3 py-1.5"
+          v-if="statusError"
+          data-testid="history-error"
+          class="m-3 flex items-center justify-between gap-2 rounded border border-red-300 bg-red-50 px-2 py-1.5 text-[11px] text-red-700"
         >
+          <span>{{ statusError }}</span>
           <button
-            v-for="entry in TABS"
-            :key="entry.id"
             type="button"
-            role="tab"
-            :id="`history-tab-${entry.id}`"
-            :data-testid="`history-tab-${entry.id}`"
-            :aria-selected="tab === entry.id"
-            :aria-controls="`history-panel-${entry.id}`"
-            class="rounded px-2 py-1 text-[11px] font-medium transition-colors"
-            :class="
-              tab === entry.id
-                ? 'bg-white text-gray-900 shadow-sm ring-1 ring-gray-300'
-                : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
-            "
-            @click="tab = entry.id"
+            data-testid="history-retry"
+            class="shrink-0 rounded border border-red-300 px-2 py-0.5 hover:bg-red-100"
+            @click="loadStatus"
           >
-            {{ entry.label }}
+            Retry
           </button>
         </div>
 
-        <div data-testid="history-panel" class="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+        <p v-else-if="loadingStatus || !status" class="px-3 py-3 text-[11px] text-gray-500">
+          Loading history status...
+        </p>
+
+        <div
+          v-else-if="emptyReason"
+          data-testid="history-empty"
+          class="m-3 rounded border border-dashed border-gray-300 bg-white px-3 py-3 text-xs text-gray-600"
+        >
+          {{ emptyReason }}
+        </div>
+
+        <template v-else>
           <div
-            v-for="entry in TABS"
-            v-show="tab === entry.id"
-            :key="entry.id"
-            :id="`history-panel-${entry.id}`"
-            role="tabpanel"
-            :aria-labelledby="`history-tab-${entry.id}`"
+            data-testid="history-tabs"
+            role="tablist"
+            aria-label="History source"
+            class="flex shrink-0 items-center gap-1 border-b border-gray-200 px-3 py-1.5"
           >
-            <div
-              :data-testid="`history-${entry.id}-stub`"
-              class="rounded border border-dashed border-gray-300 bg-white px-3 py-3"
+            <button
+              type="button"
+              role="tab"
+              id="history-tab-git"
+              data-testid="history-tab-git"
+              :aria-selected="tab === 'git'"
+              aria-controls="history-panel-git"
+              class="rounded px-2 py-1 text-[11px] font-medium transition-colors"
+              :class="
+                tab === 'git'
+                  ? 'bg-white text-gray-900 shadow-sm ring-1 ring-gray-300'
+                  : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
+              "
+              @click="selectTab('git')"
             >
-              <p class="text-xs text-gray-600">{{ entry.note }}</p>
-              <p class="mt-2 flex items-center gap-2 text-[11px] text-gray-500">
-                <span
-                  :data-testid="`history-${entry.id}-task`"
-                  class="rounded-full bg-gray-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-gray-600 ring-1 ring-gray-300"
-                  >Will be done in {{ entry.task }}</span
-                >
-                <span>Design only for now &mdash; no data is read.</span>
+              Git
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="history-tab-snapshots"
+              data-testid="history-tab-snapshots"
+              :aria-selected="tab === 'snapshots'"
+              aria-controls="history-panel-snapshots"
+              class="rounded px-2 py-1 text-[11px] font-medium transition-colors"
+              :class="
+                tab === 'snapshots'
+                  ? 'bg-white text-gray-900 shadow-sm ring-1 ring-gray-300'
+                  : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
+              "
+              @click="selectTab('snapshots')"
+            >
+              Snapshots
+            </button>
+          </div>
+
+          <div data-testid="history-panel" class="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+            <div v-show="tab === 'git'" id="history-panel-git" role="tabpanel" aria-labelledby="history-tab-git">
+              <HistoryGitPanel
+                v-if="visited.git && gitStatus"
+                :key="declared ?? ''"
+                :status="gitStatus"
+                :declared="declared ?? null"
+                :active="tab === 'git'"
+                :signal="controller?.signal ?? fallback.signal"
+              />
+              <p v-else-if="tab === 'git'" class="text-[11px] text-gray-500">
+                Git history is not available for this project; the Snapshots tab has the fallback
+                history.
+              </p>
+            </div>
+            <div
+              v-show="tab === 'snapshots'"
+              id="history-panel-snapshots"
+              role="tabpanel"
+              aria-labelledby="history-tab-snapshots"
+            >
+              <HistorySnapshotsPanel
+                v-if="visited.snapshots && snapshotsAvailable"
+                :key="declared ?? ''"
+                :declared="declared ?? null"
+                :head="status?.available ? (status.head ?? '') : ''"
+                :active="tab === 'snapshots'"
+                :signal="controller?.signal ?? fallback.signal"
+              />
+              <p v-else-if="tab === 'snapshots'" class="text-[11px] text-gray-500">
+                Snapshot history is not available for this project.
               </p>
             </div>
           </div>
-
-          <p data-testid="history-ui-task" class="mt-3 text-[11px] text-gray-400">
-            Drawer shell: T455.
-          </p>
-        </div>
+        </template>
       </aside>
     </div>
   </div>

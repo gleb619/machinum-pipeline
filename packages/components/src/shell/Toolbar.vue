@@ -99,6 +99,12 @@ const canStop = computed(
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const canSave = computed(() => !props.offline && props.target?.kind === 'pipeline')
 
+/** Declared path the history drawer keys its per-file history on; `null` = whole project. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const historyDeclared = computed(() =>
+  props.target?.kind === 'pipeline' ? props.target.ref : null,
+)
+
 const saveMenuOpen = ref(false)
 const saveGroup = ref<HTMLElement | null>(null)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -315,7 +321,7 @@ function hint(label: string, shortcut: string): string {
     </div>
 
     <div class="flex shrink-0 items-center gap-2">
-      <HistoryDrawer />
+      <HistoryDrawer :declared="historyDeclared" />
       <NotificationCenter />
       <AgentChatPanel />
       <div ref="saveGroup" class="relative inline-flex items-stretch">

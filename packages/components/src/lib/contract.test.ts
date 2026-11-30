@@ -95,6 +95,7 @@ describe('HOTKEYS', () => {
       nextTab: 'Alt+]',
       prevTab: 'Alt+[',
       closeTab: 'Alt+W',
+      toggleHistory: 'Alt+H',
     })
   })
 })

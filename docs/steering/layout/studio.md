@@ -86,13 +86,18 @@ Pipelines tab active, sidebar expanded, first pipeline loaded.
 | Stop | `■ Stop` | red, confirms first | `POST /api/runs/:id/stop`; checkpoints at the last finished step, keeps `.mt/runs/<id>`, run stays resumable (shipped) |
 | Auto-layout | `Auto-layout` | neutral | re-run dagre on the graph (enabled in split/flow modes) |
 | Save | `Save` + caret | neutral | write the editor buffer through `PUT /api/pipelines/source`; the caret opens the autosave menu |
-| History | clock icon (`history-button`) | neutral | opens the project history drawer: Git tab (T452, commits/diff/branches) and Snapshots tab (T454, `.history` store). Stub only until T455. |
+| History | clock icon (`history-button`) | neutral | opens the project history drawer: Git tab (commits/diff/branches from the project repo, read-only) and Snapshots tab (`.history` store for projects without git). `Alt+H` toggles it. |
 
 Labels are literal, same rule as §4. Buttons disabled (not hidden) when the state does not allow them.
 
 **Project history.** A clock icon (`data-testid="history-button"`, `aria-label="Project history"`) sits immediately left of
-the notification bell and opens the right drawer `HistoryDrawer.vue`. Both tabs are stubs that name the task which
-fills them (`T452` git, `T454` snapshots; drawer shell `T455`) and read nothing over the network.
+the notification bell and opens the right drawer `HistoryDrawer.vue` (`Alt+H` toggles, `Escape` closes, `↑`/`↓` move the
+list selection). The first open fetches `/api/history/status` and picks the default tab: **Git** (branch + ahead/behind +
+dirty badge, commit list for the active pipeline's declared path, per-commit diff for that file) in a git project,
+otherwise **Snapshots** (`.history` write events, diff against the previous event, restore with confirm + toast). Both
+tabs share the `DiffView.vue` unified-hunk renderer. Requests are cached per drawer session and aborted on close; a
+server without the `/api/history/*` endpoints (404) or with history off shows a single empty panel naming the reason —
+expected unavailability is never a toast.
 
 **Agent chat.** A chat icon (`data-testid="agent-chat-button"`) sits immediately right of the notification bell and
 opens a right drawer (`AgentChatPanel.vue`) wired to `/api/agent/*`: one session per panel, prompts streaming

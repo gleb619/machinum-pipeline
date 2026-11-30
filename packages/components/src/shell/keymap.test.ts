@@ -29,6 +29,7 @@ const CASES: ReadonlyArray<readonly [CommandId, string, boolean]> = [
   ['next-tab', 'BracketRight', false],
   ['prev-tab', 'BracketLeft', false],
   ['close-tab', 'KeyW', false],
+  ['toggle-history', 'KeyH', false],
 ]
 
 describe('commandForEvent', () => {

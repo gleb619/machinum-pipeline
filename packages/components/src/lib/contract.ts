@@ -99,6 +99,7 @@ export const HOTKEYS = {
   nextTab: 'Alt+]',
   prevTab: 'Alt+[',
   closeTab: 'Alt+W',
+  toggleHistory: 'Alt+H',
 } as const
 
 /** Literal empty/loading/error strings (layout.md §6, §10.7). Same text in both skins. */

@@ -31,6 +31,7 @@ import {
 import { fetchInspect } from './lib/chrome-api'
 import { ROUTER_TOKEN_KEY } from './lib/contract'
 import { installDirtyGuard } from './lib/dirty-guard'
+import { toggleHistoryDrawer } from './lib/history-drawer-bus'
 import { readListCache, writeListCache } from './lib/list-cache'
 import { type NotificationSeverity, useNotifications } from './lib/notifications'
 import { apiLastContactAt, isOffline, startOnlineTracking } from './lib/online'
@@ -1237,6 +1238,9 @@ function onCommand(command: CommandId): void {
       break
     case 'close-tab':
       onCloseActiveTab()
+      break
+    case 'toggle-history':
+      toggleHistoryDrawer()
       break
     default:
       // `stop` and `save` have no endpoint yet; their buttons stay disabled.
