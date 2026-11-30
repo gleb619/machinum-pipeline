@@ -122,6 +122,7 @@ describe('TEXT', () => {
       noTools: 'No tools registered.',
       loadingFilters: 'Loading filters...',
       noFilters: 'No filters registered.',
+      loadingVault: 'Loading vault inventory...',
     })
   })
 })

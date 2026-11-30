@@ -1,0 +1,171 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TEXT } from '../lib/contract'
+import { type SecretBackendInfo, type SecretsInventory, fetchSecrets } from '../lib/secrets-api'
+import VaultView from './VaultView.vue'
+
+vi.mock('../lib/secrets-api', () => ({ fetchSecrets: vi.fn() }))
+
+const fetchSecretsMock = vi.mocked(fetchSecrets)
+
+function backend(overrides: Partial<SecretBackendInfo> = {}): SecretBackendInfo {
+  return {
+    prefix: 'secrets:',
+    label: 'Encrypted secrets store',
+    description: 'Built-in AES-256-GCM store; references use secrets:<name>.',
+    enabled: true,
+    present: true,
+    location: '~/.mt/secrets.json',
+    keys: [],
+    warning: null,
+    ...overrides,
+  }
+}
+
+function inventory(backends: SecretBackendInfo[], warnings: string[] = []): SecretsInventory {
+  return { schemaVersion: 1, backends, warnings }
+}
+
+beforeEach(() => {
+  fetchSecretsMock.mockResolvedValue(inventory([backend()]))
+})
+
+afterEach(() => {
+  vi.clearAllMocks()
+})
+
+describe('VaultView', () => {
+  it('shows the loading string', () => {
+    fetchSecretsMock.mockReturnValue(new Promise<SecretsInventory>(() => {}))
+    const wrapper = mount(VaultView)
+    expect(wrapper.get('[data-testid="vault-loading"]').text()).toContain(TEXT.loadingVault)
+    wrapper.unmount()
+  })
+
+  it('shows the error with a Retry button that refetches', async () => {
+    fetchSecretsMock.mockRejectedValueOnce(new Error('HTTP 503'))
+    const wrapper = mount(VaultView)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="vault-error"]').text()).toContain('HTTP 503')
+
+    await wrapper.get('[data-testid="vault-retry"]').trigger('click')
+    await flushPromises()
+    expect(fetchSecretsMock).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-testid="vault-backend-secrets"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('renders backend cards with key names, presence and config references', async () => {
+    fetchSecretsMock.mockResolvedValue(
+      inventory([
+        backend({
+          keys: [
+            {
+              name: 'openrouter',
+              present: true,
+              references: [{ file: '.mt/vault.json', path: 'entries.openrouter.apiKey' }],
+            },
+            {
+              name: 'serve-token',
+              present: false,
+              references: [{ file: 'mt.json', path: 'serve.tokenRef' }],
+            },
+          ],
+        }),
+        backend({
+          prefix: 'vlt:',
+          label: 'vlt CLI',
+          description: 'External vlt vault; references use vlt:<name>.',
+          location: 'vlt (not found)',
+          present: false,
+          keys: [
+            {
+              name: 'vlt-key',
+              present: null,
+              references: [{ file: 'mt.json', path: 'remote.tokenRef' }],
+            },
+          ],
+        }),
+      ]),
+    )
+    const wrapper = mount(VaultView)
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="vault-count"]').text()).toBe('2 backends · 3 keys')
+    const secrets = wrapper.get('[data-testid="vault-backend-secrets"]')
+    expect(secrets.text()).toContain('Encrypted secrets store')
+    expect(secrets.text()).toContain('~/.mt/secrets.json')
+    expect(wrapper.get('[data-testid="vault-key-secrets-openrouter"]').text()).toContain(
+      'openrouter',
+    )
+    expect(wrapper.get('[data-testid="vault-key-presence-secrets-openrouter"]').text()).toBe(
+      'present',
+    )
+    expect(wrapper.get('[data-testid="vault-key-presence-secrets-serve-token"]').text()).toBe(
+      'missing',
+    )
+    expect(wrapper.get('[data-testid="vault-ref-secrets-openrouter-0"]').text()).toBe(
+      '.mt/vault.json · entries.openrouter.apiKey',
+    )
+    expect(wrapper.find('[data-testid="vault-ref-secrets-openrouter-0"] a').exists()).toBe(false)
+    expect(
+      wrapper.get('[data-testid="vault-ref-secrets-serve-token-0"] a').attributes('href'),
+    ).toBe('#/file/mt.json')
+
+    const vlt = wrapper.get('[data-testid="vault-backend-vlt"]')
+    expect(vlt.text()).toContain('vlt (not found)')
+    expect(wrapper.get('[data-testid="vault-key-presence-vlt-vlt-key"]').text()).toBe('unknown')
+    wrapper.unmount()
+  })
+
+  it('warns when an env var disables a backend', async () => {
+    fetchSecretsMock.mockResolvedValue(
+      inventory([
+        backend({
+          enabled: false,
+          present: true,
+          warning: 'Disabled by MT_SECRETS=false.',
+          keys: [{ name: 'api', present: null, references: [] }],
+        }),
+      ]),
+    )
+    const wrapper = mount(VaultView)
+    await flushPromises()
+
+    const warning = wrapper.get('[data-testid="vault-backend-warning-secrets"]')
+    expect(warning.text()).toContain('Disabled by MT_SECRETS=false.')
+    expect(wrapper.get('[data-testid="vault-backend-secrets"]').text()).toContain('disabled')
+    wrapper.unmount()
+  })
+
+  it('filters cards by key name or reference path', async () => {
+    fetchSecretsMock.mockResolvedValue(
+      inventory([
+        backend({
+          keys: [
+            { name: 'alpha', present: true, references: [] },
+            { name: 'beta', present: true, references: [] },
+          ],
+        }),
+        backend({
+          prefix: 'keepass:',
+          label: 'KeePass database',
+          description: 'KeePass .kdbx entries; references use keepass:<title|uuid>.',
+          location: '~/.mt/secrets.kdbx',
+          keys: [{ name: 'gamma', present: true, references: [] }],
+        }),
+      ]),
+    )
+    const wrapper = mount(VaultView)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="vault-search"]').setValue('beta')
+    expect(wrapper.find('[data-testid="vault-key-secrets-beta"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="vault-key-secrets-alpha"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="vault-backend-keepass"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="vault-search"]').setValue('nothing')
+    expect(wrapper.get('[data-testid="vault-no-matches"]').text()).toContain('No matching keys')
+    wrapper.unmount()
+  })
+})

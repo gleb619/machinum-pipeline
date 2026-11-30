@@ -49,6 +49,7 @@ export const REGISTRY_STUBS: Record<RegistryName, RegistryStub> = {
   },
   vault: {
     taskId: 'T379',
+    live: true,
     summary: 'Read-only secret inventory: backends, key names and presence.',
     bullets: [
       'Registered backends: vlt:, keepass: and secrets:.',

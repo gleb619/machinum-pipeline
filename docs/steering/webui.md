@@ -19,6 +19,7 @@ packages/webui/server/routes/api/
 │           ├── events.ts             # GET /api/agent/sessions/:id/events — SSE of AgentEvent
 │           └── abort.ts              # POST /api/agent/sessions/:id/abort
 ├── info.ts                           # GET /api/info — `mt info` document (secrets masked)
+├── secrets.ts                        # GET /api/secrets — read-only vault inventory (T379)
 ├── install.ts                        # POST /api/install — run mt.json scripts.install
 ├── fs/
 │   ├── tree.ts                       # GET /api/fs/tree?path= — depth-1 dir listing (T419 explorer)
@@ -131,7 +132,7 @@ Two read-only routes feed the UI pipeline viewer. Both take one query parameter,
   `compilerOptions.paths`; the client caches the payload in `localStorage` and falls back to the
   curated `MT_CORE_TYPINGS_FALLBACK` when the request fails. Editor diagnostics therefore match
   `tsc` (T447/T448).
-- `GET /api/tools` → `{ schemaVersion, tools, warnings }` (T376) and `GET /api/filters` → `{ schemaVersion, filters, warnings }` (T378) — the registry catalogues: [webui/tools-registry.md](webui/tools-registry.md) (rows, size gate), [webui/filters-registry.md](webui/filters-registry.md) (code/alias/project rows, examples).
+- `GET /api/tools` → `{ schemaVersion, tools, warnings }` (T376) and `GET /api/filters` → `{ schemaVersion, filters, warnings }` (T378) — the registry catalogues: [webui/tools-registry.md](webui/tools-registry.md) (rows, size gate), [webui/filters-registry.md](webui/filters-registry.md) (code/alias/project rows, examples). `GET /api/secrets` → `{ schemaVersion, backends, warnings }` (T379) — the read-only Vault inventory: backend enabled/present status, key names and the `mt.json`/vault paths that reference them, never values.
 
 `declared` is matched on *resolved* paths, so `pipelines/books.ts`, `./pipelines/books.ts` and the
 absolute path `GET /api/pipelines` returns all resolve to the same declaration; the response echoes

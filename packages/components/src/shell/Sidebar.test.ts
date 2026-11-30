@@ -227,6 +227,14 @@ describe('Sidebar', () => {
     expect(panel.text()).not.toContain('Tracked as T378')
   })
 
+  it('marks the vault panel live (T379)', () => {
+    const wrapper = mountSidebar({ panel: 'vault' })
+    const panel = wrapper.get('[data-testid="sidebar-vault-panel"]')
+    expect(panel.text()).toContain('Read-only secret inventory')
+    expect(panel.text()).toContain('Live on the Vault screen')
+    expect(panel.text()).not.toContain('Tracked as T379')
+  })
+
   it('renders the real waypoints panel without a stub task', async () => {
     const wrapper = mountSidebar({ panel: 'waypoints' })
     const panel = wrapper.get('[data-testid="sidebar-waypoints-panel"]')

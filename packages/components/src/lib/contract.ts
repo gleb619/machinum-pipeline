@@ -123,6 +123,7 @@ export const TEXT = {
   noTools: 'No tools registered.',
   loadingFilters: 'Loading filters...',
   noFilters: 'No filters registered.',
+  loadingVault: 'Loading vault inventory...',
 } as const
 
 /** Router token slot (layout.md §4): session storage, header only, never in the URL. */
