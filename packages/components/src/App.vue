@@ -205,6 +205,7 @@ const workspace = useWorkspace({
   canEvict: isEvictableTab,
   onChange: (next) => {
     saveWorkspace(next)
+    syncActiveTab(next)
   },
 })
 
@@ -372,29 +373,56 @@ const missingRunId = computed<string | null>(() => {
 /** One toast per stale id: re-activating the same tab must not spam the notification centre. */
 const notifiedMissingRuns = new Set<string>()
 
-watch(
-  missingRunId,
-  (runId) => {
-    if (!runId || notifiedMissingRuns.has(runId)) return
-    notifiedMissingRuns.add(runId)
-    const message = `Run ${runId} was not found in this project.`
-    showToast(message, 'warning')
-    notifications.push({
-      severity: 'warning',
-      title: 'Run not found',
-      message,
-      source: 'runs',
-      transient: true,
-    })
-  },
-  { immediate: true },
-)
-
 /** `declared` of the active `pipeline:` tab; the editor and graph panes only exist for those. */
 const activePipeline = computed<string | null>(() => {
   const id = activeTab.value?.id
   return id?.startsWith('pipeline:') ? id.slice('pipeline:'.length) : null
 })
+
+/** Pipeline the drawer last reacted to; `null` is a non-pipeline tab, like {@link activePipeline}. */
+let lastActivePipeline: string | null = null
+
+/**
+ * T468: the shell's single reaction surface for active-tab changes. `useWorkspace({ onChange })`
+ * calls it after every commit and {@link setRunIds} calls it when a run list arrives late, so the
+ * missing-run toast and the Explain drawer no longer need App-shell watchers.
+ */
+function syncActiveTab(next: WorkspaceState): void {
+  const tab = next.tabs.find((candidate) => candidate.id === next.activeId) ?? next.tabs[0]
+  const pipeline = tab?.id.startsWith('pipeline:') ? tab.id.slice('pipeline:'.length) : null
+  if (pipeline !== lastActivePipeline) {
+    lastActivePipeline = pipeline
+    explainOpen.value = false
+    explainTarget.value = null
+  }
+
+  const runId = tab?.id.startsWith('run:') ? tab.id.slice('run:'.length) : null
+  const known = runIds.value
+  if (
+    !runId ||
+    known === undefined ||
+    known.includes(runId) ||
+    startedRunIds.has(runId) ||
+    notifiedMissingRuns.has(runId)
+  )
+    return
+  notifiedMissingRuns.add(runId)
+  const message = `Run ${runId} was not found in this project.`
+  showToast(message, 'warning')
+  notifications.push({
+    severity: 'warning',
+    title: 'Run not found',
+    message,
+    source: 'runs',
+    transient: true,
+  })
+}
+
+/** Update the run id list and let the active-tab reactions see the new knowledge. */
+function setRunIds(ids: string[] | undefined): void {
+  runIds.value = ids
+  syncActiveTab(workspace.getState())
+}
 
 /** Projects next to the serve root; the selector is hidden unless there are two. */
 const projects = ref<ProjectOption[]>([])
@@ -1058,12 +1086,6 @@ function onGraphExplainTarget(payload: { stepIndex: number; pipelineName?: strin
   explainOpen.value = true
 }
 
-/** The drawer explains one pipeline; leaving its tab closes it rather than leaking a stale JSON. */
-watch(activePipeline, () => {
-  explainOpen.value = false
-  explainTarget.value = null
-})
-
 /** Drawer "Details" → open the full run tab (markdown log view). */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 /** Cap of the sidebar "recent script runs" strip; in-memory only (server keeps the truth). */
@@ -1372,7 +1394,7 @@ function applyLiveRuns(next: LiveRun[]): void {
     state: run.state,
     ...(run.started === undefined ? {} : { started: run.started }),
   }))
-  runIds.value = runs.value.map((run) => run.id)
+  setRunIds(runs.value.map((run) => run.id))
   if (next.some((run) => !known.has(run.id))) scheduleRunsRefresh()
 }
 
@@ -1386,7 +1408,7 @@ async function refreshRuns(): Promise<void> {
   const next = await listRuns()
   if (next === null) return
   runs.value = reconcileRuns(runs.value, next)
-  runIds.value = runs.value.map((run) => run.id)
+  setRunIds(runs.value.map((run) => run.id))
   scheduleOfflinePoll()
 }
 
@@ -1435,14 +1457,14 @@ async function loadDocuments(): Promise<void> {
   }
   if (runResult.status === 'fulfilled' && runResult.value) {
     runs.value = reconcileRuns(runs.value, runResult.value)
-    runIds.value = runs.value.map((run) => run.id)
+    setRunIds(runs.value.map((run) => run.id))
     writeListCache('runs', runResult.value)
     listsStaleAt.value = null
   } else if (runs.value.length === 0) {
     const cached = readListCache<RunInfo[]>('runs')
     if (cached) {
       runs.value = reconcileRuns(runs.value, cached.data)
-      runIds.value = runs.value.map((run) => run.id)
+      setRunIds(runs.value.map((run) => run.id))
       listsStaleAt.value = cached.at
     }
   }
@@ -1471,7 +1493,7 @@ async function onProjectChanged(): Promise<void> {
   pipelines.value = []
   pipelineIds.value = undefined
   runs.value = []
-  runIds.value = undefined
+  setRunIds(undefined)
   toolRuns.value = {}
   lastToolRunId.value = null
   routerCost.value = undefined

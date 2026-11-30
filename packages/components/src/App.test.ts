@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.vue'
 import { runTool, startRun } from './lib/api'
 import { BUTTONS } from './lib/contract'
+import { useNotifications } from './lib/notifications'
 import { idleLiveState } from './shell/transport-status'
 
 vi.mock('./graph/api', () => ({
@@ -491,6 +492,55 @@ describe('App shell', () => {
     await wrapper.get('button[data-testid="mode-flow"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="workspace-header-auto-layout"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('toasts once for an unknown run id and stays quiet on re-activation', async () => {
+    const notifications = useNotifications()
+    notifications.clear()
+    const missingRunId = '9384a2a3-5834-4902-a276-e8164d535a41'
+    window.history.replaceState(null, '', `/#/runs/${missingRunId}`)
+    const wrapper = mount(App)
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="toast-row"]').text()).toContain('was not found')
+    expect(wrapper.get('[data-testid="toast"]').attributes('data-severity')).toBe('warning')
+
+    // Leave and come back to the same stale run: the workspace change channel must dedupe.
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    await flushPromises()
+    window.history.replaceState(null, '', `/#/runs/${missingRunId}`)
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    await flushPromises()
+
+    const warnings = wrapper
+      .findAll('[data-testid^="notification-"]')
+      .filter((entry) => entry.text().includes('Run not found'))
+    expect(warnings).toHaveLength(1)
+    wrapper.unmount()
+    notifications.clear()
+  })
+
+  it('closes Explain when the active pipeline changes, including hash back/forward', async () => {
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="explain-button"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="explain-panel"]').exists()).toBe(true)
+
+    window.history.replaceState(null, '', '/#/p/samples/other.ts')
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="explain-panel"]').exists()).toBe(false)
+
+    // Back to the first pipeline: the drawer stays closed instead of resurrecting stale JSON.
+    window.history.replaceState(null, '', '/#/p/samples/demo.ts')
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="explain-panel"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })
