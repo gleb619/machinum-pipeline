@@ -11,7 +11,7 @@ Make the admin UI installable: web manifest, service-worker registration, standa
 ## Time
 
 Planned: 1h
-Estimated: 21m11s
+Estimated: 21m42s
 
 ## Steps
 
