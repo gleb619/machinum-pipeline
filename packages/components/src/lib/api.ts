@@ -1,4 +1,24 @@
 import { TEXT } from './contract'
+import { noteApiDown, noteApiUp } from './online'
+
+/**
+ * Offline signal (T401): any response below 500 means the API is reachable; a 5xx or a network
+ * failure marks it down so the shell shows the offline banner instead of a silent blank list.
+ */
+function trackApi(res: Response): Response {
+  if (res.status >= 500) noteApiDown()
+  else noteApiUp()
+  return res
+}
+
+async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
+  try {
+    return trackApi(init === undefined ? await fetch(input) : await fetch(input, init))
+  } catch (failure) {
+    noteApiDown()
+    throw failure
+  }
+}
 
 export interface PipelineInfo {
   path: string
@@ -93,14 +113,14 @@ export interface WaypointInfo {
 
 /** Every waypoint registered by `@mt/waypoint`; HTTP failures surface to the caller. */
 export async function listWaypoints(): Promise<WaypointInfo[]> {
-  const res = await fetch('/api/waypoints')
+  const res = await apiFetch('/api/waypoints')
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return (await res.json()) as WaypointInfo[]
 }
 
 /** Pipelines registered with the webui; HTTP failures surface to the caller. */
 export async function listPipelines(): Promise<PipelineInfo[]> {
-  const res = await fetch('/api/pipelines')
+  const res = await apiFetch('/api/pipelines')
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return (await res.json()) as PipelineInfo[]
 }
@@ -111,7 +131,7 @@ export async function listPipelines(): Promise<PipelineInfo[]> {
  */
 export async function listRuns(): Promise<RunInfo[] | null> {
   try {
-    const res = await fetch('/api/runs')
+    const res = await apiFetch('/api/runs')
     if (!res.ok) return null
     return (await res.json()) as RunInfo[]
   } catch {
@@ -151,21 +171,21 @@ async function fsError(res: Response): Promise<Error> {
 
 /** Depth-1 directory listing for the sidebar explorer; `''` lists the project root. */
 export async function fsTree(path: string): Promise<FsTreeResult> {
-  const res = await fetch(`/api/fs/tree?path=${encodeURIComponent(path)}`)
+  const res = await apiFetch(`/api/fs/tree?path=${encodeURIComponent(path)}`)
   if (!res.ok) throw await fsError(res)
   return (await res.json()) as FsTreeResult
 }
 
 /** Read-only file body for the `file:<path>` viewer tab. */
 export async function fsFile(path: string): Promise<FsFileResult> {
-  const res = await fetch(`/api/fs/file?path=${encodeURIComponent(path)}`)
+  const res = await apiFetch(`/api/fs/file?path=${encodeURIComponent(path)}`)
   if (!res.ok) throw await fsError(res)
   return (await res.json()) as FsFileResult
 }
 
 /** Atomically write one whitelisted pipeline source file. */
 export async function savePipelineSource(declared: string, text: string): Promise<PipelineSource> {
-  const res = await fetch(`/api/pipelines/source?declared=${encodeURIComponent(declared)}`, {
+  const res = await apiFetch(`/api/pipelines/source?declared=${encodeURIComponent(declared)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text }),
@@ -268,7 +288,7 @@ export async function startRun(
   // Studio-wide preference from the run drawer; explicit callers win.
   const logLevel = options.logLevel ?? readRunLogLevel()
   if (logLevel !== null) body.logLevel = logLevel
-  const res = await fetch('/api/runs/start', {
+  const res = await apiFetch('/api/runs/start', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -319,7 +339,7 @@ export async function runTool(request: ToolRunRequest): Promise<ToolRunResult> {
   } = { declared: request.declared, toolName: request.toolName, input: request.input }
   const pipelineName = request.pipelineName?.trim()
   if (pipelineName) body.pipelineName = pipelineName
-  const res = await fetch('/api/tools/run', {
+  const res = await apiFetch('/api/tools/run', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -364,7 +384,7 @@ export interface ToolRegistry {
 
 /** Tool catalogue of the served project. Failures surface to the caller like other lists. */
 export async function listTools(): Promise<ToolRegistry> {
-  const res = await fetch('/api/tools')
+  const res = await apiFetch('/api/tools')
   if (!res.ok) throw new Error(await httpError(res))
   return (await res.json()) as ToolRegistry
 }
@@ -414,13 +434,13 @@ export interface FilterRegistry {
 
 /** Filter catalogue of the served project. */
 export async function listFilters(): Promise<FilterRegistry> {
-  const res = await fetch('/api/filters')
+  const res = await apiFetch('/api/filters')
   if (!res.ok) throw new Error(await httpError(res))
   return (await res.json()) as FilterRegistry
 }
 
 async function runAction(runId: string, action: 'pause' | 'resume' | 'stop'): Promise<void> {
-  const res = await fetch(`/api/runs/${runId}/${action}`, { method: 'POST' })
+  const res = await apiFetch(`/api/runs/${runId}/${action}`, { method: 'POST' })
   if (!res.ok) throw new Error(await httpError(res))
 }
 
@@ -470,7 +490,7 @@ export function stopRun(runId: string): Promise<void> {
 
 /** Registered workers; HTTP failures surface to the caller like every other list endpoint. */
 export async function listWorkers(): Promise<WorkerInfo[]> {
-  const res = await fetch('/api/workers')
+  const res = await apiFetch('/api/workers')
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return (await res.json()) as WorkerInfo[]
 }

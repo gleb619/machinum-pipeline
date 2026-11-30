@@ -25,6 +25,8 @@ const happyDom = [
   'src/views/**',
   'src/lib/api.test.ts',
   'src/lib/drawer-size.test.ts',
+  'src/lib/list-cache.test.ts',
+  'src/lib/online.test.ts',
   'src/lib/tool-run-cache.test.ts',
   'src/lib/ui-settings-context.test.ts',
   'src/lib/view-mode.test.ts',

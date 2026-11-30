@@ -4,6 +4,7 @@ import { runInstall } from '../lib/chrome-api'
 import { clock } from '../lib/contract'
 import { type InfoDocument, fetchInfo } from '../lib/info-api'
 import { useNotifications } from '../lib/notifications'
+import { isOffline } from '../lib/online'
 
 /**
  * `mt info` in the workspace (layout.md §10.2 follow-up).
@@ -56,7 +57,7 @@ async function load(): Promise<void> {
 /** Run `mt install`, report through the shared notification store, then refresh the document. */
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 async function install(): Promise<void> {
-  if (installing.value || !canInstall.value) return
+  if (installing.value || !canInstall.value || isOffline.value) return
   installing.value = true
   try {
     const result = await runInstall()
@@ -159,7 +160,8 @@ onMounted(load)
               type="button"
               data-testid="info-install"
               class="rounded border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
-              :disabled="installing"
+              :disabled="installing || isOffline"
+              :title="isOffline ? 'Offline: the server is unreachable' : undefined"
               @click="install"
             >
               {{ installing ? 'Installing…' : 'Install project' }}

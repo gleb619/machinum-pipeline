@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { type RunInfo, listRuns, pauseRun, resumeRun } from '../lib/api'
 import { BUTTONS, TEXT, stateColor, stateLabel } from '../lib/contract'
+import { readListCache, writeListCache } from '../lib/list-cache'
+import { isOffline } from '../lib/online'
 import {
   type LiveRun,
   liveTier,
@@ -56,6 +58,13 @@ function showMoreRuns(): void {
 // §6 has no Runs loading string, so the body stays blank until the first fetch settles: showing the
 // empty state while in flight would flash "No runs yet" at every tab switch.
 const loaded = ref(false)
+/** ISO time of the cached rows on screen; `null` while the list is live (T401). */
+const staleAt = ref<string | null>(null)
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const staleLabel = computed(() =>
+  staleAt.value ? new Date(staleAt.value).toLocaleTimeString() : null,
+)
 let timer: ReturnType<typeof setTimeout> | undefined
 let unwatchLive: (() => void) | undefined
 let unwatchState: (() => void) | undefined
@@ -81,7 +90,18 @@ function schedule(): void {
 
 async function refresh(): Promise<void> {
   const next = await listRuns()
-  if (next) runs.value = reconcileRuns(runs.value, next)
+  if (next) {
+    runs.value = reconcileRuns(runs.value, next)
+    writeListCache('runs', next)
+    staleAt.value = null
+  } else if (runs.value.length === 0) {
+    // Offline with nothing on screen: fall back to the last known rows (T401).
+    const cached = readListCache<RunInfo[]>('runs')
+    if (cached) {
+      runs.value = reconcileRuns(runs.value, cached.data)
+      staleAt.value = cached.at
+    }
+  }
   loaded.value = true
   schedule()
 }
@@ -109,6 +129,7 @@ async function act(
   request: (id: string) => Promise<void>,
   label: string,
 ): Promise<void> {
+  if (isOffline.value) return
   try {
     await request(runId)
     emit('toast', `Run ${runId} ${label}`)
@@ -151,6 +172,13 @@ onBeforeUnmount(() => {
     </div>
 
     <template v-else>
+      <p
+        v-if="staleLabel"
+        data-testid="runs-stale"
+        class="mb-1 text-[11px] text-amber-700"
+      >
+        Showing cached data from {{ staleLabel }}.
+      </p>
       <ul class="space-y-1" data-testid="runs-list">
         <li
           v-for="run in visibleRuns"
@@ -182,16 +210,20 @@ onBeforeUnmount(() => {
           >{{ run.pipelineName }}</span>
           <button
             v-if="run.state === 'running'"
-            class="shrink-0 rounded-md bg-yellow-400 px-2 py-1 text-xs font-medium text-gray-50 hover:opacity-90 active:opacity-80 transition-opacity"
+            class="shrink-0 rounded-md bg-yellow-400 px-2 py-1 text-xs font-medium text-gray-50 hover:opacity-90 active:opacity-80 transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
             :data-testid="`run-pause-${slug(run.id)}`"
+            :disabled="isOffline"
+            :title="isOffline ? 'Offline: the server is unreachable' : undefined"
             @click.stop="act(run.id, pauseRun, 'paused')"
           >
             {{ BUTTONS.pause }}
           </button>
           <button
             v-if="run.state === 'paused'"
-            class="shrink-0 rounded-md bg-green-400 px-2 py-1 text-xs font-medium text-gray-50 hover:opacity-90 active:opacity-80 transition-opacity"
+            class="shrink-0 rounded-md bg-green-400 px-2 py-1 text-xs font-medium text-gray-50 hover:opacity-90 active:opacity-80 transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
             :data-testid="`run-resume-${slug(run.id)}`"
+            :disabled="isOffline"
+            :title="isOffline ? 'Offline: the server is unreachable' : undefined"
             @click.stop="act(run.id, resumeRun, 'resumed')"
           >
             {{ BUTTONS.resume }}

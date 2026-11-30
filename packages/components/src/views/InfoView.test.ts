@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runInstall } from '../lib/chrome-api'
 import { type InfoDocument, fetchInfo } from '../lib/info-api'
 import { useNotifications } from '../lib/notifications'
+import { noteApiDown, resetOnlineState } from '../lib/online'
 import InfoView from './InfoView.vue'
 
 vi.mock('../lib/info-api', () => ({ fetchInfo: vi.fn() }))
@@ -73,12 +74,14 @@ const INFO: InfoDocument = {
 
 beforeEach(() => {
   notifications.clear()
+  resetOnlineState()
   fetchMock.mockResolvedValue(INFO)
   runInstallMock.mockResolvedValue({ ok: true, message: 'Install script completed' })
 })
 
 afterEach(() => {
   notifications.clear()
+  resetOnlineState()
   vi.clearAllMocks()
 })
 
@@ -173,6 +176,26 @@ describe('InfoView', () => {
         }),
       ]),
     )
+    wrapper.unmount()
+  })
+
+  it('disables install while offline and never calls the API', async () => {
+    const installed: InfoDocument = {
+      ...INFO,
+      config: { ...INFO.config, scripts: { install: 'scripts/install.ts' } },
+    }
+    fetchMock.mockResolvedValue(installed)
+    noteApiDown()
+    const wrapper = mount(InfoView)
+    await flushPromises()
+
+    const button = wrapper.get('[data-testid="info-install"]')
+    expect(button.attributes('disabled')).toBeDefined()
+    expect(button.attributes('title')).toContain('Offline')
+
+    await button.trigger('click')
+    await flushPromises()
+    expect(runInstallMock).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 

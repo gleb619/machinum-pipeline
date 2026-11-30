@@ -10,6 +10,7 @@ import {
   startRun,
 } from '../lib/api'
 import { BUTTONS, TEXT } from '../lib/contract'
+import { noteApiDown, resetOnlineState } from '../lib/online'
 import { type LiveRun, liveTier, onLiveState, subscribeLiveRuns } from '../lib/transport/live-runs'
 import PipelinesView from './PipelinesView.vue'
 import RunsView from './RunsView.vue'
@@ -420,6 +421,58 @@ describe('RunsView offline fallback polling (layout.md §6)', () => {
     vi.advanceTimersByTime(3_000)
     await drain()
     expect(listRunsMock).toHaveBeenCalledTimes(3)
+    wrapper.unmount()
+  })
+})
+
+describe('RunsView offline (T401)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    resetOnlineState()
+  })
+
+  afterEach(() => {
+    resetOnlineState()
+    localStorage.clear()
+  })
+
+  it('falls back to the cached runs with a stale note when the API is down', async () => {
+    localStorage.setItem(
+      'mt-list-cache:runs',
+      JSON.stringify({
+        at: '2026-11-30T08:00:00.000Z',
+        data: [{ id: 'cached-run-1', state: 'done' }],
+      }),
+    )
+    listRunsMock.mockResolvedValue(null)
+    const wrapper = mount(RunsView)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="runs-empty"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="runs-list"]').text()).toContain('cached-run-1')
+    expect(wrapper.get('[data-testid="runs-stale"]').text()).toContain('cached data')
+    wrapper.unmount()
+  })
+
+  it('disables pause/resume while offline and never posts', async () => {
+    listRunsMock.mockResolvedValue([
+      { id: 'run-live', state: 'running' },
+      { id: 'run-held', state: 'paused' },
+    ])
+    noteApiDown()
+    const wrapper = mount(RunsView)
+    await flushPromises()
+
+    const pause = wrapper.get('[data-testid="run-pause-run-live"]')
+    const resume = wrapper.get('[data-testid="run-resume-run-held"]')
+    expect(pause.attributes('disabled')).toBeDefined()
+    expect(resume.attributes('disabled')).toBeDefined()
+    expect(pause.attributes('title')).toContain('Offline')
+
+    await pause.trigger('click')
+    await resume.trigger('click')
+    expect(pauseRunMock).not.toHaveBeenCalled()
+    expect(resumeRunMock).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 })

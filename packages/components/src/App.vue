@@ -31,7 +31,9 @@ import {
 import { fetchInspect } from './lib/chrome-api'
 import { ROUTER_TOKEN_KEY } from './lib/contract'
 import { installDirtyGuard } from './lib/dirty-guard'
+import { readListCache, writeListCache } from './lib/list-cache'
 import { type NotificationSeverity, useNotifications } from './lib/notifications'
+import { apiLastContactAt, isOffline, startOnlineTracking } from './lib/online'
 import {
   activeProjectRef,
   navigateToProject,
@@ -50,6 +52,7 @@ import {
   onLiveState,
   reconcileRuns,
   resetRunsTransport,
+  retryLiveTransport,
   subscribeLiveRuns,
 } from './lib/transport/live-runs'
 import type { UiSettingsPatch } from './lib/ui-settings'
@@ -595,10 +598,29 @@ async function startPipeline(
 }
 
 /**
+ * Hotkeys bypass the disabled toolbar buttons, so mutation entry points re-check offline (T401)
+ * and explain why instead of firing a request that cannot succeed.
+ */
+function offlineBlocked(): boolean {
+  if (!isOffline.value) return false
+  const message = 'Offline: the server is unreachable, so this action is unavailable'
+  showToast(message, 'warning')
+  notifications.push({
+    severity: 'warning',
+    title: 'Offline',
+    message,
+    source: 'ui',
+    transient: true,
+  })
+  return true
+}
+
+/**
  * Toolbar Run: a pipeline tab starts that pipeline; a finished run tab re-runs the same
  * pipeline in a new run (the drawer follows the new run, the old tab stays as history).
  */
 async function onRun(): Promise<void> {
+  if (offlineBlocked()) return
   const target = toolbarTarget.value
   if (!target) return
   if (target.kind === 'pipeline') {
@@ -990,6 +1012,7 @@ function onSelectAutosave(mode: AutosaveMode): void {
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onSaveEditor(): void {
+  if (offlineBlocked()) return
   void editorRef.value?.save()
 }
 
@@ -1379,17 +1402,54 @@ function onVisibilityChange(): void {
   else scheduleOfflinePoll()
 }
 
+/**
+ * ISO time of the cached lists currently on screen; `null` while the lists are live. Set when a
+ * failed load had to fall back to the `localStorage` cache so the banner can say how stale the
+ * rows are. A non-empty live list is never replaced by an error or by older cache rows.
+ */
+const listsStaleAt = ref<string | null>(null)
+
+/** ISO time the banner reports: the cache write time, else the last successful API contact. */
+const staleLabel = computed(() => {
+  const iso = listsStaleAt.value ?? apiLastContactAt.value
+  return iso ? new Date(iso).toLocaleTimeString() : null
+})
+
 async function loadDocuments(): Promise<void> {
   const [pipeResult, runResult] = await Promise.allSettled([listPipelines(), listRuns()])
   if (pipeResult.status === 'fulfilled') {
     pipelines.value = pipeResult.value
     pipelineIds.value = pipeResult.value.map((pipe) => pipe.declared)
+    writeListCache('pipelines', pipeResult.value)
+  } else if (pipelines.value.length === 0) {
+    const cached = readListCache<PipelineInfo[]>('pipelines')
+    if (cached) {
+      pipelines.value = cached.data
+      pipelineIds.value = cached.data.map((pipe) => pipe.declared)
+      listsStaleAt.value = cached.at
+    }
   }
   if (runResult.status === 'fulfilled' && runResult.value) {
     runs.value = reconcileRuns(runs.value, runResult.value)
     runIds.value = runs.value.map((run) => run.id)
+    writeListCache('runs', runResult.value)
+    listsStaleAt.value = null
+  } else if (runs.value.length === 0) {
+    const cached = readListCache<RunInfo[]>('runs')
+    if (cached) {
+      runs.value = reconcileRuns(runs.value, cached.data)
+      runIds.value = runs.value.map((run) => run.id)
+      listsStaleAt.value = cached.at
+    }
   }
   pruneUnknown()
+}
+
+/** Offline banner Retry: kick the transport ladder and refetch both lists immediately. */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onOfflineRetry(): void {
+  retryLiveTransport()
+  void loadDocuments()
 }
 
 /** Optional project selector: hidden unless the server finds more than the current project. */
@@ -1448,6 +1508,7 @@ async function loadRouterCost(): Promise<void> {
 }
 
 let disposeDirtyGuard: (() => void) | undefined
+let disposeOnlineTracking: (() => void) | undefined
 let unsubscribeLive: (() => void) | undefined
 
 /** (Re)subscribe the shell to the shared transport; used at mount and after a project switch. */
@@ -1476,6 +1537,7 @@ onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange)
   scheduleOfflinePoll()
   disposeDirtyGuard = installDirtyGuard(() => dirtyIds.value.length > 0)
+  disposeOnlineTracking = startOnlineTracking()
 })
 
 onBeforeUnmount(() => {
@@ -1488,6 +1550,7 @@ onBeforeUnmount(() => {
   clearTimeout(offlineTimer)
   unsubscribeLive?.()
   disposeDirtyGuard?.()
+  disposeOnlineTracking?.()
   uiStore.dispose()
 })
 </script>
@@ -1505,6 +1568,7 @@ onBeforeUnmount(() => {
       :autosave="ui.editor.autosave"
       :projects="projects"
       :project="currentProject"
+      :offline="isOffline"
       @run="onRun"
       @pause="onPause"
       @resume="onResume"
@@ -1513,6 +1577,29 @@ onBeforeUnmount(() => {
       @select-autosave="onSelectAutosave"
       @select-project="onSelectProject"
     />
+
+    <div
+      v-if="isOffline"
+      data-testid="offline-banner"
+      role="status"
+      class="flex shrink-0 items-center gap-2 border-b border-amber-300 bg-amber-100 px-2 py-1 text-xs text-amber-900"
+    >
+      <span data-testid="offline-banner-text" class="min-w-0 flex-1 truncate">
+        Offline — the server is unreachable. Showing the last known data<template
+          v-if="staleLabel"
+        >
+          (updated {{ staleLabel }})</template
+        >. Run, install and save are disabled until the connection returns.
+      </span>
+      <button
+        type="button"
+        data-testid="offline-retry"
+        class="shrink-0 rounded border border-amber-400 bg-white px-2 py-0.5 font-medium hover:bg-amber-50"
+        @click="onOfflineRetry"
+      >
+        Retry
+      </button>
+    </div>
 
     <TabStrip
       :tabs="tabs"

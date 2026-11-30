@@ -477,3 +477,30 @@ describe('Toolbar history entry', () => {
     wrapper.unmount()
   })
 })
+
+describe('Toolbar offline (T401)', () => {
+  function mountOffline(target: ToolbarTarget | null) {
+    return mount(Toolbar, { props: { title: '', target, offline: true } })
+  }
+
+  it('disables every mutation for a runnable pipeline target', () => {
+    const wrapper = mountOffline({ kind: 'pipeline', ref: 'p.ts' })
+    for (const id of TEST_IDS) {
+      expect(isDisabled(wrapper, id)).toBe(true)
+    }
+  })
+
+  it('disables pause/resume/stop for a live run target', () => {
+    const wrapper = mountOffline({ kind: 'run', ref: 'r1', state: 'running' })
+    for (const id of TEST_IDS) {
+      expect(isDisabled(wrapper, id)).toBe(true)
+    }
+  })
+
+  it('explains the disabled state in the tooltip', () => {
+    const wrapper = mountOffline({ kind: 'pipeline', ref: 'p.ts' })
+    expect(wrapper.get('[data-testid="toolbar-run"]').attributes('title')).toContain(
+      'offline: the server is unreachable',
+    )
+  })
+})

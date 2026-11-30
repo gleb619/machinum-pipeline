@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   RUN_LOG_LEVEL_STORAGE_KEY,
   type ToolRunResult,
@@ -15,6 +15,7 @@ import {
   stopRun,
   writeRunLogLevel,
 } from './api'
+import { isOffline, resetOnlineState } from './online'
 
 interface MockResponse {
   ok: boolean
@@ -444,5 +445,37 @@ describe('next-run log level', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pipeline: 'pipeline.ts' }),
     })
+  })
+})
+
+describe('offline signal (T401)', () => {
+  beforeEach(() => {
+    resetOnlineState()
+  })
+
+  afterEach(() => {
+    resetOnlineState()
+  })
+
+  it('marks the API down on a 5xx and up again on the next success', async () => {
+    stubFetch(response(null, { ok: false, status: 500 }))
+    await expect(listPipelines()).rejects.toThrow('HTTP 500')
+    expect(isOffline.value).toBe(true)
+
+    stubFetch(response([]))
+    await listPipelines()
+    expect(isOffline.value).toBe(false)
+  })
+
+  it('stays online for a 4xx: the server answered, the caller shows the error', async () => {
+    stubFetch(response(null, { ok: false, status: 404 }))
+    await expect(listPipelines()).rejects.toThrow('HTTP 404')
+    expect(isOffline.value).toBe(false)
+  })
+
+  it('marks the API down on a network failure and listRuns keeps its silent-null contract', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')))
+    await expect(listRuns()).resolves.toBeNull()
+    expect(isOffline.value).toBe(true)
   })
 })

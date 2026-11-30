@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type PipelineInfo, listPipelines, startRun } from '../lib/api'
 import { BUTTONS, TEXT } from '../lib/contract'
+import { noteApiDown, resetOnlineState } from '../lib/online'
 import PipelinesView from './PipelinesView.vue'
 
 vi.mock('../lib/api', () => ({
@@ -18,6 +19,7 @@ const pipelines: PipelineInfo[] = [
 ]
 
 beforeEach(() => {
+  localStorage.clear()
   listPipelinesMock.mockResolvedValue(pipelines)
   startRunMock.mockResolvedValue({ runId: 'run-1' })
 })
@@ -161,6 +163,50 @@ describe('PipelinesView test ids', () => {
     expect(wrapper.find('[data-testid="pipeline-run-pipelines-normalization-ts"]').exists()).toBe(
       true,
     )
+    wrapper.unmount()
+  })
+})
+
+describe('PipelinesView offline (T401)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    resetOnlineState()
+  })
+
+  afterEach(() => {
+    resetOnlineState()
+    localStorage.clear()
+  })
+
+  it('falls back to the cached list with a stale note instead of an error', async () => {
+    localStorage.setItem(
+      'mt-list-cache:pipelines',
+      JSON.stringify({
+        at: '2026-11-30T08:00:00.000Z',
+        data: [{ declared: 'cached-pipe', path: 'pipelines/cached.ts' }],
+      }),
+    )
+    listPipelinesMock.mockRejectedValue(new Error('HTTP 500'))
+    const wrapper = mount(PipelinesView)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="pipelines-error"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="pipelines-list"]').text()).toContain('cached-pipe')
+    expect(wrapper.get('[data-testid="pipelines-stale"]').text()).toContain('cached data')
+    wrapper.unmount()
+  })
+
+  it('disables Run while offline and never posts', async () => {
+    noteApiDown()
+    const wrapper = mount(PipelinesView)
+    await flushPromises()
+
+    const button = wrapper.get('[data-testid="pipeline-run-glossary"]')
+    expect(button.attributes('disabled')).toBeDefined()
+    expect(button.attributes('title')).toContain('Offline')
+
+    await button.trigger('click')
+    expect(startRunMock).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 })

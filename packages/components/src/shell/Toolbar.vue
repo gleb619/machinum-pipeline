@@ -41,8 +41,10 @@ const props = withDefaults(
     projects?: ProjectOption[]
     /** Selected project id; falls back to the `current` entry. */
     project?: string | null
+    /** Offline (T401): every mutation is disabled and the tooltip says why. */
+    offline?: boolean
   }>(),
-  { autosave: 'manual', projects: () => [], project: null },
+  { autosave: 'manual', projects: () => [], project: null, offline: false },
 )
 
 const emit = defineEmits<{
@@ -64,6 +66,7 @@ function isFinished(state: string | undefined): boolean {
 }
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const canRun = computed(() => {
+  if (props.offline) return false
   const target = props.target
   if (!target) return false
   if (target.kind === 'tool') return true
@@ -80,17 +83,21 @@ const runMode = computed(() => {
   return props.target?.kind === 'run' ? 'rerun' : 'run'
 })
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const canPause = computed(() => props.target?.kind === 'run' && props.target.state === 'running')
+const canPause = computed(
+  () => !props.offline && props.target?.kind === 'run' && props.target.state === 'running',
+)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const canResume = computed(() => props.target?.kind === 'run' && props.target.state === 'paused')
-// biome-ignore lint/correctness/noUnusedVariables: used in template
+const canResume = computed(
+  () => !props.offline && props.target?.kind === 'run' && props.target.state === 'paused',
+)
 const canStop = computed(
   () =>
+    !props.offline &&
     props.target?.kind === 'run' &&
     (props.target.state === 'running' || props.target.state === 'paused'),
 )
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const canSave = computed(() => props.target?.kind === 'pipeline')
+const canSave = computed(() => !props.offline && props.target?.kind === 'pipeline')
 
 const saveMenuOpen = ref(false)
 const saveGroup = ref<HTMLElement | null>(null)
@@ -161,7 +168,8 @@ const RED = 'bg-red-400 text-gray-50 hover:opacity-90'
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function hint(label: string, shortcut: string): string {
-  return `${label} (${shortcut})`
+  const base = `${label} (${shortcut})`
+  return props.offline ? `${base} — offline: the server is unreachable` : base
 }
 </script>
 

@@ -2,6 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { type PipelineInfo, listPipelines, startRun } from '../lib/api'
 import { BUTTONS, TEXT } from '../lib/contract'
+import { readListCache, writeListCache } from '../lib/list-cache'
+import { isOffline } from '../lib/online'
 
 const emit = defineEmits<{
   toast: [message: string]
@@ -26,6 +28,13 @@ function showMorePipelines(): void {
 }
 const loading = ref(true)
 const error = ref<string | null>(null)
+/** ISO time of the cached rows on screen; `null` while the list is live (T401). */
+const staleAt = ref<string | null>(null)
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const staleLabel = computed(() =>
+  staleAt.value ? new Date(staleAt.value).toLocaleTimeString() : null,
+)
 
 /**
  * Row contract shared with `RunsView` (`runs-list`): both lists are one family, so the token
@@ -46,8 +55,20 @@ async function fetchPipelines(): Promise<void> {
   error.value = null
   try {
     pipelines.value = await listPipelines()
+    writeListCache('pipelines', pipelines.value)
+    staleAt.value = null
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to load pipelines'
+    // Never replace a non-empty list with an error (T401); an empty one falls back to the cache.
+    if (pipelines.value.length === 0) {
+      const cached = readListCache<PipelineInfo[]>('pipelines')
+      if (cached) {
+        pipelines.value = cached.data
+        staleAt.value = cached.at
+      }
+    }
+    if (pipelines.value.length === 0) {
+      error.value = err instanceof Error ? err.message : 'Failed to load pipelines'
+    }
   } finally {
     loading.value = false
   }
@@ -55,6 +76,7 @@ async function fetchPipelines(): Promise<void> {
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 async function run(declared: string): Promise<void> {
+  if (isOffline.value) return
   try {
     const data = await startRun(declared)
     emit('toast', `Run started: ${data.runId}`)
@@ -92,6 +114,13 @@ onMounted(fetchPipelines)
     </div>
 
     <template v-else>
+      <p
+        v-if="staleLabel"
+        data-testid="pipelines-stale"
+        class="mb-1 text-[11px] text-amber-700"
+      >
+        Showing cached data from {{ staleLabel }}.
+      </p>
       <ul class="space-y-1" data-testid="pipelines-list">
         <li
           v-for="pipe in visiblePipelines"
@@ -105,8 +134,10 @@ onMounted(fetchPipelines)
           <span class="block truncate text-[10px] leading-none text-gray-500">{{ pipe.path }}</span>
         </div>
         <button
-          class="shrink-0 rounded-md bg-green-400 px-2 py-1 text-xs font-medium text-gray-50 hover:opacity-90 active:opacity-80 transition-opacity"
+          class="shrink-0 rounded-md bg-green-400 px-2 py-1 text-xs font-medium text-gray-50 hover:opacity-90 active:opacity-80 transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
           :data-testid="`pipeline-run-${slug(pipe.declared)}`"
+          :disabled="isOffline"
+          :title="isOffline ? 'Offline: the server is unreachable' : undefined"
           @click.stop="run(pipe.declared)"
         >
           {{ BUTTONS.run }}
