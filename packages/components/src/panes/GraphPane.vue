@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { Background } from '@vue-flow/background'
-import { Controls } from '@vue-flow/controls'
+import type { Edge, Node, NodeDragEvent, NodeMouseEvent } from '@vue-flow/core'
 import {
-  type Edge,
-  type Node,
-  type NodeDragEvent,
-  type NodeMouseEvent,
-  VueFlow,
-  useVueFlow,
-} from '@vue-flow/core'
-import { MiniMap } from '@vue-flow/minimap'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+  computed,
+  nextTick,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
 import {
   ALL_PIPELINES,
   type GraphErrorPolicy,
@@ -48,8 +48,9 @@ import {
 import type { ToolRunResult } from '../lib/api'
 import { TEXT } from '../lib/contract'
 import type { RunNodeState } from '../lib/run-detail'
+import GraphCanvas from './GraphCanvas.vue'
 import GraphRunDialog from './GraphRunDialog.vue'
-import type { GraphPaneHandle } from './types'
+import type { GraphCanvasHandle, GraphPaneHandle } from './types'
 
 /**
  * Read-only Studio graph pane (layout.md §10.5).
@@ -145,7 +146,13 @@ const edges = ref<Edge[]>([])
 const paneRoot = ref<HTMLDivElement | null>(null)
 
 const positions = createPositionCache()
-const { fitView } = useVueFlow()
+/**
+ * The Vue Flow instance lives in a child component. It must be unmountable on its own so a
+ * deactivated tab can drop the flow store (see {@link GraphCanvas}); this ref reconnects the
+ * pane's fit requests to the child that currently exists.
+ */
+const canvas = ref<GraphCanvasHandle | null>(null)
+const canvasMounted = ref(true)
 
 let loadSeq = 0
 let currentDeclared: string | null = null
@@ -681,7 +688,7 @@ function requestFit(): void {
     return
   }
   pendingFit = false
-  void fitView({ padding: 0.2 }).catch(() => undefined)
+  void canvas.value?.fitView({ padding: 0.2 }).catch(() => undefined)
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -967,6 +974,27 @@ onMounted(() => {
   observer.observe(paneRoot.value)
 })
 
+/**
+ * Tab switched away: unmount the canvas. Disposing the child scope releases the Vue Flow store
+ * (node/edge proxies, measured dimensions, minimap) and its DOM subtree; `nodes`/`edges` stay as a
+ * plain snapshot, so re-activation only remounts the canvas and fits the view.
+ *
+ * These hooks also fire for the studio split pane, which is not kept alive: there the canvas is
+ * never deactivated and stays mounted for the lifetime of the pane.
+ */
+onDeactivated(() => {
+  canvasMounted.value = false
+  nodesReady = false
+  pendingFit = true
+})
+
+// Tab switched back: remount the canvas; its `nodes-initialized` re-arms the fit.
+onActivated(() => {
+  canvasMounted.value = true
+  const focusedStep = props.focusStepId
+  if (focusedStep) void nextTick(() => scrollToFocused(focusedStep))
+})
+
 onBeforeUnmount(() => {
   loadSeq++
   observer?.disconnect()
@@ -1028,45 +1056,15 @@ defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared 
     </div>
 
     <div v-if="hasGraph" data-testid="graph-canvas" class="relative min-h-0 flex-1">
-      <VueFlow
+      <GraphCanvas
+        v-if="canvasMounted"
+        ref="canvas"
         :nodes="nodes"
         :edges="edges"
-        :node-types="nodeTypes"
-        :nodes-draggable="true"
-        :nodes-connectable="false"
-        :elements-selectable="true"
-        :edges-updatable="false"
-        :delete-key-code="null"
-        :fit-view-on-init="false"
-        :min-zoom="0.2"
-        :max-zoom="2"
-        class="h-full w-full"
         @nodes-initialized="onNodesInitialized"
         @node-click="onNodeClick"
         @node-drag-stop="onNodeDragStop"
-      >
-        <Background variant="dots" :gap="18" :size="1.2" color="rgb(var(--gray-300))" />
-        <Controls
-          position="bottom-left"
-          :fit-view-params="{ padding: 0.2 }"
-          :show-interactive="false"
-        />
-        <MiniMap
-          class="hidden min-[1100px]:block"
-          position="bottom-right"
-          node-color="rgb(var(--gray-400))"
-          node-stroke-color="rgb(var(--gray-500))"
-          :node-border-radius="4"
-          :node-stroke-width="1"
-          mask-color="rgb(var(--gray-50) / 0.72)"
-          mask-stroke-color="rgb(var(--gray-300))"
-          :width="140"
-          :height="90"
-          pannable
-          zoomable
-          aria-label="Pipeline minimap"
-        />
-      </VueFlow>
+      />
 
       <aside
         v-if="selectedNode"

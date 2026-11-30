@@ -140,6 +140,10 @@ let applyingExternal = false
  * here would blank the other kept-alive panes and lose the dirty buffer. We therefore dispose only
  * the editor widget on deactivate and recreate it on activate from the surviving model + a saved
  * view state (cursor, scroll, folding).
+ *
+ * The TypeScript worker is shared for the same reason: Monaco keeps one worker per language for
+ * the whole page and exposes no terminate hook, so it cannot be released per tab. Worker memory is
+ * therefore part of the fixed Monaco floor, not a per-tab cost; the widget is the per-tab win.
  */
 let deactivated = false
 let savedViewState: monaco.editor.ICodeEditorViewState | null = null

@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { KeepAlive, defineComponent, h, nextTick, ref } from 'vue'
 import type { PipelineGraph } from '../graph/api'
 import { fetchPipelineGraph } from '../graph/api'
 import GraphPane from './GraphPane.vue'
@@ -300,5 +300,37 @@ describe('GraphPane run overlay (engine ids → graph ids)', () => {
       'run-state--failed',
     ])
     expect(wrapper.get('[data-testid="node-practical-extract-en#2"]').classes()).toEqual([])
+  })
+})
+
+describe('GraphPane KeepAlive lifecycle', () => {
+  it('drops the Vue Flow canvas on deactivate and remounts from the plain snapshot', async () => {
+    const show = ref(true)
+    const host = mount(
+      defineComponent({
+        setup() {
+          return () =>
+            h(KeepAlive, null, {
+              default: () =>
+                show.value ? h(GraphPane, { declared: 'pipelines/basic.ts' }) : h('div'),
+            })
+        },
+      }),
+    )
+    await settle()
+    expect(host.find('[data-testid="vue-flow"]').exists()).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    // Tab switched away: the pane stays cached, the flow instance does not.
+    show.value = false
+    await settle()
+    expect(host.find('[data-testid="vue-flow"]').exists()).toBe(false)
+
+    // Tab switched back: cheap remount from the retained node/edge arrays, no refetch.
+    show.value = true
+    await settle()
+    expect(host.find('[data-testid="vue-flow"]').exists()).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(host.find('[data-testid="node-practical-extract-en#2"]').exists()).toBe(true)
   })
 })

@@ -98,6 +98,12 @@ export interface PipelineCodeEditorHandle {
   nextMarker(): void
 }
 
+/** Imperative methods exposed by the Vue Flow canvas child to {@link GraphPane}. */
+export interface GraphCanvasHandle {
+  /** Fit every rendered node into the viewport (`GraphPane` calls this after a mount/relayout). */
+  fitView(options?: { padding?: number }): Promise<boolean>
+}
+
 /** Imperative methods exposed by the read-only graph pane. */
 export interface GraphPaneHandle {
   /** Re-run dagre from scratch and fit the view (toolbar Auto-layout / Alt+L). */

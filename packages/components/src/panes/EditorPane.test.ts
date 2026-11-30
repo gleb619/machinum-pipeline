@@ -105,7 +105,7 @@ function keepAliveHost(props: Record<string, unknown> = {}) {
               : [],
         }),
     }),
-  )
+  ) as unknown as Awaited<ReturnType<typeof loaded>>
   return { host, show, declared }
 }
 
