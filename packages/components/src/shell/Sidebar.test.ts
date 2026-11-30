@@ -219,6 +219,14 @@ describe('Sidebar', () => {
     expect(wrapper.emitted('open-screen')).toEqual([['tools']])
   })
 
+  it('marks the filters panel live (T378)', () => {
+    const wrapper = mountSidebar({ panel: 'filters' })
+    const panel = wrapper.get('[data-testid="sidebar-filters-panel"]')
+    expect(panel.text()).toContain('Catalogue of filter:// names')
+    expect(panel.text()).toContain('Live on the Filters screen')
+    expect(panel.text()).not.toContain('Tracked as T378')
+  })
+
   it('labels the registry open button after its view', () => {
     const wrapper = mountSidebar({ panel: 'mcp' })
     expect(wrapper.get('[data-testid="sidebar-mcp-open"]').text()).toBe('Open MCP')

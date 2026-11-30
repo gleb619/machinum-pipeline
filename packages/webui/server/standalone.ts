@@ -27,6 +27,7 @@ import agentEventsRoute from './routes/api/agent/sessions/[id]/events.js'
 import agentPromptRoute from './routes/api/agent/sessions/[id]/prompt.js'
 import agentSessionsRoute from './routes/api/agent/sessions/index.js'
 import editorTypingsRoute from './routes/api/editor/typings.js'
+import filtersRoute from './routes/api/filters/index.js'
 import fsFileRoute from './routes/api/fs/file.js'
 import fsTreeRoute from './routes/api/fs/tree.js'
 import { createHealthRoute } from './routes/api/health.js'
@@ -222,6 +223,7 @@ export function createBackendApp(
   adminRouter.use('/api/runs/start', startRoute)
   adminRouter.use('/api/tools', toolsRoute)
   adminRouter.use('/api/tools/run', toolsRunRoute)
+  adminRouter.use('/api/filters', filtersRoute)
   adminRouter.use('/api/runs/:id', runRoute)
   adminRouter.use('/api/runs/:id/artifacts', artifactsRoute)
   adminRouter.use('/api/runs/:id/events', eventsRoute)

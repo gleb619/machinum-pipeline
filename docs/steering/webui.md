@@ -26,6 +26,8 @@ packages/webui/server/routes/api/
 ├── tools/
 │   ├── index.ts                      # GET /api/tools — tool catalogue for the registry screen (T376)
 │   └── run.ts                        # POST /api/tools/run — invoke one tool standalone (mt tool path)
+├── filters/
+│   └── index.ts                      # GET /api/filters — filter:// catalogue for the registry screen (T378)
 ├── projects.ts                       # GET /api/projects — sibling projects for the selector
 ├── pipelines.ts                      # GET /api/pipelines — list discovered pipelines
 ├── pipelines/
@@ -134,8 +136,7 @@ Two read-only routes feed the UI pipeline viewer. Both take one query parameter,
   `compilerOptions.paths`; the client caches the payload in `localStorage` and falls back to the
   curated `MT_CORE_TYPINGS_FALLBACK` when the request fails. Editor diagnostics therefore match
   `tsc` (T447/T448).
-- `GET /api/tools` → `{ schemaVersion, tools, warnings }` — see
-  [webui/tools-registry.md](webui/tools-registry.md) (T376 registry rows, size gate).
+- `GET /api/tools` → `{ schemaVersion, tools, warnings }` (T376) and `GET /api/filters` → `{ schemaVersion, filters, warnings }` (T378) — the registry catalogues: [webui/tools-registry.md](webui/tools-registry.md) (rows, size gate), [webui/filters-registry.md](webui/filters-registry.md) (code/alias/project rows, examples).
 
 `declared` is matched on *resolved* paths, so `pipelines/books.ts`, `./pipelines/books.ts` and the
 absolute path `GET /api/pipelines` returns all resolve to the same declaration; the response echoes

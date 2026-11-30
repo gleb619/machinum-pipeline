@@ -1,0 +1,12 @@
+{
+  "pipelines": ["pipelines/books.ts", "pipelines/quiet.ts", "pipelines/broken.ts"],
+  "filters": {
+    "short": { "kind": "builtin", "use": "long-enough", "n": 200 },
+    "title-only": {
+      "kind": "module",
+      "from": "filters/title-only.ts",
+      "describe": "Keeps items whose meta.title is set"
+    },
+    "missing": { "kind": "module", "from": "filters/nope.ts" }
+  }
+}

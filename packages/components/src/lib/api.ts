@@ -346,6 +346,56 @@ export async function listTools(): Promise<ToolRegistry> {
   return (await res.json()) as ToolRegistry
 }
 
+/** One declared parameter of a filter, as normalised by `GET /api/filters` (T378). */
+export interface FilterRegistryParam {
+  name: string
+  /** `path` filters take it as a segment (`filter://gt/100`), `query` as an option. */
+  in: 'path' | 'query'
+  type: string
+  required: boolean
+  default: string | null
+  min: number | null
+  max: number | null
+}
+
+/** One catalogue row: a `filter://` name plus the pipelines that use it. */
+export interface FilterRegistryEntry {
+  name: string
+  /** `filter://<name>` — the URI an author starts from. */
+  uri: string
+  /** Parameterised spelling: `filter://gt/<n>`, `filter://no-repetition?min=<number>`. */
+  usage: string
+  /** `code` registry, `alias` registry alias, `project` mt.json declaration. */
+  kind: 'code' | 'alias' | 'project'
+  /** Binding kind of a project row. */
+  binding: 'builtin' | 'module' | null
+  /** URI the name expands to (alias target, builtin binding). */
+  target: string | null
+  description: string | null
+  appliesTo: string | null
+  /** True for a `prepare` filter: it derives its predicate from the stream. */
+  stateful: boolean
+  params: FilterRegistryParam[]
+  /** Copyable `filter://` URIs, the project's own spellings first. */
+  examples: string[]
+  /** Declared paths of every pipeline using the name; links to the editor. */
+  usedBy: string[]
+}
+
+export interface FilterRegistry {
+  schemaVersion: number
+  filters: FilterRegistryEntry[]
+  /** Pipeline modules or declarations the server could not resolve. */
+  warnings: string[]
+}
+
+/** Filter catalogue of the served project. */
+export async function listFilters(): Promise<FilterRegistry> {
+  const res = await fetch('/api/filters')
+  if (!res.ok) throw new Error(await httpError(res))
+  return (await res.json()) as FilterRegistry
+}
+
 async function runAction(runId: string, action: 'pause' | 'resume' | 'stop'): Promise<void> {
   const res = await fetch(`/api/runs/${runId}/${action}`, { method: 'POST' })
   if (!res.ok) throw new Error(await httpError(res))

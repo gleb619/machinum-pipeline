@@ -118,6 +118,8 @@ describe('TEXT', () => {
       noItems: 'No items recorded for this step.',
       loadingTools: 'Loading tools...',
       noTools: 'No tools registered.',
+      loadingFilters: 'Loading filters...',
+      noFilters: 'No filters registered.',
     })
   })
 })

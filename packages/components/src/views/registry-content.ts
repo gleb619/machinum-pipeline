@@ -45,11 +45,12 @@ export const REGISTRY_STUBS: Record<RegistryName, RegistryStub> = {
   },
   filters: {
     taskId: 'T378',
+    live: true,
     summary: 'Catalogue of filter:// names with parameters and examples.',
     bullets: [
-      'Name, category and one-line description.',
-      'Parameters and accepted values.',
-      'Example URI for each filter.',
+      'Search by name, description, parameter or pipeline.',
+      'Origin chips: code registry, alias, mt.json.',
+      'Detail pane with the parameter table and copyable examples.',
     ],
   },
   annotations: {

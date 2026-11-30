@@ -66,6 +66,7 @@ import type { CommandId } from './shell/keymap'
 import type { TabMenuAction, ToolbarTarget } from './shell/types'
 import AnnotationRegistryView from './views/AnnotationRegistryView.vue'
 import FileView from './views/FileView.vue'
+import FiltersView from './views/FiltersView.vue'
 import LabView from './views/LabView.vue'
 import PipelinesView from './views/PipelinesView.vue'
 import RegistryStubView from './views/RegistryStubView.vue'
@@ -147,7 +148,7 @@ const VIEW_COMPONENTS: Record<string, Component> = {
   'view:settings': SettingsView,
   'view:tools': ToolsView,
   'view:waypoints': RegistryStubView,
-  'view:filters': RegistryStubView,
+  'view:filters': FiltersView,
   'view:annotations': AnnotationRegistryView,
   'view:lab': LabView,
   'view:vault': RegistryStubView,
@@ -289,7 +290,7 @@ const activeProps = computed<Record<string, unknown>>(() => {
   if (tab.kind === 'view') {
     const name = viewNameFromId(tab.id)
     // Real screens fetch their own data; only the stubs are fed from REGISTRY_STUBS.
-    if (name === 'tools' || name === 'annotations') return {}
+    if (name === 'tools' || name === 'filters' || name === 'annotations') return {}
     if (name && name in REGISTRY_STUBS) {
       const stub = REGISTRY_STUBS[name as RegistryName]
       return { title: VIEW_TITLES[name], ...stub }

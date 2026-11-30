@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (secrets/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.55.0 | 2026-11-30 -->
+<!-- skill-version: 1.56.0 | 2026-11-30 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters, translation-reply), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 
@@ -503,6 +503,21 @@ updating with no lost and no duplicate events:
 minus the `@mt/tools` built-in barrel — the backend may not import that package, so a built-in is
 listed only where a declared pipeline uses it. A pipeline module that throws while loading is named
 in `warnings` and skipped, never a 500. Dev docs: `docs/steering/webui/tools-registry.md`.
+
+### Filters registry screen (T378)
+
+`GET /api/filters` → `{ schemaVersion: 1, filters, warnings }` feeds the admin UI Filters screen
+(`packages/components/src/views/FiltersView.vue`): one row per resolvable `filter://` name, sorted by
+name, behind the usual serve bearer token. `kind` says where the name comes from — `code`
+(`defineFilter().register()`), `alias` (`defineFilterAlias()`) or `project` (`mt.json -> filters`, with
+`binding: "builtin" | "module"` and, for a builtin, `target: "filter://<use>"`). Each row carries
+`usage` (`filter://gt/<n>`, `filter://no-repetition?min=<number>`), the normalized `params` table
+(`name`, `in`, `type`, `required`, `default`, `min`, `max`), `appliesTo`, `stateful` for a `.prepare()`
+filter, `usedBy` (declared pipeline paths) and up to three copyable `examples` — the project's own
+authored URIs first, then a generated URI checked with `resolveFilter()`. The screen lists the whole
+process registry, so built-ins appear because `mt serve` imports `@mt/filters`; the backend itself may
+not (import layers). A module that throws on import, a bad `filters` entry, or a used name nobody
+registers lands in `warnings`, never a 500. Dev docs: `docs/steering/webui/filters-registry.md`.
 
 ### Explain a pipeline before running it
 
