@@ -14,8 +14,8 @@
       "imports": 1
     },
     "packages/components/src/panes/EditorPane.vue": {
-      "calls": 8,
-      "imports": 2
+      "calls": 1,
+      "imports": 1
     },
     "packages/components/src/panes/ExplainPanel.vue": {
       "calls": 1,

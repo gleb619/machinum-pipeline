@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { KeepAlive, defineComponent, h, nextTick, ref } from 'vue'
 import EditorPane from './EditorPane.vue'
 import { EDITOR_TEXT } from './editor-text'
 import { THEME_ATTRIBUTE } from './editor-theme'
@@ -88,6 +88,27 @@ function child(wrapper: Awaited<ReturnType<typeof loaded>>) {
   return wrapper.findComponent({ name: 'PipelineCodeEditor' })
 }
 
+/**
+ * Host that mirrors App.vue: one `EditorPane` per tab inside `KeepAlive`, keyed by tab id.
+ * `show = false` backgrounds the tab; a `declared` change remounts the pane.
+ */
+function keepAliveHost(props: Record<string, unknown> = {}) {
+  const show = ref(true)
+  const declared = ref('pipelines/a.ts')
+  const host = mount(
+    defineComponent({
+      setup: () => () =>
+        h(KeepAlive, null, {
+          default: () =>
+            show.value
+              ? [h(EditorPane, { key: declared.value, declared: declared.value, ...props })]
+              : [],
+        }),
+    }),
+  )
+  return { host, show, declared }
+}
+
 async function moveCursor(
   wrapper: Awaited<ReturnType<typeof loaded>>,
   line: number,
@@ -128,9 +149,9 @@ describe('EditorPane', () => {
     expect(handle(wrapper).footer.disabled).toBe(true)
   })
 
-  it('debounces the first load by 500 ms after the tab becomes active', async () => {
+  it('debounces the first load by 500 ms after mount', async () => {
     fetchMock.mockResolvedValue(sourceText('definePipeline()'))
-    mount(EditorPane, { props: { declared: 'pipelines/a.ts', active: true } })
+    mount(EditorPane, { props: { declared: 'pipelines/a.ts' } })
 
     await vi.advanceTimersByTimeAsync(499)
     expect(fetchMock).not.toHaveBeenCalled()
@@ -141,47 +162,60 @@ describe('EditorPane', () => {
     expect(fetchMock).toHaveBeenCalledWith('pipelines/a.ts')
   })
 
-  it('never fetches while the tab is inactive', async () => {
+  it('never fetches while the tab is backgrounded before the debounce fires', async () => {
     fetchMock.mockResolvedValue(sourceText('definePipeline()'))
-    const wrapper = mount(EditorPane, {
-      props: { declared: 'pipelines/a.ts', active: false },
-    })
+    const { host, show } = keepAliveHost()
 
+    await vi.advanceTimersByTimeAsync(200)
+    show.value = false
+    await settle()
     await vi.advanceTimersByTimeAsync(2000)
     expect(fetchMock).not.toHaveBeenCalled()
 
-    await wrapper.setProps({ active: true })
+    show.value = true
+    await settle()
     await vi.advanceTimersByTimeAsync(500)
     await settle()
     expect(fetchMock).toHaveBeenCalledTimes(1)
+    host.unmount()
   })
 
-  it('loads once per pipeline tab and does not refetch on re-activation', async () => {
-    fetchMock.mockResolvedValue(sourceText('definePipeline()'))
-    const wrapper = mount(EditorPane, { props: { declared: 'pipelines/a.ts' } })
-
+  it('keeps the buffer across tab switches and never refetches on re-activation', async () => {
+    fetchMock.mockResolvedValue(sourceText('before'))
+    const { host, show } = keepAliveHost()
     await vi.advanceTimersByTimeAsync(500)
     await settle()
 
-    await wrapper.setProps({ active: false })
-    await wrapper.setProps({ active: true })
+    await edit(host, 'after')
+    expect(handle(host.findComponent(EditorPane)).footer.dirty).toBe(true)
+
+    show.value = false
+    await settle()
+    show.value = true
+    await settle()
     await vi.advanceTimersByTimeAsync(1000)
+    await settle()
+
     expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(child(host).props('value')).toBe('after')
+    expect(handle(host.findComponent(EditorPane)).footer.dirty).toBe(true)
+    host.unmount()
   })
 
   it('loads a new source when the tab id changes', async () => {
     fetchMock.mockResolvedValue(sourceText('definePipeline()'))
-    const wrapper = mount(EditorPane, { props: { declared: 'pipelines/a.ts' } })
-
+    const { host, declared } = keepAliveHost()
     await vi.advanceTimersByTimeAsync(500)
     await settle()
 
-    await wrapper.setProps({ declared: 'pipelines/b.ts' })
+    declared.value = 'pipelines/b.ts'
+    await settle()
     await vi.advanceTimersByTimeAsync(500)
     await settle()
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(fetchMock).toHaveBeenLastCalledWith('pipelines/b.ts')
+    host.unmount()
   })
 
   it('hands the source text to Monaco with the light theme by default', async () => {
@@ -258,6 +292,19 @@ describe('EditorPane', () => {
     expect(wrapper.get('[data-testid="editor-code"]').attributes('data-dirty')).toBe('true')
     expect(wrapper.emitted('change')).toEqual([['after']])
     expect(wrapper.emitted('dirty-change')).toContainEqual([true])
+  })
+
+  it('emits dirty-change exactly once per transition', async () => {
+    const wrapper = await loaded('before')
+
+    await edit(wrapper, 'after')
+    await edit(wrapper, 'after more')
+    expect(wrapper.emitted('dirty-change')).toEqual([[true]])
+
+    mocks.savePipelineSource.mockResolvedValue(sourceText('after more'))
+    await handle(wrapper).save()
+    await settle()
+    expect(wrapper.emitted('dirty-change')).toEqual([[true], [false]])
   })
 
   it('saves through PUT and marks the buffer clean', async () => {
@@ -484,18 +531,22 @@ describe('EditorPane', () => {
       declared: 'pipelines/a.ts',
       pipelines: [{ name: 'a', nodes: [...GRAPH_NODES], edges: [] }],
     })
-    const wrapper = await loaded('a\nb\nc\nd')
+    fetchMock.mockResolvedValue(sourceText('a\nb\nc\nd'))
+    const { host, declared } = keepAliveHost()
+    await vi.advanceTimersByTimeAsync(500)
     await settle()
     expect(graphMock).toHaveBeenCalledTimes(1)
     expect(graphMock).toHaveBeenCalledWith('pipelines/a.ts')
 
-    await moveCursor(wrapper, 4)
-    expect(handle(wrapper).cursorStep?.stepIndex).toBe(2)
+    await moveCursor(host, 4)
+    expect(handle(host.findComponent(EditorPane)).cursorStep?.stepIndex).toBe(2)
 
-    await wrapper.setProps({ declared: 'pipelines/b.ts' })
+    declared.value = 'pipelines/b.ts'
+    await settle()
     await vi.advanceTimersByTimeAsync(500)
     await settle()
     expect(graphMock).toHaveBeenLastCalledWith('pipelines/b.ts')
+    host.unmount()
   })
 
   it('keeps a failed graph fetch from breaking the editor', async () => {

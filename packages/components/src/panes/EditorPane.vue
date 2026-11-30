@@ -4,12 +4,12 @@ import {
   defineAsyncComponent,
   defineComponent,
   h,
+  onActivated,
   onBeforeUnmount,
+  onDeactivated,
   onMounted,
-  reactive,
   ref,
   watch,
-  watchEffect,
 } from 'vue'
 import { fetchPipelineGraph } from '../graph/api'
 import { savePipelineSource } from '../lib/api'
@@ -39,8 +39,8 @@ import type {
  *
  * Monaco lives behind `defineAsyncComponent` + dynamic `import()`, so it never enters the entry
  * chunk. The source is fetched from `GET /api/pipelines/source` once per declared pipeline,
- * 500 ms after the tab becomes active. Edits stay in memory until Save writes them through
- * `PUT /api/pipelines/source`.
+ * 500 ms after mount/activation (`reload`); a KeepAlive-cached pane keeps its buffer and never
+ * refetches. Edits stay in memory until Save writes them through `PUT /api/pipelines/source`.
  *
  * `EditorLoading` fills the gap while the Monaco chunk and its stylesheet load: a blank pane for
  * the whole wait, then a flash of Monaco's raw edit-context `<textarea>` above unstyled code on a
@@ -93,7 +93,6 @@ const PipelineCodeEditor = defineAsyncComponent({
 })
 
 const props = withDefaults(defineProps<EditorPaneProps>(), {
-  active: true,
   autosave: 'manual',
   showHints: true,
 })
@@ -126,17 +125,17 @@ const editor = ref<PipelineCodeEditorHandle | null>(null)
 const dirty = computed(() => phase.value === 'ready' && text.value !== savedText.value)
 
 /**
- * Snapshot handed to the workspace header. A plain reactive object (not a computed) keeps its
- * identity across renders, so the header's `EditorFooter` only re-renders on real changes.
+ * Snapshot handed to the workspace header. A computed keeps the identity story simple: the
+ * header's `EditorFooter` re-renders only when one of the read fields actually changes.
  */
-const footer = reactive<EditorPaneFooterState>({
-  dirty: false,
-  saving: false,
-  disabled: true,
-  problems: 0,
-  error: '',
-  hasStep: false,
-})
+const footer = computed<EditorPaneFooterState>(() => ({
+  dirty: dirty.value,
+  saving: saving.value,
+  disabled: phase.value !== 'ready',
+  problems: problems.value,
+  error: saveError.value,
+  hasStep: phase.value === 'ready' && cursorStep.value !== null,
+}))
 
 /** Graph nodes for this file: supplied by the caller or fetched once per declared pipeline. */
 const fetchedGraphNodes = ref<readonly EditorGraphNode[]>([])
@@ -163,20 +162,13 @@ const cursorStep = computed<EditorCursorStep | null>(() => {
   return cursorStepAt(graphNodes.value, line)
 })
 
-watchEffect(() => {
-  footer.dirty = dirty.value
-  footer.saving = saving.value
-  footer.disabled = phase.value !== 'ready'
-  footer.problems = problems.value
-  footer.error = saveError.value
-  footer.hasStep = phase.value === 'ready' && cursorStep.value !== null
-})
-
 let timer: ReturnType<typeof setTimeout> | undefined
 let autosaveTimer: ReturnType<typeof setTimeout> | undefined
 let generation = 0
 let loadedFor: string | null = null
+let pendingDeclared: string | null = null
 let pendingLine: number | null = null
+let emittedDirty = false
 let disconnectTheme: (() => void) | undefined
 
 function cancelTimer(): void {
@@ -191,7 +183,15 @@ function cancelAutosave(): void {
   autosaveTimer = undefined
 }
 
-/** `delay-5s`/`delay-60s`: one save per quiet period; manual/on-blur/on-success-run never arm. */
+/** Emit `dirty-change` exactly once per transition; called at every buffer mutation site. */
+function syncDirty(): void {
+  const next = dirty.value
+  if (next === emittedDirty) return
+  emittedDirty = next
+  emit('dirty-change', next)
+}
+
+/** `delay-5s`/`delay-60s`: one save per quiet period; the mode is re-read when the timer fires. */
 function scheduleAutosave(): void {
   cancelAutosave()
   if (!dirty.value) return
@@ -199,6 +199,7 @@ function scheduleAutosave(): void {
   const delay = props.autosave === 'delay-5s' ? 5_000 : 60_000
   autosaveTimer = setTimeout(() => {
     autosaveTimer = undefined
+    if (props.autosave !== 'delay-5s' && props.autosave !== 'delay-60s') return
     void save()
   }, delay)
 }
@@ -227,6 +228,7 @@ async function run(declared: string, token: number): Promise<void> {
     loadedFor = null
     phase.value = 'error'
   }
+  syncDirty()
 }
 
 async function loadGraph(declared: string): Promise<void> {
@@ -253,6 +255,7 @@ async function loadGraph(declared: string): Promise<void> {
 function schedule(declared: string): void {
   cancelTimer()
   const token = ++generation
+  pendingDeclared = declared
   phase.value = 'loading'
   error.value = ''
   saveError.value = ''
@@ -269,38 +272,31 @@ function retry(): void {
   if (props.declared.length === 0) return
   cancelTimer()
   const token = ++generation
+  pendingDeclared = props.declared
   phase.value = 'loading'
   error.value = ''
   saveError.value = ''
   void run(props.declared, token)
 }
 
-watch(
-  () => [props.declared, props.active] as const,
-  ([declared, active]) => {
-    if (!active) {
-      cancelTimer()
-      return
-    }
-    if (declared.length === 0) return
-    if (loadedFor === declared && phase.value === 'ready') return
-    schedule(declared)
-  },
-  { immediate: true },
-)
+/**
+ * Load the source and graph for `declared`, resetting save errors, cursor and the graph snapshot.
+ * Called from `onMounted`/`onActivated`; idempotent for a buffer that is already loaded or already
+ * on its way, so a KeepAlive re-activation never refetches or drops the buffer.
+ */
+function reload(declared: string): void {
+  if (declared.length === 0) return
+  if (loadedFor === declared && phase.value === 'ready') return
+  if (timer !== undefined && pendingDeclared === declared) return
+  saveError.value = ''
+  problems.value = 0
+  cursorLine.value = null
+  fetchedGraphNodes.value = graphCache.get(declared) ?? []
+  if (props.graphNodes === undefined) void loadGraph(declared)
+  schedule(declared)
+}
 
-watch(dirty, (next) => emit('dirty-change', next))
-
-watch(text, () => scheduleAutosave())
-
-watch(
-  () => props.autosave,
-  (next) => {
-    if (next === 'manual' || next === 'on-success-run' || next === 'on-blur') cancelAutosave()
-    else scheduleAutosave()
-  },
-)
-
+// vue-watch-allow: the async Monaco handle arrives late; the queued reveal must fire on binding.
 watch(editor, (instance) => {
   // With a `loadingComponent` the template ref is briefly bound to the placeholder, which has no
   // imperative handle; keep the line queued until the real Monaco host exposes `revealLine`.
@@ -308,25 +304,6 @@ watch(editor, (instance) => {
   instance.revealLine(pendingLine)
   pendingLine = null
 })
-
-watch(
-  () => props.declared,
-  (declared) => {
-    saveError.value = ''
-    problems.value = 0
-    cursorLine.value = null
-    fetchedGraphNodes.value = declared ? (graphCache.get(declared) ?? []) : []
-  },
-)
-
-watch(
-  () => [props.declared, props.active, props.graphNodes === undefined] as const,
-  ([declared, active, needsFetch]) => {
-    if (!needsFetch || !active || declared.length === 0) return
-    void loadGraph(declared)
-  },
-  { immediate: true },
-)
 
 function revealLine(line: number): void {
   if (editor.value) {
@@ -341,6 +318,8 @@ function onEditorChange(next: string): void {
   text.value = next
   saveError.value = ''
   emit('change', next)
+  syncDirty()
+  scheduleAutosave()
 }
 
 async function save(): Promise<void> {
@@ -357,6 +336,7 @@ async function save(): Promise<void> {
     if (props.declared !== declared) return
     text.value = result.text
     savedText.value = result.text
+    syncDirty()
   } catch (failure) {
     if (props.declared !== declared) return
     const message = messageOf(failure)
@@ -448,6 +428,8 @@ function revert(): void {
   if (phase.value !== 'ready' || !dirty.value) return
   text.value = savedText.value
   saveError.value = ''
+  cancelAutosave()
+  syncDirty()
   editor.value?.focus()
 }
 
@@ -463,7 +445,12 @@ onMounted(() => {
   disconnectTheme = observeDocumentTheme((next) => {
     theme.value = next
   })
+  reload(props.declared)
 })
+
+onActivated(() => reload(props.declared))
+
+onDeactivated(() => cancelTimer())
 
 onBeforeUnmount(() => {
   window.removeEventListener('blur', onWindowBlur)
@@ -486,7 +473,9 @@ defineExpose<EditorPaneHandle>({
   get cursorStep() {
     return cursorStep.value
   },
-  footer,
+  get footer() {
+    return footer.value
+  },
 })
 </script>
 

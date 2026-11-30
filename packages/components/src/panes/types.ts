@@ -14,11 +14,6 @@ export interface EditorPaneProps {
   /** Pipeline `declared` name (the canonical `mt.json` spelling). */
   declared: string
   /**
-   * True while this pane's tab is the active tab. The source is fetched once, 500 ms after the
-   * pane first becomes active; an inactive pane never touches the network.
-   */
-  active?: boolean
-  /**
    * Autosave policy: `manual` writes only on Save; `delay-5s`/`delay-60s` debounce a save after
    * edits; `on-blur` saves when the window loses focus; `on-success-run` is driven by App after a
    * run request succeeds.

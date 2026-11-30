@@ -1714,7 +1714,6 @@ onBeforeUnmount(() => {
                     ref="editorRef"
                     :key="activeTab?.id"
                     :declared="activePipeline"
-                    :active="true"
                     :autosave="ui.editor.autosave"
                     :show-hints="showHints"
                     @dirty-change="(dirty) => onPipelineDirty(activePipeline, dirty)"
