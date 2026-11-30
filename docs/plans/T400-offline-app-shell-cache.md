@@ -2,7 +2,7 @@
 
 ## Keywords
 
-Keywords: webui, pwa, offline, spa, status bar
+Keywords: webui, pwa, offline, spa, status bar, packages/webui/src, packages/components/src
 
 ## Goal
 
@@ -23,4 +23,5 @@ Estimated: 21m42s
 ## Done when
 
 - With the network disabled, `/mt/` loads from cache, Monaco opens and the last good lists render.
+- Cache name embeds the build hash and stale caches are purged on activate; `/api/*` GETs fall back to the cached response only when the network fails.
 <!-- provenance: row=85354365a957 -->

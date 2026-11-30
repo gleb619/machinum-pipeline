@@ -2,7 +2,7 @@
 
 ## Keywords
 
-Keywords: webui, pwa, offline, spa, status bar
+Keywords: webui, pwa, offline, spa, status bar, packages/webui/src, packages/components/src
 
 ## Goal
 
@@ -23,4 +23,5 @@ Estimated: 21m42s
 ## Done when
 
 - Chrome shows an install prompt, the app opens standalone, and `manifest.start_url` keeps the `/mt/` base.
+- Service worker registers only in a production build (`import.meta.env.PROD`); dev/HMR loads show no `sw.js` registration.
 <!-- provenance: row=622b70343131 -->

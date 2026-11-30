@@ -2,7 +2,7 @@
 
 ## Keywords
 
-Keywords: webui, sidebar, registry, stub follow-up
+Keywords: webui, sidebar, registry, stub follow-up, packages/webui/src, packages/components/src
 
 ## Goal
 
