@@ -72,10 +72,7 @@ Explorer panel, path safety, secret deny-list, caps, `ui.sidebar.explorer` persi
 ## Agent API (T394)
 
 `/api/agent/*` bridges the browser to an `AgentRuntime` (contract:
-[plans/pi-agent-integration.md](../plans/pi-agent-integration.md)). **On by default**: routes answer 403 only
-when `MT_AGENT_WEB=0` (or `false`); `=1` stays accepted. Sessions live in memory
-(`server/utils/agent-sessions.ts`), are disposed on
-idle (`MT_AGENT_IDLE_MS`, 10 min default) or `startBackend` close, and a prompt while one is running is a 409.
+[plans/pi-agent-integration.md](../plans/pi-agent-integration.md)). **On by default**: routes answer 403 only when `MT_AGENT_WEB=0` (or `false`); `=1` stays accepted. Sessions live in memory (`server/utils/agent-sessions.ts`), are disposed on idle (`MT_AGENT_IDLE_MS`, 10 min default) or `startBackend` close, and a prompt while one is running is a 409.
 
 - `GET /api/agent/sessions` → `AgentSessionView[]` newest first (chat drawer history).
 - `POST /api/agent/sessions` `{ cwd?, mode?: assist|book, model?, vaultName? }` → `{ id, mode, status }`.
@@ -98,9 +95,7 @@ See [webui/runs-and-settings.md](webui/runs-and-settings.md): project selector, 
 
 ## Pipeline graph & source (T268)
 
-`GET /api/pipelines` returns `{ path, declared }[]` from `discoverPipelines()` in `@mt/core`, so
-`mt.json -> imports` are merged by `readMtConfig`. A malformed config surfaces as an error (500),
-not an empty list; declared files that do not exist are skipped.
+`GET /api/pipelines` returns `{ path, declared }[]` from `discoverPipelines()` in `@mt/core`, so `mt.json -> imports` are merged by `readMtConfig`. A malformed config surfaces as an error (500), not an empty list; declared files that do not exist are skipped.
 
 Two read-only routes feed the UI pipeline viewer. Both take one query parameter, `declared` — the `mt.json -> pipelines` entry naming the pipeline — and both answer only for paths listed there.
 
@@ -120,8 +115,7 @@ Two read-only routes feed the UI pipeline viewer. Both take one query parameter,
   shared `ExplainContext`, so a ladder DAG's reused stages are explained once.
   The on-disk cache fingerprint hashes only graph-relevant config (`uris`, `filters`, `defaults`,
   `settings` minus `settings.ui`); Studio layout writes to `mt.json` no longer invalidate it.
-- `GET /api/pipelines/source?declared=…` → `{ declared, path, text }`. Raw file text, no import, no
-  execution; never cached, so the editor sees the current bytes.
+- `GET /api/pipelines/source?declared=…` → `{ declared, path, text }`. Raw file text, no import, no execution; never cached, so the editor sees the current bytes.
 - `GET /api/pipelines/explain?declared=…` → `{ declared, explanation }`. The pure
   `buildExplanation()` model behind `mt explain --json` (runnable, per-pipeline steps with
   descriptions/cardinality/retry/onError/warnings). Same declared-path whitelist and error table;
@@ -161,11 +155,8 @@ With `?stream=true` the response stays open and polls every 500 ms (so a run sta
 
 ## Live feed (`api/live/*`, T441)
 
-Live UI data (run lists, drawer, run detail) arrives over one multiplexed cursor feed instead of
-per-view polling: `GET /api/live/events` (SSE) plus `GET /api/live/poll?since=&wait=` (long-poll twin)
-on the same event ids (`server/utils/live-events.ts` + `server/utils/live-runs.ts`).
-See [webui/live.md](webui/live.md) for the cursor/ring contract, the shared run-snapshot ticker, the
-env knobs and the client `sse -> poll -> offline` ladder.
+Live UI data (run lists, drawer, run detail) arrives over one multiplexed cursor feed instead of per-view polling: `GET /api/live/events` (SSE) plus `GET /api/live/poll?since=&wait=` (long-poll twin) on the same event ids (`server/utils/live-events.ts` + `server/utils/live-runs.ts`).
+See [webui/live.md](webui/live.md) for the cursor/ring contract, the shared run-snapshot ticker, the env knobs and the client `sse -> poll -> offline` ladder.
 
 ## Worker mode (T205)
 
@@ -179,8 +170,7 @@ Moved to [webui/workers.md](webui/workers.md) (size gate).
 
 ## Standalone runtime (`server/standalone.ts`)
 
-`createBackendApp()` mounts the same route handlers as Nitro on a plain h3 router, with the optional bearer
-middleware first; `startBackend({port,host,uiDir,ui,token,projectRoot})` resolves the token, enforces the bind guard, then
+`createBackendApp()` mounts the same route handlers as Nitro on a plain h3 router, with the optional bearer middleware first; `startBackend({port,host,uiDir,ui,token,projectRoot})` resolves the token, enforces the bind guard, then
 acquires a shared listener from `@mt/core`'s registry (`acquireListener`), mounts the h3 app as the
 listener's `'*'` fallback, and returns `{url,port,close}`. The same listener is reused by `hs://`
 sources on that `host:port`, so a pipeline ingest endpoint and the admin UI answer on one port.
@@ -268,8 +258,7 @@ SQLite driver (`utils/sqlite.ts`): `bun:sqlite` under Bun (built in, bundled in 
 ## Frontend Integration
 
 The Vue 3 components package (`@mt/components`) is served by the standalone runtime (see above): from disk
-(`mt` npm package `dist/ui`) or bundled in the Bun binary. In dev, Vite proxy handles UI requests. The UI talks
-to the built-in router same-origin (cost/pool/logs panels); there is no separate router UI to link out to (T197).
+(`mt` npm package `dist/ui`) or bundled in the Bun binary. In dev, Vite proxy handles UI requests. The UI talks to the built-in router same-origin (cost/pool/logs panels); there is no separate router UI to link out to (T197).
 
 **Frontend build.** `pnpm --filter @mt/components build` (vite) → `packages/components/dist/`. `mt serve` finds
 it through `findUiDir()` in `packages/cli/src/commands/serve.ts` (npm layout, or `MT_UI_DIR` to point at an
