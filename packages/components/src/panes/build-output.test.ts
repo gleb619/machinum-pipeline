@@ -1,11 +1,14 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 /**
- * Build-output guard (plan T267): Monaco must stay out of the entry chunk, and Vite must emit the
- * worker assets next to it. The test never triggers a build — it skips with a clear message when
- * `dist/` is absent (`pnpm --filter @mt/components build` produces it).
+ * Build-output guard (plans T267, T371): Monaco must stay out of the entry chunk, Vite must emit
+ * the worker assets next to it, and the narrow Monaco build (`./monaco.ts`) must not drag every
+ * bundled language back in.
+ *
+ * The test never triggers a build — it skips with a clear message when `dist/` is absent
+ * (`pnpm --filter @mt/components build` produces it).
  */
 const packageRoot = resolve(process.cwd())
 const distDir = join(packageRoot, 'dist')
@@ -18,8 +21,45 @@ const suiteName = hasBuild
   ? 'build output'
   : 'build output (skipped: no dist/ — run pnpm --filter @mt/components build first)'
 
-/** Runtime marker present in the Monaco chunk but not in the entry chunk. */
-const MONACO_MARKER = 'createMonacoBaseAPI'
+/**
+ * Runtime marker present in Monaco's core chunk and stable under minification (CSS class names
+ * survive). `createMonacoBaseAPI` does not: esbuild renames identifiers, so the old marker never
+ * matched a production build.
+ */
+const MONACO_MARKER = 'codicon'
+
+/**
+ * Ceiling for the chunk that carries the Monaco runtime. Monaco's standalone core alone is
+ * ~2.8 MB minified (editor, view, platform); this bound catches the editor being inlined into the
+ * admin entry or a second Monaco copy creeping in, and is lowered if the dependency shrinks.
+ */
+const MAX_MONACO_CHUNK_BYTES = 4.5 * 1024 * 1024
+
+/** The lazy pane chunk (layout.md §10.4) must stay tiny; the runtime lives in its own chunk. */
+const MAX_EDITOR_CHUNK_BYTES = 3 * 1024 * 1024
+
+/**
+ * Languages the UI never edits: the packaged `monaco-editor` entry registers all of them, the
+ * narrow build in `./monaco.ts` deliberately does not.
+ */
+const UNUSED_LANGUAGES = ['abap', 'freemarker2', 'powerquery', 'solidity']
+
+/**
+ * Languages `PipelineCodeEditor` / `FileView`'s extension map actually use. JSON has no
+ * basic-language tokenizer (the JSON service supplies it), so it emits no `<lang>-*.js` chunk.
+ */
+const USED_LANGUAGES = [
+  'typescript',
+  'javascript',
+  'css',
+  'html',
+  'markdown',
+  'yaml',
+  'xml',
+  'python',
+  'shell',
+  'ini',
+]
 
 function entryScriptSrc(): string | undefined {
   const html = readFileSync(indexPath, 'utf8')
@@ -36,6 +76,15 @@ function emittedAssets(): string[] {
   return readdirSync(assetsDir).filter((name) => name.endsWith('.js'))
 }
 
+/** Largest non-worker chunk — the shared Monaco runtime. */
+function monacoChunk(): string | undefined {
+  const chunks = emittedAssets().filter((name) => !name.includes('worker'))
+  const bySize = chunks.sort(
+    (a, b) => statSync(join(assetsDir, b)).size - statSync(join(assetsDir, a)).size,
+  )
+  return bySize.find((name) => readFileSync(join(assetsDir, name), 'utf8').includes(MONACO_MARKER))
+}
+
 suite(suiteName, () => {
   it('keeps Monaco out of the entry chunk', () => {
     const src = entryScriptSrc()
@@ -45,17 +94,39 @@ suite(suiteName, () => {
     expect(entry).not.toContain(MONACO_MARKER)
   })
 
-  it('emits worker assets for the Monaco chunk', (context) => {
-    const assets = emittedAssets()
-    const includesMonaco = assets.some((name) =>
-      readFileSync(join(assetsDir, name), 'utf8').includes(MONACO_MARKER),
-    )
-    if (!includesMonaco) {
-      // Monaco is not part of this build yet — the shell owns mounting the editor pane (T266).
-      context.skip()
-      return
+  it('emits the Monaco runtime chunk and both workers', () => {
+    expect(monacoChunk()).toBeDefined()
+    const workers = emittedAssets().filter((name) => /(editor|ts)\.worker-.*\.js$/.test(name))
+    expect(workers.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('keeps the editor pane chunk small and the runtime below the ceiling', () => {
+    const pane = emittedAssets().find((name) => /^PipelineCodeEditor-.*\.js$/.test(name))
+    expect(pane).toBeDefined()
+    expect(statSync(join(assetsDir, pane ?? '')).size).toBeLessThan(MAX_EDITOR_CHUNK_BYTES)
+
+    const runtime = monacoChunk()
+    expect(runtime).toBeDefined()
+    expect(statSync(join(assetsDir, runtime ?? '')).size).toBeLessThan(MAX_MONACO_CHUNK_BYTES)
+  })
+
+  it('does not emit unused language assets', () => {
+    const names = emittedAssets()
+    for (const language of UNUSED_LANGUAGES) {
+      expect(
+        names.some((name) => name.startsWith(`${language}-`)),
+        language,
+      ).toBe(false)
     }
-    const workers = assets.filter((name) => name.includes('worker'))
-    expect(workers.length).toBeGreaterThan(0)
+  })
+
+  it('still emits the languages the UI uses', () => {
+    const names = emittedAssets()
+    for (const language of USED_LANGUAGES) {
+      expect(
+        names.some((name) => name.startsWith(`${language}-`)),
+        language,
+      ).toBe(true)
+    }
   })
 })

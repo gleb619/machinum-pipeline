@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
 import TsWorker from 'monaco-editor/language/typescript/ts.worker?worker'
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
@@ -18,6 +17,7 @@ import {
   MT_EDITOR_COMPILER_OPTIONS,
   MT_EDITOR_MODEL_URI,
 } from './editor-typings'
+import * as monaco from './monaco'
 import type { PipelineCodeEditorHandle } from './types'
 
 /**

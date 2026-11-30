@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
 import TsWorker from 'monaco-editor/language/typescript/ts.worker?worker'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { EditorTheme } from './editor-theme'
+import * as monaco from './monaco'
 
 /**
  * Read-only Monaco host for the explorer `file:<path>` tab (T419). Imported only through

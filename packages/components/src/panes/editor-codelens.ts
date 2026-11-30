@@ -10,9 +10,10 @@
  * click to that pane's handler. Building the rows stays in `editor-run-actions.ts`, and the pane
  * decides who owns the shared model (see `PipelineCodeEditor.vue`).
  */
-import * as monaco from 'monaco-editor'
+
 import type { EditorLens, EditorLensAction } from './editor-run-actions'
 import { MT_EDITOR_MODEL_URI } from './editor-typings'
+import * as monaco from './monaco'
 
 const COMMAND_PREFIX = 'mt.editor.lens'
 const LENS_KINDS: readonly EditorLensAction['kind'][] = [
