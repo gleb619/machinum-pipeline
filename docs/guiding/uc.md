@@ -90,6 +90,7 @@
 | UC082 | Use built-in URI waypoint schemes | [WT001](../steering/waypoint/reference.md) … [WT018](../steering/waypoint/reference.md) | [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe02-waypoints.ts), [sample2-practical](../../samples/sample2-practical) (chapter waypoints: `@prepared-out`, `@prepared-chunks`) |
 | UC084 | Build a book glossary occurrence index | [TL261](../steering/tools.md) | [sample2-practical](../../samples/sample2-practical/pipelines/03-preparation.ts) (`glossaryIndex`) |
 | UC085 | Define and use programmatic aliases (tools, waypoints, schemes) | —          | — |
+| UC087 | Drop items with filters (`filter://`, `.filter()`) | [FT001](../steering/filters/ft-index.md) … [FT020](../steering/filters/ft-index.md) | [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe12-filters.ts) (`filter://odd`, inline `.filter()`, `filter://gt/3`), [sample2-practical](../../samples/sample2-practical/pipelines/02-filtering.ts) (`filter://non-empty`, `filter://min-length/N`, `filter://series-filter`) |
 
 ## Legacy ID Mapping
 
@@ -221,6 +222,7 @@ every `UC###` registered by the built `@mt/core`, `@mt/waypoint` and `@mt/tools`
 | UC082 | Use built-in URI waypoint schemes | Author/Operator | Move envelopes between files, network endpoints, process-local buffers, generators and sinks without writing a custom Source/Target | Scheme registered by `import '@mt/waypoint'` | Pipeline reads/writes through the canonical `xx://` scheme; the factory carries `waypoint()`, `useCase()` and `category()` annotations | 1. `.from('jsonl://…')` / `.to('md://…')` 2. URI registry resolves the scheme 3. Factory creates the Source/Target 4. Runner streams envelopes |
 | UC084 | Build a book glossary occurrence index | Author/Operator | Keep a per-chapter "terms so far" prompt block small and accurate instead of injecting the book-wide glossary into every chapter | `chapters/glossary.json` + `chapters/en/chapter<N>.md` | `chapters/glossary-index.json` mapping every active term to its occurrence chapters, first chapter and total count; hallucinated/ignored/empty-`ru` terms dropped; rerun is byte-identical | 1. Run the glossary stage 2. Run the glossary-index stage (`createGlossaryIndexTool`) 3. Translation reads `renderPriorTerms(index, N)` for chapter N |
 | UC085 | Define and use programmatic aliases | Author | Give a tool a second name or a waypoint/scheme a shorthand without duplicating implementations or editing mt.json | Alias target registered (Tool instance, URI, or canonical scheme) | Alias resolves through the same registry as its target; aliases are transparent and duplicate conflicts fail at definition time | 1. Declare built-in aliases in `packages/*/src/builtin-aliases.ts` or call `define*Alias()` in the project module 2. `.to(target)` + optional `.describe()` 3. `.register()` 4. Use the returned Tool facade, `@name` or shorthand scheme 5. Inspect with `resolveToolAlias` / `listToolAliases` / `schemeAliases` |
+| UC087 | Drop items with filters | Author/Mt Engine | Keep or drop envelopes with a named `filter://` step or an inline `.filter()` predicate - a drop is a normal, observable outcome, never an error | The filter name resolves (builtin through `import '@mt/filters'`, code `defineFilter()`, or `mt.json -> filters`); the inline form needs only a predicate function | Survivors continue with id/meta/variables unchanged; every drop is DEBUG-logged and counted in the step's `step-done` stats `{ filter, kept, dropped }`; a batch package is judged per member and dropped whole when nothing survives; a throwing predicate is an item error under `onError`, not a drop | 1. `.subflow('filter://no-repetition?min=8')` (named) or `.filter((ex) => typeof ex.item === 'string')` (inline) 2. The builder pushes one engine-internal `filter` step — a child pipeline on the filter form is a TypeError 3. The Runner resolves the ref (project `GlobalContext.filters`, then the code registry) and runs one sequential, order-preserving pass, with the `prepare` pre-pass first for a stateful filter 4. The step drains with INFO `filter '<uri>' kept N dropped M` 5. Downstream steps and the Target see only survivors |
 
 ---
 
@@ -233,6 +235,7 @@ every `UC###` registered by the built `@mt/core`, `@mt/waypoint` and `@mt/tools`
 - **Extensions (§9.7–9.8):** UC042..046.
 - **Execution model (§7):** UC015..020.
 - **URI DSL (§6) & I/O (§9.1):** UC021..025, UC051.
+- **Keep/drop filtering (`filter://` steps, `.filter()`):** UC087 — catalogue in [filters.md](../steering/filters.md).
 - **Storage (§8):** UC015, UC052, UC053.
 
 All functional capabilities from the TDD have at least one mapped use case. Non-goals (distributed exec, hot reload, scheduler) are intentionally absent.

@@ -8,6 +8,12 @@ exchange, and never fails a run because an item is dirty. Dropping is a first-cl
 operation - the only place in the engine where "this item should not continue" is a value rather than
 an error.
 
+**Use case:** [UC087](../guiding/uc.md) ("Drop items with filters") covers both spellings -
+`.subflow('filter://…')` and `.filter(predicate)`. `filterStream()`
+(`packages/core/src/engine/runner/tools.ts`), where the two forms converge into one engine node,
+carries the machine-readable `useCase('UC087')` annotation; the `FT###` ids in
+[ft-index](filters/ft-index.md) name individual filters, not the capability.
+
 Path: primitives in `packages/core/src/` (`filters.ts` registry + builders, `filter-uri.ts` grammar,
 `types/filter.ts` shapes, `engine/runner.ts` step); builtin library in `packages/filters/src/`
 (`@mt/filters`).

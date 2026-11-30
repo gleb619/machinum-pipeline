@@ -1,3 +1,4 @@
+import { annotate, useCase } from '../../annotation.js'
 import type { ErrorPolicy } from '../../contexts.js'
 import { createExchange, toExchange } from '../../exchange.js'
 import { resolveFilter } from '../../filters.js'
@@ -491,3 +492,16 @@ export abstract class RunnerTools extends RunnerNested {
     }
   }
 }
+
+// Use-case annotations — metadata only, no runtime behavior. Both DSL spellings of a filter
+// (`.subflow('filter://…')` and `.filter(predicate)`) reach this one engine node, so the step
+// implementation is what registers UC087 in docs/guiding/uc.md.
+const toolsPrivate = RunnerTools.prototype as unknown as { filterStream: object }
+annotate(
+  toolsPrivate.filterStream,
+  useCase('UC087', {
+    name: 'Drop items with filters',
+    description:
+      'Keep or drop envelopes in one order-preserving pass: named filter:// steps and inline predicates.',
+  }),
+)

@@ -44,8 +44,13 @@ Tracked in [kanban](../../kanban.md); documented here so nobody re-derives them:
   (T332) are pending.
 - `mt inspect` has no filter stats section yet - per-step counts are visible in `events.jsonl`
   (`step-done` → `stats`) only (T345).
-- Sample coverage is pending: no `UC###` entry yet (see [FT index](#ft-index)), no tutorial pipeline
-  (T335), no book-scale example (T336).
+- The prose walkthrough in [samples.md](../../guiding/samples.md) still has no filter stage. Everything
+  else is covered: [UC087](../../guiding/uc.md) is the use-case entry for `filter://` steps and
+  `.filter()` (`filterStream()` carries the annotation); the tutorial is
+  `samples/sample1-tutorial/pipelines/pipe12-filters.ts` (named, inline and child-pipeline forms,
+  asserted by `tests/pipe12-filters.test.ts`); the book-scale stages are
+  `samples/sample2-practical/pipelines/02-filtering.ts` plus the `filter://gate/preprocess` pass in
+  `03-preparation.ts` (`tests/filtering.test.ts`).
 
 ## FT index
 
@@ -61,5 +66,6 @@ IDs are sealed `filter` annotations - `FT` + at least 3 digits (`^FT\d{3,}$`), u
 `{ name, description, refs: [uri], meta: { uri, appliesTo, params } }` and `annotate()`s the result onto
 the definition record, so a filter file never hand-writes the factory call. List the registry with
 `pnpm annotations --kind filter`; read an annotation off a value with `annotationOf(value, 'filter')`.
-No `UC###` entry covers filters yet - the use-case index stays the place to add one
-([uc.md](../../guiding/uc.md)).
+The capability itself is [UC087](../../guiding/uc.md) in the use-case index - `filterStream()` carries
+the matching `useCase('UC087')` annotation, so `pnpm annotations --kind useCase` and `pnpm usecases`
+report it; the `FT###` records stay the per-filter references.

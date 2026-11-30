@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { annotationOf } from '../../src/annotation.js'
 import type { ErrorPolicy } from '../../src/contexts.js'
 import { Runner } from '../../src/engine/runner.js'
+import { RunnerTools } from '../../src/engine/runner/tools.js'
 import { defineFilter, filters, resetFilterRegistry } from '../../src/filters.js'
 import type { Envelope, Pipeline, Variable } from '../../src/types.js'
 import type { GlobalContext } from '../../src/types.js'
@@ -303,5 +305,12 @@ describe('runner filter step', () => {
     ).start()
 
     expect(targetItems.map((env) => env.item)).toEqual(['a', 'b'])
+  })
+
+  it('registers the filter step under use case UC087', () => {
+    const impl = RunnerTools.prototype as unknown as { filterStream: object }
+    const annotation = annotationOf(impl.filterStream, 'useCase')
+    expect(annotation?.id).toBe('UC087')
+    expect(annotation?.name).toBe('Drop items with filters')
   })
 })
