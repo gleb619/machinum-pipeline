@@ -13,7 +13,7 @@ import {
   foldVocabCounts,
 } from '@mt/tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { CHAPTERS, SAMPLE_DIR, clean, run } from './helpers.js'
+import { CHAPTERS, NORMALIZED_DIR, SAMPLE_DIR, clean, normalizeBook, run } from './helpers.js'
 
 const SCHEMA_DIR = join(CHAPTERS, 'schema')
 const VOCAB_FILE = join(SCHEMA_DIR, 'vocabulary.json')

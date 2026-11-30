@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { splitTargetChars } from '@mt/common'
 import {
@@ -355,22 +355,6 @@ export const writeSplitOutputs = defineTool<unknown, unknown>({
     return chain(env, ctx)
   },
 })
-
-/** Reads a `chapter-map.json` file; `undefined` when absent or invalid. */
-export function readChapterMap(path: string): ChapterMap | undefined {
-  if (!existsSync(path)) return undefined
-  try {
-    return JSON.parse(readFileSync(path, 'utf-8')) as ChapterMap
-  } catch {
-    return undefined
-  }
-}
-
-/** True when the split stage wrote renumbered parts (any source chapter became >1 part). */
-export function splitProduced(map: ChapterMap | undefined): boolean {
-  if (!map) return false
-  return Object.values(map).some((entry) => entry.of > 1)
-}
 
 // ---------------------------------------------------------------------------
 // Chapter chunk fixator (--- flow): write budget-sized chunks back into the chapter body

@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { lstat, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 
 export const SAMPLE_DIR = resolve(import.meta.dirname, '..')
@@ -10,7 +11,13 @@ export const CHAPTERS = join(SAMPLE_DIR, 'chapters')
 export const BASE_ENV = {
   ...process.env,
   NODE_OPTIONS: '--import tsx',
+  // Every test runs offline against the process mock: the operator's mt.local.json may name a
+  // real backend, which must never be resolved from a test run.
   MT_LLM_TOOL: 'mock',
+  // Point every spawned run at a vault that does not exist, so a plaintext-key vault in the
+  // operator's home/project never fails the run eagerly (a test that needs an entry passes its
+  // own MT_VAULT).
+  MT_VAULT: join(tmpdir(), `mt-test-vault-${process.pid}.json`),
 }
 
 export interface RunOptions {
@@ -71,4 +78,17 @@ export function lintParity(enDir: string, ruDir: string, env: Record<string, str
     encoding: 'utf-8',
     env: { ...process.env, ...env },
   })
+}
+
+/** Canonical normalized book of the sample (mt.json alias `@normalized`). */
+export const NORMALIZED_DIR = join(CHAPTERS, 'normalized')
+
+/**
+ * Builds `chapters/normalized/` — the single corpus every preparation stage reads. CPU only
+ * (`stats` needs no model, `split` is the renumbering pass), so `env` may point the run at a
+ * narrowed `MT_ONLY_CHAPTERS` selection.
+ */
+export function normalizeBook(env: Record<string, string> = {}): void {
+  run('01-normalization.ts', { pipeline: 'stats', env, timeout: 120_000 })
+  run('01-normalization.ts', { pipeline: 'split', env, timeout: 120_000 })
 }

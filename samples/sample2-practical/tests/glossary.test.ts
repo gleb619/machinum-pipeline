@@ -1,13 +1,14 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { CHAPTERS, SAMPLE_DIR, clean, run } from './helpers.js'
+import { CHAPTERS, SAMPLE_DIR, clean, normalizeBook, run } from './helpers.js'
 
 const GLOSSARY = join(CHAPTERS, 'glossary.json')
 let hasFailure = false
 
 beforeAll(async () => {
   await clean(GLOSSARY, join(CHAPTERS, 'glossary.graph.json'), join(SAMPLE_DIR, '.mt'))
+  normalizeBook({ MT_ONLY_CHAPTERS: '1,2' })
   run('03-preparation.ts', { pipeline: 'glossary', env: { MT_ONLY_CHAPTERS: '1,2' } })
 }, 60_000)
 

@@ -4,7 +4,7 @@
  *   tsx lint-parity.ts [enDir] [ruDir]
  *
  * Chapters are paired by number, so the EN side may be the fixated chapters
- * (`chapters/prepared/en`), the extracted ones (`chapters/en`) or the book itself
+ * (`chapters/prepared`), the extracted ones (`chapters/en`) or the book itself
  * (`books/book2`, whose files are named `chapter-<N>.en.md`). Files without a chapter number
  * (`index.md`, `plot.md`) are not chapters and never enter the corpus.
  *
@@ -21,7 +21,7 @@ import { lintLineParity } from '@mt/tools'
 import { chapterFiles, sourceText, targetText } from './lib/parity.js'
 
 const SAMPLE_DIR = resolve(import.meta.dirname)
-const FIXATED_EN = resolve(SAMPLE_DIR, 'chapters/prepared/en')
+const FIXATED_EN = resolve(SAMPLE_DIR, 'chapters/prepared')
 const BOOK_EN = resolve(SAMPLE_DIR, '../../books/book2')
 const RU_CHAPTERS = resolve(SAMPLE_DIR, 'chapters/ru')
 

@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
-import { readFile, readdir } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   type PreprocessReport,
@@ -19,16 +20,13 @@ import {
   inferRuGrammar,
 } from '@mt/tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { CHAPTERS, SAMPLE_DIR, clean, run } from './helpers.js'
+import { CHAPTERS, NORMALIZED_DIR, SAMPLE_DIR, clean, run } from './helpers.js'
 
 const SCHEMA_DIR = join(CHAPTERS, 'schema')
 const QUALITY_FILE = join(SCHEMA_DIR, 'quality.json')
 const STATS_FILE = join(SCHEMA_DIR, 'stats.json')
-const MAP_FILE = join(SCHEMA_DIR, 'chapter-map.json')
-const SPLIT_DIR = join(CHAPTERS, 'split')
 const CLEAN_DIR = join(CHAPTERS, 'clean')
 const REPORT_FILE = join(SCHEMA_DIR, 'preprocess-report.json')
-const BOOK_DIR = join(SAMPLE_DIR, '..', '..', 'books', 'book2')
 const CHAPTER_COUNT = 21
 
 /** A backend that throws if it is ever used: the no-op branch must not resolve a model. */
@@ -39,10 +37,31 @@ const NO_LLM_ENV = {
 }
 
 const FORCED_ENV = { MT_FORCE_BRANCH: 'preprocess' }
-
 const TEXT = '# Chapter 1: Test\n\nHe recieved the letter.\nShe waited outside.\n'
 
 let hasFailure = false
+let vaultDir = ''
+let vaultFile = ''
+
+/**
+ * A keyless vault carrying the `openrouter-loop` entry an operator's gitignored `mt.local.json`
+ * may reference in `settings.llm.use`. The mocked preprocess gate still runs its `prepare`
+ * slot, which expands that ref against the run vault before the scripted `call` answers; a
+ * keyless entry resolves offline and the mock never issues a request.
+ */
+async function writeKeylessVault(): Promise<void> {
+  vaultDir = await mkdtemp(join(tmpdir(), 'mt-preprocess-vault-'))
+  vaultFile = join(vaultDir, 'vault.json')
+  await writeFile(
+    vaultFile,
+    `${JSON.stringify({
+      version: 1,
+      entries: {
+        'openrouter-loop': { provider: 'openrouter', baseUrl: 'http://127.0.0.1:1/v1' },
+      },
+    })}\n`,
+  )
+}
 
 function parse(text: string): PreprocessReport {
   return JSON.parse(text) as PreprocessReport
@@ -64,19 +83,11 @@ function lastUser(input: ChatCompletionInput): string {
 }
 
 async function cleanAll(): Promise<void> {
-  await clean(
-    QUALITY_FILE,
-    STATS_FILE,
-    MAP_FILE,
-    SPLIT_DIR,
-    CLEAN_DIR,
-    REPORT_FILE,
-    SCHEMA_DIR,
-    join(SAMPLE_DIR, '.mt'),
-  )
+  await clean(QUALITY_FILE, STATS_FILE, CLEAN_DIR, REPORT_FILE, SCHEMA_DIR, join(SAMPLE_DIR, '.mt'))
 }
 
 beforeAll(async () => {
+  await writeKeylessVault()
   await cleanAll()
   run('01-normalization.ts', { pipeline: 'stats', timeout: 120_000 })
   run('01-normalization.ts', { pipeline: 'split', timeout: 120_000 })
@@ -88,6 +99,7 @@ afterEach(({ task }) => {
 })
 
 afterAll(async () => {
+  if (vaultDir) await rm(vaultDir, { recursive: true, force: true })
   if (!hasFailure) await cleanAll()
 })
 
@@ -110,17 +122,39 @@ describe('preprocess branch decision', () => {
   })
 })
 
+const PREPARED_DIR = join(CHAPTERS, 'prepared')
+
+describe('fixate-clean pass on a translate verdict', () => {
+  it('is a no-op: @clean is empty, the base pass survives byte-identically', async () => {
+    await clean(CLEAN_DIR, PREPARED_DIR, join(SAMPLE_DIR, '.mt'))
+    run('03-preparation.ts', { pipeline: 'fixateBase', timeout: 120_000 })
+    const files = (await readdir(PREPARED_DIR)).filter((file) => file.endsWith('.md')).sort()
+    expect(files).toHaveLength(CHAPTER_COUNT)
+    const before = await readFile(join(PREPARED_DIR, 'chapter1.md'), 'utf-8')
+
+    run('03-preparation.ts', { pipeline: 'fixateClean', timeout: 120_000 })
+
+    expect(existsSync(CLEAN_DIR)).toBe(false)
+    expect(await readFile(join(PREPARED_DIR, 'chapter1.md'), 'utf-8')).toBe(before)
+    expect((await readdir(PREPARED_DIR)).filter((file) => file.endsWith('.md')).sort()).toEqual(
+      files,
+    )
+  }, 120_000)
+})
+
 describe('forced preprocess on a clean book', () => {
   it('writes every chapter with the source line count and digit multiset', async () => {
     await clean(CLEAN_DIR, REPORT_FILE)
-    run('03-preparation.ts', { pipeline: 'preprocess', env: FORCED_ENV, timeout: 120_000 })
+    const env = { ...FORCED_ENV, MT_VAULT: vaultFile }
+    run('03-preparation.ts', { pipeline: 'preprocess', env, timeout: 120_000 })
 
     const files = (await readdir(CLEAN_DIR)).filter((file) => file.endsWith('.md')).sort()
     expect(files).toHaveLength(CHAPTER_COUNT)
 
     for (let n = 1; n <= CHAPTER_COUNT; n++) {
       const cleaned = await readFile(join(CLEAN_DIR, `chapter${n}.md`), 'utf-8')
-      const source = await readFile(join(BOOK_DIR, `chapter-${n}.en.md`), 'utf-8')
+      // The stage reads `@normalized`, so that is the text its output must preserve.
+      const source = await readFile(join(NORMALIZED_DIR, `chapter${n}.md`), 'utf-8')
       expect(cleaned.split('\n').length, `chapter ${n} line count`).toBe(source.split('\n').length)
       expect(digitMultiset(cleaned), `chapter ${n} digits`).toBe(digitMultiset(source))
     }
@@ -138,9 +172,10 @@ describe('forced preprocess on a clean book', () => {
 
   it('reruns the report byte-identically', async () => {
     await clean(CLEAN_DIR, REPORT_FILE)
-    run('03-preparation.ts', { pipeline: 'preprocess', env: FORCED_ENV, timeout: 120_000 })
+    const env = { ...FORCED_ENV, MT_VAULT: vaultFile }
+    run('03-preparation.ts', { pipeline: 'preprocess', env, timeout: 120_000 })
     const first = await readFile(REPORT_FILE, 'utf-8')
-    run('03-preparation.ts', { pipeline: 'preprocess', env: FORCED_ENV, timeout: 120_000 })
+    run('03-preparation.ts', { pipeline: 'preprocess', env, timeout: 120_000 })
     expect(await readFile(REPORT_FILE, 'utf-8')).toBe(first)
   }, 180_000)
 })

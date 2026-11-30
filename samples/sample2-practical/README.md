@@ -29,16 +29,15 @@ per stage.
 
 | Phase | Entry point | Stages (named exports) |
 |---|---|---|
-| Normalization | `pipelines/01-normalization.ts` | `extractEn` → `clean` → `stats` → `split` |
-| Preparation | `pipelines/03-preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossaryIndex` → `quality` → `preprocess` → `fixateChunks` |
+| Normalization | `pipelines/01-normalization.ts` | `extractEn` → `stats` → `split` |
+| Preparation | `pipelines/03-preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossaryIndex` → `quality` → `preprocess` → `fixateBase` → `fixateClean` |
 | Translation | `pipelines/04-translation.ts` | `translateChunks` → `translateTitles` → `assemble` |
 | Filtering (example) | `pipelines/02-filtering.ts` | `cleanup` → `seriesFilter` |
 
 | Stage export | Job |
 |---|---|
 | `01-normalization.ts#extractEn` | `books/book2` → `chapters/en/chapter<N>.md` (skips `index.md` / `plot.md`) |
-| `01-normalization.ts#clean` | drop blank, trivial and unnumbered chapters → `chapters/clean/chapter<N>.md` (`@clean`) |
-| `01-normalization.ts#stats` | measure every clean chapter → `chapters/schema/stats.json` |
+| `01-normalization.ts#stats` | measure every chapter (junk filters inline in the stream) → `chapters/schema/stats.json` |
 | `01-normalization.ts#split` | split chapters over the stats threshold and renumber the whole book → `chapters/normalized/chapter<N>.md` (`@normalized`); an identity copy when nothing is oversized |
 | `02-filtering.ts#cleanup` | drop blank/whitespace-only/stub chapters → `chapters/filtered/cleanup/` |
 | `02-filtering.ts#seriesFilter` | keep chapters over 1.5x the average → `chapters/filtered/series/` |
@@ -48,8 +47,9 @@ per stage.
 | `03-preparation.ts#glossary` | cross-chapter term extraction → `chapters/glossary.json` |
 | `03-preparation.ts#glossaryIndex` | project the glossary onto the chapters where it occurs |
 | `03-preparation.ts#quality` | offline quality gate → `chapters/schema/quality.json` |
-| `03-preparation.ts#preprocess` | conditional typo/proofread/gender pass → `chapters/clean/` (the whole stage is a `filter://gate/preprocess` no-op on a `translate` verdict) |
-| `03-preparation.ts#fixateChunks` | fixate every chapter body into budget-sized `---`-separated chunks (`translate.budget.*`) → `chapters/prepared/<lang>/chapter<N>.md`; existing separators are reused |
+| `03-preparation.ts#preprocess` | conditional typo/proofread/gender pass → `chapters/clean/chapter<N>.md` (`@clean`; the whole stage is a `filter://gate/preprocess` no-op on a `translate` verdict) |
+| `03-preparation.ts#fixateBase` | fixate every chapter of `@normalized` into budget-sized `---`-separated chunks (`translate.budget.*`) → `chapters/prepared/chapter<N>.md` (pruning target); existing separators are reused |
+| `03-preparation.ts#fixateClean` | same fixator over `@clean`: overwrites the repaired chapters by number in `chapters/prepared/` without pruning the base pass; a no-op when `@clean` is empty |
 | `04-translation.ts#translateChunks` | read `@prepared-chunks` (one envelope per fixated `---` part), tag terms, load the context slots per chapter, one LLM call per line/block, parity lint, assemble parts → `chapters/ru/chapter<N>.md` |
 | `04-translation.ts#translateTitles` | one xml request per five titles → pasted into the ru chapter docs (heading; frontmatter `title:` when a block exists) — no `titles.json` |
 | `04-translation.ts#assemble` | numeric chapter sort → `bookCompiler` → `chapters/book/book.md` + `book.json` |
@@ -58,16 +58,18 @@ Order matters: `normalization` writes the size and split artefacts; `preparation
 prompt context and the translate/preprocess verdict; `translation` consumes both and assembles
 the RU output. Run the phases in that order.
 
-The body flow keeps its plan in the chapter markdown itself: `fixateChunks` splits each chapter
-into budget-sized parts (`translate.budget.maxChars` − reserves in mt.json;
+The body flow keeps its plan in the chapter markdown itself: `fixateBase` splits each chapter of
+`@normalized` into budget-sized parts (`translate.budget.maxChars` − reserves in mt.json;
 `MT_TRANSLATE_BUDGET_*` env overrides) and writes the body back with `---` separator lines under
 `chapters/prepared/`. There is no JSONL sidecar and no second source of truth. `translateChunks`
 reads `@prepared-chunks` (`chapter://./chapters/prepared?split=chunks`), so each envelope is one
 fixated part; it translates the parts and reassembles each chapter with a blank line between
-them. Translation never splits or preprocesses the book: run `runner:fixate-chunks` (or the full
-`runner:preparation`) after changing the source, budget or `MT_ONLY_CHAPTERS`. The
-`@prepared-out` alias carries `?prune=true`, so a narrowed rerun also removes stale prepared
-chapters.
+them. Translation never splits or preprocesses the book: run `runner:fixate-chunks` (both fixate
+passes; or the full `runner:preparation`) after changing the source, budget or
+`MT_ONLY_CHAPTERS`. The `@prepared-out` alias carries `?prune=true`, so a narrowed `fixateBase`
+rerun also removes stale prepared chapters; `fixateClean` writes through the non-pruning
+`@prepared` alias so the cleaned chapters replace their base counterparts by number and every
+other chapter survives.
 Titles are translated after the bodies (the paste needs the ru files) and land in the ru chapter
 docs themselves; the `titles.json` of older runs is ignored and can be deleted.
 
@@ -75,11 +77,13 @@ docs themselves; the `titles.json` of older runs is ignored and can be deleted.
 comes from `MT_BATCH_SIZE`, declared once on each default process (`100` here), so the stages
 need no `?size=` query.
 
-`clean` drops blank, trivial and unnumbered chapters through the registry filters and writes
-`chapters/clean/chapter<N>.md` (`@clean`). `split` runs on the same cleaned stream: it splits the
-chapters over the stats threshold and renumbers the full book 1..N into
+Phase 01 applies the junk filters (`filter://non-empty`, `filter://min-length`) inline in the
+`stats` and `split` streams — a separate `clean` stage used to write `chapters/clean/`, but that
+directory now belongs to `03-preparation.ts#preprocess` alone (`@clean`, empty on a `translate`
+verdict). `split` splits the chapters over the stats threshold and renumbers the full book 1..N
+into
 `chapters/normalized/chapter<N>.md` (`@normalized`). The directory is always written — when
-nothing is oversized it is a renumbered identity copy — so later phases can read one static
+nothing is oversized it is a renumbered identity copy — so later phases read one static
 alias instead of probing a side artefact.
 
 `extractEn` uses the `chapter://` source: it recognises chapter files (authored or normalized
@@ -217,7 +221,10 @@ chapters/
 ├── ru/chapter<N>.md            # translated chapters (RU title pasted into the heading)
 ├── schema/chapter<N>.summary.md
 ├── filtered/cleanup/           # chapters kept by the filter:// cleanup demo
-├── filtered/series-split/      # only oversized chapters, broken into parts
+├── filtered/series/            # only oversized chapters
+├── normalized/chapter<N>.md    # canonical renumbered book (@normalized)
+├── prepared/chapter<N>.md      # fixated chunk boundaries for translation
+├── clean/chapter<N>.md         # preprocess output (@clean, preprocess verdict only)
 ├── glossary.json               # edit by hand, re-runs keep your edits
 └── book/{book.md,book.json}    # assembled book + TOC/warnings
 ```

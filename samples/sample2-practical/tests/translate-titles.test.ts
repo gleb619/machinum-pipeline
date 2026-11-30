@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { CHAPTERS, SAMPLE_DIR, clean, run } from './helpers.js'
+import { CHAPTERS, SAMPLE_DIR, clean, normalizeBook, run } from './helpers.js'
 
 const EN_DIR = join(CHAPTERS, 'en')
 const RU_DIR = join(CHAPTERS, 'ru')
@@ -13,7 +13,9 @@ beforeAll(async () => {
   await clean(EN_DIR, RU_DIR, PREPARED_DIR, TITLES, join(SAMPLE_DIR, '.mt'))
   const scoped = { MT_ONLY_CHAPTERS: '1,2' }
   run('01-normalization.ts', { pipeline: 'extractEn', env: scoped })
-  run('03-preparation.ts', { pipeline: 'fixateChunks', env: scoped })
+  // Preparation reads `@normalized` only, so phase 01 has to have produced it.
+  normalizeBook(scoped)
+  run('03-preparation.ts', { pipeline: 'fixateBase', env: scoped })
   run('04-translation.ts', { pipeline: 'translateChunks', env: scoped })
   run('04-translation.ts', { pipeline: 'translateTitles', env: scoped })
 }, 120_000)

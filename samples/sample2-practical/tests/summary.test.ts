@@ -6,7 +6,7 @@ import { assertSummaryIsShort, summaryBullets, writeSummaries } from '@mt/tools'
 import { chapterBodyOf } from '@mt/tools'
 import { createSummaryTool } from '@mt/tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { CHAPTERS, SAMPLE_DIR, clean, run } from './helpers.js'
+import { CHAPTERS, NORMALIZED_DIR, SAMPLE_DIR, clean, normalizeBook, run } from './helpers.js'
 
 const SCHEMA_DIR = join(CHAPTERS, 'schema')
 const BOOK_DIR = join(SAMPLE_DIR, '..', '..', 'books', 'book2')
@@ -21,6 +21,7 @@ function words(text: string): number {
 beforeAll(async () => {
   await clean(SCHEMA_DIR)
   await clean(join(SAMPLE_DIR, '.mt'))
+  normalizeBook()
   run('03-preparation.ts', { pipeline: 'summary', timeout: 240_000 })
   const files = (await readdir(SCHEMA_DIR)).filter((file) => /^chapter\d+\.summary\.md$/.test(file))
   for (const file of files) {
@@ -64,7 +65,8 @@ describe('summary', () => {
       expect(text.length).toBeGreaterThan(0)
       blocks.add(text)
 
-      const markdown = await readFile(join(BOOK_DIR, `chapter-${number}.en.md`), 'utf-8')
+      // Measured against the stage's own input, `@normalized`.
+      const markdown = await readFile(join(NORMALIZED_DIR, `chapter${number}.md`), 'utf-8')
       const bodyWords = words(chapterBodyOf(markdown))
       const summaryWords = words(text)
       expect(summaryWords, `chapter ${number}`).toBeLessThanOrEqual(bodyWords * 0.25)

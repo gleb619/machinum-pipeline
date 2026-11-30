@@ -17,10 +17,8 @@ import {
   createSplitChapterTool,
   partTitleOf,
   planSplit,
-  readChapterMap,
   readStats,
   rewriteHeading,
-  splitProduced,
   writeSplitOutputs,
 } from './chapter-split.js'
 
@@ -125,26 +123,6 @@ describe('readStats', () => {
     const file = join(dir, 'stats.json')
     writeFileSync(file, JSON.stringify({ book: {} }))
     expect(() => readStats(file)).toThrow(/has no numeric book.threshold/)
-  })
-})
-
-describe('readChapterMap / splitProduced', () => {
-  it('returns undefined for a missing or invalid map', () => {
-    const dir = tempDir()
-    expect(readChapterMap(join(dir, 'absent.json'))).toBeUndefined()
-    const invalid = join(dir, 'bad.json')
-    writeFileSync(invalid, 'not json')
-    expect(readChapterMap(invalid)).toBeUndefined()
-  })
-
-  it('detects whether the split stage produced renumbered parts', () => {
-    const dir = tempDir()
-    const file = join(dir, 'chapter-map.json')
-    writeFileSync(file, JSON.stringify({ '1': { orig: 1, part: 1, of: 2 } }))
-    const map = readChapterMap(file)
-    expect(splitProduced(map)).toBe(true)
-    expect(splitProduced({ '1': { orig: 1, part: 1, of: 1 } })).toBe(false)
-    expect(splitProduced(undefined)).toBe(false)
   })
 })
 

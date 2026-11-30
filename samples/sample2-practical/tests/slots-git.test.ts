@@ -116,6 +116,7 @@ async function buildProject(): Promise<string> {
           schema: 'md://./chapters/schema',
           'en-chapters': 'chapter://./chapters/en',
           'ru-chapters': 'chapter://./chapters/ru',
+          normalized: 'chapter://./chapters/normalized',
         },
         settings: { 'llm.tool': 'mock' },
       },
@@ -190,6 +191,8 @@ describe('mt.json slots.git binding', () => {
     runPipe(root, STATS)
     const stats = join(root, 'chapters', 'schema', 'stats.json')
     expect(await readFile(stats, 'utf-8')).toContain('"book"')
+    // Quality reads `@normalized`, which the split pipe writes — same chain as the real flow.
+    runPipe(root, SPLIT)
 
     // Removing the previous pipe's output fails the next pipe: the artifact is read, not
     // recomputed.

@@ -1,7 +1,10 @@
 # Normalized book — one md-only source after phase 01
 
-Status: implemented in run 1 of 3 (tools + sample 01/02). Runs 2/3 switch preparation and
-translation to the new alias and remove the leftover `chapter-map` readers.
+Status: Implemented (runs 1–3 done). Run 1 moved the split/renumber emit to `normalized/` md
+(`@mt/tools` + sample 01/02); runs 2/3 switched preparation and translation to the literal
+`@normalized` / `@clean` aliases and deleted the leftover `chapter-map` readers
+(`readChapterMap`/`splitProduced` were dead code — no package imported them — and were removed
+with their tests; the fixtures now write the normalized md book instead of a map).
 
 ## Problem
 
@@ -78,17 +81,14 @@ The canonical split/renumber lives only in 01. `mt.json` still lists both pipeli
 |---|---|---|
 | `packages/tools/src/normalization/chapter-split.ts` | `writeSplitOutputs` emitter | stops emitting; writes `normalized/` |
 | same | `serializeChapterMap` | deleted |
-| same | `readChapterMap`, `splitProduced`, `ChapterMap`, `ChapterMapEntry` | kept (only reader is `lib/config.ts`) |
-| `samples/sample2-practical/lib/config.ts` | `chapterMap()`, `hasSplit()`, `qualitySourceUri()`, `bookSource()`, `qualityChapterSource()` | kept for runs 2/3; they now always see the identity case |
+| same | `readChapterMap`, `splitProduced`, `ChapterMap`, `ChapterMapEntry` | `readChapterMap`/`splitProduced` deleted in run 3 (dead code — no importer left); `ChapterMap`/`ChapterMapEntry` kept as the internal `SplitPlan.map` shape |
+| `samples/sample2-practical/lib/config.ts` | `chapterMap()`, `hasSplit()`, `qualitySourceUri()`, `bookSource()`, `qualityChapterSource()` | deleted in run 3; every `.from()` names a literal alias |
 | `samples/sample2-practical/tests/split.test.ts` | reads the map, `hasSplit` test | rewritten to read `chapters/normalized/` |
 | `samples/sample2-practical/tests/filtering.test.ts` | asserts map + `split/` | rewritten for the filter demos |
-| `samples/sample2-practical/tests/dirty-book.ts` | writes an identity map fixture | kept: feeds 03/04 tests, which still consume the map reader |
-| `samples/sample2-practical/tests/quality.test.ts`, `preprocess.test.ts` | write/read map fixtures | untouched (03/04 scope) |
-| `docs/guiding/samples.md`, `samples/sample2-practical/README.md` | artefact tables | updated |
+| `samples/sample2-practical/tests/dirty-book.ts` | wrote an identity map fixture | run 3: fixture writes the normalized md book (`chapters/normalized/chapter<N>.md`), no map |
+| `samples/sample2-practical/tests/quality.test.ts`, `preprocess.test.ts` | wrote/read map fixtures | run 3: fixtures dropped; `quality.test.ts` asserts the schema dir holds only `quality.json` + `stats.json` |
+| `docs/guiding/samples.md`, `samples/sample2-practical/README.md` | artefact tables | updated in run 3 for `fixateBase`/`fixateClean` and the md-only book |
 | `docs/steering/structure.md`, `docs/plans/bookkit-to-tools.md`, `docs/plans/T240-*.md`, `docs/roadmap.md` | mention exports/artefact | left: functions still exist / historical plans |
-
-A later run deletes `readChapterMap`/`splitProduced` together with the `lib/config.ts` helpers and
-the 03/04 fixtures.
 
 ## Migration list
 
@@ -100,13 +100,15 @@ Run 1 (this change):
 4. `mt.json`: `@normalized`, `@clean`; `.gitignore`: `chapters/normalized/`.
 5. Sample tests + README + `docs/guiding/samples.md`.
 
-Runs 2/3 (deferred):
+Runs 2/3 (done):
 
-1. Switch preparation/translation sources to `@normalized` / `@clean`.
-2. Delete `lib/config.ts#chapterMap/hasSplit` and the `qualitySourceUri`/`bookSource` split
-   branching.
-3. Delete `readChapterMap`/`splitProduced` and the chapter-map fixtures in 03/04 tests.
-4. Optionally remove `stats.json` from consumers that no longer need it (the splitter still does).
+1. Preparation/translation sources switched to `@normalized` / `@clean` (literal aliases only).
+2. `lib/config.ts#chapterMap/hasSplit` and the `qualitySourceUri`/`bookSource` split branching
+   deleted.
+3. `readChapterMap`/`splitProduced` and the chapter-map fixtures in 03/04 tests deleted.
+4. `fixateBase` (pruning `@prepared-out`, whole book) + `fixateClean` (non-pruning `@prepared`,
+   overwrites repaired chapters by number, no-op on a `translate` verdict) replaced
+   `fixateChunks`; covered by `preprocess.test.ts` / `preprocess-e2e.test.ts`.
 
 ## Tests
 

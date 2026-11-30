@@ -120,6 +120,7 @@ describe('preprocess branch on a dirty fixture book', () => {
     })
     const quality = JSON.parse(await readFile(book.qualityFile, 'utf-8')) as QualityArtifact
     expect(quality.verdict).toBe('preprocess')
+    expect(quality.source).toBe(`chapter://${book.normalizedDir}`)
     expect(quality.summary.hard).toEqual([2, 6, 7, 8])
     const failing = quality.chapters.filter((chapter) => !chapter.pass).map((chapter) => chapter.n)
     expect(failing).toEqual([1, 2, 4, 5, 6, 7, 8])
@@ -192,15 +193,26 @@ describe('preprocess branch on a dirty fixture book', () => {
     expect(rowOf(8).linesChanged).toBeGreaterThanOrEqual(1)
 
     // The fixator consumes the cleaned chapters, which is the whole point of the branch: the
-    // book still carries the defects, `chapters/prepared/` must not.
+    // book still carries the defects, `chapters/prepared/` must not. `fixateBase` writes the
+    // whole normalized book (pruning the directory), `fixateClean` then overwrites only the
+    // repaired chapters in place, so the base pass must not be pruned away behind it.
     run('03-preparation.ts', {
-      pipeline: 'fixateChunks',
+      pipeline: 'fixateBase',
+      cwd: book.root,
+      env: UNFORCED_ENV,
+      timeout: 120_000,
+    })
+    run('03-preparation.ts', {
+      pipeline: 'fixateClean',
       cwd: book.root,
       env: UNFORCED_ENV,
       timeout: 120_000,
     })
     const prepared = (await readdir(book.preparedDir)).sort()
     expect(prepared).toHaveLength(chapterCount)
+    // The base pass survived the clean pass: chapter 3 (gate verdict pass, copied verbatim into
+    // `chapters/clean/`) is still there, not pruned away by a `?prune=true` second target.
+    expect(prepared).toContain('chapter3.md')
     const preparedFirst = await readFile(join(book.preparedDir, 'chapter1.md'), 'utf-8')
     expect(preparedFirst).toContain('received')
     expect(preparedFirst).not.toContain('recieved')

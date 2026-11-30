@@ -41,7 +41,6 @@ describe('pipeline phases', () => {
   it('groups the book flow into normalization, preparation and translation', () => {
     expect(pipelineIds(normalization)).toEqual([
       'practical-extract-en',
-      'practical-clean',
       'practical-stats',
       'practical-split',
     ])
@@ -53,7 +52,8 @@ describe('pipeline phases', () => {
       'practical-glossary-index',
       'practical-quality',
       'practical-preprocess',
-      'practical-fixate-chunks',
+      'practical-fixate-base',
+      'practical-fixate-clean',
     ])
     expect(pipelineIds(translation)).toEqual([
       'practical-translate-chunks',

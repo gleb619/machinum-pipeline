@@ -89,6 +89,8 @@ export interface DirtyBook {
   readonly out: string
   readonly qualityFile: string
   readonly reportFile: string
+  /** The fixture's `@normalized` book: flat `chapter<N>.md`, exactly as phase 01 writes it. */
+  readonly normalizedDir: string
   readonly cleanDir: string
   readonly preparedDir: string
   readonly texts: readonly string[]
@@ -104,17 +106,12 @@ function measure(n: number, markdown: string): ChapterMeasure {
   }
 }
 
-/** Identity chapter map: no chapter was split, so the book stays the stage source. */
-export function identityMap(count: number): string {
-  const map: Record<string, { orig: number; part: number; of: number }> = {}
-  for (let n = 1; n <= count; n++) map[String(n)] = { orig: n, part: 1, of: 1 }
-  return `${JSON.stringify(map, null, 2)}\n`
-}
-
 /**
  * Writes the fixture project and returns its paths. `extra` chapters are appended after the
  * matrix (so chapter numbers stay deterministic); `glossary` lands at `chapters/glossary.json`,
- * the gender source of the preprocess prompt.
+ * the gender source of the preprocess prompt. The same texts are written twice: as the authored
+ * `book2` corpus and as `chapters/normalized/chapter<N>.md`, the flat layout phase 01 produces
+ * and every preparation stage reads.
  *
  * `mt.json` mirrors the sample's gate settings against the temp paths, so the preprocess branch
  * resolves its artifact from the config chain exactly as a real run does.
@@ -127,6 +124,7 @@ export async function buildDirtyBook(
   const book = join(root, 'book')
   const out = join(root, 'chapters')
   const schema = join(out, 'schema')
+  const normalized = join(out, 'normalized')
   // `NODE_OPTIONS=--import tsx` resolves from the run cwd, so the fixture needs `tsx`.
   await symlink(join(SAMPLE_DIR, 'node_modules'), join(root, 'node_modules'), 'dir')
   await writeFileAt(
@@ -138,6 +136,8 @@ export async function buildDirtyBook(
           book2: `chapter://${book}`,
           chapters: `md://${out}`,
           schema: `md://${schema}`,
+          normalized: `chapter://${normalized}`,
+          clean: `chapter://${join(out, 'clean')}`,
           prepared: `chapter://${join(out, 'prepared')}`,
           'prepared-out': `chapter://${join(out, 'prepared')}?prune=true`,
         },
@@ -169,12 +169,14 @@ export async function buildDirtyBook(
   ]
   for (const [index, text] of texts.entries()) {
     await writeFileAt(join(book, `chapter${index + 1}.en.md`), text)
+    // Phase 01's output layout: flat `chapter<N>.md`, no language, which is what `@normalized`
+    // and the fixate passes read.
+    await writeFileAt(join(normalized, `chapter${index + 1}.md`), text)
   }
   await writeFileAt(
     join(schema, 'stats.json'),
     `${JSON.stringify(buildStats(texts.map((text, index) => measure(index + 1, text))), null, 2)}\n`,
   )
-  await writeFileAt(join(schema, 'chapter-map.json'), identityMap(texts.length))
   // The gate reads its proper-noun corpus from `@chapters`; the real book's names are editorial
   // input, so the fixture carries them along or every name would count as a typo.
   await writeFileAt(join(out, 'names.json'), await readFile(join(CHAPTERS, 'names.json'), 'utf-8'))
@@ -186,6 +188,7 @@ export async function buildDirtyBook(
     out,
     qualityFile: join(schema, 'quality.json'),
     reportFile: join(schema, 'preprocess-report.json'),
+    normalizedDir: normalized,
     cleanDir: join(out, 'clean'),
     preparedDir: join(out, 'prepared'),
     texts,

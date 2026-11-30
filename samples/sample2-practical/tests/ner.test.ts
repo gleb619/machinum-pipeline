@@ -8,7 +8,7 @@ import {
 } from '@mt/tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { MOCK_NER_HALLUCINATION, MOCK_NER_NAMES } from '../lib/mock-ner.js'
-import { CHAPTERS, SAMPLE_DIR, clean, run } from './helpers.js'
+import { CHAPTERS, SAMPLE_DIR, clean, normalizeBook, run } from './helpers.js'
 
 const SCHEMA_DIR = join(CHAPTERS, 'schema')
 const ENTITIES = join(SCHEMA_DIR, 'entities.json')
