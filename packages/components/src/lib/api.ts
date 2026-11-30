@@ -75,6 +75,29 @@ export interface WorkerInfo {
   runs: string[]
 }
 
+/** One URI scheme from `GET /api/waypoints` (T377). */
+export interface WaypointInfo {
+  scheme: string
+  /** `WT###` annotation id; source and target may carry different ids. */
+  id: string
+  category: string
+  /** Source lifecycle; `null` for target-only schemes. */
+  lifestyle: 'resumable' | 'long-lived' | null
+  source: boolean
+  target: boolean
+  description: string
+  example: string
+  docs: string[]
+  samples: string[]
+}
+
+/** Every waypoint registered by `@mt/waypoint`; HTTP failures surface to the caller. */
+export async function listWaypoints(): Promise<WaypointInfo[]> {
+  const res = await fetch('/api/waypoints')
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return (await res.json()) as WaypointInfo[]
+}
+
 /** Pipelines registered with the webui; HTTP failures surface to the caller. */
 export async function listPipelines(): Promise<PipelineInfo[]> {
   const res = await fetch('/api/pipelines')

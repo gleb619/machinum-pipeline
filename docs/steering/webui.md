@@ -41,6 +41,7 @@ packages/webui/server/routes/api/
 ├── live/
 │   ├── events.ts                     # GET /api/live/events — multiplexed SSE run snapshots
 │   └── poll.ts                       # GET /api/live/poll?since=&wait= — long-poll twin
+├── waypoints.ts                      # GET /api/waypoints — URI-scheme registry (T377)
 ├── workers/
 │   ├── index.ts                      # GET /api/workers — list; POST /api/workers — register
 │   └── [id]/

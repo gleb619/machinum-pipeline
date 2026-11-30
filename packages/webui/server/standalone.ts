@@ -60,6 +60,7 @@ import syncManifestRoute from './routes/api/sync/manifest.js'
 import toolsRoute from './routes/api/tools/index.js'
 import toolsRunRoute from './routes/api/tools/run.js'
 import uiSettingsRoute from './routes/api/ui/settings.js'
+import waypointsRoute from './routes/api/waypoints.js'
 import workerHeartbeatRoute from './routes/api/workers/[id]/heartbeat.js'
 import workerSignalsRoute from './routes/api/workers/[id]/signals.js'
 import workersRoute from './routes/api/workers/index.js'
@@ -240,6 +241,7 @@ export function createBackendApp(
   adminRouter.use('/api/ui/settings', uiSettingsRoute)
   adminRouter.use('/api/sync/manifest', syncManifestRoute)
   adminRouter.use('/api/sync/files', syncFilesRoute)
+  adminRouter.use('/api/waypoints', waypointsRoute)
   adminRouter.use('/api/workers', workersRoute)
   adminRouter.use('/api/workers/:id/heartbeat', workerHeartbeatRoute)
   adminRouter.use('/api/workers/:id/signals', workerSignalsRoute)

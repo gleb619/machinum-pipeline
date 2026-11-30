@@ -15,7 +15,6 @@ describe('REGISTRY_STUBS', () => {
     const entries = Object.entries(REGISTRY_STUBS)
     expect(entries.map(([name]) => name)).toEqual([
       'tools',
-      'waypoints',
       'filters',
       'annotations',
       'vault',
@@ -24,7 +23,6 @@ describe('REGISTRY_STUBS', () => {
     ])
     expect(entries.map(([, stub]) => stub.taskId)).toEqual([
       'T376',
-      'T377',
       'T378',
       'T404',
       'T379',

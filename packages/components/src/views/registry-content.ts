@@ -6,14 +6,7 @@
  * already implemented (tools, T376): their panel copy stays, the view no longer renders a stub.
  */
 
-export type RegistryName =
-  | 'tools'
-  | 'waypoints'
-  | 'filters'
-  | 'annotations'
-  | 'vault'
-  | 'skill'
-  | 'mcp'
+export type RegistryName = 'tools' | 'filters' | 'annotations' | 'vault' | 'skill' | 'mcp'
 
 export interface RegistryStub {
   taskId: string
@@ -32,15 +25,6 @@ export const REGISTRY_STUBS: Record<RegistryName, RegistryStub> = {
       'Search by name, description, category or pipeline.',
       'Category chips from the category() annotations.',
       'Detail pane with args, flags and the pipelines that use the tool.',
-    ],
-  },
-  waypoints: {
-    taskId: 'T377',
-    summary: 'URI-scheme registry covering sources, targets and their capabilities.',
-    bullets: [
-      'Scheme, lifestyle and source/target capability.',
-      'Parameters and example URIs.',
-      'Links to docs/steering/waypoint.md and samples.',
     ],
   },
   filters: {

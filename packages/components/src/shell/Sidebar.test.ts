@@ -227,6 +227,16 @@ describe('Sidebar', () => {
     expect(panel.text()).not.toContain('Tracked as T378')
   })
 
+  it('renders the real waypoints panel without a stub task', async () => {
+    const wrapper = mountSidebar({ panel: 'waypoints' })
+    const panel = wrapper.get('[data-testid="sidebar-waypoints-panel"]')
+    expect(panel.text()).toContain('Every URI scheme registered')
+    expect(panel.text()).not.toContain('Tracked as')
+
+    await wrapper.get('[data-testid="sidebar-waypoints-open"]').trigger('click')
+    expect(wrapper.emitted('open-screen')).toEqual([['waypoints']])
+  })
+
   it('labels the registry open button after its view', () => {
     const wrapper = mountSidebar({ panel: 'mcp' })
     expect(wrapper.get('[data-testid="sidebar-mcp-open"]').text()).toBe('Open MCP')

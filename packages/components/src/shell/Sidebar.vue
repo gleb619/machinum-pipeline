@@ -875,6 +875,25 @@ onBeforeUnmount(() => {
       </section>
 
       <section
+        v-else-if="panelBody === 'waypoints'"
+        data-testid="sidebar-waypoints-panel"
+        class="space-y-2 px-3 py-2"
+      >
+        <p class="text-xs text-gray-500">
+          Every URI scheme registered by @mt/waypoint: lifestyle, source/target capability, example
+          and docs.
+        </p>
+        <button
+          type="button"
+          data-testid="sidebar-waypoints-open"
+          class="rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"
+          @click="emit('open-screen', 'waypoints')"
+        >
+          Open {{ VIEW_TITLES.waypoints }}
+        </button>
+      </section>
+
+      <section
         v-else-if="registryPanel"
         :data-testid="`sidebar-${registryPanel.name}-panel`"
         class="space-y-2 px-3 py-2"

@@ -15,9 +15,9 @@ Estimated: 12m43s
 
 ## Steps
 
-- [ ] Expose `@mt/waypoint` factories from a new `GET /api/waypoints` route (annotations or a static registry).
-- [ ] Render scheme cards with lifecycle, capabilities and an example URI.
-- [ ] Add filter and detail panes consistent with the Tools registry.
+- [x] Expose `@mt/waypoint` factories from a new `GET /api/waypoints` route (annotations or a static registry).
+- [x] Render scheme cards with lifecycle, capabilities and an example URI.
+- [x] Add filter and detail panes consistent with the Tools registry.
 
 ## Done when
 

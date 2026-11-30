@@ -111,6 +111,8 @@ export const TEXT = {
   noRouterCalls: 'No router calls logged today.',
   loadingWorkers: 'Loading workers...',
   noWorkers: 'No workers registered.',
+  loadingWaypoints: 'Loading waypoints...',
+  noWaypoints: 'No URI schemes registered.',
   noRunSelected: 'No run selected.',
   loadingEvents: 'Loading events...',
   noEvents: 'No events recorded.',
