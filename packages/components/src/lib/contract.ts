@@ -117,6 +117,8 @@ export const TEXT = {
   noMatchingEvents: 'No matching events.',
   loadingItems: 'Loading items...',
   noItems: 'No items recorded for this step.',
+  loadingTools: 'Loading tools...',
+  noTools: 'No tools registered.',
 } as const
 
 /** Router token slot (layout.md §4): session storage, header only, never in the URL. */

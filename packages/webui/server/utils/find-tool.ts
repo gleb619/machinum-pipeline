@@ -18,7 +18,7 @@ export interface ToolStepMatch {
 }
 
 /** True when the value looks like a Pipeline (id + steps), regardless of how it was built. */
-function isPipeline(value: unknown): value is Pipeline {
+export function isPipeline(value: unknown): value is Pipeline {
   if (typeof value !== 'object' || value === null) return false
   const candidate = value as { id?: unknown; steps?: unknown }
   return typeof candidate.id === 'string' && Array.isArray(candidate.steps)

@@ -1,8 +1,9 @@
 /**
- * Copy for the registry stub screens (layout.md §10.2 follow-up).
+ * Copy for the registry sidebar panels (layout.md §10.2 follow-up).
  *
  * Each stub names the kanban task that will replace it, so the sidebar panel and the view both
- * point at the same source of truth instead of drifting apart.
+ * point at the same source of truth instead of drifting apart. `live` marks the screens that are
+ * already implemented (tools, T376): their panel copy stays, the view no longer renders a stub.
  */
 
 export type RegistryName =
@@ -18,16 +19,19 @@ export interface RegistryStub {
   taskId: string
   summary: string
   bullets: string[]
+  /** True when the screen itself is implemented and only this sidebar copy still points at it. */
+  live?: boolean
 }
 
 export const REGISTRY_STUBS: Record<RegistryName, RegistryStub> = {
   tools: {
     taskId: 'T376',
+    live: true,
     summary: 'Tool catalogue: searchable list of registered tools, categories and details.',
     bullets: [
-      'Search by name, category and description.',
-      'Category filters from category() annotations.',
-      'Detail panel with parameters, examples and source path.',
+      'Search by name, description, category or pipeline.',
+      'Category chips from the category() annotations.',
+      'Detail pane with args, flags and the pipelines that use the tool.',
     ],
   },
   waypoints: {

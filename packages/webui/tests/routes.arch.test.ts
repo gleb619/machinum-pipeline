@@ -59,6 +59,11 @@ describe('UC-27 - Admin API Routes & Config (architectural)', () => {
     expect(await fileExists('../server/routes/api/ingest/register.ts')).toBe(true)
   })
 
+  it('tool registry and standalone tool run routes exist', async () => {
+    expect(await fileExists('../server/routes/api/tools/index.ts')).toBe(true)
+    expect(await fileExists('../server/routes/api/tools/run.ts')).toBe(true)
+  })
+
   it('runs start route exists', async () => {
     expect(await fileExists('../server/routes/api/runs/start.ts')).toBe(true)
   })

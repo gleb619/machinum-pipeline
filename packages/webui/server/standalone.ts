@@ -56,6 +56,7 @@ import scriptsRoute from './routes/api/scripts/index.js'
 import scriptsRunRoute from './routes/api/scripts/run.js'
 import syncFilesRoute from './routes/api/sync/files.js'
 import syncManifestRoute from './routes/api/sync/manifest.js'
+import toolsRoute from './routes/api/tools/index.js'
 import toolsRunRoute from './routes/api/tools/run.js'
 import uiSettingsRoute from './routes/api/ui/settings.js'
 import workerHeartbeatRoute from './routes/api/workers/[id]/heartbeat.js'
@@ -219,6 +220,7 @@ export function createBackendApp(
   adminRouter.use('/api/live/poll', livePollRoute)
   adminRouter.use('/api/runs', runsRoute)
   adminRouter.use('/api/runs/start', startRoute)
+  adminRouter.use('/api/tools', toolsRoute)
   adminRouter.use('/api/tools/run', toolsRunRoute)
   adminRouter.use('/api/runs/:id', runRoute)
   adminRouter.use('/api/runs/:id/artifacts', artifactsRoute)

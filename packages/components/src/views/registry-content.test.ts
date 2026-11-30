@@ -39,6 +39,13 @@ describe('REGISTRY_STUBS', () => {
       expect(stub.bullets.length).toBeGreaterThan(0)
     }
   })
+
+  it('marks only the tools panel as live (T376)', () => {
+    const live = Object.entries(REGISTRY_STUBS)
+      .filter(([, stub]) => stub.live === true)
+      .map(([name]) => name)
+    expect(live).toEqual(['tools'])
+  })
 })
 
 describe('Lab view', () => {

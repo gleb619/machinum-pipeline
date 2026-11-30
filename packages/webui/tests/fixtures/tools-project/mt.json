@@ -1,0 +1,3 @@
+{
+  "pipelines": ["pipelines/books.ts", "pipelines/notes.ts", "pipelines/broken.ts"]
+}

@@ -305,6 +305,47 @@ export async function runTool(request: ToolRunRequest): Promise<ToolRunResult> {
   return (await res.json()) as ToolRunResult
 }
 
+/** One declared argument of a tool, as normalised by `GET /api/tools` (T376). */
+export interface ToolRegistryArg {
+  name: string
+  target: 'item' | 'meta' | 'variable'
+  direction: 'in' | 'out'
+  type: string | null
+  required: boolean
+  default: string | null
+  description: string
+}
+
+/** One catalogue row: a tool plus the pipelines of the served project that use it. */
+export interface ToolRegistryEntry {
+  name: string
+  /** Declared path of the pipeline module that first uses the tool. */
+  source: string
+  version: string
+  /** `category([...])` annotations of the tool; empty when unannotated. */
+  categories: string[]
+  description: string | null
+  cacheable: boolean
+  idempotent: boolean
+  args: ToolRegistryArg[]
+  /** Declared paths of every pipeline module using the tool; links to the editor. */
+  usedBy: string[]
+}
+
+export interface ToolRegistry {
+  schemaVersion: number
+  tools: ToolRegistryEntry[]
+  /** Pipeline modules the server could not import; the rest of the catalogue still renders. */
+  warnings: string[]
+}
+
+/** Tool catalogue of the served project. Failures surface to the caller like other lists. */
+export async function listTools(): Promise<ToolRegistry> {
+  const res = await fetch('/api/tools')
+  if (!res.ok) throw new Error(await httpError(res))
+  return (await res.json()) as ToolRegistry
+}
+
 async function runAction(runId: string, action: 'pause' | 'resume' | 'stop'): Promise<void> {
   const res = await fetch(`/api/runs/${runId}/${action}`, { method: 'POST' })
   if (!res.ok) throw new Error(await httpError(res))

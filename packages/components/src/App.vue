@@ -76,6 +76,7 @@ import ScriptsRunView from './views/ScriptsRunView.vue'
 import ScriptsView from './views/ScriptsView.vue'
 import SettingsView from './views/SettingsView.vue'
 import ToolRunView from './views/ToolRunView.vue'
+import ToolsView from './views/ToolsView.vue'
 import WorkersView from './views/WorkersView.vue'
 import { REGISTRY_STUBS, type RegistryName } from './views/registry-content'
 import { loadWorkspace, saveWorkspace } from './workspace/persist'
@@ -144,7 +145,7 @@ const VIEW_COMPONENTS: Record<string, Component> = {
   'view:router': RouterView,
   'view:workers': WorkersView,
   'view:settings': SettingsView,
-  'view:tools': RegistryStubView,
+  'view:tools': ToolsView,
   'view:waypoints': RegistryStubView,
   'view:filters': RegistryStubView,
   'view:annotations': AnnotationRegistryView,
@@ -287,7 +288,8 @@ const activeProps = computed<Record<string, unknown>>(() => {
   if (tab.id.startsWith('file:')) return { path: tab.id.slice('file:'.length) }
   if (tab.kind === 'view') {
     const name = viewNameFromId(tab.id)
-    if (name === 'annotations') return {}
+    // Real screens fetch their own data; only the stubs are fed from REGISTRY_STUBS.
+    if (name === 'tools' || name === 'annotations') return {}
     if (name && name in REGISTRY_STUBS) {
       const stub = REGISTRY_STUBS[name as RegistryName]
       return { title: VIEW_TITLES[name], ...stub }

@@ -206,11 +206,13 @@ describe('Sidebar', () => {
     }
   })
 
-  it('renders a registry stub panel and opens its screen', async () => {
+  it('renders a registry panel and opens its screen', async () => {
     const wrapper = mountSidebar({ panel: 'tools' })
     const panel = wrapper.get('[data-testid="sidebar-tools-panel"]')
     expect(panel.text()).toContain('Tool catalogue')
-    expect(panel.text()).toContain('Tracked as T376')
+    // The Tools screen is real (T376), so the panel no longer points at a stub task.
+    expect(panel.text()).toContain('Live on the Tools screen')
+    expect(panel.text()).not.toContain('Tracked as T376')
     expect(panel.text()).not.toContain('No documents.')
 
     await wrapper.get('[data-testid="sidebar-tools-open"]').trigger('click')

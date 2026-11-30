@@ -883,7 +883,13 @@ onBeforeUnmount(() => {
         <ul class="list-disc space-y-0.5 pl-4 text-[11px] text-gray-500">
           <li v-for="bullet in registryPanel.stub.bullets" :key="bullet">{{ bullet }}</li>
         </ul>
-        <p class="text-[11px] text-gray-400">Tracked as {{ registryPanel.stub.taskId }}</p>
+        <p class="text-[11px] text-gray-400">
+          {{
+            registryPanel.stub.live
+              ? `Live on the ${VIEW_TITLES[registryPanel.name]} screen`
+              : `Tracked as ${registryPanel.stub.taskId}`
+          }}
+        </p>
         <button
           type="button"
           :data-testid="`sidebar-${registryPanel.name}-open`"

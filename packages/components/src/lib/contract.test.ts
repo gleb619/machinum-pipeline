@@ -111,6 +111,13 @@ describe('TEXT', () => {
       loadingWorkers: 'Loading workers...',
       noWorkers: 'No workers registered.',
       noRunSelected: 'No run selected.',
+      loadingEvents: 'Loading events...',
+      noEvents: 'No events recorded.',
+      noMatchingEvents: 'No matching events.',
+      loadingItems: 'Loading items...',
+      noItems: 'No items recorded for this step.',
+      loadingTools: 'Loading tools...',
+      noTools: 'No tools registered.',
     })
   })
 })
