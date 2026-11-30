@@ -26,7 +26,8 @@ machinum-pipeline/
 │   └── vscode/                 — VS Code extension (JSON schema + code lens; hosts the shared components webview, planned)
 ├── samples/
 │   ├── sample1-tutorial/  — ten numbered pipes, simple → complex
-│   └── sample2-practical/ — real book2 EN→RU translation prep
+│   ├── sample2-practical/ — real book2 EN→RU translation prep
+│   └── search-index/      — pipeline-built offline search index (T423)
 ├── docs/
 │   ├── guiding/     — Architecture spec, use cases, samples, vault, onboarding
 │   ├── steering/    — Per-package steering docs (incl. canonical tool catalogue)

@@ -1,0 +1,10 @@
+{
+  "pipelines": ["pipelines/search-index.ts", "pipelines/search-live.ts"],
+  "project": {
+    "name": "sample-search-index"
+  },
+  "defaults": {
+    "onError": "fail-run",
+    "concurrency": 4
+  }
+}

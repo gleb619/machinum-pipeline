@@ -1,6 +1,6 @@
 # Samples
 
-Two runnable samples cover the feature set. Both live in the pnpm workspace and double as
+Three runnable samples cover the feature set. All live in the pnpm workspace and double as
 integration tests:
 
 - `sample1-tutorial` — tutorial/showcase of the project's human-facing features: ten numbered
@@ -8,6 +8,8 @@ integration tests:
   it is not a real full book run.
 - `sample2-practical` — the real pipeline: processes `books/book2` (21 chapters) end-to-end
   (extract, glossary, summarize, translate, `bookCompiler` → `book://`).
+- `search-index` — builds the admin-UI/TUI search index (`.mt/index/search.json`) with a pipeline
+  from `jsonl://` or `events://`, then queries it through `GET /api/search`.
 
 Deprecated samples (old `sample0`…`sample5` directories) are archived under
 `samples/depricated/` for reference; they are not in the pnpm workspace and do not run in
@@ -17,6 +19,7 @@ test gates.
 |---|---|---|
 | sample1-tutorial | `samples/sample1-tutorial` | Ten numbered pipes, simple → complex: `from → use → to`, HTTP source + URI aliases + a custom waypoint, multi-tool chains/subflows/batch, `.fork()` branches, chunking + the structure ladder, stop/resume, normalize + analyze (summaries/glossary/`<term>` tagging), line-by-line EN→RU translation with parity lint, the LLM tool gallery, and the secret-backend demo. Input: `books/book1` plus deterministic lorem-ipsum fixtures. |
 | sample2-practical | `samples/sample2-practical` | Real book translation prep against `books/book2` (21 chapters): extract EN chapters, batch-translate titles, extract a glossary, summarize each chapter for context, translate the body line by line with parity lint, and assemble the result with `bookCompiler` → `book://`. Output under `chapters/ru/` and `chapters/book/`. |
+| search-index | `samples/search-index` | Offline search index dogfooding: `extract-search-doc` + a `batch://` child running `build-search-index` fold `jsonl://` chapters (full rebuild) or `events://` run events (live) into the versioned, capped, atomically written `.mt/index/search.json`; the test then queries it through `GET /api/search`, including a fuzzy typo. |
 
 `sample2-practical` keeps only sample-specific glue in `lib/` (LLM/mock configuration and
 `books/book2` paths). Every reusable stage — stats, split, quality gate, glossary index,

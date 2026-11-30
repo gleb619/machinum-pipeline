@@ -195,6 +195,30 @@ export {
   type StatFreqKind,
 } from '../normalization/stat-freq.js'
 export {
+  INDEX_STOPWORDS,
+  tokenizeIndexText,
+} from '../normalization/tokenize-index.js'
+export {
+  SEARCH_INDEX_VERSION,
+  VAR_SEARCH_INDEX,
+  DEFAULT_MAX_DOC_CHARS,
+  DEFAULT_MAX_DOCUMENTS,
+  DEFAULT_MAX_INDEX_BYTES,
+  normalizeSearchDoc,
+  trigramsOf,
+  buildSearchIndexDocument,
+  defineExtractSearchDoc,
+  defineBuildSearchIndex,
+  extractSearchDoc,
+  buildSearchIndex,
+  resetSearchIndexState,
+  type SearchDocKind,
+  type SearchDocInput,
+  type SearchIndexTerm,
+  type SearchIndexDocument,
+  type BuildSearchIndexOptions,
+} from '../normalization/search-index.js'
+export {
   statDict,
   defineStatDict,
   createStatDict,

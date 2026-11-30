@@ -506,6 +506,9 @@ importers:
       typescript:
         specifier: ^5.6.0
         version: 5.9.3
+      vitest:
+        specifier: ^2.1.0
+        version: 2.1.9(@types/node@22.19.17)(happy-dom@21.0.4)(jsdom@31.0.1)(sass@1.108.2)(terser@5.46.2)
 
   packages/vscode:
     devDependencies:
@@ -645,6 +648,37 @@ importers:
       '@types/chai':
         specifier: ^5.2.2
         version: 5.2.3
+      '@types/node':
+        specifier: ^20.14.0
+        version: 20.19.39
+      tsx:
+        specifier: ^4.19.0
+        version: 4.21.0
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.4(@types/debug@4.1.13)(@types/node@20.19.39)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@31.0.1)(sass@1.108.2)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.4)
+
+  samples/search-index:
+    dependencies:
+      '@mt/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
+      '@mt/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@mt/tools':
+        specifier: workspace:*
+        version: link:../../packages/tools
+      '@mt/waypoint':
+        specifier: workspace:*
+        version: link:../../packages/waypoint
+      '@mt/webui':
+        specifier: workspace:*
+        version: link:../../packages/webui
+    devDependencies:
       '@types/node':
         specifier: ^20.14.0
         version: 20.19.39
@@ -7976,14 +8010,6 @@ snapshots:
       chai: 5.3.3
       tinyrainbow: 2.0.0
 
-  '@vitest/mocker@2.1.9(vite@5.4.21(@types/node@20.19.39)(sass@1.108.2)(terser@5.46.2))':
-    dependencies:
-      '@vitest/spy': 2.1.9
-      estree-walker: 3.0.3
-      magic-string: 0.30.21
-    optionalDependencies:
-      vite: 5.4.21(@types/node@20.19.39)(sass@1.108.2)(terser@5.46.2)
-
   '@vitest/mocker@2.1.9(vite@5.4.21(@types/node@22.19.17)(sass@1.108.2)(terser@5.46.2))':
     dependencies:
       '@vitest/spy': 2.1.9
@@ -11788,7 +11814,7 @@ snapshots:
   vitest@2.1.9(@types/node@20.19.39)(happy-dom@21.0.4)(jsdom@31.0.1)(sass@1.108.2)(terser@5.46.2):
     dependencies:
       '@vitest/expect': 2.1.9
-      '@vitest/mocker': 2.1.9(vite@5.4.21(@types/node@20.19.39)(sass@1.108.2)(terser@5.46.2))
+      '@vitest/mocker': 2.1.9(vite@5.4.21(@types/node@22.19.17)(sass@1.108.2)(terser@5.46.2))
       '@vitest/pretty-format': 2.1.9
       '@vitest/runner': 2.1.9
       '@vitest/snapshot': 2.1.9

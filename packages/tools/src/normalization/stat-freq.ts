@@ -8,6 +8,9 @@ import {
   STAT_FREQ_TOP_K,
 } from '@mt/core'
 import { atomicWriteFile, ensureParentDir } from '../core/fs-write.js'
+import { INDEX_STOPWORDS, tokenizeWords } from './tokenize-index.js'
+
+export { tokenizeWords } from './tokenize-index.js'
 
 /**
  * Offline statistical frequency analyzer (T147).
@@ -88,30 +91,6 @@ export interface StatFreqOptions {
   outFile?: string
 }
 
-/** Built-in stopwords: English + Russian function words. */
-const DEFAULT_STOPWORDS = new Set(
-  // English
-  (
-    'a about above after again against all also am an and another any are as at back be because been before ' +
-    'being below between both but by came can cannot come could did do does doing don down during each even ' +
-    'every few for from further get got go went had has have having he her here hers herself him himself his ' +
-    'how i if in into is it its itself just know knew let like made make many may me might more most much must ' +
-    'my myself never new no nor not now of off on once one only or other others ought our ours ourselves out ' +
-    'over own per perhaps said same say see shall she should since so some someone something still such take ' +
-    'than that the their theirs them themselves then there these they thing things this those though through ' +
-    'thus to too two under until up upon us use used very via was way we well were what when where whether which ' +
-    'while who whom whose why will with without would yet you your yours yourself yourselves ' +
-    // Russian
-    'а без более больше будет будто бы был была были было быть в вам вас вдруг ведь во вот все всегда всего ' +
-    'всех всю вы где да даже для до другой его ее ей ему если есть еще же за здесь и из или им иногда их к как ' +
-    'какая какой когда конечно кто куда ли лучше между меня мне много может можно мой моя мы на над надо наконец ' +
-    'нас не него нее ней нельзя нет ни нибудь никогда ним них ничего но ну о об один он она они опять от перед ' +
-    'по под после потом потому почти при про раз разве с сам свое свою себя сейчас со совсем так такой там тебя ' +
-    'тем теперь то тогда того тоже только том тот тут ты у уже хотя чего чем через что чтоб чтобы чуть эти этого ' +
-    'этой этом этот я'
-  ).split(' '),
-)
-
 /** Sentence boundary: terminal punctuation plus optional closing quotes and a space. */
 const SENTENCE_END = /[.!?…]+["»')\]]*\s+/gu
 
@@ -145,9 +124,6 @@ const ABBREVIATIONS = new Set([
   'т.к',
 ])
 
-/** Unicode word token: letters/digits, apostrophes kept inside a word. */
-const WORD = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu
-
 /** True when the text ends with a known abbreviation (so it is not a sentence end). */
 function endsWithAbbreviation(text: string): boolean {
   const tail = text.trimEnd().split(/\s+/).pop()?.toLowerCase() ?? ''
@@ -178,11 +154,6 @@ export function splitStatSentences(text: string): string[] {
   return out.map((s) => s.trim()).filter((s) => s.length > 0)
 }
 
-/** Lowercased word tokens of a text (unicode-aware). */
-export function tokenizeWords(text: string): string[] {
-  return (text.match(WORD) ?? []).map((w) => w.toLowerCase())
-}
-
 /** Whitespace-normalised sentence text, so repeats compare equal. */
 function normalizeSentence(sentence: string): string {
   return sentence.replace(/\s+/g, ' ').trim()
@@ -209,7 +180,7 @@ export function buildStatFreqReport(
   texts: string[],
   options: StatFreqOptions = {},
 ): StatFreqReport {
-  const stopwords = new Set(DEFAULT_STOPWORDS)
+  const stopwords = new Set(INDEX_STOPWORDS)
   for (const word of options.stopwords ?? []) stopwords.add(word.toLowerCase())
   const minWordLen = Math.max(1, options.minWordLen ?? STAT_FREQ_MIN_WORD_LENGTH)
   const maxNgram = Math.max(2, options.maxNgram ?? STAT_FREQ_MAX_NGRAM)

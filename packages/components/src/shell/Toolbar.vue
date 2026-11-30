@@ -5,7 +5,9 @@ import HistoryDrawer from '../components/HistoryDrawer.vue'
 import NotificationCenter from '../components/NotificationCenter.vue'
 import { BUTTONS, HOTKEYS } from '../lib/contract'
 import type { ProjectOption } from '../lib/projects-api'
+import type { SearchResult } from '../lib/search-api'
 import { AUTOSAVE_LABELS, AUTOSAVE_MODES, type AutosaveMode } from '../lib/ui-settings'
+import SearchBox from './SearchBox.vue'
 import { ICONS } from './icons'
 import type { ToolbarTarget } from './types'
 
@@ -43,8 +45,16 @@ const props = withDefaults(
     project?: string | null
     /** Offline (T401): every mutation is disabled and the tooltip says why. */
     offline?: boolean
+    /** Show the search "Rebuild" CTA when the index is missing. Default false. */
+    canRebuildSearch?: boolean
   }>(),
-  { autosave: 'manual', projects: () => [], project: null, offline: false },
+  {
+    autosave: 'manual',
+    projects: () => [],
+    project: null,
+    offline: false,
+    canRebuildSearch: false,
+  },
 )
 
 const emit = defineEmits<{
@@ -55,6 +65,8 @@ const emit = defineEmits<{
   save: []
   'select-autosave': [mode: AutosaveMode]
   'select-project': [id: string]
+  'search-select': [result: SearchResult]
+  'search-rebuilt': [runId: string]
 }>()
 
 // Run/Pause/Resume call the existing API from App. Stop needs `POST /api/runs/:id/stop`.
@@ -321,6 +333,12 @@ function hint(label: string, shortcut: string): string {
     </div>
 
     <div class="flex shrink-0 items-center gap-2">
+      <SearchBox
+        :offline="offline"
+        :can-rebuild="canRebuildSearch"
+        @select="emit('search-select', $event)"
+        @rebuilt="emit('search-rebuilt', $event)"
+      />
       <HistoryDrawer :declared="historyDeclared" />
       <NotificationCenter />
       <AgentChatPanel />

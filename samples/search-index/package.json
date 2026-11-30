@@ -1,0 +1,28 @@
+{
+  "name": "sample-search-index",
+  "version": "1.0.0",
+  "description": "Machinum Pipeline sample — build the offline search index (.mt/index/search.json) with a pipeline and query it through GET /api/search",
+  "type": "module",
+  "scripts": {
+    "runner": "NODE_OPTIONS='--import tsx' mt run ./pipelines/search-index.ts",
+    "runner:live": "NODE_OPTIONS='--import tsx' mt run ./pipelines/search-live.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "@mt/cli": "workspace:*",
+    "@mt/core": "workspace:*",
+    "@mt/tools": "workspace:*",
+    "@mt/waypoint": "workspace:*",
+    "@mt/webui": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

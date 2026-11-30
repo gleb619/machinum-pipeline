@@ -43,6 +43,8 @@ import {
 } from './lib/project'
 import { type ProjectOption, fetchProjects } from './lib/projects-api'
 import { type ScriptRunRef, startScript } from './lib/scripts-api'
+import type { SearchResult } from './lib/search-api'
+import { searchResultTab } from './lib/search-nav'
 import { readCachedToolRun, readToolRunRequest, rememberToolRun } from './lib/tool-run-cache'
 import type { LiveState } from './lib/transport/live'
 import {
@@ -1291,6 +1293,16 @@ function onOpenScreen(name: ViewName): void {
   workspace.openTab(viewTab(name))
 }
 
+/**
+ * Navbar search selection (T423): a result whose source names a project document opens it;
+ * event-name refs have no destination of their own, so the dropdown just closes.
+ */
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function onSearchSelect(result: SearchResult): void {
+  const tab = searchResultTab(result)
+  if (tab !== null) workspace.openTab(tab)
+}
+
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function onTabActivate(id: string): void {
   workspace.activate(id)
@@ -1595,6 +1607,7 @@ onBeforeUnmount(() => {
       :projects="projects"
       :project="currentProject"
       :offline="isOffline"
+      can-rebuild-search
       @run="onRun"
       @pause="onPause"
       @resume="onResume"
@@ -1602,6 +1615,7 @@ onBeforeUnmount(() => {
       @save="onSaveEditor"
       @select-autosave="onSelectAutosave"
       @select-project="onSelectProject"
+      @search-select="onSearchSelect"
     />
 
     <div

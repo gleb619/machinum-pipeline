@@ -125,6 +125,13 @@ export const TEXT = {
   loadingFilters: 'Loading filters...',
   noFilters: 'No filters registered.',
   loadingVault: 'Loading vault inventory...',
+  searchPlaceholder: 'Search…',
+  searchLoading: 'Searching...',
+  searchNoResults: 'No results.',
+  searchNotBuilt: 'Search index not built.',
+  searchUnavailable: 'Search unavailable.',
+  searchRebuild: 'Rebuild',
+  searchRebuilding: 'Rebuilding...',
 } as const
 
 /** Router token slot (layout.md §4): session storage, header only, never in the URL. */

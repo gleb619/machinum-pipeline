@@ -16,7 +16,7 @@
     "lint": {},
     "test": {
       "dependsOn": ["build"],
-      "inputs": ["src/**/*.ts", "test/**/*.ts", "tsconfig.json"]
+      "inputs": ["src/**/*.ts", "test/**/*.ts", "tests/**/*.test.ts", "tsconfig.json"]
     },
     "test:coverage": {
       "dependsOn": ["build"],

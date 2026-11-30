@@ -55,6 +55,8 @@ import scriptRunRoute from './routes/api/scripts/[id].js'
 import scriptStopRoute from './routes/api/scripts/[id]/stop.js'
 import scriptsRoute from './routes/api/scripts/index.js'
 import scriptsRunRoute from './routes/api/scripts/run.js'
+import searchRoute from './routes/api/search/index.js'
+import searchRebuildRoute from './routes/api/search/rebuild.js'
 import secretsRoute from './routes/api/secrets.js'
 import syncFilesRoute from './routes/api/sync/files.js'
 import syncManifestRoute from './routes/api/sync/manifest.js'
@@ -250,6 +252,8 @@ export function createBackendApp(
   adminRouter.use('/api/tools/run', toolsRunRoute)
   adminRouter.use('/api/filters', filtersRoute)
   adminRouter.use('/api/secrets', secretsRoute)
+  adminRouter.use('/api/search', searchRoute)
+  adminRouter.use('/api/search/rebuild', searchRebuildRoute)
   adminRouter.use('/api/runs/:id', runRoute)
   adminRouter.use('/api/runs/:id/artifacts', artifactsRoute)
   adminRouter.use('/api/runs/:id/events', eventsRoute)

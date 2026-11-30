@@ -19,6 +19,7 @@ export const TOOL_CATEGORIES = Object.freeze([
   'stub',
   'pipeline',
   'git',
+  'search',
 ] as const)
 
 export type ToolCategory = (typeof TOOL_CATEGORIES)[number]

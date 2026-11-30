@@ -71,6 +71,31 @@ annotation. UC links point at [../guiding/uc.md](../../guiding/uc.md).
 | TL260 | `gitCommit`, `createGitCommit` | `git-commit` | — | `modification/git-tools.ts` |
 | TL280 | `languagetoolInstall`, `languagetoolInstallTool` | `languagetool-install` | UC057 | `core/languagetool-install.ts` |
 | TL281 | `languagetoolCheck`, `languagetoolCheckTool` | `languagetool-check` | UC057 | `verification/languagetool-check.ts` |
+| TL287 | `extractSearchDoc`, `defineExtractSearchDoc` | `extract-search-doc` | — | `normalization/search-index.ts` |
+| TL288 | `buildSearchIndex`, `defineBuildSearchIndex` | `build-search-index` | — | `normalization/search-index.ts` |
+
+## Search index tools (T423)
+
+Offline navbar/TUI search is backed by a JSON index that a pipeline builds — no bespoke indexer.
+The tokenizer and stopword list are shared with `statFreq` (`normalization/tokenize-index.ts`:
+`tokenizeIndexText()`, `INDEX_STOPWORDS`), so the index and the stats report agree on words.
+
+- `extract-search-doc` (TL287) — normalises one envelope (event `BusEvent`, JSONL artifact line,
+  plain string) into `{ id, title, text, mtime, lang?, source }`. Text comes from
+  `text|body|content|markdown|summary`; blank/binary items are marked `skipped` and logged with one
+  WARN line instead of failing the run.
+- `build-search-index` (TL288) — accumulates documents in a run-keyed state (no close hook, so the
+  map is LRU-bounded to 16 runs), tokenizes them, and atomically rewrites
+  `<project>/.mt/index/search.json` on every invocation; the last batch leaves the complete,
+  deterministic v1 index (`version`, `builtAt`, `projectRootHash`, `documents`, `terms`, `trigrams`,
+  `meta`). Caps: `maxDocChars` (16 KiB), `maxDocuments` (50 000), `maxIndexBytes` (50 MB, oldest
+  documents drop in 10 % batches and are counted in `meta.dropped`); `storeText: false` keeps terms
+  only. The document also lands in the `searchIndex` variable.
+
+There is no `json://` target: the tool writes `outFile` itself (default
+`.mt/index/search.json`, absolute or project-relative), the same way `statFreq`/`write-stats`
+persist their output. `GET /api/search` reads the file; `POST /api/search/rebuild` runs the
+pipeline. Sample: `samples/search-index`.
 
 ## Translation eval harness (`tests/eval/`)
 

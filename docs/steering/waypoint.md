@@ -20,6 +20,11 @@ This registers: `jsonl://`, `md://`, `hs://` / `http://` (source) and `http://` 
 Every scheme factory carries the same annotation triple as a tool — `waypoint()` + `useCase()` +
 `category()`; see [reference → Annotations](waypoint/reference.md#annotations).
 
+There is deliberately **no `json://` target** (T423 open question): the search-index tool
+(`build-search-index`, [tools/implemented.md](tools/implemented.md)) writes its versioned JSON file
+through `@mt/core`'s `atomicWriteFile`/`ensureParentDir`, exactly like `statFreq`/`write-stats`.
+Adding a target for a single writer would widen the public URI surface without buying anything.
+
 ## Sections
 
 - [reference](waypoint/reference.md) — URI scheme reference, annotations, source/target shape, atomicity
