@@ -232,5 +232,5 @@ if exceeded, degrade to exact+prefix only (record `degraded: true` in response).
 ## Time
 
 Planned: 4h
-Estimated: -
+Estimated: 1h
 <!-- provenance: task=T422 -->
