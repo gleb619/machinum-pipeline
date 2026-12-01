@@ -1,6 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KeepAlive, defineComponent, h, nextTick, ref } from 'vue'
+import type { ComponentPublicInstance } from 'vue'
 import EditorPane from './EditorPane.vue'
 import { EDITOR_TEXT } from './editor-text'
 import { THEME_ATTRIBUTE } from './editor-theme'
@@ -84,7 +86,7 @@ async function loaded(text = 'definePipeline()', props: Record<string, unknown> 
   return wrapper
 }
 
-function child(wrapper: Awaited<ReturnType<typeof loaded>>) {
+function child<T extends ComponentPublicInstance>(wrapper: VueWrapper<T>) {
   return wrapper.findComponent({ name: 'PipelineCodeEditor' })
 }
 
@@ -105,12 +107,12 @@ function keepAliveHost(props: Record<string, unknown> = {}) {
               : [],
         }),
     }),
-  ) as unknown as Awaited<ReturnType<typeof loaded>>
+  )
   return { host, show, declared }
 }
 
-async function moveCursor(
-  wrapper: Awaited<ReturnType<typeof loaded>>,
+async function moveCursor<T extends ComponentPublicInstance>(
+  wrapper: VueWrapper<T>,
   line: number,
 ): Promise<void> {
   child(wrapper).vm.$emit('cursor', { line, col: 1 })
@@ -122,7 +124,10 @@ function handle(wrapper: { vm: unknown }): EditorPaneHandle {
   return wrapper.vm as unknown as EditorPaneHandle
 }
 
-async function edit(wrapper: Awaited<ReturnType<typeof loaded>>, text: string): Promise<void> {
+async function edit<T extends ComponentPublicInstance>(
+  wrapper: VueWrapper<T>,
+  text: string,
+): Promise<void> {
   child(wrapper).vm.$emit('update:value', text)
   await settle()
 }
