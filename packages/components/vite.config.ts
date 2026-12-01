@@ -5,6 +5,7 @@ import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 
+import { stripMountPrefix } from './src/lib/dev-mount-prefix'
 import {
   type ViteManifest,
   cacheVersion,
@@ -36,6 +37,26 @@ const noHmrClient: Plugin = {
   transformIndexHtml: {
     order: 'post',
     handler: (html) => stripViteClientScript(html),
+  },
+}
+
+/**
+ * Serve the dev server under the tunnel mount prefix too (`:7820/mt/...`). The production
+ * gateway strips `/mt` before proxying, so this only matters for a direct probe of Vite;
+ * HMR upgrades keep the prefixed path Vite validates `MT_UI_HMR_PATH` against.
+ */
+const devMountPrefix: Plugin = {
+  name: 'mt:dev-mount-prefix',
+  apply: 'serve',
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      const url = req.url
+      if (url !== undefined) {
+        const stripped = stripMountPrefix(url, req.headers.upgrade !== undefined)
+        if (stripped !== url) req.url = stripped
+      }
+      next()
+    })
   },
 }
 
@@ -89,7 +110,10 @@ function offlineShell(): Plugin {
 export default defineConfig(({ command }) => {
   const hmr = resolveHmrConfig(command, process.env)
   return {
-    plugins: hmr === false ? [vue(), noHmrClient, offlineShell()] : [vue(), offlineShell()],
+    plugins:
+      hmr === false
+        ? [devMountPrefix, vue(), noHmrClient, offlineShell()]
+        : [devMountPrefix, vue(), offlineShell()],
     build: {
       manifest: true,
     },

@@ -83,7 +83,12 @@ describe('pwa document', () => {
   const html = readFileSync(join(packageRoot, 'index.html'), 'utf8')
 
   it('links the manifest and the theme from the document head', () => {
-    expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest" />')
+    // `use-credentials` keeps the Authelia session cookie on the manifest fetch: without it the
+    // browser requests the manifest without cookies and the tunnel's forward_auth answers with
+    // the login document, so Chrome never sees an installable manifest.
+    expect(html).toContain(
+      '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />',
+    )
     expect(html).toContain(`content="${manifest.theme_color}"`)
     expect(html).toContain('<link rel="apple-touch-icon" href="/icons/icon-192.png" />')
   })
@@ -118,5 +123,6 @@ builtSuite('pwa build output', () => {
   it('keeps the manifest link root-absolute in the built document', () => {
     const builtHtml = readFileSync(join(distDir, 'index.html'), 'utf8')
     expect(builtHtml).toContain('href="/manifest.webmanifest"')
+    expect(builtHtml).toContain('crossorigin="use-credentials"')
   })
 })

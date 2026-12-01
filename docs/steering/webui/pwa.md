@@ -24,6 +24,18 @@ prefixing: `href="/…`/`src="/…` in HTML and `"src"|"url"|"start_url"|"scope"
 `manifest`/`json` responses. The manifest therefore stays written for `/` and arrives as `/mt/`
 behind the gateway — that is what keeps `start_url` inside `scope` in both deployments.
 
+The document links the manifest with `crossorigin="use-credentials"`. Browsers otherwise fetch a
+manifest without cookies, and the live tunnel sits behind Authelia `forward_auth`: the
+cookie-less request is redirected to the login document, so Chrome sees `text/html` instead of the
+manifest and never offers an install. The same attribute is harmless at `/`, where there is no
+auth gate.
+
+Vite dev also strips a leading `/mt` from incoming HTTP request URLs (`mt:dev-mount-prefix`,
+`src/lib/dev-mount-prefix.ts`), so a direct probe such as `curl http://127.0.0.1:7820/mt/manifest.webmanifest`
+answers the manifest rather than the SPA fallback. Production builds keep `base: '/'`; the gateway
+still does the prefixing there. HMR WebSocket upgrades are never rewritten, because Vite matches
+the handshake path against `MT_UI_HMR_PATH`.
+
 The service worker cannot take that route. The gateway's JS rule prefixes only the literal
 `'/sw.js'`, and it answers `404 no service worker` for the upstream path `/sw.js` — so the file is
 named `offline-sw.js`, and `lib/pwa.ts` derives both the script URL and the scope from
@@ -68,6 +80,8 @@ safe zone, so no extra padding is needed.
 ## Guards
 
 - `src/lib/pwa.test.ts` — dev returns `null`; `/`, `/mt/`, `/mt/p/demo/`, `/p/demo/` targets.
+- `src/lib/dev-mount-prefix.test.ts` — `/mt/...` request URLs are stripped for Vite dev, near
+  misses stay untouched, and HMR upgrades keep the prefixed path.
 - `src/lib/pwa-assets.test.ts` — manifest fields, every icon path exists, PNG `IHDR` matches the
   declared `sizes`, `index.html` links, and (when a build exists) that `dist/` carries all of it.
 - `packages/webui/tests/ui-static.test.ts` — `MIME` in `server/standalone.ts` answers
