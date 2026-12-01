@@ -47,6 +47,8 @@ Other: docs/guiding/{architecture,installation,samples,adding-a-sample,mock-tool
 
 ```bash
 pnpm install | build | lint | format | typecheck   # lint = Biome + docs md/mermaid + size gate
+pnpm lint                                          # runs EVERY gate (scripts/lint-gates.ts flattens pnpm lint:chain), never stops at the first red - read the whole summary, not just the first failure
+pnpm lint:chain                                    # the && chain `pnpm lint` derives its gate list from; add a gate here
 pnpm lint:md                                       # markdownlint docs gate + mermaid render check
 pnpm lint:size                                     # file-size gate (scripts/lint-file-size.ts): md warn >150/error >300, ts warn >300/error >600
 pnpm lint:size:ts                                  # ts size gate only (packages/, scripts/, samples/; excludes generated/dist/*.d.ts)

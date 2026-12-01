@@ -79,7 +79,8 @@ merge, and the merge report must state the `pnpm test:gpu` result (or why it cou
 **wrkflw guard (`pnpm ci:local`, `scripts/wrkflw-guard.sh`)** — proves a change will not break `main` CI.
 
 - `pnpm ci:check` (`--quick`): `wrkflw validate` only, no Docker, <1s. Fast loop while editing workflows; not the gate.
-- `pnpm ci:local`: pre-merge gate. `pnpm lint` (Biome + docs md/mermaid gate) + typecheck, then
+- `pnpm ci:local`: pre-merge gate. `pnpm lint` (Biome + docs md/mermaid gate; runs every gate and
+  lists all failures, so one red never hides the rest) + typecheck, then
   validate + `wrkflw run --runtime docker` for `skill-drift` + `actionlint` (local or
   `rhysd/actionlint`; catches unknown keys / bad `${{ }}` that `wrkflw validate` misses) + stand-ins for
   `shellcheck` (local or `koalaman/shellcheck`) and `hadolint`, whose commands/flags/image are parsed from `ci.yml` (no drift). Prints one summary line (`RESULT=GREEN|RED`) for the merge note.

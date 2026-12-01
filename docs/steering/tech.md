@@ -86,8 +86,14 @@ Enforced by architecture tests: `packages/{cli,webui,router,mcp}/tests/layers.ar
 ```bash
 pnpm install            # Install all deps
 pnpm build              # Build all packages (Turborepo)
-pnpm lint               # Biome + docs md/mermaid gate (`pnpm lint:md`) + file-size gates (`pnpm lint:size`)
-                        #   + no-watch gate (`pnpm lint:vue-watch`)
+pnpm lint               # Every gate, no short-circuit: Biome + docs md/mermaid gate (`pnpm lint:md`)
+                        #   + file-size gates (`pnpm lint:size`) + ownership + no-watch gate
+                        #   (`pnpm lint:vue-watch`). `scripts/lint-gates.ts` flattens `pnpm lint:chain`
+                        #   into its leaf commands, runs all of them, prints per-gate ok/FAIL plus a
+                        #   final `RESULT=GREEN|RED` line, and exits 1 only after reporting every
+                        #   failure — an early red never hides a later gate (T492)
+pnpm lint:chain         # The raw `&&` chain `pnpm lint` is derived from; gate list lives here, so
+                        #   adding a gate needs no change to the runner (stops at the first failure)
 pnpm lint:md            # Markdown gate: docs correctness rules (.markdownlint-cli2.jsonc),
                         # sample runner reports (.markdownlint-cli2.reports.jsonc, MD013 on),
                         # mermaid render check (scripts/lint-mermaid.ts, renders every ```mermaid block)
