@@ -56,18 +56,12 @@ build
 /packages/webui/.output/*
 /packages/router/.nitro/*
 /packages/router/.output/*
-/packages/core/tests/*.test.d.ts
-/packages/core/tests/*.test.d.ts.map
-/packages/core/tests/*.js.map
-/packages/core/tests/engine/*.test.d.ts
-/packages/core/tests/engine/*.test.d.ts.map
-/packages/core/tests/engine/*.test.js.map
-/packages/core/tests/builtins/*.test.d.ts
-/packages/core/tests/builtins/*.test.d.ts.map
-/packages/core/tests/builtins/*.test.js.map
-/packages/waypoint/tests/builtins/*.test.d.ts
-/packages/waypoint/tests/builtins/*.test.d.ts.map
-/packages/waypoint/tests/builtins/*.test.js.map
+# Compiled test artifacts leaked by old co-located tsc runs. The current build
+# emits to dist/, so nothing here should ever be generated again.
+/packages/*/tests/**/*.js
+/packages/*/tests/**/*.js.map
+/packages/*/tests/**/*.d.ts
+/packages/*/tests/**/*.d.ts.map
 /packages/tools/vendor/*
 /packages/waypoint/vendor/*
 
