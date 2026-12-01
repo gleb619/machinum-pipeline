@@ -23,6 +23,8 @@ line-by-line translation, the LLM tool gallery, and the secret-backend demo.
 | `pipe13-slots.ts` | Slot template: `definePipeline(config, gitPipe)` runs a plain pipe inside a git flow (message tool + in-place scoped commit) |
 | `pipe14-error-policies.ts` | `onError` policies on one deterministic tool failure: `skip-item` drops the poisoned item and finishes `done`, `fail-run` aborts the same stream, `dead-letter` drops it into `.mt/runs/<id>/dead-letter.jsonl` and still finishes `done` |
 
+Numbering has a deliberate gap: there is no `pipe11` (the git-persist demo was dropped; git history keeps it).
+
 Everything runs offline: the default LLM backend is `mock`. The lorem-ipsum fixtures are generated
 by `prepare-input.ts`; the HTTP pipe and the gallery use the real `books/book1` chapters.
 

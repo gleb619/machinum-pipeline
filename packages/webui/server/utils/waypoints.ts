@@ -33,7 +33,7 @@ const PIPE01 = 'samples/sample1-tutorial/pipelines/pipe01-beginning.ts'
 const PIPE02 = 'samples/sample1-tutorial/pipelines/pipe02-waypoints.ts'
 const PIPE04 = 'samples/sample1-tutorial/pipelines/pipe04-forks.ts'
 const PIPE05 = 'samples/sample1-tutorial/pipelines/pipe05-chunks-ladder.ts'
-const PIPE11 = 'samples/sample1-tutorial/pipelines/pipe11-git-persist.ts'
+const PIPE13 = 'samples/sample1-tutorial/pipelines/pipe13-slots.ts'
 const TRANSLATE = 'samples/sample2-practical/pipelines/04-translation.ts'
 
 function buffer(scheme: string, description: string, samples: string[] = []): WaypointScheme {
@@ -161,7 +161,7 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
       'Git endpoints: worktree mode via ?via=<scheme> or in-place mode via ?inner=<endpoint>, with an optional scoped commit.',
     example: 'git://?via=md&branch=main',
     docs: [REFERENCE, GIT_DOC],
-    samples: [PIPE11],
+    samples: [PIPE13],
   },
   {
     scheme: 'hs',
@@ -250,7 +250,7 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
       'Integer generator from <start>..<end> with a ?step= magnitude and derived direction.',
     example: 'range://1..10',
     docs: [REFERENCE],
-    samples: [PIPE11],
+    samples: [PIPE13],
   },
   {
     scheme: 'review',

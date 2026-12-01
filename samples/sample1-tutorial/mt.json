@@ -11,7 +11,6 @@
     "pipelines/pipe08-translate-mock.ts",
     "pipelines/pipe09-llm-tools.ts",
     "pipelines/pipe10-secrets.ts",
-    "pipelines/pipe11-git-persist.ts",
     "pipelines/pipe12-filters.ts"
   ],
   "project": {

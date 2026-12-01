@@ -175,7 +175,6 @@ fallback only for failed lines is the supported path.
 | `pipe08-translate-mock.ts` | Glossary-aware titles + line-by-line body translation, parity lint, plain/xml/properties modes |
 | `pipe09-llm-tools.ts` | One tiny pipeline per LLM tool, side-by-side input/output reports |
 | `pipe10-secrets.ts` | Vault ref resolution with the built-in `secrets:` backend |
-| `pipe11-git-persist.ts` | `git://…?via=jsonl&branch=…&commit=on-close` worktree target (auto-commit + ff merge on close); `gitCommit` with option vs `meta.commitMessage` messages; `gitStage` with explicit pathspecs |
 | `pipe13-slots.ts` | Slot template: `definePipeline(config, gitPipe)` runs a plain `range://` → `md://` pipe inside a git flow (message tool + in-place, pathspec-scoped commit on close) |
 | `pipe14-error-policies.ts` | `onError` policies: one plain tool rejects a marker item, `skip-item` logs the drop and lets the siblings through (`done`), `fail-run` aborts the same stream (`failed`), `dead-letter` appends the envelope + error to `dead-letter.jsonl` and still finishes (`done`) |
 

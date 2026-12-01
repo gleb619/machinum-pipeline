@@ -6,10 +6,8 @@
     ".mt",
     "chapters",
     "out",
-    "out-git",
     "reports",
     "runs",
-    "worktrees",
     "demo"
   ]
 }
