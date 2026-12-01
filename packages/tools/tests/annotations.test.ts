@@ -36,13 +36,13 @@ describe('tool annotations', () => {
     resetAnnotationRegistry()
   })
 
-  it('exports exactly 97 tool-shaped values', () => {
+  it('exports exactly 98 tool-shaped values', () => {
     const toolExports = collectToolExports()
     const names = toolExports.map(([exportName]) => exportName).sort()
     expect(
       toolExports.length,
-      `expected 97 tool-shaped exports, got ${toolExports.length}: ${names.join(', ')}`,
-    ).toBe(97)
+      `expected 98 tool-shaped exports, got ${toolExports.length}: ${names.join(', ')}`,
+    ).toBe(98)
   })
 
   it('annotates every tool-shaped export with a valid TL annotation', () => {
