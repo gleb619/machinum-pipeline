@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Exchange } from '@mt/core'
 import { LoremIpsum } from 'lorem-ipsum'
+import { SEARCH_INPUT, searchChapters } from './search-fixtures.js'
 
 /**
  * Fixture generator of the tutorial sample.
@@ -23,6 +24,7 @@ import { LoremIpsum } from 'lorem-ipsum'
  *   input/chapter-series.md     long chapter               → pipe05 (series split)
  *   (gallery)                   books/book1 chapters 1-2, read in place → pipe08/09
  *   input/typos/chapter1.md     book1 chapter with typos   → pipe09 (typo fix)
+ *   input/search-chapters.jsonl 3 chapter documents        → pipe15 (search index)
  */
 
 /** Repo-root `books/` directory (two levels up from `samples/sample1-tutorial`). */
@@ -274,6 +276,9 @@ export async function writeFixtures(
   const book1 = join(BOOKS_DIR, 'book1')
   const chapter1 = await readFile(join(book1, 'chapter-1.en.md'), 'utf-8')
   await record('input/typos/chapter1.md', plantTypos(chapter1))
+
+  const chapter2 = await readFile(join(book1, 'chapter-2.en.md'), 'utf-8')
+  await record(SEARCH_INPUT, toJsonl(searchChapters(chapter1, chapter2)))
 
   return results
 }

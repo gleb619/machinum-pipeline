@@ -11,7 +11,8 @@
     "pipelines/pipe08-translate-mock.ts",
     "pipelines/pipe09-llm-tools.ts",
     "pipelines/pipe10-secrets.ts",
-    "pipelines/pipe12-filters.ts"
+    "pipelines/pipe12-filters.ts",
+    "pipelines/pipe15-search-index.ts"
   ],
   "project": {
     "name": "sample1-tutorial"

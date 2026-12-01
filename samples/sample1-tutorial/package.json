@@ -1,7 +1,7 @@
 {
   "name": "sample1-tutorial",
   "version": "1.0.0",
-  "description": "Machinum Pipeline tutorial sample — ten numbered pipes from a minimal from→use→to run to offline LLM tooling",
+  "description": "Machinum Pipeline tutorial sample — numbered pipes from a minimal from→use→to run to offline LLM tooling and the search index",
   "type": "module",
   "scripts": {
     "prepare-input": "tsx prepare-input.ts",
@@ -19,11 +19,13 @@
     "runner:12": "NODE_OPTIONS='--import tsx' mt run ./pipelines/pipe12-filters.ts",
     "runner:13": "NODE_OPTIONS='--import tsx' mt run ./pipelines/pipe13-slots.ts",
     "runner:14": "NODE_OPTIONS='--import tsx' mt run ./pipelines/pipe14-error-policies.ts",
+    "runner:15": "NODE_OPTIONS='--import tsx' mt run ./pipelines/pipe15-search-index.ts",
+    "runner:15:live": "NODE_OPTIONS='--import tsx' mt run ./pipelines/pipe15-search-index.ts --pipeline searchLive",
     "runner": "tsx run-all.ts",
     "simulate": "tsx simulate-book1.ts",
     "info": "mt info",
     "example": "pnpm run prepare-input && pnpm run runner",
-    "cleanup": "rm -rf chapters/*.md chapters/en/*.md chapters/ru/*.md chapters/schema chapters/en-tagged chapters/ladder-chapters/*.md chapters/chapter-views chapters/packaged chapters/book chapters/translate-* chapters/glossary.json chapters/glossary.graph.json chapters/titles.json chapters/waypoint-log.jsonl chapters/secrets-demo.jsonl input/*.jsonl input/*.md input/typos input/latches out .mt .mt-translate-prompts.jsonl tmp-pipe*",
+    "cleanup": "rm -rf chapters/*.md chapters/en/*.md chapters/ru/*.md chapters/schema chapters/en-tagged chapters/ladder-chapters/*.md chapters/chapter-views chapters/packaged chapters/book chapters/translate-* chapters/glossary.json chapters/glossary.graph.json chapters/titles.json chapters/waypoint-log.jsonl chapters/secrets-demo.jsonl input/*.jsonl input/*.md input/typos input/latches out .mt .mt-translate-prompts.jsonl tmp-pipe* tmp-search-*",
     "lint": "biome check .",
     "test": "vitest run",
     "typecheck": "tsc -p . --noEmit"
@@ -33,7 +35,8 @@
     "@mt/core": "workspace:*",
     "@mt/filters": "workspace:*",
     "@mt/tools": "workspace:*",
-    "@mt/waypoint": "workspace:*"
+    "@mt/waypoint": "workspace:*",
+    "@mt/webui": "workspace:*"
   },
   "devDependencies": {
     "@types/chai": "^5.2.2",

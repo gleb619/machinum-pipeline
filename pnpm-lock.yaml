@@ -607,6 +607,9 @@ importers:
       '@mt/waypoint':
         specifier: workspace:*
         version: link:../../packages/waypoint
+      '@mt/webui':
+        specifier: workspace:*
+        version: link:../../packages/webui
     devDependencies:
       '@types/chai':
         specifier: ^5.2.2

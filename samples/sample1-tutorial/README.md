@@ -1,9 +1,9 @@
-# sample1-tutorial — ten pipes, simple → complex
+# sample1-tutorial — numbered pipes, simple → complex
 
-A guided tour of `mt`: every pipe is a real, runnable TypeScript module, and the ten files form a
+A guided tour of `mt`: every pipe is a real, runnable TypeScript module, and the files form a
 learning ladder. It consolidates the former `sample0`–`sample5` demos: HTTP ingestion, waypoints,
 multi-tool chains, subflows, batch subflows, forks, the structure ladder, stop/resume, normalize/analyze,
-line-by-line translation, the LLM tool gallery, and the secret-backend demo.
+line-by-line translation, the LLM tool gallery, the secret-backend demo, and the offline search index.
 
 ## What you will learn
 
@@ -22,6 +22,7 @@ line-by-line translation, the LLM tool gallery, and the secret-backend demo.
 | `pipe12-filters.ts` | `filter://` steps: a named builtin (`.subflow('filter://odd')`), the `.filter()` inline sugar, and a `pipe()` child with `filter://gt/3` |
 | `pipe13-slots.ts` | Slot template: `definePipeline(config, gitPipe)` runs a plain pipe inside a git flow (message tool + in-place scoped commit) |
 | `pipe14-error-policies.ts` | `onError` policies on one deterministic tool failure: `skip-item` drops the poisoned item and finishes `done`, `fail-run` aborts the same stream, `dead-letter` drops it into `.mt/runs/<id>/dead-letter.jsonl` and still finishes `done` |
+| `pipe15-search-index.ts` | Offline search index: `extract-search-doc` + a `batch://` child running `build-search-index` fold `input/search-chapters.jsonl` (default export) or `events://chapReceived` (`searchLive`, `--pipeline searchLive`) into `.mt/index/search.json`; the test queries it via `GET /api/search`. Index format and querying: [docs/guiding/search-index.md](../../docs/guiding/search-index.md) |
 
 Numbering has a deliberate gap: there is no `pipe11` (the git-persist demo was dropped; git history keeps it).
 
@@ -65,7 +66,7 @@ variant; the test asserts all three. Policy merge order and the `dead-letter` en
 
 ```text
 samples/sample1-tutorial/
-├── pipelines/pipe01-…pipe14-….ts   # the lesson
+├── pipelines/pipe01-…pipe15-….ts   # the lesson
 ├── lib/                            # fixtures, LLM pick, report/translate helpers
 ├── waypoints/my-target.ts          # sample-owned URI scheme
 ├── input/                          # generated lorem-ipsum + typo chapter (gitignored) + committed glossary
