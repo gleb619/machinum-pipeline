@@ -1,6 +1,10 @@
 /**
  * OpenRouterPool — round-robin client pool with rate-limit tracking,
  * 402 / DDoS handling, and TTL-based recreation.
+ *
+ * The `OpenRouterPool` / `OpenRouterPoolSupplier` class bodies are hand-copied to
+ * `packages/router/server/utils/openrouter-pool.ts` (the router must stay standalone).
+ * Sync is enforced by `packages/router/tests/pool-copy.arch.test.ts`.
  */
 
 export interface OpenRouterClient {

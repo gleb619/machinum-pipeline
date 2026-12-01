@@ -7,7 +7,8 @@
  * `sharedPoolFor` stay there). The router must not depend on any other workspace package (see
  * docs/steering/router.md), so sharing goes through duplication instead of a cross-package import.
  * Keep the two class bodies in sync; the semantics are covered by
- * `packages/tools/tests/llm-client.test.ts`.
+ * `packages/tools/tests/llm-client.test.ts`. Sync is enforced by
+ * `packages/router/tests/pool-copy.arch.test.ts`, which fails when the class bodies diverge.
  */
 
 export interface OpenRouterClient {

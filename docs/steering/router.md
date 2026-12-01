@@ -168,7 +168,9 @@ Arch tests pin this model: [packages/router/tests/gateway.arch.test.ts](../../pa
 
 Router-local key pool (`OpenRouterPool` + `OpenRouterPoolSupplier`): round-robin, 429 block, 402 disable, TTL recreate.
 Deliberate copy of the same half of `packages/tools/src/core/openrouter-pool.ts` — the standalone rule beats
-single-sourcing it, so keep both in sync when pool semantics change.
+single-sourcing it, so keep both in sync when pool semantics change. Sync is enforced by the arch test
+[packages/router/tests/pool-copy.arch.test.ts](../../packages/router/tests/pool-copy.arch.test.ts), which fails
+on divergence (normalized class text compared across both files).
 
 ### `server/utils/openrouter-pool-supplier.ts`
 
