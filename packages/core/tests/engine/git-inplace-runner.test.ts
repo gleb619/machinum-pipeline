@@ -40,17 +40,21 @@ function git(cwd: string, args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' })
 }
 
+// Each test spawns real `git` processes; under `pnpm test` parallelism they take
+// hundreds of ms each, so the 5s test default and 10s hook default both trip on load
+// alone. Nothing waits on a lock, so widen both bounds instead of retrying.
 describe('Runner + git:// in-place target', { timeout: 90_000 }, () => {
   let repo: string
 
+  // `setupGitRepo` is itself several git spawns on the same laden path.
   beforeEach(() => {
     repo = mkdtempSync(join(tmpdir(), 'mt-git-inplace-runner-'))
     setupGitRepo(repo)
-  })
+  }, 90_000)
 
   afterEach(() => {
     rmSync(repo, { recursive: true, force: true })
-  })
+  }, 90_000)
 
   it('does not double-commit: the wrapper commits its scope, the engine stands down', async () => {
     writeFileSync(join(repo, 'unrelated.txt'), 'work in progress')
