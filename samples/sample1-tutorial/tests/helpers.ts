@@ -47,7 +47,7 @@ export function run(file: string, options: RunOptions = {}): string {
  * A throwaway project root for one test file.
  *
  * `mt run` takes the project root from its cwd, so a run inside this directory keeps relative
- * URIs (`jsonl://./jsonl/…`, `@en` → `chapters/en`) and the `.mt/` checkpoint tree out of the
+ * URIs (`jsonl://./input/…`, `@en` → `chapters/en`) and the `.mt/` checkpoint tree out of the
  * sample folders other test files create, assert on and delete — which is what lets two such
  * files run concurrently. It sits under the sample so `--import tsx` and the `@mt/*` imports
  * still resolve through its parent; only the run cwd is private.

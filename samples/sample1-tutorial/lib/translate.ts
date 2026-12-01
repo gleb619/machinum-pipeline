@@ -22,8 +22,8 @@ import { ROOT } from './llm.js'
  * work modes (plain | xml | properties) of `buildTranslationPrompt`.
  */
 
-/** Directory with the fixture glossary (`fixtures/glossary.json`) and the gallery chapters. */
-export const INPUT_DIR = join(ROOT, 'fixtures')
+/** Directory with the committed fixture glossary (`input/glossary.json`). */
+export const INPUT_DIR = join(ROOT, 'input')
 
 export const GLOSSARY: Glossary = parseGlossary(
   readFileSync(join(INPUT_DIR, 'glossary.json'), 'utf-8'),

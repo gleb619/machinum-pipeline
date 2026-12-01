@@ -23,6 +23,7 @@ import {
   tokenCounter,
 } from '@mt/tools'
 import '@mt/waypoint'
+import { GALLERY_URI, isEnglish } from '../lib/fixtures.js'
 import { pickFor } from '../lib/llm.js'
 import { keepInput, report } from '../lib/report.js'
 import { GLOSSARY, mockTranslate, translateChapter } from '../lib/translate.js'
@@ -43,7 +44,7 @@ import { GLOSSARY, mockTranslate, translateChapter } from '../lib/translate.js'
  *   stat-dict-translate        LLM fills `ru` in the ranked dictionary
  *   proofread                  translate + deterministic RU quality counters
  */
-const INPUT = 'md://./fixtures/gallery'
+const INPUT = GALLERY_URI
 
 const summaryLlm = pickFor(
   'summary',
@@ -51,6 +52,7 @@ const summaryLlm = pickFor(
 )
 export const summaryPipeline = definePipeline({ id: 'pipe09-summary' })
   .from(INPUT)
+  .filter(isEnglish)
   .use(keepInput)
   .use(createSummaryTool({ model: summaryLlm.model, call: summaryLlm.schemaCall }))
   .use(
@@ -68,6 +70,7 @@ export const summaryPipeline = definePipeline({ id: 'pipe09-summary' })
 const notesLlm = pickFor('summary-notes', () => '- Mock note one.\n- Mock note two.')
 export const summaryNotesPipeline = definePipeline({ id: 'pipe09-summary-notes' })
   .from(INPUT)
+  .filter(isEnglish)
   .use(keepInput)
   .use(createNotesSummaryTool({ model: notesLlm.model, call: notesLlm.schemaCall, count: 6 }))
   .use(
@@ -85,6 +88,7 @@ export const summaryNotesPipeline = definePipeline({ id: 'pipe09-summary-notes' 
 const entitiesLlm = pickFor('entities', () => 'index,name\n1,Aldric\n2,Elara')
 export const entitiesPipeline = definePipeline({ id: 'pipe09-entities' })
   .from(INPUT)
+  .filter(isEnglish)
   .use(keepInput)
   .use(createEntitiesTool({ model: entitiesLlm.model, call: entitiesLlm.schemaCall }))
   .use(
@@ -103,6 +107,7 @@ export const entitiesPipeline = definePipeline({ id: 'pipe09-entities' })
 
 export const nerPipeline = definePipeline({ id: 'pipe09-ner' })
   .from(INPUT)
+  .filter(isEnglish)
   .use(keepInput)
   .use(namedEntityTool)
   .use(
@@ -121,6 +126,7 @@ export const nerPipeline = definePipeline({ id: 'pipe09-ner' })
 const vocabularyLlm = pickFor('vocabulary', () => 'word\nsatchel\nparchment\nfallow')
 export const vocabularyPipeline = definePipeline({ id: 'pipe09-vocabulary' })
   .from(INPUT)
+  .filter(isEnglish)
   .use(keepInput)
   .use(createVocabularyTool({ model: vocabularyLlm.model, call: vocabularyLlm.schemaCall }))
   .use(
@@ -138,6 +144,7 @@ export const vocabularyPipeline = definePipeline({ id: 'pipe09-vocabulary' })
 const metadataLlm = pickFor('metadata')
 export const metadataPipeline = definePipeline({ id: 'pipe09-metadata' })
   .from(INPUT)
+  .filter(isEnglish)
   .use(keepInput)
   .use(tokenCounter)
   .use(createMetadataTool({ model: metadataLlm.model, call: metadataLlm.schemaCall }))
@@ -156,6 +163,7 @@ export const metadataPipeline = definePipeline({ id: 'pipe09-metadata' })
 const schemaLlm = pickFor('schema', () => 'graph TD\n    Start --> Road\n    Road --> End')
 export const schemaPipeline = definePipeline({ id: 'pipe09-schema' })
   .from(INPUT)
+  .filter(isEnglish)
   .use(keepInput)
   .use(createSchemaTool({ model: schemaLlm.model, call: schemaLlm.schemaCall }))
   .use(
@@ -183,7 +191,7 @@ const TYPOS = [
 ]
 const typoLlm = pickFor('typo-fix', (req: LlmRequest) => req.messages.at(-1)?.content ?? '')
 export const typoFixPipeline = definePipeline({ id: 'pipe09-typo-fix' })
-  .from('md://./fixtures/typos')
+  .from('md://./input/typos')
   .use(keepInput)
   .use(createLlmTypoFix({ call: typoLlm.schemaCall }))
   .use(
@@ -246,6 +254,7 @@ const glossaryChild = definePipeline({ id: 'pipe09-glossary-child' })
 
 export const glossaryPipeline = definePipeline({ id: 'pipe09-glossary' })
   .from(INPUT)
+  .filter(isEnglish)
   .subflow('batch://?size=100', glossaryChild)
 
 const statdataChild = definePipeline({ id: 'pipe09-statdata-child' })
@@ -280,6 +289,7 @@ const statdataChild = definePipeline({ id: 'pipe09-statdata-child' })
 
 export const statdataPipeline = definePipeline({ id: 'pipe09-statdata' })
   .from(INPUT)
+  .filter(isEnglish)
   .subflow('batch://?size=100', statdataChild)
 
 const dictLlm = pickFor('stat-dict-translate')
@@ -323,11 +333,13 @@ const statDictTranslateChild = definePipeline({ id: 'pipe09-stat-dict-translate-
 
 export const statDictTranslatePipeline = definePipeline({ id: 'pipe09-stat-dict-translate' })
   .from(INPUT)
+  .filter(isEnglish)
   .subflow('batch://?size=100', statDictTranslateChild)
 
 const proofLlm = pickFor('proofread', mockTranslate('plain'))
 export const proofreadPipeline = definePipeline({ id: 'pipe09-proofread' })
   .from(INPUT)
+  .filter(isEnglish)
   .use(keepInput)
   .use(translateChapter(proofLlm, 'plain'))
   .use(createStatProofread({ glossary: GLOSSARY }))

@@ -13,7 +13,7 @@ import '@mt/waypoint'
 /**
  * PIPE 01 — the smallest possible pipeline: one source, one shipped tool, one target.
  *
- *     jsonl://./jsonl/beginner.jsonl
+ *     jsonl://./input/beginner.jsonl
  *       → wordCounter      (shipped tool → `wordCount` variable)
  *       → toMarkdownTool   (shipped tool → markdown text)
  *       → md://./chapters/beginner.md
@@ -46,7 +46,7 @@ function toLineText(record: unknown): string {
 }
 
 export const defaultPipeline = definePipeline({ id: 'pipe01-beginning' })
-  .from('jsonl://./jsonl/beginner.jsonl')
+  .from('jsonl://./input/beginner.jsonl')
   .flatMap(async (record: unknown) => [toLineText(record)])
   .use(wordCounter)
   .use(toMarkdownTool)
@@ -67,7 +67,7 @@ export const defaultPipeline = definePipeline({ id: 'pipe01-beginning' })
  * from the record id.
  */
 export const typedContentPipeline = definePipeline({ id: 'pipe01-typed-content' })
-  .from('jsonl://./jsonl/beginner.jsonl')
+  .from('jsonl://./input/beginner.jsonl')
   .flatMap(async (record: unknown) => {
     const { id } = record as LineRecord
     return [`# Line ${id}\n\n${toLineText(record)}`]
@@ -104,7 +104,7 @@ export const typedContentPipeline = definePipeline({ id: 'pipe01-typed-content' 
  * Typed chapter content built from the core `Chapter` type instead of a markdown string.
  */
 export const chapterDomainPipeline = definePipeline({ id: 'pipe01-chapter-domain' })
-  .from('jsonl://./jsonl/beginner.jsonl')
+  .from('jsonl://./input/beginner.jsonl')
   .flatMap(async (record: unknown) => {
     const { id } = record as LineRecord
     const chapter = new Chapter({
@@ -139,7 +139,7 @@ const statsChild = definePipeline({ id: 'pipe01-stats-child' })
   .to('void://')
 
 export const statsPipeline = definePipeline({ id: 'pipe01-stats' })
-  .from('jsonl://./jsonl/beginner.jsonl')
+  .from('jsonl://./input/beginner.jsonl')
   .flatMap(async (record: unknown) => [toLineText(record)])
   .subflow('batch://?size=100', statsChild)
 
@@ -150,7 +150,7 @@ export const statsPipeline = definePipeline({ id: 'pipe01-stats' })
  * this pipe is useful for spotting input problems without creating an output file.
  */
 export const consolePreviewPipeline = definePipeline({ id: 'pipe01-console-preview' })
-  .from('jsonl://./jsonl/beginner.jsonl')
+  .from('jsonl://./input/beginner.jsonl')
   .flatMap(async (record: unknown) => [toLineText(record)])
   .to('console://?prefix=[preview] ')
 

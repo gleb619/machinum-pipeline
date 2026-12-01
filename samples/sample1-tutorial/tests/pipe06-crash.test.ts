@@ -125,7 +125,7 @@ async function stagingFiles(): Promise<string[]> {
 
 beforeAll(async () => {
   WORK_ROOT = await mkdtemp(join(SAMPLE_DIR, 'tmp-pipe06-crash-'))
-  JSONL_DIR = join(WORK_ROOT, 'jsonl')
+  JSONL_DIR = join(WORK_ROOT, 'input')
   LATCH_DIR = join(JSONL_DIR, 'latches')
   OUTPUT = join(JSONL_DIR, 'stop-resume.jsonl')
   RUNS_DIR = join(WORK_ROOT, '.mt', 'runs')

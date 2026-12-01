@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { BASE_ENV, CHAPTERS, MT_BIN, SAMPLE_DIR, TSX_BIN, clean } from './helpers.js'
 
 const HEALTH_URL = 'http://127.0.0.1:9877/health'
-const JSONL = join(SAMPLE_DIR, 'jsonl', 'http-output.jsonl')
+const JSONL = join(SAMPLE_DIR, 'input', 'http-output.jsonl')
 const TITLES = [
   'Chapter 1: The Road from Thornhaven',
   'Chapter 2: Ambush in the Darkwood',

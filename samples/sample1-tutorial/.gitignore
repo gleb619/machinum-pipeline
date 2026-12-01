@@ -1,9 +1,8 @@
-# Generated sample input (lorem-ipsum fixtures + copies of books/book1).
-jsonl/*.jsonl
-jsonl/latches/
-fixtures/*.md
-fixtures/gallery/*.md
-fixtures/typos/*.md
+# Generated sample input (lorem-ipsum fixtures, typo-planted chapter) and the pipes' scratch
+# files; the committed glossary and `.gitkeep` stay tracked.
+input/*
+!input/.gitkeep
+!input/glossary.json
 
 # Generated sample output — the pipes write here, the tests clean it up.
 chapters/*.md

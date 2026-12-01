@@ -205,7 +205,7 @@ describe('pipe08 work modes and generic translators', () => {
   it('runs plain, xml and properties modes with Cyrillic output', async () => {
     for (const mode of ['plain', 'xml', 'properties']) {
       run('pipe08-translate-mock.ts', { pipeline: `${mode}ModePipeline` })
-      const report = await readFile(join(CHAPTERS, `translate-${mode}`, 'chapter1.md'), 'utf-8')
+      const report = await readFile(join(CHAPTERS, `translate-${mode}`, 'chapter-1.en.md'), 'utf-8')
       expect(report).toContain('## Output')
       expect(report).toMatch(/[Ѐ-ӿ]/)
     }
@@ -215,10 +215,10 @@ describe('pipe08 work modes and generic translators', () => {
     run('pipe08-translate-mock.ts', { pipeline: 'paragraphsPipeline' })
     run('pipe08-translate-mock.ts', { pipeline: 'titlePipeline' })
     const paragraphs = await readFile(
-      join(CHAPTERS, 'translate-paragraphs', 'chapter1.md'),
+      join(CHAPTERS, 'translate-paragraphs', 'chapter-1.en.md'),
       'utf-8',
     )
-    const title = await readFile(join(CHAPTERS, 'translate-title', 'chapter1.md'), 'utf-8')
+    const title = await readFile(join(CHAPTERS, 'translate-title', 'chapter-1.en.md'), 'utf-8')
     expect(paragraphs).toContain('paragraphsTranslated')
     expect(title).toContain('titleTranslated')
     expect(paragraphs).toMatch(/[Ѐ-ӿ]/)

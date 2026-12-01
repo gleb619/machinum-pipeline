@@ -26,9 +26,9 @@ import { BASE_ENV, MT_BIN, SAMPLE_DIR, privateProject } from './helpers.js'
  */
 
 const PIPE = join(SAMPLE_DIR, 'pipelines', 'pipe14-error-policies.ts')
-const SKIP_OUTPUT = join('jsonl', 'error-policies-skip.jsonl')
-const FAIL_OUTPUT = join('jsonl', 'error-policies-fail.jsonl')
-const DEAD_LETTER_OUTPUT = join('jsonl', 'error-policies-dead-letter.jsonl')
+const SKIP_OUTPUT = join('input', 'error-policies-skip.jsonl')
+const FAIL_OUTPUT = join('input', 'error-policies-fail.jsonl')
+const DEAD_LETTER_OUTPUT = join('input', 'error-policies-dead-letter.jsonl')
 
 let root = ''
 
@@ -95,7 +95,7 @@ function countOccurrences(haystack: string, needle: string): number {
 
 beforeAll(async () => {
   root = await privateProject('pipe14', {})
-  await mkdir(join(root, 'jsonl'), { recursive: true })
+  await mkdir(join(root, 'input'), { recursive: true })
 })
 
 afterAll(async () => {

@@ -4,7 +4,7 @@ import { tokenizeChunk, tokenizeWords } from '@mt/tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { CHAPTERS, SAMPLE_DIR, clean, logs, run, runScript, writeJsonl } from './helpers.js'
 
-const CHAPTER = join(SAMPLE_DIR, 'fixtures', 'chapter1.md')
+const CHAPTER = join(SAMPLE_DIR, 'input', 'chapter1.md')
 const CHUNKED = join(CHAPTERS, 'chunked.md')
 const CHUNKED_REUSED = join(CHAPTERS, 'chunked-reused.md')
 const LADDER_CHAPTERS = join(CHAPTERS, 'ladder-chapters')
@@ -12,7 +12,7 @@ const LADDER_SUMMARY = join(CHAPTERS, 'ladder-summary.md')
 const TOKEN_SUMMARY = join(CHAPTERS, 'token-ladder-summary.md')
 const SERIES_FIRST_OUTPUT = join(CHAPTERS, 'series-first-output.md')
 const TREE_MUTATED = join(CHAPTERS, 'tree-mutated.md')
-const LADDER_JSONL = join(SAMPLE_DIR, 'jsonl', 'ladder.jsonl')
+const LADDER_JSONL = join(SAMPLE_DIR, 'input', 'ladder.jsonl')
 const SERIES_TARGET_CHARS = 150
 
 const LADDER_RECORDS = [

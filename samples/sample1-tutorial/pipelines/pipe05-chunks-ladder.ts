@@ -40,14 +40,14 @@ import '@mt/waypoint'
  *   - The `series` splitter partitions a long chapter deterministically.
  */
 const seriesSplitFirstStage = definePipeline({ id: 'pipe05-series-first' })
-  .from('md://./fixtures/chapter-series.md')
+  .from('md://./input/chapter-series.md')
   .subflow(
     'series://',
     definePipeline({ id: 'pipe05-series-parts' }).to('md://./chapters/series-first-output.md'),
   )
 
 const cleanSplitStage = definePipeline({ id: 'pipe05-clean-split' })
-  .from('md://./fixtures/chapter1.md')
+  .from('md://./input/chapter1.md')
   .use(chunkSplit)
   .tap(async (env) => {
     log.info('clean-split', {
@@ -71,7 +71,7 @@ const reuseStage = definePipeline({ id: 'pipe05-chunk-reuse' })
   .to('md://./chapters/chunked-reused.md')
 
 export const treeMutationPipeline = definePipeline({ id: 'pipe05-tree-mutation' })
-  .from('md://./fixtures/chapter1.md')
+  .from('md://./input/chapter1.md')
   .flatMap(async (markdown: unknown) => {
     const tree = parseChapterTree(String(markdown), {
       id: 'chapter1-tree',
@@ -139,7 +139,7 @@ function renderLadderSummary(words: number): string {
 }
 
 const documentStage = definePipeline({ id: 'pipe05-documents' })
-  .from('jsonl://./jsonl/ladder.jsonl')
+  .from('jsonl://./input/ladder.jsonl')
   .tap(countRung('records'))
   .flatMap(async (record: unknown) => {
     const { title, number, paragraphs } = record as LadderRecord

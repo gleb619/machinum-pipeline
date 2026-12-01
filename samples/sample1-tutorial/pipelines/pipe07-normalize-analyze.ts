@@ -54,7 +54,7 @@ import { pickFor } from '../lib/llm.js'
  */
 /**
  * The run's project root, not this file's directory: `mt run` takes the project root from its cwd
- * and resolves every relative URI of this pipe (`jsonl://./jsonl/input.jsonl`, `@en`,
+ * and resolves every relative URI of this pipe (`jsonl://./input/input.jsonl`, `@en`,
  * `@chapters`) against it, so the two plain paths below have to use the same base or a run from
  * another root would mix its own outputs with the sample's.
  */
@@ -88,7 +88,7 @@ export function buildNormalizeFlow(
     .to(target)
 }
 
-export const normalizePipeline = buildNormalizeFlow('jsonl://./jsonl/input.jsonl', '@en')
+export const normalizePipeline = buildNormalizeFlow('jsonl://./input/input.jsonl', '@en')
 
 // One package = the whole book: the analysis tools need every chapter at once (cross-chapter
 // counts and relations). The child receives the package as its input and owns the target.
@@ -138,7 +138,7 @@ async function flushLog(): Promise<void> {
 
 let skipped = 0
 
-const loggedSource = defineWaypoint(defineSource<unknown>('jsonl://./jsonl/input.jsonl'), {
+const loggedSource = defineWaypoint(defineSource<unknown>('jsonl://./input/input.jsonl'), {
   onStart: () => record('source:start'),
   filter: (env) => {
     const item = itemOf(env) as { key?: string; value?: string }

@@ -45,7 +45,7 @@ import '@mt/waypoint'
  *   `mdOutputEmitter`      → the `mdOutputs` intent the `md://` target writes
  */
 export const toolChainPipeline = definePipeline({ id: 'pipe03-tool-chain' })
-  .from('jsonl://./jsonl/entities.jsonl')
+  .from('jsonl://./input/entities.jsonl')
   .use(wordCounter)
   .use(tokenCounter)
   .use(chapterIndexer)
@@ -86,7 +86,7 @@ const batchStats = definePipeline({ id: 'pipe03-batch-stats' })
   .to('void://')
 
 export const batchPipeline = definePipeline({ id: 'pipe03-batch' })
-  .from('jsonl://./jsonl/entities.jsonl')
+  .from('jsonl://./input/entities.jsonl')
   .subflow('batch://?size=2', batchStats)
 
 /**
@@ -96,7 +96,7 @@ export const batchPipeline = definePipeline({ id: 'pipe03-batch' })
  * the chapters, the second stage reads them back from disk and counts their words.
  */
 const writeStage = definePipeline({ id: 'pipe03-write-stage' })
-  .from('jsonl://./jsonl/entities.jsonl')
+  .from('jsonl://./input/entities.jsonl')
   .use(chapterIndexer)
   .use(
     mdOutputEmitter({ name: 'subflow', filename: (meta) => `chapter${meta.chapterNum ?? 0}.md` }),
@@ -185,6 +185,6 @@ const titlePipe = definePipeline({ id: 'pipe03-title-pipe' })
   .use(applyTitles) // no .to(): `batch://return` is injected and the patched package zips back
 
 export const packagedTitlesPipeline = definePipeline({ id: 'pipe03-packaged-titles' })
-  .from('jsonl://./jsonl/entities.jsonl')
+  .from('jsonl://./input/entities.jsonl')
   .subflow('batch://?size=5', titlePipe)
   .to('md://./chapters/packaged')

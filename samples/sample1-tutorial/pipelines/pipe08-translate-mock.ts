@@ -26,6 +26,7 @@ import {
   onlyChapters,
 } from '@mt/tools'
 import '@mt/waypoint'
+import { GALLERY_URI, isEnglish } from '../lib/fixtures.js'
 import { ROOT, pickFor } from '../lib/llm.js'
 import { keepInput, report } from '../lib/report.js'
 import { mockTranslate, translateChapter } from '../lib/translate.js'
@@ -92,7 +93,8 @@ export const translatePipeline = definePipeline({ id: 'pipe08-translate' })
 function modePipeline(mode: 'plain' | 'xml' | 'properties') {
   const picked = pickFor(`translate-${mode}`, mockTranslate(mode))
   return definePipeline({ id: `pipe08-translate-${mode}` })
-    .from('md://./fixtures/gallery')
+    .from(GALLERY_URI)
+    .filter(isEnglish)
     .use(keepInput)
     .use(translateChapter(picked, mode))
     .use(
@@ -141,7 +143,8 @@ const toTitleInput = defineTool<string, TitleTranslatorInput>({
 })
 
 export const paragraphsPipeline = definePipeline({ id: 'pipe08-translate-paragraphs' })
-  .from('md://./fixtures/gallery')
+  .from(GALLERY_URI)
+  .filter(isEnglish)
   .use(keepInput)
   .use(toParagraphInput)
   .use(createParagraphTranslator({ translate: paragraphLlm.translate, concurrency: 1 }))
@@ -158,7 +161,8 @@ export const paragraphsPipeline = definePipeline({ id: 'pipe08-translate-paragra
   .to('md://./chapters/translate-paragraphs')
 
 export const titlePipeline = definePipeline({ id: 'pipe08-translate-title' })
-  .from('md://./fixtures/gallery')
+  .from(GALLERY_URI)
+  .filter(isEnglish)
   .use(keepInput)
   .use(toTitleInput)
   .use(createTitleTranslator({ translate: titleLlm.translate }))

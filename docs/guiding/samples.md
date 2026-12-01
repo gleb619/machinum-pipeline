@@ -2,8 +2,8 @@
 
 Three runnable samples cover the feature set. All live in the pnpm workspace and double as integration tests:
 
-- `sample1-tutorial` — tutorial/showcase of the project's human-facing features: ten numbered
-  pipes, fixtures, demo data. Runs against `books/book1` plus deterministic lorem-ipsum fixtures;
+- `sample1-tutorial` — tutorial/showcase of the project's human-facing features: numbered
+  pipes (no pipe11), a generated `input/` dir, demo data. Runs against `books/book1` plus deterministic lorem-ipsum fixtures;
   it is not a real full book run.
 - `sample2-practical` — the real pipeline: processes `books/book2` (21 chapters) end-to-end
   (extract, glossary, summarize, translate, `bookCompiler` → `book://`).
@@ -16,7 +16,7 @@ test gates.
 
 | Sample | Path | What it demonstrates |
 |---|---|---|
-| sample1-tutorial | `samples/sample1-tutorial` | Ten numbered pipes, simple → complex: `from → use → to`, HTTP source + URI aliases + a custom waypoint, multi-tool chains/subflows/batch, `.fork()` branches, chunking + the structure ladder, stop/resume, normalize + analyze (summaries/glossary/`<term>` tagging), line-by-line EN→RU translation with parity lint, the LLM tool gallery, and the secret-backend demo. Input: `books/book1` plus deterministic lorem-ipsum fixtures. |
+| sample1-tutorial | `samples/sample1-tutorial` | Numbered pipes (01-10, 12-14), simple → complex: `from → use → to`, HTTP source + URI aliases + a custom waypoint, multi-tool chains/subflows/batch, `.fork()` branches, chunking + the structure ladder, stop/resume, normalize + analyze (summaries/glossary/`<term>` tagging), line-by-line EN→RU translation with parity lint, the LLM tool gallery, and the secret-backend demo. Input: `books/book1` plus deterministic lorem-ipsum fixtures. |
 | sample2-practical | `samples/sample2-practical` | Real book translation prep against `books/book2` (21 chapters): extract EN chapters, batch-translate titles, extract a glossary, summarize each chapter for context, translate the body line by line with parity lint, and assemble the result with `bookCompiler` → `book://`. Output under `chapters/ru/` and `chapters/book/`. |
 | search-index | `samples/search-index` | Offline search index dogfooding: `extract-search-doc` + a `batch://` child running `build-search-index` fold `jsonl://` chapters (full rebuild) or `events://` run events (live) into the versioned, capped, atomically written `.mt/index/search.json`; the test then queries it through `GET /api/search`, including a fuzzy typo. |
 

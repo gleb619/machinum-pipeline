@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { CHAPTERS, SAMPLE_DIR, clean, logs, run, writeJsonl } from './helpers.js'
 
 const OUTPUT_DIR = join(CHAPTERS, 'chapter-views')
-const INPUT = join(SAMPLE_DIR, 'jsonl', 'entities.jsonl')
+const INPUT = join(SAMPLE_DIR, 'input', 'entities.jsonl')
 
 const RECORDS = [
   '---\nnumber: 1\nseries: demo-serial\nreviewer: alice\n---\n\n# Chapter One\n\nThe first line has words.\nSecond line follows here.\n\nA short paragraph ends.',

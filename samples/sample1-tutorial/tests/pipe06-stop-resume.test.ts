@@ -81,7 +81,7 @@ async function readState(runId: string): Promise<{
 
 beforeAll(async () => {
   WORK_ROOT = await mkdtemp(join(SAMPLE_DIR, 'tmp-pipe06-'))
-  JSONL_DIR = join(WORK_ROOT, 'jsonl')
+  JSONL_DIR = join(WORK_ROOT, 'input')
   LATCH_DIR = join(JSONL_DIR, 'latches')
   OUTPUT = join(JSONL_DIR, 'stop-resume.jsonl')
   RUNS_DIR = join(WORK_ROOT, '.mt', 'runs')

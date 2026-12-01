@@ -41,11 +41,11 @@ const stampChapterNumber = defineTool<string, string>({
 /** HTTP source → JSONL file. Run `pnpm run simulate` while this pipe waits for POSTs. */
 export const httpIngestPipeline = definePipeline({ id: 'pipe02-http-ingest' })
   .from('hs://localhost:9877/?count=3')
-  .to('jsonl://./jsonl/http-output.jsonl')
+  .to('jsonl://./input/http-output.jsonl')
 
 /** JSONL → markdown chapters in the `@en` folder. */
 export const aliasPipeline = definePipeline({ id: 'pipe02-alias' })
-  .from('jsonl://./jsonl/http-output.jsonl')
+  .from('jsonl://./input/http-output.jsonl')
   .use(chapterDoc)
   .to('@en')
 

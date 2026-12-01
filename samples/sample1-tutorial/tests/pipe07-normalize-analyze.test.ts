@@ -5,8 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { clean, privateProject, run, writeJsonl } from './helpers.js'
 
 /**
- * The normalize fixture (`jsonl/input.jsonl` → `chapters/en`) is the tree the pipe02 flow writes
- * into as well, so the whole suite runs in a throwaway project root: `jsonl/`, `chapters/` and the
+ * The normalize fixture (`input/input.jsonl` → `chapters/en`) is the tree the pipe02 flow writes
+ * into as well, so the whole suite runs in a throwaway project root: `input/`, `chapters/` and the
  * `.mt/` checkpoint tree stay private, no `beforeAll` deletes another file's fixtures, and the two
  * files no longer depend on each other's run order.
  */
@@ -45,7 +45,7 @@ beforeAll(async () => {
   SCHEMA_DIR = join(chapters, 'schema')
   GLOSSARY = join(chapters, 'glossary.json')
   WAYPOINT_LOG = join(chapters, 'waypoint-log.jsonl')
-  INPUT = join(root, 'jsonl', 'input.jsonl')
+  INPUT = join(root, 'input', 'input.jsonl')
   await writeJsonl(INPUT, RAW)
   run('pipe07-normalize-analyze.ts', { cwd: root })
 }, 60_000)

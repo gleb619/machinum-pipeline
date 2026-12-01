@@ -15,11 +15,11 @@ import '@mt/waypoint'
  *
  * Every range item waits for its own latch file before it is written:
  *
- *   range://1..5 → waitForFile(jsonl/latches/<item>.latch) → jsonl://./jsonl/stop-resume.jsonl
+ *   range://1..5 → waitForFile(input/latches/<item>.latch) → jsonl://./input/stop-resume.jsonl
  *
  * Run it, press Ctrl-C while item 2 waits, create the remaining latch files and resume:
  *
- *   touch jsonl/latches/{2,3,4,5}.latch
+ *   touch input/latches/{2,3,4,5}.latch
  *   mt resume <runId>
  *
  * The JSONL target keeps the committed lines, so nothing is written twice. The checkpoint tree
@@ -37,7 +37,7 @@ import '@mt/waypoint'
  * process that paused.
  */
 const waitForLatch = createWaitForFile({
-  path: './jsonl/latches/{item}.latch',
+  path: './input/latches/{item}.latch',
   pollMs: 100,
   timeoutMs: 600_000,
 })
@@ -48,7 +48,7 @@ export const stopResumePipeline = annotate(
     .from('range://1..5')
     .use(waitForLatch)
     .tap((env) => log.info('stop-resume item', { item: itemOf(env) }))
-    .to('jsonl://./jsonl/stop-resume.jsonl'),
+    .to('jsonl://./input/stop-resume.jsonl'),
   useCase('UC007', { name: 'Pause a running Run' }),
 )
 

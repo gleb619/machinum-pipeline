@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import type { Exchange } from '@mt/core'
 import { LoremIpsum } from 'lorem-ipsum'
 
 /**
@@ -14,18 +15,27 @@ import { LoremIpsum } from 'lorem-ipsum'
  *  - copies of the real book (`books/book1`) — the chapters the HTTP simulation posts
  *    and the chapters the LLM gallery judges its tools on.
  *
- *   jsonl/beginner.jsonl        10 short records          → pipe01 (from → use → to)
- *   jsonl/entities.jsonl        4 markdown chapters        → pipe04 (forks)
- *   jsonl/ladder.jsonl          3 chapter records          → pipe05 (structure ladder)
- *   jsonl/raw.jsonl             3 messy raw chapters       → pipe07 (normalize)
- *   fixtures/chapter1.md        long chapter with `---`    → pipe05 (chunk split)
- *   fixtures/chapter-series.md  long chapter               → pipe05 (series split)
- *   fixtures/gallery/*.md       copies of books/book1      → pipe09 (LLM gallery)
- *   fixtures/typos/chapter1.md  book1 chapter with typos   → pipe09 (typo fix)
+ *   input/beginner.jsonl        10 short records          → pipe01 (from → use → to)
+ *   input/entities.jsonl        4 markdown chapters        → pipe04 (forks)
+ *   input/ladder.jsonl          3 chapter records          → pipe05 (structure ladder)
+ *   input/raw.jsonl             3 messy raw chapters       → pipe07 (normalize)
+ *   input/chapter1.md           long chapter with `---`    → pipe05 (chunk split)
+ *   input/chapter-series.md     long chapter               → pipe05 (series split)
+ *   (gallery)                   books/book1 chapters 1-2, read in place → pipe08/09
+ *   input/typos/chapter1.md     book1 chapter with typos   → pipe09 (typo fix)
  */
 
 /** Repo-root `books/` directory (two levels up from `samples/sample1-tutorial`). */
 export const BOOKS_DIR = join(import.meta.dirname, '..', '..', '..', 'books')
+
+/**
+ * The LLM gallery reads the real book in place: the English chapters 1 and 2 of `books/book1`
+ * (`chapter://` emits the Russian twins too, so pipes add `.filter(isEnglish)`).
+ */
+export const GALLERY_URI = 'chapter://../../books/book1?only=1,2'
+
+/** `.filter()` predicate: keep the English side of a `chapter://` stream. */
+export const isEnglish = (env: Readonly<Exchange<unknown>>): boolean => env.meta.lang === 'en'
 
 /** Deterministic PRNG, so a forced regeneration produces the same fixtures. */
 export function seededRandom(seed: number): () => number {
@@ -248,25 +258,22 @@ export async function writeFixtures(
     results.push({ path: relativePath, status })
   }
 
-  await record('jsonl/beginner.jsonl', toJsonl(beginnerRecords()))
-  await record('jsonl/entities.jsonl', toJsonl(forkChapters()))
-  await record('jsonl/ladder.jsonl', toJsonl(ladderRecords()))
+  await record('input/beginner.jsonl', toJsonl(beginnerRecords()))
+  await record('input/entities.jsonl', toJsonl(forkChapters()))
+  await record('input/ladder.jsonl', toJsonl(ladderRecords()))
   await record(
-    'jsonl/raw.jsonl',
+    'input/raw.jsonl',
     `${rawRecords()
       .map((record) => JSON.stringify(record))
       .join('\n')}\n`,
   )
-  await record('fixtures/chapter1.md', chunkChapter())
-  await record('fixtures/chapter-series.md', seriesChapter())
+  await record('input/chapter1.md', chunkChapter())
+  await record('input/chapter-series.md', seriesChapter())
 
-  // Real book data: the gallery pipes judge the LLM tools on the actual book text.
+  // Only the typo-fix pipe needs a derived file; the gallery reads books/book1 directly.
   const book1 = join(BOOKS_DIR, 'book1')
   const chapter1 = await readFile(join(book1, 'chapter-1.en.md'), 'utf-8')
-  const chapter2 = await readFile(join(book1, 'chapter-2.en.md'), 'utf-8')
-  await record('fixtures/gallery/chapter1.md', chapter1)
-  await record('fixtures/gallery/chapter2.md', chapter2)
-  await record('fixtures/typos/chapter1.md', plantTypos(chapter1))
+  await record('input/typos/chapter1.md', plantTypos(chapter1))
 
   return results
 }

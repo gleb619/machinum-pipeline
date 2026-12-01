@@ -26,7 +26,8 @@ line-by-line translation, the LLM tool gallery, and the secret-backend demo.
 Numbering has a deliberate gap: there is no `pipe11` (the git-persist demo was dropped; git history keeps it).
 
 Everything runs offline: the default LLM backend is `mock`. The lorem-ipsum fixtures are generated
-by `prepare-input.ts`; the HTTP pipe and the gallery use the real `books/book1` chapters.
+by `prepare-input.ts` into `input/`; the HTTP pipe and the gallery read the real `books/book1`
+chapters in place (`chapter://../../books/book1`), only the typo-fix input is a generated copy.
 
 ## Filter example
 
@@ -67,9 +68,10 @@ samples/sample1-tutorial/
 ├── pipelines/pipe01-…pipe14-….ts   # the lesson
 ├── lib/                            # fixtures, LLM pick, report/translate helpers
 ├── waypoints/my-target.ts          # sample-owned URI scheme
-├── fixtures/                       # generated + committed glossary
-├── jsonl/ chapters/                # runtime directories (generated outputs gitignored)
-├── prepare-input.ts
+├── input/                          # generated lorem-ipsum + typo chapter (gitignored) + committed glossary
+├── chapters/                       # pipe output (gitignored)
+├── prepare-input.ts                # writes input/
+├── markdown-stats-cli.ts           # `runToolCli` bin (UC011)
 ├── simulate-book1.ts               # client of pipe02's HTTP source
 └── tests/                          # one test file per pipe
 ```
@@ -117,7 +119,7 @@ the stop/resume test sends SIGINT and resumes, and the translation tests assert 
 
 A test file that would otherwise fight over the same fixtures runs in a private project root
 (`privateProject()` in `tests/helpers.ts`): the throwaway directory carries its own `mt.json` URI
-aliases, so `mt run` puts `jsonl/`, `chapters/` and the `.mt/` tree there instead of into the
+aliases, so `mt run` puts `input/`, `chapters/` and the `.mt/` tree there instead of into the
 shared sample folders it would otherwise delete mid-suite. pipe02 (HTTP → JSONL → chapters) and
 pipe07 (normalize → analyze) both end in `chapters/en`, so pipe07 moved out and the two no longer
 depend on each other's run order.

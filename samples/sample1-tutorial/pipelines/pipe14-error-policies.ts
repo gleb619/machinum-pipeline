@@ -50,7 +50,7 @@ export const skipItemPipeline = definePipeline({ id: 'pipe14-skip-item', retry: 
   .from('range://1..6')
   .use(qualityGate, { onError: 'skip-item' })
   .tap((env) => log.info('pipe14 item survived', { survived: itemOf(env) }))
-  .to('jsonl://./jsonl/error-policies-skip.jsonl')
+  .to('jsonl://./input/error-policies-skip.jsonl')
 
 /**
  * `fail-run` — the same input, the default policy: the throw leaves the step instead of
@@ -62,7 +62,7 @@ export const failRunPipeline = definePipeline({ id: 'pipe14-fail-run', retry: NO
   .from('range://1..6')
   .use(qualityGate)
   .tap((env) => log.info('pipe14 item survived', { survived: itemOf(env) }))
-  .to('jsonl://./jsonl/error-policies-fail.jsonl')
+  .to('jsonl://./input/error-policies-fail.jsonl')
 
 /**
  * `dead-letter` — the item leaves the stream exactly like `skip-item`, but not silently: the
@@ -73,7 +73,7 @@ export const deadLetterPipeline = definePipeline({ id: 'pipe14-dead-letter', ret
   .from('range://1..6')
   .use(qualityGate, { onError: 'dead-letter' })
   .tap((env) => log.info('pipe14 item survived', { survived: itemOf(env) }))
-  .to('jsonl://./jsonl/error-policies-dead-letter.jsonl')
+  .to('jsonl://./input/error-policies-dead-letter.jsonl')
 
 annotate(skipItemPipeline, useCase('UC018', { name: 'Skip item on error' }))
 annotate(deadLetterPipeline, useCase('UC019', { name: 'Route failures to dead-letter' }))

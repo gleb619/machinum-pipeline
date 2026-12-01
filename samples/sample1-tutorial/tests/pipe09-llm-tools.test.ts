@@ -9,7 +9,7 @@ import { CHAPTERS, SAMPLE_DIR, clean, run, runScript } from './helpers.js'
 const CHILD_TIMEOUT_MS = 100_000
 const HOOK_TIMEOUT_MS = 120_000
 
-const CHAPTERS_SET = ['chapter1.md', 'chapter2.md']
+const CHAPTERS_SET = ['chapter-1.en.md', 'chapter-2.en.md']
 /** `[gallery export, output dir, report files]` — the export names label the cases. */
 const PIPELINES: Array<[string, string, string[]]> = [
   ['summaryPipeline', 'summary', CHAPTERS_SET],
@@ -65,8 +65,8 @@ describe('pipe09 LLM tool gallery (offline mock)', () => {
   }
 
   it('reports the picked backend in the report header', async () => {
-    await readFile(join(CHAPTERS, 'summary', 'chapter1.md'), 'utf-8')
-    const markdown = await readFile(join(CHAPTERS, 'summary', 'chapter1.md'), 'utf-8')
+    await readFile(join(CHAPTERS, 'summary', 'chapter-1.en.md'), 'utf-8')
+    const markdown = await readFile(join(CHAPTERS, 'summary', 'chapter-1.en.md'), 'utf-8')
     expect(markdown).toContain('backend: `mock`')
   })
 
