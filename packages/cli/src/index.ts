@@ -12,18 +12,6 @@ import '@mt/plugins'
 // lazily imported server modules, so the entry point wires the builtin set for them.
 import '@mt/filters'
 
-import { explainCommand } from './commands/explain.js'
-import { infoCommand } from './commands/info.js'
-import { initCommand } from './commands/init.js'
-import { inspectCommand } from './commands/inspect.js'
-import { listRunsCommand } from './commands/list.js'
-import { remoteCommand } from './commands/remote.js'
-import { resumeCommand } from './commands/resume.js'
-import { runCommand } from './commands/run.js'
-import { toolCommand } from './commands/tool.js'
-import { toolsCommand } from './commands/tools.js'
-import { workerCommand } from './commands/worker.js'
-
 export async function main(): Promise<void> {
   const args = process.argv.slice(2)
   const command = args[0] ?? ''
@@ -32,44 +20,65 @@ export async function main(): Promise<void> {
     case 'init': {
       const { parseInitArgs } = await import('./utils/args.js')
       const initOptions = parseInitArgs(args.slice(1))
+      const { initCommand } = await import('./commands/init.js')
       await initCommand(initOptions)
       break
     }
-    case 'run':
+    case 'run': {
+      const { runCommand } = await import('./commands/run.js')
       await runCommand(args.slice(1))
       break
-    case 'explain':
+    }
+    case 'explain': {
+      const { explainCommand } = await import('./commands/explain.js')
       await explainCommand(args.slice(1))
       break
-    case 'resume':
+    }
+    case 'resume': {
+      const { resumeCommand } = await import('./commands/resume.js')
       await resumeCommand(args.slice(1))
       break
-    case 'remote':
+    }
+    case 'remote': {
+      const { remoteCommand } = await import('./commands/remote.js')
       await remoteCommand(args.slice(1))
       break
-    case 'ls':
+    }
+    case 'ls': {
       if (args[1] === 'runs') {
+        const { listRunsCommand } = await import('./commands/list.js')
         await listRunsCommand(args.slice(2))
       } else {
         console.error('Usage: mt ls runs')
         process.exit(1)
       }
       break
-    case 'inspect':
+    }
+    case 'inspect': {
+      const { inspectCommand } = await import('./commands/inspect.js')
       await inspectCommand(args.slice(1))
       break
-    case 'info':
+    }
+    case 'info': {
+      const { infoCommand } = await import('./commands/info.js')
       await infoCommand(args.slice(1))
       break
-    case 'tool':
+    }
+    case 'tool': {
+      const { toolCommand } = await import('./commands/tool.js')
       await toolCommand(args.slice(1))
       break
-    case 'tools':
+    }
+    case 'tools': {
+      const { toolsCommand } = await import('./commands/tools.js')
       await toolsCommand(args.slice(1))
       break
-    case 'worker':
+    }
+    case 'worker': {
+      const { workerCommand } = await import('./commands/worker.js')
       await workerCommand(args.slice(1))
       break
+    }
     case 'serve': {
       // Lazy-load: h3 + SQLite driver are only needed for serving
       const { serveCommand } = await import('./commands/serve.js')
