@@ -157,9 +157,8 @@ Options:
 
 function isEntrypoint(): boolean {
   try {
-    return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url))
+    return process.argv[1] === fileURLToPath(import.meta.url)
   } catch {
-    // e.g. bundled single-file binary: argv[1] is a virtual path
     return false
   }
 }
