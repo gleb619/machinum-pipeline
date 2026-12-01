@@ -39,9 +39,6 @@ export const DEFAULT_MT_CONFIG = {
   book: {
     name: 'My Book',
   },
-  storage: {
-    root: '.mt',
-  },
   secrets: {
     envFile: '.env',
   },
@@ -184,12 +181,26 @@ function resolveRetry(retry: PartialRetry | undefined): RetryPolicy {
  * Used by lifecycle hooks (`scripts.*`) which need the raw config, not a `GlobalContext`.
  */
 export async function readMtConfig(projectRoot: string): Promise<Partial<MtConfig>> {
-  return (await readConfigFile(resolve(projectRoot, 'mt.json'), true, new Set())) ?? {}
+  const config = (await readConfigFile(resolve(projectRoot, 'mt.json'), true, new Set())) ?? {}
+  warnIgnoredStorage(config)
+  return config
 }
 
 /** Synchronous {@link readMtConfig} (for module-load-time readers such as `pickLlmTool`). */
 export function readMtConfigSync(projectRoot: string): Partial<MtConfig> {
-  return readConfigFileSync(resolve(projectRoot, 'mt.json'), true, new Set()) ?? {}
+  const config = readConfigFileSync(resolve(projectRoot, 'mt.json'), true, new Set()) ?? {}
+  warnIgnoredStorage(config)
+  return config
+}
+
+/**
+ * `storage.root` was removed: state always lives in `.mt/`. Warn so an existing
+ * `mt.json` key does not silently do nothing.
+ */
+function warnIgnoredStorage(config: Partial<MtConfig>): void {
+  if (!('storage' in config)) return
+  const line = formatLogLine('warn', 'mt.json storage.root is ignored; state lives in .mt/')
+  process.stderr.write(`${line}\n`)
 }
 
 /** Parses one config file; throws naming the path. */

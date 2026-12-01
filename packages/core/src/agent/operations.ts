@@ -192,7 +192,7 @@ export async function mtInfo(args: AgentToolArgs, ctx: AgentToolContext): Promis
   const lines = [
     `Project: ${config.project?.name ?? DEFAULT_MT_CONFIG.project.name}`,
     `Root: ${ctx.cwd}`,
-    `Storage root: ${config.storage?.root ?? DEFAULT_MT_CONFIG.storage.root}`,
+    'Storage root: .mt',
     `Pipelines: ${(config.pipelines ?? []).join(', ') || '(none)'}`,
     'Vault entries (secrets masked):',
     ...(entries.length > 0 ? entries : ['  (none)']),

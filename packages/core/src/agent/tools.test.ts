@@ -15,7 +15,6 @@ async function writeProject(pipelines: string[] = []): Promise<void> {
     JSON.stringify({
       project: { name: 'proj' },
       pipelines,
-      storage: { root: '.mt' },
     }),
     'utf-8',
   )

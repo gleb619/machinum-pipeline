@@ -41,9 +41,6 @@ export interface MtConfig {
     author?: string
     year?: number
   }
-  storage?: {
-    root?: string
-  }
   secrets?: {
     envFile?: string
   }

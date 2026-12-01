@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_MT_CONFIG,
   loadGlobalContext,
@@ -37,6 +37,7 @@ describe('loadGlobalContext', () => {
   it('falls back to DEFAULT_MT_CONFIG values when mt.json is absent', async () => {
     const ctx = await loadGlobalContext(dir)
 
+    expect(DEFAULT_MT_CONFIG).not.toHaveProperty('storage')
     expect(ctx.project).toEqual({
       name: DEFAULT_MT_CONFIG.project.name,
       root: dir,
@@ -47,6 +48,28 @@ describe('loadGlobalContext', () => {
       concurrency: DEFAULT_MT_CONFIG.defaults?.concurrency,
     })
     expect(ctx.settings).toEqual({})
+  })
+
+  it('warns once and ignores the removed storage.root', async () => {
+    await writeFile(join(dir, 'mt.json'), JSON.stringify({ storage: { root: 'state' } }))
+    const written: string[] = []
+    const spy = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      written.push(String(chunk))
+      return true
+    })
+
+    try {
+      const ctx = await loadGlobalContext(dir)
+
+      expect(ctx.project.root).toBe(dir)
+      const warnings = written.filter((line) => line.includes('[WARN]'))
+      expect(warnings).toHaveLength(1)
+      expect(warnings[0]).toContain('storage.root')
+      expect(warnings[0]).toContain('ignored')
+      expect(warnings[0]).toContain('.mt/')
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('throws naming the mt.json path when the file is malformed', async () => {
