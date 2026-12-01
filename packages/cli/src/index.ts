@@ -1,4 +1,8 @@
 #!/usr/bin/env node
+// Builtin filters are wired here on purpose: `mt serve` / `mt mcp` load project
+// pipelines inside lazily imported modules and rely on the entry point having
+// registered them before dispatch.
+import '@mt/filters'
 import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -8,7 +12,6 @@ export async function main(): Promise<void> {
   if (command !== '--version' && command !== '-v' && command !== '--help' && command !== '-h' && command !== '') {
     await import('@mt/integrations')
     await import('@mt/plugins')
-    await import('@mt/filters')
   }
   switch (command) {
     case 'init': {
