@@ -1,21 +1,15 @@
 #!/usr/bin/env node
-// Side-effect import: registers the optional metrics sink factories (Prometheus/OTel/Sentry/Langfuse).
-import '@mt/integrations'
 import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-
-// Vault refs `vlt:` / `keepass:` resolve through the core registry only once @mt/plugins has
-// registered its backends; every command in this process loads the vault, so register here.
-import '@mt/plugins'
-// Builtin filters for `mt.json -> filters` builtin bindings. `mt run`/`resume`/`explain`
-// also import the CLI filters shim, but `mt serve` and `mt mcp` load project pipelines in
-// lazily imported server modules, so the entry point wires the builtin set for them.
-import '@mt/filters'
 
 export async function main(): Promise<void> {
   const args = process.argv.slice(2)
   const command = args[0] ?? ''
-
+  if (command !== '--version' && command !== '-v' && command !== '--help' && command !== '-h' && command !== '') {
+    await import('@mt/integrations')
+    await import('@mt/plugins')
+    await import('@mt/filters')
+  }
   switch (command) {
     case 'init': {
       const { parseInitArgs } = await import('./utils/args.js')
