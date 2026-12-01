@@ -18,6 +18,14 @@ echo "== real command: tools list =="
 node packages/cli/dist/index.js tools list --json > /tmp/ar-tools.json
 python3 -c "import json;d=json.load(open('/tmp/ar-tools.json'));assert d['tools'], d;print('tools ok', len(d['tools']))"
 
+echo "== symlink invocation (bin shim) =="
+tmp=$(mktemp -d)
+ln -s "$PWD/packages/cli/dist/index.js" "$tmp/mt"
+out=$("$tmp/mt" --version)
+[ "$out" = "mt 0.1.0" ] || { echo "FAIL: symlinked mt --version printed '$out' (entrypoint check broke)"; rm -rf "$tmp"; exit 1; }
+"$tmp/mt" --help | grep -q "Usage: mt <command>" || { echo "FAIL: symlinked mt --help produced no usage"; rm -rf "$tmp"; exit 1; }
+rm -rf "$tmp"
+
 echo "== every command path resolves =="
 for c in run explain install resume remote ls inspect info tool tools worker serve router vault skill agent mcp; do
   out=$(timeout 30 node packages/cli/dist/index.js "$c" --help 2>&1 || true)

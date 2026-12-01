@@ -50,4 +50,15 @@ A run that is green but slower is a discard, not a win.
 
 # What's been tried
 
-(none yet — this is the first session)
+- #2 KEEP 450.4 ms — lazy `await import()` for every non-server command.
+- #3 KEEP 48.3 ms — side-effect registry imports (`@mt/integrations`,
+  `@mt/plugins`, `@mt/filters`) loaded only for real commands, not for
+  `--version` / `--help` / no args.
+- #4 REVERTED by the operator — replacing `realpathSync` in `isEntrypoint()`
+  broke invocation through a symlink (`mt` bin shim printed nothing, exit 0).
+  `checks.sh` now covers symlink invocation. Do not change `isEntrypoint()`
+  semantics; it must keep resolving symlinks.
+- cpu_ms is now near the Node floor (~48 ms). Remaining ideas are small: prefer
+  simplifications that keep every check green, and use `keep_on_tie` only for a
+  change that is strictly simpler at the same score.
+
