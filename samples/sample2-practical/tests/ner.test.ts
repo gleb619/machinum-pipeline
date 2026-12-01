@@ -62,6 +62,7 @@ async function snapshot(): Promise<Record<string, string>> {
 beforeAll(async () => {
   await cleanEntities()
   await clean(join(SAMPLE_DIR, '.mt'))
+  normalizeBook()
   output = run('03-preparation.ts', { pipeline: 'ner', timeout: 180_000 })
   artifact = JSON.parse(await readFile(ENTITIES, 'utf-8')) as EntitiesArtifact
   chapterFiles = (await readdir(SCHEMA_DIR)).filter((name) => CHAPTER_FILE.test(name))

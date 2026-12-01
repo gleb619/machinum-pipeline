@@ -36,7 +36,7 @@ let output = ''
 let firstRun = ''
 let artifact: VocabularyArtifact
 let ruBefore: Record<string, string> = {}
-let splitBefore: Record<string, string> = {}
+let normalizedBefore: Record<string, string> = {}
 
 function chapterNumber(name: string): number {
   return Number.parseInt(name.match(/^chapter-(\d+)\.en\.md$/)?.[1] ?? '0', 10)
@@ -66,8 +66,9 @@ function byTerm(terms: readonly VocabTerm[]): Map<string, VocabTerm> {
 
 beforeAll(async () => {
   await clean(VOCAB_FILE, SCHEMA_DIR, join(SAMPLE_DIR, '.mt'))
+  normalizeBook()
   ruBefore = await tree(join(CHAPTERS, 'ru'))
-  splitBefore = await tree(join(CHAPTERS, 'split'))
+  normalizedBefore = await tree(NORMALIZED_DIR)
   output = run('03-preparation.ts', { pipeline: 'vocabulary', timeout: 180_000, env: NO_LLM_ENV })
   firstRun = await readFile(VOCAB_FILE, 'utf-8')
   artifact = JSON.parse(firstRun) as VocabularyArtifact
@@ -215,6 +216,6 @@ describe('vocabulary', () => {
   it('writes only chapters/schema/vocabulary.json', async () => {
     expect(existsSync(VOCAB_FILE)).toBe(true)
     expect(await tree(join(CHAPTERS, 'ru'))).toEqual(ruBefore)
-    expect(await tree(join(CHAPTERS, 'split'))).toEqual(splitBefore)
+    expect(await tree(NORMALIZED_DIR)).toEqual(normalizedBefore)
   })
 })
