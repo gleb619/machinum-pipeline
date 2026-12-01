@@ -48,7 +48,7 @@ describe('createPasteChapterTitle', () => {
     const dir = chaptersDir(true)
     const ctx = testCtx()
     const tool = createPasteChapterTitle({ chaptersDir: dir })
-    const out = await tool.invoke(env(3, 'Новое название'), ctx)
+    const out = await tool.invoke(toExchange(env(3, 'Новое название')), ctx)
     expect(itemOf(out)).toEqual({ chapterNum: 3, titleRu: 'Новое название' })
     const written = readFileSync(join(dir, 'ru', 'chapter3.md'), 'utf-8')
     expect(written).toContain('title: Новое название')
@@ -67,7 +67,7 @@ describe('createPasteChapterTitle', () => {
     writeFileSync(join(dir, 'ru', 'chapter4.md'), plain)
     const ctx = testCtx()
     const tool = createPasteChapterTitle({ chaptersDir: dir, log: false })
-    await tool.invoke(env(4, 'Новое название'), ctx)
+    await tool.invoke(toExchange(env(4, 'Новое название')), ctx)
     expect(readFileSync(join(dir, 'ru', 'chapter4.md'), 'utf-8')).toBe(
       '# Новое название\n\nFirst paragraph.\n\nSecond paragraph.\n',
     )
@@ -78,7 +78,7 @@ describe('createPasteChapterTitle', () => {
     const ctx = testCtx()
     const tool = createPasteChapterTitle({ chaptersDir: dir })
     const input = { chapterNum: 4, titleRu: 'Заголовок' }
-    const out = await tool.invoke(env(4, 'Заголовок'), ctx)
+    const out = await tool.invoke(toExchange(env(4, 'Заголовок')), ctx)
     expect(itemOf(out)).toEqual(input)
   })
 
