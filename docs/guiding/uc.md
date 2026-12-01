@@ -17,7 +17,7 @@
 | UC008 | List runs                                   | —          | — |
 | UC009 | Inspect a Run                              | —          | — |
 | UC010 | Invoke a single Tool standalone             | —          | — |
-| UC011 | Invoke a Tool via `npx`                     | —          | [sample1-tutorial](../../samples/sample1-tutorial/tools/markdown-stats-cli.ts) |
+| UC011 | Invoke a Tool via `npx`                     | —          | [sample1-tutorial](../../samples/sample1-tutorial/markdown-stats-cli.ts) |
 | UC012 | Process items in parallel                   | —          | [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe04-forks.ts), [sample2-practical](../../samples/sample2-practical/pipelines/04-translation.ts) (`translateChunks`, concurrency 4 via `mt.json`) |
 | UC013 | Batch items (`Item[]`)                      | —          | [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe04-forks.ts), [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe03-tools-multitool.ts), [sample2-practical](../../samples/sample2-practical/pipelines/04-translation.ts) (`translateChunks`, `.subflow('batch://?size=5')`) |
 | UC014 | Fork into nested pipeline                   | —          | [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe04-forks.ts) |

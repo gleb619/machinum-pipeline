@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { BASE_ENV, SAMPLE_DIR, TSX_BIN } from './helpers.js'
 
-const CLI = join(SAMPLE_DIR, 'tools', 'markdown-stats-cli.ts')
+const CLI = join(SAMPLE_DIR, 'markdown-stats-cli.ts')
 
 function runCli(input: string): { stdout: string; stderr: string; status: number | null } {
   const result = spawnSync(TSX_BIN, [CLI], {

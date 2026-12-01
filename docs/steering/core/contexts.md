@@ -66,8 +66,8 @@ process.exitCode = await runToolCli(myTool)
   `projectRoot` (default `process.cwd()`), `stdout`/`stderr` line sinks (default the process streams).
 - A TTY stdin gets the usage hint instead of hanging; an empty payload is an error, like `mt tool`.
 
-Example bin: `samples/sample1-tutorial/tools/markdown-stats-cli.ts`
-(`echo '{"item":"# T\\n\\nHi."}' | tsx tools/markdown-stats-cli.ts`).
+Example bin: `samples/sample1-tutorial/markdown-stats-cli.ts`
+(`echo '{"item":"# T\\n\\nHi."}' | tsx markdown-stats-cli.ts`).
 
 ### `sync/` — project sync primitives (T203)
 
