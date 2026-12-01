@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { lstat, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
 export const SAMPLE_DIR = resolve(import.meta.dirname, '..')
@@ -11,6 +12,10 @@ export const BASE_ENV = {
   ...process.env,
   NODE_OPTIONS: '--import tsx',
   MT_LLM_TOOL: 'mock',
+  // A host-level `~/.mt/vault.json` is unrelated to these sample pipelines, and an invalid
+  // one (e.g. a legacy plaintext apiKey) would fail the run before the pipeline starts.
+  // Point at a path that never exists so every run is hermetic.
+  MT_VAULT: join(tmpdir(), `mt-sample1-vault-${process.pid}.json`),
 }
 
 export interface RunOptions {
