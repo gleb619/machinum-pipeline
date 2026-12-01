@@ -95,7 +95,7 @@ The tokenizer and stopword list are shared with `statFreq` (`normalization/token
 There is no `json://` target: the tool writes `outFile` itself (default
 `.mt/index/search.json`, absolute or project-relative), the same way `statFreq`/`write-stats`
 persist their output. `GET /api/search` reads the file; `POST /api/search/rebuild` runs the
-pipeline. Sample: `samples/search-index`.
+pipeline. Sample: `samples/sample1-tutorial` pipe15 (`pipelines/pipe15-search-index.ts`).
 
 ## Translation eval harness (`tests/eval/`)
 

@@ -12,10 +12,10 @@ only reads it (`server/utils/search-index.ts`, cache keyed by `mtime`+`size`, ne
 - `404 { error: 'Index not built' }` — file missing, corrupt or of an unknown `version`; never a crash.
 - `400` — blank `q` without `recent=1`.
 - `POST /api/search/rebuild` `{ pipeline?, pipelineName? }` → `{ runId }`; the route starts the
-  index pipeline as a normal run (default `pipelines/search-index.ts`), so the Runner is the writer.
+  index pipeline as a normal run (default `pipelines/search-index.ts`; sample1 passes `pipelines/pipe15-search-index.ts`), so the Runner is the writer.
   A second request within 1 s coalesces (409). A path outside the project is a 400.
 
 The navbar `SearchBox` (`@mt/components`) fetches only on focus/input, debounces ~150 ms, supports
 ↑/↓, Enter, Esc and `/`, and shows the "index not built" hint with a Rebuild CTA. It renders
 `snippet.highlights` as `<mark>` runs (never `v-html`); selecting a result opens a `file:` tab only
-when its `source.ref` names a project document (`lib/search-nav.ts`). Sample: `samples/search-index`.
+when its `source.ref` names a project document (`lib/search-nav.ts`). Sample: `samples/sample1-tutorial` pipe15 (`pipelines/pipe15-search-index.ts`).
