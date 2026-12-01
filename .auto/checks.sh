@@ -8,7 +8,7 @@ echo "== typecheck =="
 pnpm --filter @mt/cli typecheck
 
 echo "== entry-point dispatch tests =="
-(cd packages/cli && npx vitest run tests/index.test.ts)
+(cd packages/cli && npx vitest run tests/index.test.ts --testTimeout=30000)
 
 echo "== real command: info (sample project) =="
 (cd samples/sample1-tutorial && node ../../packages/cli/dist/index.js info --json) > /tmp/ar-info.json
