@@ -69,7 +69,6 @@ samples/sample1-tutorial/
 ├── waypoints/my-target.ts          # sample-owned URI scheme
 ├── fixtures/                       # generated + committed glossary
 ├── jsonl/ chapters/                # runtime directories (generated outputs gitignored)
-├── demo/secrets.sh                   # pipe10 secret demo
 ├── prepare-input.ts
 ├── simulate-book1.ts               # client of pipe02's HTTP source
 └── tests/                          # one test file per pipe
@@ -91,11 +90,9 @@ pnpm run runner:02         # waits for POSTs on http://localhost:9877
 pnpm run simulate          # posts three chapters of books/book1
 ```
 
-Pipe 10:
-
-```bash
-pnpm run runner:10         # bash demo/secrets.sh
-```
+Pipe 10 needs a secrets store first; `tests/pipe10-secrets.test.ts` shows the sequence
+(`mt vault secrets-add demo-secrets --secret …`, then `MT_VAULT=./vault.secrets.json mt run
+./pipelines/pipe10-secrets.ts`). The result lands in `chapters/secrets-demo.jsonl`.
 
 Use a real model for any LLM pipe by setting `MT_LLM_TOOL` (`ollama` | `router` |
 `openrouter-free` | `openrouter-pool`) and `MT_LLM_MODEL`. `mt.json` is the file fallback; the

@@ -1,7 +1,8 @@
-import { execFileSync, spawnSync } from 'node:child_process'
-import { lstat, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { lintLineParity } from '@mt/tools'
 
 export const SAMPLE_DIR = resolve(import.meta.dirname, '..')
 export const MT_BIN = join(SAMPLE_DIR, 'node_modules', '.bin', 'mt')
@@ -119,10 +120,16 @@ export function logs(stdout: string): Record<string, unknown>[] {
   return out
 }
 
-/** `pnpm run lint:parity` as a child process (exit code + output). */
-export function lintParity(enDir: string, ruDir: string) {
-  return spawnSync(TSX_BIN, ['lint-parity.ts', enDir, ruDir], {
-    cwd: SAMPLE_DIR,
-    encoding: 'utf-8',
-  })
+/** `lintLineParity` over every `chapter*.md` of two directories (`failed` = any hard error). */
+export async function parity(enDir: string, ruDir: string) {
+  const codes: string[] = []
+  let failed = false
+  for (const file of (await readdir(enDir)).filter((name) => name.endsWith('.md'))) {
+    const en = await readFile(join(enDir, file), 'utf-8')
+    const ru = await readFile(join(ruDir, file), 'utf-8')
+    const report = lintLineParity(en, ru)
+    if (!report.ok) failed = true
+    codes.push(...report.issues.map((issue) => issue.code))
+  }
+  return { failed, codes }
 }

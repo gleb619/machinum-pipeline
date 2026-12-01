@@ -1,7 +1,7 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { CHAPTERS, SAMPLE_DIR, clean, lintParity, run, runScript } from './helpers.js'
+import { CHAPTERS, SAMPLE_DIR, clean, parity, run, runScript } from './helpers.js'
 
 const TAGGED_DIR = join(CHAPTERS, 'en-tagged')
 const RU_DIR = join(CHAPTERS, 'ru')
@@ -171,23 +171,21 @@ describe('pipe08 translate (mock LLM, glossary + summary)', () => {
     expect(river?.system).not.toContain('Арин')
   })
 
-  it('lint-parity passes on good output and fails on a broken copy', async () => {
+  it('lintLineParity passes on good output and fails on a broken copy', async () => {
     const enDir = join(CHAPTERS, 'en-check')
     await mkdir(enDir, { recursive: true })
     try {
       for (const [name, tagged] of Object.entries(FIXTURE)) {
         await writeFile(join(enDir, name), strip(tagged), 'utf-8')
       }
-      const good = lintParity(enDir, RU_DIR)
-      expect(good.status).toBe(0)
-      expect(good.stdout).toContain('OK')
+      expect((await parity(enDir, RU_DIR)).failed).toBe(false)
 
       const ru1 = join(RU_DIR, 'chapter1.md')
       const original = await readFile(ru1, 'utf-8')
       await writeFile(ru1, original.replace('\n\n[', '\n['), 'utf-8')
-      const bad = lintParity(enDir, RU_DIR)
-      expect(bad.status).toBe(1)
-      expect(bad.stdout).toContain('line-count')
+      const bad = await parity(enDir, RU_DIR)
+      expect(bad.failed).toBe(true)
+      expect(bad.codes).toContain('line-count')
       await writeFile(ru1, original, 'utf-8')
     } finally {
       await clean(enDir)

@@ -18,8 +18,9 @@ import '@mt/waypoint'
  * the key LENGTH — never the key itself.
  *
  * The demo uses the built-in `secrets:` backend (pure `node:crypto`, no external binary); the same
- * pipeline works with KeePass/vlt when their refs are configured. See `demo/secrets.sh` and
- * `vault.secrets.json`.
+ * pipeline works with KeePass/vlt when their refs are configured. See `vault.secrets.json`;
+ * `tests/pipe10-secrets.test.ts` shows the `mt vault secrets-add` + run sequence. The result lands in
+ * `chapters/secrets-demo.jsonl`.
  *
  * Which entry: `MT_DEMO_VAULT_REF`, else mt.json `settings["demo.vaultRef"]`, else
  * `vault://demo-secrets`.
@@ -52,8 +53,8 @@ const revealKeyLength = defineTool<unknown, { entry: string; provider: string; k
 
 export default annotate(
   definePipeline({ id: 'pipe10-secrets' })
-    .from('jsonl://./.demo/input.jsonl')
+    .from('range://1..1')
     .use(revealKeyLength)
-    .to('jsonl://./.demo/result.jsonl'),
+    .to('jsonl://./chapters/secrets-demo.jsonl'),
   useCase('UC073', { name: 'Choose a secret backend (secrets / KeePass / vlt)' }),
 )

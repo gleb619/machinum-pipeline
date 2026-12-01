@@ -92,7 +92,7 @@ Run these before the model is allowed into a pipeline. Each maps to existing cod
 | --- | --- |
 | parse rate 100% | `parseStructuredReply` / `extract*Entries` on the held-out set, first attempt |
 | id contiguity | contiguous `1..N`, no duplicates, no missing ids |
-| line/paragraph parity | `lintLineParity` (EN vs RU) via `pnpm run lint:parity` in the samples |
+| line/paragraph parity | `lintLineParity` (EN vs RU) via `lintLineParity` (see `samples/sample2-practical/lint-parity.ts`) |
 | glossary schema | JSON array, field order, closed `references`, empty-array instead of null |
 | `<terms>` block | exactly one per translation, valid JSON, `[]` when nothing new |
 | no chatter | zero fences, zero `thinking` blocks, zero preamble lines |
