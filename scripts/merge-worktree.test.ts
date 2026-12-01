@@ -1,0 +1,287 @@
+import { execFileSync, execSync, spawn, spawnSync } from 'node:child_process'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+
+const script = resolve(import.meta.dirname, 'merge-worktree.sh')
+const GIT_ENV = {
+  ...process.env,
+  GIT_AUTHOR_NAME: 't',
+  GIT_AUTHOR_EMAIL: 't@t',
+  GIT_COMMITTER_NAME: 't',
+  GIT_COMMITTER_EMAIL: 't@t',
+}
+
+function sh(cmd: string, cwd: string): string {
+  return execSync(cmd, { cwd, env: GIT_ENV, stdio: 'pipe' }).toString()
+}
+
+const roots: string[] = []
+
+/** Temp git repo on `main` plus a linked worktree on `feature` with one committed change. */
+function setup(branch = 'main'): { repo: string; wt: string } {
+  const root = mkdtempSync(join(tmpdir(), 'mw-'))
+  roots.push(root)
+  const repo = join(root, 'repo')
+  mkdirSync(repo)
+  sh('git init -q', repo)
+  sh(`git checkout -q -b ${branch}`, repo)
+  writeFileSync(join(repo, 'file.txt'), 'initial\n')
+  sh('git add . && git commit -qm init', repo)
+  const wt = join(root, 'wt')
+  sh(`git worktree add -q ${wt} -b feature`, repo)
+  writeFileSync(join(wt, 'file.txt'), 'feature\n')
+  sh('git commit -qam feature', wt)
+  return { repo, wt }
+}
+
+afterEach(() => {
+  for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true })
+})
+
+describe('merge-worktree.sh', () => {
+  it('rebases, ff-merges, then removes worktree and branch', () => {
+    const { repo, wt } = setup()
+    const out = execFileSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env: GIT_ENV,
+      encoding: 'utf8',
+    })
+    expect(out).toContain('MERGED')
+    expect(existsSync(wt)).toBe(false)
+    expect(sh('git branch', repo)).not.toContain('feature')
+    expect(sh('git log --oneline', repo)).toContain('feature')
+  })
+
+  it('refuses a dirty worktree and keeps it', () => {
+    const { repo, wt } = setup()
+    writeFileSync(join(wt, 'new.txt'), 'untracked\n')
+    const r = spawnSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env: GIT_ENV,
+      encoding: 'utf8',
+    })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('DIRTY_WORKTREE')
+    expect(existsSync(wt)).toBe(true)
+    expect(sh('git branch', repo)).toContain('feature')
+  })
+
+  it('exits non-zero on rebase conflict, aborts rebase, and keeps worktree', () => {
+    const { repo, wt } = setup()
+    writeFileSync(join(repo, 'file.txt'), 'main change\n')
+    sh('git commit -qam main-change', repo)
+    const r = spawnSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env: GIT_ENV,
+      encoding: 'utf8',
+    })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('REBASE_CONFLICT')
+    expect(existsSync(wt)).toBe(true)
+    expect(sh('git branch', repo)).toContain('feature')
+    // Rebase was aborted cleanly so the worktree is not stranded mid-rebase.
+    expect(sh('git status --porcelain', wt)).toBe('')
+  })
+
+  it('reports MAIN_DIRTY instead of MERGE_FAIL when main has uncommitted changes', () => {
+    const { repo, wt } = setup()
+    writeFileSync(join(repo, 'file.txt'), 'dirty\n')
+    const r = spawnSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env: GIT_ENV,
+      encoding: 'utf8',
+    })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('MAIN_DIRTY')
+    expect(existsSync(wt)).toBe(true)
+  })
+
+  it('reports MAIN_NOT_ON_<base> when main checkout is not on base branch', () => {
+    const { repo, wt } = setup()
+    sh('git checkout -q -b other', repo)
+    const r = spawnSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env: GIT_ENV,
+      encoding: 'utf8',
+    })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('MAIN_NOT_ON_main')
+    expect(existsSync(wt)).toBe(true)
+  })
+
+  it('--wait gives up with MAIN_BUSY after its timeout', () => {
+    const { repo, wt } = setup()
+    writeFileSync(join(repo, 'file.txt'), 'dirty\n')
+    const r = spawnSync('bash', [script, '--wait=1', wt, 'feature'], {
+      cwd: repo,
+      env: GIT_ENV,
+      encoding: 'utf8',
+    })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('MAIN_BUSY')
+    expect(existsSync(wt)).toBe(true)
+    expect(sh('git branch', repo)).toContain('feature')
+  })
+
+  it('--wait polls until main working tree is clean, then merges', async () => {
+    const { repo, wt } = setup()
+    writeFileSync(join(repo, 'file.txt'), 'dirty\n')
+    const child = spawn('bash', [script, '--wait=15', wt, 'feature'], {
+      cwd: repo,
+      env: GIT_ENV,
+    })
+    let out = ''
+    child.stdout.on('data', (d) => {
+      out += String(d)
+    })
+    setTimeout(() => sh('git checkout -- file.txt', repo), 1200)
+    const code = await new Promise<number | null>((resolveClose) => child.on('close', resolveClose))
+    expect(code).toBe(0)
+    expect(out).toContain('MERGED')
+    expect(existsSync(wt)).toBe(false)
+  })
+
+  it('merges with board-only conflict/dirt on main and keeps main board flips', () => {
+    const { repo, wt } = setup()
+    mkdirSync(join(repo, 'docs'))
+    writeFileSync(join(repo, 'docs', 'kanban.md'), '# board (base)\n')
+    sh('git add . && git commit -qm board', repo)
+    // Branch commits its own stale board edit, and main commits another board edit (rebase conflict on board only).
+    sh('git rebase -q main', wt)
+    writeFileSync(join(wt, 'docs', 'kanban.md'), '# board (branch edit)\n')
+    sh('git commit -qam branch-board-edit', wt)
+    writeFileSync(join(wt, 'file.txt'), 'feature+board\n')
+    sh('git commit -qam feature-work', wt)
+    writeFileSync(join(repo, 'docs', 'kanban.md'), '# board (main committed)\n')
+    sh('git commit -qam main-board', repo)
+    // Compose also flipped a row on main board without committing.
+    writeFileSync(join(repo, 'docs', 'kanban.md'), '# board (main flip)\n')
+
+    const out = execFileSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env: GIT_ENV,
+      encoding: 'utf8',
+    })
+    expect(out).toContain('MERGED')
+    expect(existsSync(wt)).toBe(false)
+    expect(sh('git status --porcelain', repo)).toContain('docs/kanban.md')
+    expect(readFileSync(join(repo, 'docs', 'kanban.md'), 'utf8')).toBe('# board (main flip)\n')
+    expect(sh('git show :file.txt', repo)).toBe('feature+board\n')
+  })
+
+  it('supports AT_BASE_BRANCH override for non-main base branches', () => {
+    const { repo, wt } = setup('trunk')
+    const env = { ...GIT_ENV, AT_BASE_BRANCH: 'trunk' }
+    const out = execFileSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env,
+      encoding: 'utf8',
+    })
+    expect(out).toContain('MERGED')
+    expect(existsSync(wt)).toBe(false)
+  })
+
+  it('runs default guardrails when worktree has package.json + node_modules, and blocks on failure', () => {
+    const { repo, wt } = setup()
+    writeFileSync(join(wt, 'package.json'), '{}')
+    sh('git add package.json && git commit -qm package', wt)
+    mkdirSync(join(wt, 'node_modules'))
+    const r = spawnSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env: GIT_ENV,
+      encoding: 'utf8',
+    })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('GUARDRAIL_FAIL')
+    expect(existsSync(wt)).toBe(true)
+    expect(sh('git branch', repo)).toContain('feature')
+  })
+
+  it('runs AT_MERGE_GUARDRAILS in the worktree after rebase, and blocks on failure', () => {
+    const { repo, wt } = setup()
+    const env = { ...GIT_ENV, AT_MERGE_GUARDRAILS: 'false' }
+    const r = spawnSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env,
+      encoding: 'utf8',
+    })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('GUARDRAIL_FAIL')
+    expect(existsSync(wt)).toBe(true)
+    expect(sh('git branch', repo)).toContain('feature')
+  })
+
+  it('a passing AT_MERGE_GUARDRAILS lets the merge through', () => {
+    const { repo, wt } = setup()
+    const env = { ...GIT_ENV, AT_MERGE_GUARDRAILS: 'test -f file.txt' }
+    const out = execFileSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env,
+      encoding: 'utf8',
+    })
+    expect(out).toContain('MERGED')
+    expect(existsSync(wt)).toBe(false)
+  })
+
+  it('--no-guardrails skips even a failing guardrail', () => {
+    const { repo, wt } = setup()
+    const env = { ...GIT_ENV, AT_MERGE_GUARDRAILS: 'false' }
+    const out = execFileSync('bash', [script, '--no-guardrails', wt, 'feature'], {
+      cwd: repo,
+      env,
+      encoding: 'utf8',
+    })
+    expect(out).toContain('MERGED')
+    expect(existsSync(wt)).toBe(false)
+  })
+
+  it('retries a vitest guardrail that exits 1 with a fully green suite (RPC flake), then merges', () => {
+    const { repo, wt } = setup()
+    const scratch = mkdtempSync(join(tmpdir(), 'mw-flake-'))
+    roots.push(scratch)
+    const marker = join(scratch, 'flake-marker')
+    const fake = join(scratch, 'fake-vitest.sh')
+    writeFileSync(
+      fake,
+      `#!/usr/bin/env bash\nif [ -f "${marker}" ]; then echo "Tests  3020 passed | 5 skipped (3025)"; exit 0; fi\ntouch "${marker}"\necho "Tests  3020 passed | 5 skipped (3025)"\necho "Errors  1 error"\nexit 1\n`,
+    )
+    chmodSync(fake, 0o755)
+    const env = { ...GIT_ENV, AT_MERGE_GUARDRAILS: `${fake} vitest run tests/` }
+    const out = execFileSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env,
+      encoding: 'utf8',
+    })
+    expect(out).toContain('known RPC flake')
+    expect(out).toContain('MERGED')
+    expect(existsSync(wt)).toBe(false)
+  })
+
+  it('does not retry a vitest guardrail whose suite actually failed', () => {
+    const { repo, wt } = setup()
+    const scratch = mkdtempSync(join(tmpdir(), 'mw-fail-'))
+    roots.push(scratch)
+    const fake = join(scratch, 'fake-vitest-fail.sh')
+    writeFileSync(fake, '#!/usr/bin/env bash\necho "Tests  1 failed | 3019 passed"\nexit 1\n')
+    chmodSync(fake, 0o755)
+    const env = { ...GIT_ENV, AT_MERGE_GUARDRAILS: `${fake} vitest run tests/` }
+    const r = spawnSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env,
+      encoding: 'utf8',
+    })
+    expect(r.status).toBe(1)
+    expect(r.stdout).not.toContain('known RPC flake')
+    expect(r.stdout).toContain('GUARDRAIL_FAIL')
+  })
+})
