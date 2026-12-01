@@ -15,6 +15,12 @@ const BOOK_DIR = resolve(SAMPLE_DIR, '../../books/book2')
 
 let hasFailure = false
 
+/** Seed `@prepared` from `@normalized`, then fixate every chapter in one pass. */
+function seedAndFixate(env: Record<string, string> = {}, timeout = 120_000): void {
+  run('03-preparation.ts', { pipeline: 'seedPrepared', env, timeout })
+  run('03-preparation.ts', { pipeline: 'fixate', env, timeout })
+}
+
 async function cleanup(): Promise<void> {
   await clean(
     RU_DIR,
@@ -35,7 +41,7 @@ beforeAll(async () => {
   normalizeBook(scoped)
   run('03-preparation.ts', { pipeline: 'summary', env: scoped })
   run('03-preparation.ts', { pipeline: 'glossary', env: scoped })
-  run('03-preparation.ts', { pipeline: 'fixateBase', env: scoped })
+  seedAndFixate(scoped)
   run('04-translation.ts', {
     pipeline: 'translateChunks',
     env: { ...scoped, MT_TRANSLATE_PROMPT_LOG: PROMPT_LOG },
@@ -69,7 +75,7 @@ describe('translate-chapters', () => {
 
   it('keeps rerunning preparation byte-identical', async () => {
     const before = await readFile(join(PREPARED_DIR, 'chapter1.md'), 'utf-8')
-    run('03-preparation.ts', { pipeline: 'fixateBase', env: { MT_ONLY_CHAPTERS: '1,2' } })
+    seedAndFixate({ MT_ONLY_CHAPTERS: '1,2' })
     const after = await readFile(join(PREPARED_DIR, 'chapter1.md'), 'utf-8')
     expect(after).toBe(before)
   })
@@ -137,7 +143,7 @@ describe('translate-chapters', () => {
 
   it('supports a retry after a bad mock reply', async () => {
     await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
-    run('03-preparation.ts', { pipeline: 'fixateBase', env: { MT_ONLY_CHAPTERS: '1' } })
+    seedAndFixate({ MT_ONLY_CHAPTERS: '1' })
     run('04-translation.ts', {
       pipeline: 'translateChunks',
       env: {
@@ -154,7 +160,7 @@ describe('translate-chapters', () => {
   it('translates the whole book in block mode within the request budget', async () => {
     await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
     normalizeBook()
-    run('03-preparation.ts', { pipeline: 'fixateBase', timeout: 120_000 })
+    seedAndFixate()
     run('04-translation.ts', {
       pipeline: 'translateChunks',
       env: {
@@ -177,7 +183,7 @@ describe('translate-chapters', () => {
 
   it('uses the mt.json body settings when the env is unset', async () => {
     await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
-    run('03-preparation.ts', { pipeline: 'fixateBase', env: { MT_ONLY_CHAPTERS: '1' } })
+    seedAndFixate({ MT_ONLY_CHAPTERS: '1' })
     run('04-translation.ts', {
       pipeline: 'translateChunks',
       env: { MT_ONLY_CHAPTERS: '1' },
@@ -192,7 +198,7 @@ describe('translate-chapters', () => {
 
   it('warns once when the block size exceeds the measured safe size', async () => {
     await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
-    run('03-preparation.ts', { pipeline: 'fixateBase', env: { MT_ONLY_CHAPTERS: '1' } })
+    seedAndFixate({ MT_ONLY_CHAPTERS: '1' })
     run('04-translation.ts', {
       pipeline: 'translateChunks',
       env: { MT_ONLY_CHAPTERS: '1', MT_TRANSLATE_BLOCK_LINES: '9' },

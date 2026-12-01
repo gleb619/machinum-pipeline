@@ -12,8 +12,8 @@ import { type Glossary, parseGlossary } from '@mt/tools'
  * vars.
  *
  * Which chapter corpus a stage reads is not decided here any more: every pipeline names a
- * literal mt.json alias (`@normalized` for the canonical book, `@clean` for the preprocess
- * output), so the branch stays data (`schema/quality.json`) read by `filter://gate/preprocess`
+ * literal mt.json alias (`@normalized` for the canonical book, `@prepared` for the working
+ * copy), so the branch stays data (`schema/quality.json`) read by `filter://gate/preprocess`
  * and never a source switch.
  */
 

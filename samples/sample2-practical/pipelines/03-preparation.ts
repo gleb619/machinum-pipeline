@@ -1,14 +1,23 @@
-import { annotate, definePipeline, defineProcess, useCase } from '@mt/core'
+import {
+  annotate,
+  definePipeline,
+  defineProcess,
+  defineTool,
+  getVariable,
+  useCase,
+  withItem,
+} from '@mt/core'
 import '@mt/filters'
 import '@mt/waypoint'
 import {
+  type PreprocessRow,
+  VAR_PREPROCESS_ROW,
   VOCAB_MAX_NGRAM,
   VOCAB_MIN_WORD_LEN,
   VOCAB_TOP_K,
   collectProperNouns,
   createChapterPartSplitter,
   createCollectChapterQuality,
-  createEmitCleanChapter,
   createGlossaryExtractor,
   createGlossaryIndexTool,
   createPreprocessChapterTool,
@@ -33,9 +42,11 @@ import { installSampleMock } from '../lib/mock-llm.js'
  * Phase 2 — preparation: every artefact the translator needs, derived from the EN book.
  *
  * Each stage reads a literal `mt.json` alias: `@normalized` (the canonical renumbered md book
- * written by phase 01) or `@clean` (this phase's preprocess output). No stage picks its source
+ * written by phase 01) or `@prepared` (this phase's working copy). No stage picks its source
  * from a side artefact: the translate/preprocess branch is data that `filter://gate/preprocess`
- * reads from `schema/quality.json` at run time.
+ * reads from `schema/quality.json` at run time. `@normalized` is read-only here: `seedPrepared`
+ * copies it into `@prepared` and every write after that lands in the working copy
+ * (copy-on-write).
  *
  * No backend is passed here: each LLM tool resolves the process backend at run time and the
  * process-level mock (or the picked real model) supplies the answers.
@@ -143,21 +154,39 @@ export const quality = annotate(
 )
 
 /**
- * Preprocess (LLM, failed chapters only): clean text → `chapters/clean/` (`@clean`) plus
- * `schema/preprocess-report.json`. The gate name is all this module configures:
- * `filter://gate/preprocess` and the tools resolve the artifact from
- * `settings["gates.preprocess.*"]` / `MT_GATE_PREPROCESS_*` at run time. A `translate`
- * verdict is a lazy no-op (no model call, no file). The glossary arrives as a lazy thunk, so
- * the merged typo/gender prompt gets each chapter's pinned characters without ever being read
- * for a book that needs no work.
+ * Preprocess (LLM, failed chapters only): writes the corrected chapters into `@prepared`
+ * (copy-on-write, `@normalized` is never modified) plus `schema/preprocess-report.json`.
+ * The gate name is all this module configures: `filter://gate/preprocess` and the tools
+ * resolve the artifact from `settings["gates.preprocess.*"]` / `MT_GATE_PREPROCESS_*` at run
+ * time. A `translate` verdict is a lazy no-op (no model call, no file): the filter drops the
+ * whole stream before the first batch, so the target opens but writes nothing. The glossary
+ * arrives as a lazy thunk, so the merged typo/gender prompt gets each chapter's pinned
+ * characters without ever being read for a book that needs no work.
+ *
+ * The report child is a sink (`.to('@chapters')`), so its `preprocess-report.json` intent is
+ * written there and the parent stream keeps the per-chapter rows. `applyPreprocessRow` then
+ * swaps each envelope item for the cleaned text and the chapter target writes it into
+ * `@prepared` by number. Passing chapters are copied verbatim, so the working copy always
+ * holds the whole book once the gate is active.
  */
 const preprocessChapterChild = definePipeline({ id: 'practical-preprocess-chapter' }).use(
   createPreprocessChapterTool({ glossary: readPreprocessGlossary }),
 )
 
-const preprocessReportChild = definePipeline({ id: 'practical-preprocess-report' }).use(
-  createWritePreprocessReport(),
-)
+const preprocessReportChild = definePipeline({ id: 'practical-preprocess-report' })
+  .use(createWritePreprocessReport())
+  .to('@chapters')
+
+/** Per-chapter stage: replace the envelope item with the cleaned text of its preprocess row. */
+const applyPreprocessRow = defineTool<string, string>({
+  name: 'apply-preprocess-row',
+  version: '1.0.0',
+  description: 'Replaces the chapter item with the cleaned text of its preprocess row.',
+  async invoke(env) {
+    const row = getVariable<PreprocessRow>(env, VAR_PREPROCESS_ROW)
+    return row ? withItem(env, row.text) : env
+  },
+})
 
 export const preprocess = annotate(
   definePipeline({ id: 'practical-preprocess' })
@@ -165,46 +194,42 @@ export const preprocess = annotate(
     .subflow('filter://gate/preprocess')
     .subflow('batch://members', preprocessChapterChild)
     .subflow('batch://', preprocessReportChild)
-    .use(createEmitCleanChapter())
-    .to('@chapters'),
+    .use(applyPreprocessRow)
+    .to('@prepared'),
   useCase('UC058', { name: 'Auto-fix chapter text issues' }),
 )
 
 /**
- * Fixates the chunk boundaries of every chapter for the translation phase: the chapter
- * markdown goes out unchanged except that its body is split into budget-sized parts joined by
- * `---` separator lines (`translate.budget.*` in mt.json, env `MT_TRANSLATE_BUDGET_*`
- * overrides). Existing separators are reused, so a rerun is byte-identical and the plan lives
- * in `chapters/prepared/` — there is no sidecar index. Translation reads `@prepared-chunks`
- * and never re-splits or preprocesses the book.
- *
- * Two deterministic passes, always in this order, both writing the same flat
- * `chapters/prepared/chapter<N>.md` layout (neither source carries a language, so the target
- * never adds a subdir):
- *   1. `fixateBase` — the whole canonical book into `@prepared-out` (`?prune=true`, so a
- *      narrowed rerun leaves no stale chapter behind).
- *   2. `fixateClean` — the preprocess output over the same directory. It must use the
- *      **non-pruning** `@prepared` alias: `?prune=true` wipes every chapter when the target
- *      opens, which would delete the whole book `fixateBase` just wrote and leave only the
- *      chapters the gate failed. It overwrites a chapter by its number and keeps the rest.
- *      On a `translate` verdict `@clean` holds nothing, so this pass is a fast no-op.
+ * Seeds the working copy: a byte-identical, renumbered copy of the canonical book into
+ * `@prepared` through the pruning alias `@prepared-out`. It runs before `preprocess` so a
+ * `translate` verdict (preprocess is a lazy no-op) still leaves every chapter for `fixate`,
+ * and so a narrowed `MT_ONLY_CHAPTERS` rerun cannot leave stale prepared chapters behind.
  */
-export const fixateBase = definePipeline({ id: 'practical-fixate-base' })
+export const seedPrepared = definePipeline({ id: 'practical-seed-prepared' })
   .from('@normalized')
-  .use(createChapterPartSplitter())
   .to('@prepared-out')
 
-export const fixateClean = definePipeline({ id: 'practical-fixate-clean' })
-  .from('@clean')
+/**
+ * Fixates the chunk boundaries of every prepared chapter for the translation phase: the
+ * chapter markdown goes out unchanged except that its body is split into budget-sized parts
+ * joined by `---` separator lines (`translate.budget.*` in mt.json, env
+ * `MT_TRANSLATE_BUDGET_*` overrides). One deterministic pass reads and writes the same flat
+ * `chapters/prepared/chapter<N>.md` layout (neither source nor target carries a language, so
+ * no subdir is added). Existing separators are reused, so a rerun is byte-identical and the
+ * plan lives in the chapter markdown itself — there is no sidecar index. Translation reads
+ * `@prepared-chunks` and never re-splits or preprocesses the book.
+ */
+export const fixate = definePipeline({ id: 'practical-fixate' })
+  .from('@prepared')
   .use(createChapterPartSplitter())
   .to('@prepared')
 
 /**
- * summary → NER → vocabulary → glossary → glossary-index → quality → preprocess →
- * fixateBase → fixateClean.
+ * summary → NER → vocabulary → glossary → glossary-index → quality → seedPrepared →
+ * preprocess → fixate.
  */
 export default defineProcess(
-  [summary, ner, vocabulary, glossary, glossaryIndex, quality, preprocess, fixateBase, fixateClean],
+  [summary, ner, vocabulary, glossary, glossaryIndex, quality, seedPrepared, preprocess, fixate],
   {
     id: 'practical-preparation',
   },

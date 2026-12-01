@@ -18,9 +18,9 @@ import { installSampleMock } from '../lib/mock-llm.js'
 /**
  * Phase 4 — translation, fixated-chunk flow (docs/plans/translation-slots-chunks.md).
  *
- * Bodies: preparation's `fixateBase` writes every canonical chapter into
- * `chapters/prepared/` with its budget-sized parts separated by `---`, and `fixateClean` then
- * replaces the chapters the preprocess gate repaired. `translateChunks` reads
+ * Bodies: preparation seeds `chapters/prepared/` from the canonical book, preprocess repairs
+ * the chapters the gate failed in place (copy-on-write), and the single `fixate` pass writes
+ * every prepared chapter's budget-sized parts separated by `---`. `translateChunks` reads
  * `@prepared-chunks`, so each envelope is exactly one fixated part (`meta.chapterNum`,
  * `meta.partIndex`, `meta.partCount`); it tags terms, loads the context slots per chapter,
  * translates part by part, lints parity and assembles the parts with a blank line. It never

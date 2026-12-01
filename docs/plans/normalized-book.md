@@ -4,7 +4,9 @@ Status: Implemented (runs 1–3 done). Run 1 moved the split/renumber emit to `n
 (`@mt/tools` + sample 01/02); runs 2/3 switched preparation and translation to the literal
 `@normalized` / `@clean` aliases and deleted the leftover `chapter-map` readers
 (`readChapterMap`/`splitProduced` were dead code — no package imported them — and were removed
-with their tests; the fixtures now write the normalized md book instead of a map).
+with their tests; the fixtures now write the normalized md book instead of a map). Superseded in
+part by [normalized-flow-simplify.md](normalized-flow-simplify.md): S3 removed the `@clean` alias
+and the two fixate passes; preparation now seeds `@prepared` from `@normalized`.
 
 ## Problem
 

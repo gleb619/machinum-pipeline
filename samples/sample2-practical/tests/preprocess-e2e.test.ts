@@ -19,8 +19,8 @@ import { run } from './helpers.js'
  * dirty fixture book makes `quality.json` say `preprocess`, `filter://gate/preprocess` passes
  * the stream because of that verdict (`forced=false`), and only the chapters that actually
  * failed are sent to the model. The sample mock repairs the seeded spelling defects and applies
- * each chapter's gender pins, so the cleaning is visible in `chapters/clean/` rather than only
- * in a report row.
+ * each chapter's gender pins, so the cleaning is visible in `chapters/prepared/` rather than only
+ * in a report row. `@normalized` itself must stay untouched (copy-on-write).
  */
 
 /** Chapter the fixture glossary flips `Renn` in: before it the pin is male, from it female. */
@@ -125,6 +125,13 @@ describe('preprocess branch on a dirty fixture book', () => {
     const failing = quality.chapters.filter((chapter) => !chapter.pass).map((chapter) => chapter.n)
     expect(failing).toEqual([1, 2, 4, 5, 6, 7, 8])
 
+    // `@prepared` is seeded from the canonical book first; preprocess then repairs it in place.
+    run('03-preparation.ts', {
+      pipeline: 'seedPrepared',
+      cwd: book.root,
+      env: UNFORCED_ENV,
+      timeout: 120_000,
+    })
     const output = run('03-preparation.ts', {
       pipeline: 'preprocess',
       cwd: book.root,
@@ -166,52 +173,47 @@ describe('preprocess branch on a dirty fixture book', () => {
     // The one passing chapter is copied, not called.
     expect(rowOf(3)).toMatchObject({ llmFixed: false, linesChanged: 0, calls: 0 })
 
-    // chapters/clean/ carries every chapter, defects repaired, line count and digits kept.
-    const files = (await readdir(book.cleanDir)).filter((file) => file.endsWith('.md')).sort()
+    // chapters/prepared/ carries every chapter, defects repaired, line count and digits kept.
+    const files = (await readdir(book.preparedDir)).filter((file) => file.endsWith('.md')).sort()
     expect(files).toHaveLength(chapterCount)
     for (let n = 1; n <= chapterCount; n++) {
       const source = book.texts[n - 1] ?? ''
-      const cleaned = await readFile(join(book.cleanDir, `chapter${n}.md`), 'utf-8')
+      const cleaned = await readFile(join(book.preparedDir, `chapter${n}.md`), 'utf-8')
       expect(cleaned.split('\n').length, `chapter ${n} line count`).toBe(source.split('\n').length)
       expect(digitMultiset(cleaned), `chapter ${n} digits`).toBe(digitMultiset(source))
     }
-    expect(await readFile(join(book.cleanDir, 'chapter3.md'), 'utf-8')).toBe(book.texts[2])
+    expect(await readFile(join(book.preparedDir, 'chapter3.md'), 'utf-8')).toBe(book.texts[2])
 
-    const first = await readFile(join(book.cleanDir, 'chapter1.md'), 'utf-8')
+    const first = await readFile(join(book.preparedDir, 'chapter1.md'), 'utf-8')
     expect(first).not.toContain('recieved')
     expect(first).toContain('received')
     expect(rowOf(1).linesChanged).toBeGreaterThanOrEqual(1)
 
     // The same name, normalised in opposite directions by the chapter it appears in.
-    const before = await readFile(join(book.cleanDir, 'chapter7.md'), 'utf-8')
+    const before = await readFile(join(book.preparedDir, 'chapter7.md'), 'utf-8')
     expect(before).toContain('Renn told the harbourmaster he would bring')
     expect(before).not.toContain('she')
-    const after = await readFile(join(book.cleanDir, 'chapter8.md'), 'utf-8')
+    const after = await readFile(join(book.preparedDir, 'chapter8.md'), 'utf-8')
     expect(after).toContain('Renn came back in spring and she never explained')
     expect(after).toContain('Vera said she would sign')
     expect(rowOf(7).linesChanged).toBeGreaterThanOrEqual(1)
     expect(rowOf(8).linesChanged).toBeGreaterThanOrEqual(1)
 
-    // The fixator consumes the cleaned chapters, which is the whole point of the branch: the
-    // book still carries the defects, `chapters/prepared/` must not. `fixateBase` writes the
-    // whole normalized book (pruning the directory), `fixateClean` then overwrites only the
-    // repaired chapters in place, so the base pass must not be pruned away behind it.
+    // Copy-on-write: the canonical book keeps its defects, only `@prepared` was repaired.
+    const untouched = await readFile(join(book.normalizedDir, 'chapter1.md'), 'utf-8')
+    expect(untouched).toContain('recieved')
+
+    // The single fixate pass consumes the repaired chapters in place: the book still carries
+    // the defects, `chapters/prepared/` must not.
     run('03-preparation.ts', {
-      pipeline: 'fixateBase',
-      cwd: book.root,
-      env: UNFORCED_ENV,
-      timeout: 120_000,
-    })
-    run('03-preparation.ts', {
-      pipeline: 'fixateClean',
+      pipeline: 'fixate',
       cwd: book.root,
       env: UNFORCED_ENV,
       timeout: 120_000,
     })
     const prepared = (await readdir(book.preparedDir)).sort()
     expect(prepared).toHaveLength(chapterCount)
-    // The base pass survived the clean pass: chapter 3 (gate verdict pass, copied verbatim into
-    // `chapters/clean/`) is still there, not pruned away by a `?prune=true` second target.
+    // Every seeded chapter survived: chapter 3 (gate verdict pass) is still there.
     expect(prepared).toContain('chapter3.md')
     const preparedFirst = await readFile(join(book.preparedDir, 'chapter1.md'), 'utf-8')
     expect(preparedFirst).toContain('received')

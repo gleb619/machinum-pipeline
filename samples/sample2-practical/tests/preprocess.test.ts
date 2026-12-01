@@ -24,7 +24,7 @@ import { CHAPTERS, KEYLESS_VAULT, NORMALIZED_DIR, SAMPLE_DIR, clean, run } from 
 const SCHEMA_DIR = join(CHAPTERS, 'schema')
 const QUALITY_FILE = join(SCHEMA_DIR, 'quality.json')
 const STATS_FILE = join(SCHEMA_DIR, 'stats.json')
-const CLEAN_DIR = join(CHAPTERS, 'clean')
+const PREPARED_DIR = join(CHAPTERS, 'prepared')
 const REPORT_FILE = join(SCHEMA_DIR, 'preprocess-report.json')
 const CHAPTER_COUNT = 21
 
@@ -60,7 +60,14 @@ function lastUser(input: ChatCompletionInput): string {
 }
 
 async function cleanAll(): Promise<void> {
-  await clean(QUALITY_FILE, STATS_FILE, CLEAN_DIR, REPORT_FILE, SCHEMA_DIR, join(SAMPLE_DIR, '.mt'))
+  await clean(
+    QUALITY_FILE,
+    STATS_FILE,
+    PREPARED_DIR,
+    REPORT_FILE,
+    SCHEMA_DIR,
+    join(SAMPLE_DIR, '.mt'),
+  )
 }
 
 beforeAll(async () => {
@@ -78,9 +85,18 @@ afterAll(async () => {
   if (!hasFailure) await cleanAll()
 })
 
+async function preparedFiles(): Promise<string[]> {
+  return (await readdir(PREPARED_DIR).catch(() => [])).filter((file) => file.endsWith('.md')).sort()
+}
+
 describe('preprocess branch decision', () => {
-  it('does nothing on a translate verdict: no LLM call, no file', async () => {
-    await clean(CLEAN_DIR, REPORT_FILE)
+  it('does nothing on a translate verdict: no LLM call, no file, seeded book untouched', async () => {
+    await clean(PREPARED_DIR, REPORT_FILE, join(SAMPLE_DIR, '.mt'))
+    run('03-preparation.ts', { pipeline: 'seedPrepared', timeout: 120_000 })
+    const files = await preparedFiles()
+    expect(files).toHaveLength(CHAPTER_COUNT)
+    const before = await readFile(join(PREPARED_DIR, 'chapter1.md'), 'utf-8')
+
     const output = run('03-preparation.ts', {
       pipeline: 'preprocess',
       env: NO_LLM_ENV,
@@ -92,42 +108,52 @@ describe('preprocess branch decision', () => {
         line.includes('gate active=preprocess verdict=translate forced=false skip=true'),
       )
     expect(skipLines).toHaveLength(1)
-    expect(existsSync(CLEAN_DIR)).toBe(false)
     expect(existsSync(REPORT_FILE)).toBe(false)
-  })
+    expect(await readFile(join(PREPARED_DIR, 'chapter1.md'), 'utf-8')).toBe(before)
+    expect(await preparedFiles()).toEqual(files)
+  }, 180_000)
 })
 
-const PREPARED_DIR = join(CHAPTERS, 'prepared')
+describe('prepared seeding and the single fixate pass', () => {
+  it('seeds @prepared with a byte-identical copy of @normalized', async () => {
+    await clean(PREPARED_DIR, join(SAMPLE_DIR, '.mt'))
+    run('03-preparation.ts', { pipeline: 'seedPrepared', timeout: 120_000 })
 
-describe('fixate-clean pass on a translate verdict', () => {
-  it('is a no-op: @clean is empty, the base pass survives byte-identically', async () => {
-    await clean(CLEAN_DIR, PREPARED_DIR, join(SAMPLE_DIR, '.mt'))
-    run('03-preparation.ts', { pipeline: 'fixateBase', timeout: 120_000 })
-    const files = (await readdir(PREPARED_DIR)).filter((file) => file.endsWith('.md')).sort()
+    expect(await preparedFiles()).toHaveLength(CHAPTER_COUNT)
+    for (let n = 1; n <= CHAPTER_COUNT; n++) {
+      const seeded = await readFile(join(PREPARED_DIR, `chapter${n}.md`), 'utf-8')
+      const source = await readFile(join(NORMALIZED_DIR, `chapter${n}.md`), 'utf-8')
+      expect(seeded, `chapter ${n}`).toBe(source)
+    }
+  }, 120_000)
+
+  it('fixates @prepared in one pass and reruns byte-identically', async () => {
+    await clean(PREPARED_DIR, join(SAMPLE_DIR, '.mt'))
+    run('03-preparation.ts', { pipeline: 'seedPrepared', timeout: 120_000 })
+    run('03-preparation.ts', { pipeline: 'fixate', timeout: 120_000 })
+
+    const files = await preparedFiles()
     expect(files).toHaveLength(CHAPTER_COUNT)
     const before = await readFile(join(PREPARED_DIR, 'chapter1.md'), 'utf-8')
 
-    run('03-preparation.ts', { pipeline: 'fixateClean', timeout: 120_000 })
+    run('03-preparation.ts', { pipeline: 'fixate', timeout: 120_000 })
 
-    expect(existsSync(CLEAN_DIR)).toBe(false)
     expect(await readFile(join(PREPARED_DIR, 'chapter1.md'), 'utf-8')).toBe(before)
-    expect((await readdir(PREPARED_DIR)).filter((file) => file.endsWith('.md')).sort()).toEqual(
-      files,
-    )
-  }, 120_000)
+    expect(await preparedFiles()).toEqual(files)
+  }, 180_000)
 })
 
 describe('forced preprocess on a clean book', () => {
   it('writes every chapter with the source line count and digit multiset', async () => {
-    await clean(CLEAN_DIR, REPORT_FILE)
+    await clean(PREPARED_DIR, REPORT_FILE, join(SAMPLE_DIR, '.mt'))
     const env = { ...FORCED_ENV, MT_VAULT: KEYLESS_VAULT }
     run('03-preparation.ts', { pipeline: 'preprocess', env, timeout: 120_000 })
 
-    const files = (await readdir(CLEAN_DIR)).filter((file) => file.endsWith('.md')).sort()
+    const files = await preparedFiles()
     expect(files).toHaveLength(CHAPTER_COUNT)
 
     for (let n = 1; n <= CHAPTER_COUNT; n++) {
-      const cleaned = await readFile(join(CLEAN_DIR, `chapter${n}.md`), 'utf-8')
+      const cleaned = await readFile(join(PREPARED_DIR, `chapter${n}.md`), 'utf-8')
       // The stage reads `@normalized`, so that is the text its output must preserve.
       const source = await readFile(join(NORMALIZED_DIR, `chapter${n}.md`), 'utf-8')
       expect(cleaned.split('\n').length, `chapter ${n} line count`).toBe(source.split('\n').length)
@@ -146,7 +172,7 @@ describe('forced preprocess on a clean book', () => {
   }, 120_000)
 
   it('reruns the report byte-identically', async () => {
-    await clean(CLEAN_DIR, REPORT_FILE)
+    await clean(PREPARED_DIR, REPORT_FILE, join(SAMPLE_DIR, '.mt'))
     const env = { ...FORCED_ENV, MT_VAULT: KEYLESS_VAULT }
     run('03-preparation.ts', { pipeline: 'preprocess', env, timeout: 120_000 })
     const first = await readFile(REPORT_FILE, 'utf-8')

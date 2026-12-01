@@ -47,9 +47,9 @@ describe('pipeline phases', () => {
       'practical-glossary',
       'practical-glossary-index',
       'practical-quality',
+      'practical-seed-prepared',
       'practical-preprocess',
-      'practical-fixate-base',
-      'practical-fixate-clean',
+      'practical-fixate',
     ])
     expect(pipelineIds(translation)).toEqual([
       'practical-translate-chunks',

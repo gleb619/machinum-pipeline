@@ -13,7 +13,8 @@ beforeAll(async () => {
   const scoped = { MT_ONLY_CHAPTERS: '1,2' }
   // Preparation and the title pipe read `@normalized` only, so phase 01 has to have produced it.
   normalizeBook(scoped)
-  run('03-preparation.ts', { pipeline: 'fixateBase', env: scoped })
+  run('03-preparation.ts', { pipeline: 'seedPrepared', env: scoped })
+  run('03-preparation.ts', { pipeline: 'fixate', env: scoped })
   run('04-translation.ts', { pipeline: 'translateChunks', env: scoped })
   run('04-translation.ts', { pipeline: 'translateTitles', env: scoped })
 }, 120_000)

@@ -19,8 +19,9 @@ import { minChapterChars } from '../lib/config.js'
  * Every stage reads `@book2` through the same junk filters (`non-empty`, `min-length`,
  * numbered chapter), so no separate cleaning pass is needed. `chapters/normalized/` always
  * holds the full book (an identity copy when nothing is oversized); `@normalized` is the single
- * source later phases read, including the glossary index and the title pipelines.
- * `chapters/clean/` (`@clean`) belongs to `03-preparation.ts#preprocess` alone.
+ * source later phases read, including the glossary index and the title pipelines. Preparation
+ * keeps its working copy in `chapters/prepared/` (`@prepared`), seeded from `@normalized` and
+ * never writing it back.
  */
 
 /** Junk threshold, resolved once at module load so a bad value fails fast. */

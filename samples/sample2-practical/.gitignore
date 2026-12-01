@@ -3,7 +3,6 @@ chapters/schema/*.md
 chapters/schema/*.json
 chapters/book/
 chapters/split/
-chapters/clean/
 chapters/normalized/
 chapters/titles.json
 chapters/glossary.json

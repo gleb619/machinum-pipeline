@@ -1,6 +1,11 @@
 # Normalized flow — simplification (phase 01 owns the deterministic part)
 
 Status: **Approved** (2026-12-01, owner). Builds on [normalized-book.md](normalized-book.md).
+S3 (in place): `seedPrepared` copies `@normalized` into `@prepared` through the pruning
+`@prepared-out` alias (deterministic, cheap) before the conditional preprocess, so a `translate`
+verdict still leaves the whole book for the translation input; preprocess repairs `@prepared` in
+place (copy-on-write, `@normalized` untouched) and one `fixate` pass splits it. `fixateBase`,
+`fixateClean` and the `@clean` alias are gone.
 Scope: `samples/sample2-practical` (+ `@mt/tools` only where a slice says so).
 
 ## Keywords
@@ -37,6 +42,8 @@ After `normalized-book.md` the book has one canonical md copy (`@normalized`), b
 
 ### S3 — preprocess in place, one fixate
 
+- `seedPrepared` copies `@normalized` → `@prepared` (`@prepared-out`, `?prune=true`) before the
+  gate, so a `translate` verdict still leaves every chapter for the single `fixate`.
 - Preprocess writes the corrected chapter into `@prepared` (copy-on-write; `@normalized` untouched).
 - One `fixate` pipeline over `@prepared` replaces `fixateBase` + `fixateClean`; `@clean` goes away.
 - The `filter://gate/preprocess` skip on a `translate` verdict is unchanged (lazy no-op).

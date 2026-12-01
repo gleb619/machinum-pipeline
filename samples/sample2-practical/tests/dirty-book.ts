@@ -91,7 +91,6 @@ export interface DirtyBook {
   readonly reportFile: string
   /** The fixture's `@normalized` book: flat `chapter<N>.md`, exactly as phase 01 writes it. */
   readonly normalizedDir: string
-  readonly cleanDir: string
   readonly preparedDir: string
   readonly texts: readonly string[]
 }
@@ -137,7 +136,6 @@ export async function buildDirtyBook(
           chapters: `md://${out}`,
           schema: `md://${schema}`,
           normalized: `chapter://${normalized}`,
-          clean: `chapter://${join(out, 'clean')}`,
           prepared: `chapter://${join(out, 'prepared')}`,
           'prepared-out': `chapter://${join(out, 'prepared')}?prune=true`,
         },
@@ -189,7 +187,6 @@ export async function buildDirtyBook(
     qualityFile: join(schema, 'quality.json'),
     reportFile: join(schema, 'preprocess-report.json'),
     normalizedDir: normalized,
-    cleanDir: join(out, 'clean'),
     preparedDir: join(out, 'prepared'),
     texts,
   }
