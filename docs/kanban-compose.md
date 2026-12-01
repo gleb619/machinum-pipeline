@@ -94,6 +94,8 @@ compose claims (lease + In Progress)   TAKE   pid lease; a live holder's task is
 single implementer + --test-cmd gate  WORK   cwd = the task worktree
         │  DONE → Done · FAILED → Blocked (+ outcome.md)
         │  --merge (DONE only): scripts/merge-worktree.sh = rebase + ff-merge + cleanup
+        │           the row stays In Progress until the branch is in the base:
+        │           merge failure → Blocked (+ outcome.md), never Done
         ▼
 next claim … drained → exit, or with --follow sleep + poll again
 ```
@@ -117,7 +119,11 @@ next claim … drained → exit, or with --follow sleep + poll again
 * **Merge** (`--merge`, needs `--worktree`): only after DONE (gate green). Needs the agent to have
   *committed* in the worktree; `DIRTY_WORKTREE` / `REBASE_CONFLICT` / `MERGE_FAIL` / `MAIN_NOT_ON_<base>`
   fail the task run, leave the worktree intact and halt the loop (next task must not build on an
-  unmerged base). Without `--merge` the worktree + branch stay for human review.
+  unmerged base). The row is settled `Done` only after the branch is confirmed in the base — a DONE
+  report from the agent round never flips it on its own, so a failed merge leaves the row `Blocked`.
+  A saved `DONE` whose branch is not in the base (the previous process died between the test gate and
+  the merge) re-runs just the merge gate on resume instead of blocking or trusting the old report.
+  Without `--merge` the worktree + branch stay for human review.
 * **Parallel** (`--parallel <n>`, needs `--worktree` and `--tasks`/`--from`/`--to`/`--loop` — a lone `--task`
   or `--prompt` exits 1): compose up to `n` tasks at once, each in its own worktree; unset keeps today's
   strictly sequential loop. The width is clamped to `AT_MAX_CONCURRENT` (default 6) and a task is claimed only

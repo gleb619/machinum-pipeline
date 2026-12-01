@@ -128,9 +128,11 @@ Entered on a tick where `at compose jobs` shows `loop` exited. `at kanban list`:
   `## Root cause` section). Retry at most once (`at kanban status <ID> Backlog`), second block →
   queue a repair task (**HEAL**) and continue.
 - Compose state `DONE` but the work never landed on main (old job died between test gate and merge):
-  the worktree `../<repo>-<id lowercase>` on `feat/<id lowercase>` holds committed work — merge it:
-  `bash scripts/merge-worktree.sh ../<repo>-<id lowercase> feat/<id lowercase>` (compose auto-commits
-  the worktree before merging; if it reported a commit/merge failure, fix the cause it logged first).
+  the worktree `../<repo>-<id lowercase>` on `feat/<id lowercase>` holds committed work. Re-run the
+  task — compose re-runs just the merge gate and settles the row Done/Blocked (it no longer trusts the
+  saved DONE). By hand: `bash scripts/merge-worktree.sh ../<repo>-<id lowercase> feat/<id lowercase>`
+  (compose auto-commits the worktree before merging; if it reported a commit/merge failure, fix the
+  cause it logged first).
 - Row newly `Done`: on main run `<LINT>` and `<TEST>`, then `CI=true pnpm install --frozen-lockfile`
   to catch node_modules drift after merges. A failure counts only when it is new: rerun the failing
   command (or its narrowest scope) at clean main HEAD — if it fails there too, log
