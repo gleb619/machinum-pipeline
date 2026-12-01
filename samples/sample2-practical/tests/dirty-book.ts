@@ -5,9 +5,12 @@ import {
   type ChapterMeasure,
   type Glossary,
   type QualityReason,
+  analyzeChapter,
   bodyCharsOf,
   buildStats,
+  chapterBodyOf,
   serializeGlossary,
+  writeChapterQualityFields,
 } from '@mt/tools'
 import { CHAPTERS, SAMPLE_DIR, writeFileAt } from './helpers.js'
 
@@ -165,16 +168,29 @@ export async function buildDirtyBook(
     ...BAD_FIXTURES.map((fixture) => fixture.text),
     ...extra.map((chapter) => chapter.text),
   ]
+  const mean = buildStats(texts.map((text, index) => measure(index + 1, text))).book.mean
   for (const [index, text] of texts.entries()) {
     await writeFileAt(join(book, `chapter${index + 1}.en.md`), text)
-    // Phase 01's output layout: flat `chapter<N>.md`, no language, which is what `@normalized`
-    // and the fixate passes read.
-    await writeFileAt(join(normalized, `chapter${index + 1}.md`), text)
+    // Phase 01's output layout: flat `chapter<N>.md` with the CPU quality signals already in
+    // the frontmatter, which is what `@normalized` and every later stage read.
+    const signals = await analyzeChapter(text)
+    const bodyChars = bodyCharsOf(text)
+    await writeFileAt(
+      join(normalized, `chapter${index + 1}.md`),
+      writeChapterQualityFields(text, {
+        words: chapterBodyOf(text).split(/\s+/).filter(Boolean).length,
+        bodyChars,
+        ratioToMean: mean > 0 ? Math.round((bodyChars / mean) * 10_000) / 10_000 : 0,
+        per1kTypos: signals.per1kTypos,
+        forbidden: signals.forbidden,
+        structure: signals.structure,
+        leaks: signals.leaks,
+        foreignPct: signals.foreignPct,
+        quotePct: signals.quotePct,
+        tokPerWord: signals.tokPerWord,
+      }),
+    )
   }
-  await writeFileAt(
-    join(schema, 'stats.json'),
-    `${JSON.stringify(buildStats(texts.map((text, index) => measure(index + 1, text))), null, 2)}\n`,
-  )
   // The gate reads its proper-noun corpus from `@chapters`; the real book's names are editorial
   // input, so the fixture carries them along or every name would count as a typo.
   await writeFileAt(join(out, 'names.json'), await readFile(join(CHAPTERS, 'names.json'), 'utf-8'))

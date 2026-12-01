@@ -1,9 +1,9 @@
-import { readFile, readdir, rm } from 'node:fs/promises'
+import { readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { type QualityArtifact, THRESHOLDS } from '@mt/tools'
+import { type QualityArtifact, THRESHOLDS, readChapterQualityFields } from '@mt/tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { BAD_FIXTURES, buildDirtyBook } from './dirty-book.js'
-import { CHAPTERS, SAMPLE_DIR, clean, run } from './helpers.js'
+import { CHAPTERS, NORMALIZED_DIR, SAMPLE_DIR, clean, run } from './helpers.js'
 
 const SCHEMA_DIR = join(CHAPTERS, 'schema')
 const QUALITY_FILE = join(SCHEMA_DIR, 'quality.json')
@@ -23,6 +23,8 @@ const NO_LLM_ENV = {
 let hasFailure = false
 let dirtyRoot = ''
 let cleanRun = ''
+let normalizedFirst = ''
+let normalizedAfter = ''
 let artifact: QualityArtifact
 
 function parse(text: string): QualityArtifact {
@@ -37,7 +39,10 @@ beforeAll(async () => {
   await clean(QUALITY_FILE, STATS_FILE, SCHEMA_DIR, join(SAMPLE_DIR, '.mt'))
   run('01-normalization.ts', { pipeline: 'stats', timeout: 120_000 })
   run('01-normalization.ts', { pipeline: 'split', timeout: 120_000 })
+  run('01-normalization.ts', { pipeline: 'quality', timeout: 120_000 })
+  normalizedFirst = await readFile(join(NORMALIZED_DIR, 'chapter1.md'), 'utf-8')
   run('03-preparation.ts', { pipeline: 'quality', timeout: 120_000 })
+  normalizedAfter = await readFile(join(NORMALIZED_DIR, 'chapter1.md'), 'utf-8')
   cleanRun = await readFile(QUALITY_FILE, 'utf-8')
   artifact = parse(cleanRun)
 }, 300_000)
@@ -96,6 +101,41 @@ describe('quality gate', () => {
     expect(await readFile(QUALITY_FILE, 'utf-8')).toBe(cleanRun)
   })
 
+  it('stores the CPU-only signals and the stats ratio in the normalized frontmatter', () => {
+    const fields = readChapterQualityFields(normalizedFirst)
+    expect(fields?.words).toBeGreaterThan(0)
+    expect(fields?.bodyChars).toBeGreaterThan(0)
+    expect(fields?.ratioToMean).toBeGreaterThan(0)
+    expect(fields?.forbidden).toBe(0)
+    expect(fields?.structure).toBe(0)
+    expect(fields?.leaks).toBe(0)
+    expect(fields?.foreignPct).toBe(0)
+    expect(fields?.quotePct).toBe(0)
+    expect(fields?.tokPerWord).toBeGreaterThan(0)
+    // The proper-noun typo signal belongs to phase 03, not to the phase 01 pass.
+    expect(fields?.per1kTypos).toBeUndefined()
+  })
+
+  it('appends the proper-noun typo signal to the same frontmatter block', () => {
+    const before = readChapterQualityFields(normalizedFirst)
+    const after = readChapterQualityFields(normalizedAfter)
+    expect(after?.per1kTypos).toBeGreaterThanOrEqual(0)
+    for (const key of ['words', 'bodyChars', 'ratioToMean', 'tokPerWord'] as const) {
+      expect(after?.[key], key).toBe(before?.[key])
+    }
+  })
+
+  it('writes quality.json without reading stats.json', async () => {
+    const saved = await readFile(STATS_FILE, 'utf-8')
+    await rm(STATS_FILE)
+    try {
+      run('03-preparation.ts', { pipeline: 'quality', timeout: 120_000 })
+      expect(await readFile(QUALITY_FILE, 'utf-8')).toBe(cleanRun)
+    } finally {
+      await writeFile(STATS_FILE, saved, 'utf-8')
+    }
+  })
+
   it('flags exactly the dirty chapters and sends the book to preprocess', async () => {
     const fixture = await buildDirtyBook()
     dirtyRoot = fixture.root
@@ -141,6 +181,6 @@ describe('quality gate', () => {
     expect(bad[2]?.structure, 'duplicate paragraph').toBeGreaterThan(0)
 
     const schemaFiles = (await readdir(join(fixture.out, 'schema'))).sort()
-    expect(schemaFiles).toEqual(['quality.json', 'stats.json'])
+    expect(schemaFiles).toEqual(['quality.json'])
   })
 })

@@ -32,6 +32,12 @@ const SPLIT: PipeRun = {
   id: 'practical-split',
   root: 'chapters',
 }
+const SIGNALS: PipeRun = {
+  file: '01-normalization.ts',
+  pipeline: 'quality',
+  id: 'practical-quality-signals',
+  root: 'chapters',
+}
 const QUALITY: PipeRun = {
   file: '03-preparation.ts',
   pipeline: 'quality',
@@ -50,7 +56,7 @@ const CLEANUP: PipeRun = {
  * child writes (`summary`, `ner`, `glossary`, `glossaryIndex`, all of `translation`) have no
  * root target, so the v1 interpreter leaves them plain — no hole to fill, no commit.
  */
-const PIPE_RUNS: readonly PipeRun[] = [STATS, SPLIT, QUALITY, CLEANUP]
+const PIPE_RUNS: readonly PipeRun[] = [STATS, SPLIT, SIGNALS, QUALITY, CLEANUP]
 
 const roots: string[] = []
 
@@ -177,19 +183,23 @@ describe('mt.json slots.git binding', () => {
     expect(git(root, ['log', '--format=%H', '--', 'notes.txt']).trim()).toBe('')
   }, 240_000)
 
-  it('chains reads: quality reads the stats.json written by the earlier pipe', async () => {
+  it('chains reads: quality reads the md frontmatter written by the earlier pipes', async () => {
     const root = await buildProject()
     await initRepo(root)
     runPipe(root, STATS)
     const stats = join(root, 'chapters', 'schema', 'stats.json')
     expect(await readFile(stats, 'utf-8')).toContain('"book"')
-    // Quality reads `@normalized`, which the split pipe writes — same chain as the real flow.
+    // Phase 01 writes the canonical book; its quality pass then stores the CPU signals there.
     runPipe(root, SPLIT)
+    runPipe(root, SIGNALS)
 
-    // Removing the previous pipe's output fails the next pipe: the artifact is read, not
-    // recomputed.
+    // Phase 03 reads those chapter fields, never stats.json: deleting the stats artefact must
+    // not change the result.
     await rm(stats)
-    expect(() => runPipe(root, QUALITY)).toThrow(/stats\.json/)
+    runPipe(root, QUALITY)
+    expect(await readFile(join(root, 'chapters', 'schema', 'quality.json'), 'utf-8')).toContain(
+      '"verdict"',
+    )
   }, 240_000)
 })
 

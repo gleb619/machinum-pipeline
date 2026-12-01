@@ -15,7 +15,11 @@ beforeAll(async () => {
     [1, 'Глава 1: Пожертвование', 'Первая глава приносит коробки.'],
   ]
   for (const [number, title, body] of chapters) {
-    await writeFileAt(join(RU_DIR, `chapter${number}.md`), `# ${title}\n\n${body}\n`)
+    // Chapter 2 carries an extra frontmatter key (phase 03/04 tolerate it), chapter 1 and 10
+    // stay plain, so the assembler is tested both ways.
+    const frontmatter =
+      number === 2 ? '---\nquality:\n  bodyChars: 12\n  ratioToMean: 1.1\n---\n\n' : ''
+    await writeFileAt(join(RU_DIR, `chapter${number}.md`), `${frontmatter}# ${title}\n\n${body}\n`)
   }
   run('04-translation.ts', { pipeline: 'assemble' })
 }, 60_000)
@@ -55,5 +59,6 @@ describe('assemble', () => {
       'Глава 10: Последняя частота',
     ])
     expect(book.warnings).toEqual([])
+    expect(markdown).not.toContain('quality:')
   })
 })

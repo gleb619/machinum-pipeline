@@ -59,6 +59,28 @@ describe('write → read → write → read roundtrip', () => {
     expect(parsed2).toEqual(original)
   })
 
+  it('tolerates extra frontmatter keys and keeps them through a roundtrip', async () => {
+    const original: ChapterDoc = {
+      number: 4,
+      warnings: [],
+      meta: {
+        quality: { bodyChars: 120, ratioToMean: 1.1, per1kTypos: 0, tokPerWord: 1.4 },
+      },
+      chapter: docChapter('Tagged Chapter', 'Body stays untouched.'),
+    }
+
+    const md1 = await writeChapterDoc(original)
+    expect(md1).toContain('quality:')
+    const parsed = readChapterDoc(md1)
+    expect(parsed.meta?.quality).toEqual(original.meta?.quality)
+    expect(parsed.chapter.title).toBe('Tagged Chapter')
+    expect(paragraphText(parsed)).toBe('Body stays untouched.')
+
+    const md2 = await writeChapterDoc(parsed)
+    expect(md2).toBe(md1)
+    expect(readChapterDoc(md2)).toEqual(original)
+  })
+
   it('roundtrips a chapter that reports terms', async () => {
     const report = [
       { term: 'Vael', ru: 'Ваэль', type: 'character' as const },

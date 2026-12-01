@@ -1,17 +1,30 @@
-import { type ToolContext, createExchange, setVariable } from '@mt/core'
+import {
+  BATCH_MEMBERS_VARIABLE,
+  MD_OUTPUTS_VARIABLE,
+  type MdOutputEntry,
+  type ToolContext,
+  createExchange,
+  getVariable,
+  setVariable,
+} from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import {
   type ChapterQuality,
+  type ChapterQualityFields,
   THRESHOLDS,
+  VAR_CHAPTER_QUALITY,
   analyzeChapter,
   buildQuality,
   createCollectChapterQuality,
+  createWriteQualityTool,
   flawedQuoteParagraph,
   foreignScriptPct,
   isProperNoun,
   leakLines,
   quotePct,
+  readChapterQualityFields,
   serializeQuality,
+  writeChapterQualityFields,
 } from './chapter-quality.js'
 
 function chapter(n: number, overrides: Partial<ChapterQuality> = {}): ChapterQuality {
@@ -195,5 +208,105 @@ describe('serialization', () => {
     })
     expect(serializeQuality(artifact)).toContain('[\n')
     expect(serializeQuality({ ...artifact, chapters: [] })).not.toContain('"chapters": [\n')
+  })
+})
+
+const CTX = {
+  run: { global: {}, logger: { debug() {}, info() {}, warn() {}, error() {} } },
+} as unknown as ToolContext
+
+const FIELDS: ChapterQualityFields = {
+  words: 20,
+  bodyChars: 100,
+  ratioToMean: 1,
+  per1kTypos: 0,
+  forbidden: 0,
+  structure: 0,
+  leaks: 0,
+  foreignPct: 0,
+  quotePct: 0,
+  tokPerWord: 1.5,
+}
+
+describe('quality frontmatter', () => {
+  it('adds a quality block without touching the body', () => {
+    const markdown = '# Chapter 1: Test\n\nBody line.\n'
+    const out = writeChapterQualityFields(markdown, FIELDS)
+
+    expect(out.startsWith('---\nquality:\n')).toBe(true)
+    expect(out.endsWith('\n\n# Chapter 1: Test\n\nBody line.\n')).toBe(true)
+    expect(readChapterQualityFields(out)).toEqual(FIELDS)
+  })
+
+  it('replaces its own block and preserves every other frontmatter key', () => {
+    const source = '---\nnumber: 2\nseries: chapter2.md\n---\n\n# Chapter\n\nBody.\n'
+    const first = writeChapterQualityFields(source, FIELDS)
+    const second = writeChapterQualityFields(first, { ...FIELDS, per1kTypos: 3.5 })
+
+    expect(second).toContain('number: 2')
+    expect(second).toContain('series: chapter2.md')
+    expect(second.match(/^quality:/gm)).toHaveLength(1)
+    expect(readChapterQualityFields(second)?.per1kTypos).toBe(3.5)
+    expect(second.endsWith('\n\n# Chapter\n\nBody.\n')).toBe(true)
+    expect(writeChapterQualityFields(second, { ...FIELDS, per1kTypos: 3.5 })).toBe(second)
+  })
+
+  it('records length fields and the ratio when asked', async () => {
+    const tool = createCollectChapterQuality({ length: true, ratioToMean: (chars) => chars / 100 })
+    const markdown = '# Chapter\n\nOne two three.'
+    const out = await tool.invoke(createExchange(markdown, { meta: { chapterNum: 2 } }), CTX)
+
+    expect(getVariable<ChapterQuality>(out, VAR_CHAPTER_QUALITY)).toMatchObject({
+      n: 2,
+      words: 3,
+      bodyChars: 15,
+      ratioToMean: 0.15,
+    })
+  })
+
+  it('measures the same signals before and after a quality block exists', async () => {
+    const tool = createCollectChapterQuality({ length: true })
+    const markdown = '# Chapter\n\nOne two three.'
+    const tagged = writeChapterQualityFields(markdown, FIELDS)
+    const measure = async (text: string) =>
+      getVariable<ChapterQuality>(await tool.invoke(createExchange(text), CTX), VAR_CHAPTER_QUALITY)
+
+    expect(await measure(tagged)).toEqual(await measure(markdown))
+  })
+})
+
+describe('writeQuality from chapter frontmatter', () => {
+  it('aggregates the md fields and re-emits the updated normalized chapters', async () => {
+    const markdown = writeChapterQualityFields('# Chapter 1\n\nBody.', FIELDS)
+    const member = createExchange(markdown, { meta: { chapterNum: 1 } })
+    const batch = setVariable(createExchange<unknown[]>([]), BATCH_MEMBERS_VARIABLE, {
+      members: [member],
+      base: [],
+    })
+    const tool = createWriteQualityTool({
+      source: () => 'chapter://./chapters/normalized',
+      chaptersSubdir: 'normalized',
+    })
+
+    const out = await tool.invoke(batch, CTX)
+    const outputs = getVariable<MdOutputEntry[]>(out, MD_OUTPUTS_VARIABLE) ?? []
+    const quality = outputs.find((entry) => entry.filename === 'quality.json')
+    const chapter = outputs.find((entry) => entry.filename === 'chapter1.md')
+
+    expect(JSON.parse(quality?.content ?? '{}').chapters).toEqual([
+      expect.objectContaining({ n: 1, pass: true, reasons: [] }),
+    ])
+    expect(chapter).toMatchObject({ subdir: 'normalized', content: markdown })
+  })
+
+  it('fails when the normalization quality stage did not run', async () => {
+    const member = createExchange('# Chapter 1\n\nBody.', { meta: { chapterNum: 1 } })
+    const batch = setVariable(createExchange<unknown[]>([]), BATCH_MEMBERS_VARIABLE, {
+      members: [member],
+      base: [],
+    })
+    const tool = createWriteQualityTool({ source: () => 'md://book' })
+
+    await expect(tool.invoke(batch, CTX)).rejects.toThrow(/quality.*frontmatter/i)
   })
 })

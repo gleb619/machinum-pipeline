@@ -29,8 +29,9 @@ per stage.
 
 | Phase | Entry point | Stages (named exports) |
 |---|---|---|
-| Normalization | `pipelines/01-normalization.ts` | `stats` → `split` |
+| Normalization | `pipelines/01-normalization.ts` | `stats` → `split` → `quality` |
 | Preparation | `pipelines/03-preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossaryIndex` → `quality` → `seedPrepared` → `preprocess` → `fixate` |
+(feat(sample2): move CPU quality signals into phase 01 (S2))
 | Translation | `pipelines/04-translation.ts` | `translateChunks` → `translateTitles` → `assemble` |
 | Filtering (example) | `pipelines/02-filtering.ts` | `cleanup` → `seriesFilter` |
 
@@ -38,6 +39,7 @@ per stage.
 |---|---|
 | `01-normalization.ts#stats` | measure every chapter (junk filters inline in the stream) → `chapters/schema/stats.json` |
 | `01-normalization.ts#split` | split chapters over the stats threshold and renumber the whole book → `chapters/normalized/chapter<N>.md` (`@normalized`); an identity copy when nothing is oversized |
+| `01-normalization.ts#quality` | CPU-only signals (length, ratio to the stats mean, offline checks) → each `@normalized` chapter's `quality:` frontmatter |
 | `02-filtering.ts#cleanup` | drop blank/whitespace-only/stub chapters → `chapters/filtered/cleanup/` |
 | `02-filtering.ts#seriesFilter` | keep chapters over 1.5x the average → `chapters/filtered/series/` |
 | `03-preparation.ts#summary` | per-chapter summary → `chapters/schema/chapter<N>.summary.md` (prompt context only) |
@@ -45,10 +47,11 @@ per stage.
 | `03-preparation.ts#vocabulary` | statistical n-grams → `chapters/schema/vocabulary.json` |
 | `03-preparation.ts#glossary` | cross-chapter term extraction → `chapters/glossary.json` |
 | `03-preparation.ts#glossaryIndex` | project the glossary onto the chapters where it occurs |
-| `03-preparation.ts#quality` | offline quality gate → `chapters/schema/quality.json` |
+| `03-preparation.ts#quality` | appends the proper-noun typo signal to the same `@normalized` frontmatter → `chapters/schema/quality.json` |
 | `03-preparation.ts#seedPrepared` | copy `@normalized` byte-identically into `chapters/prepared/` (`@prepared`) through the pruning `@prepared-out` alias, so the working copy always holds the whole book |
 | `03-preparation.ts#preprocess` | conditional typo/proofread/gender pass that repairs the failed chapters in `@prepared` (copy-on-write; `@normalized` stays untouched) plus `schema/preprocess-report.json`; the whole stage is a `filter://gate/preprocess` no-op on a `translate` verdict |
 | `03-preparation.ts#fixate` | fixate every prepared chapter into budget-sized `---`-separated chunks (`translate.budget.*`) in one pass over `@prepared`; existing separators are reused |
+(feat(sample2): move CPU quality signals into phase 01 (S2))
 | `04-translation.ts#translateChunks` | read `@prepared-chunks` (one envelope per fixated `---` part), tag terms, load the context slots per chapter, one LLM call per line/block, parity lint, assemble parts → `chapters/ru/chapter<N>.md` |
 | `04-translation.ts#translateTitles` | one xml request per five titles → pasted into the ru chapter docs (heading; frontmatter `title:` when a block exists) — no `titles.json` |
 | `04-translation.ts#assemble` | numeric chapter sort → `bookCompiler` → `chapters/book/book.md` + `book.json` |
@@ -90,6 +93,14 @@ alias instead of probing a side artefact.
 (authored or normalized names), skips `index.md`/`plot.md` and stamps `meta.chapterNum`. `@book2`
 itself is a `chapter://` alias, so every chapter stage reads the book through it directly; the
 other chapter-source aliases in `mt.json` are `@ru-chapters`, `@normalized` and `@prepared*`.
+
+`quality` closes phase 01: for every normalized chapter it drops any leading frontmatter,
+measures the CPU-only signals (`words`, `bodyChars`, `ratioToMean` from `stats.json`, and the
+offline `forbidden`/`structure`/`leaks`/`foreign`/`quotes`/`tokens` checks) and rewrites the
+`quality:` block in that chapter's frontmatter. It never checks spelling against names. Phase
+03's `quality` stage appends the proper-noun-aware `per1kTypos` value to the same block and
+derives `chapters/schema/quality.json` from those md fields; it no longer reads `stats.json`.
+(feat(sample2): move CPU quality signals into phase 01 (S2))
 
 ## Filtering example (`filter://`)
 

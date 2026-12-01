@@ -1,7 +1,6 @@
 # Samples
 
-Three runnable samples cover the feature set. All live in the pnpm workspace and double as
-integration tests:
+Three runnable samples cover the feature set. All live in the pnpm workspace and double as integration tests:
 
 - `sample1-tutorial` — tutorial/showcase of the project's human-facing features: ten numbered
   pipes, fixtures, demo data. Runs against `books/book1` plus deterministic lorem-ipsum fixtures;
@@ -35,29 +34,32 @@ Adding a new sample: see [adding-a-sample.md](adding-a-sample.md).
 
 | Phase | Entry point | Stages | Artefacts |
 |---|---|---|---|
-| Normalization | `pipelines/01-normalization.ts` | `stats` → `split` | `schema/stats.json`, `chapters/normalized/` |
-| Preparation | `pipelines/03-preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossary-index` → `quality` → `seed-prepared` → `preprocess` → `fixate` | summaries, entities, vocabulary, glossary, index, quality verdict, `chapters/prepared/` working copy (seed → repairs → fixated chunks) |
+| Normalization | `pipelines/01-normalization.ts` | `stats` → `split` → `quality` | `schema/stats.json`, `chapters/normalized/` with `quality:` frontmatter |
+| Preparation | `pipelines/03-preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossary-index` → `quality` → `seed-prepared` → `preprocess` → `fixate` | summaries, entities, vocabulary, glossary, index, quality verdict (+ `per1kTypos` frontmatter append), `chapters/prepared/` working copy (seed → repairs → fixated chunks) |
+(feat(sample2): move CPU quality signals into phase 01 (S2))
 | Translation | `pipelines/04-translation.ts` | `translate-chunks` → `translate-titles` → `assemble` | `chapters/ru/`, `chapters/book/` |
 
 Each phase file exports every stage as a named pipeline (`--pipeline <export>`), so one stage can
 still be run alone (`pnpm run runner:summary`, `pnpm run runner:chapters`, …). Every stage writes
 one artefact under `chapters/`; later phases read the earlier artefacts, so the phase order is
-part of the contract (`split` reads `schema/stats.json`; `quality` reads the glossary;
-`preprocess` reads `schema/quality.json`; `translate-chunks` reads the prepared context).
+part of the contract (`split` and phase 01's `quality` read `schema/stats.json`; phase 03's
+`quality` writes `schema/quality.json` from the `@normalized` frontmatter, `preprocess` reads it).
 
 | Stage export | Artefact | Backend |
 |---|---|---|
 | `01-normalization.ts#stats` | `chapters/schema/stats.json` (junk filters inline in the stream) | CPU |
 | `01-normalization.ts#split` | `chapters/normalized/chapter<N>.md` — the full renumbered book, an identity copy when nothing is oversized (`@normalized`) | CPU |
+| `01-normalization.ts#quality` | `quality:` frontmatter on every `@normalized` chapter: `words`, `bodyChars`, `ratioToMean` from the stats mean, and the offline signals (no proper-noun typo pass yet) | CPU |
 | `03-preparation.ts#summary` | `chapters/schema/chapter<N>.summary.md` | LLM |
 | `03-preparation.ts#ner` | `chapters/schema/entities.json` + `chapters/schema/chapter<N>.entities.json` | LLM |
 | `03-preparation.ts#vocabulary` | `chapters/schema/vocabulary.json` | CPU |
 | `03-preparation.ts#glossary` | `chapters/glossary.json` | LLM |
 | `03-preparation.ts#glossaryIndex` | `chapters/glossary-index.json` | CPU |
-| `03-preparation.ts#quality` | `chapters/schema/quality.json` (verdict `translate` or `preprocess`) | CPU |
+| `03-preparation.ts#quality` | appends `per1kTypos` to the same frontmatter, then `chapters/schema/quality.json` (verdict `translate` or `preprocess`) | CPU |
 | `03-preparation.ts#seedPrepared` | byte-identical copy of `@normalized` into `chapters/prepared/chapter<N>.md` through the pruning `@prepared-out` alias | CPU |
 | `03-preparation.ts#preprocess` | repaired chapters written back into `@prepared` (copy-on-write) + `chapters/schema/preprocess-report.json` | LLM (only on the `preprocess` branch; a `translate` verdict makes it a no-op) |
 | `03-preparation.ts#fixate` | budget-sized `---` chunk boundaries written into every prepared chapter in one pass over `@prepared` | CPU |
+(feat(sample2): move CPU quality signals into phase 01 (S2))
 | `04-translation.ts#translateChunks` | `chapters/ru/chapter<N>.md` (fixated parts assembled per chapter) | LLM (block mode) |
 | `04-translation.ts#translateTitles` | RU titles pasted into the ru chapter docs (heading; frontmatter `title:` when a block exists) | LLM |
 | `04-translation.ts#assemble` | `chapters/book/book.md` + `book.json` | CPU |

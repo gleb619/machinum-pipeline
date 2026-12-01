@@ -74,6 +74,7 @@ beforeAll(async () => {
   await cleanAll()
   run('01-normalization.ts', { pipeline: 'stats', timeout: 120_000 })
   run('01-normalization.ts', { pipeline: 'split', timeout: 120_000 })
+  run('01-normalization.ts', { pipeline: 'quality', timeout: 120_000 })
   run('03-preparation.ts', { pipeline: 'quality', timeout: 120_000 })
 }, 300_000)
 

@@ -63,6 +63,12 @@ export interface ChapterSignals {
 
 export interface ChapterQuality extends ChapterSignals {
   n: number
+  /** Body words measured by phase 01 (optional for callers that only measure signals). */
+  words?: number
+  /** Body characters (markdown minus the H1) measured by phase 01. */
+  bodyChars?: number
+  /** `bodyChars / book mean`, recorded by phase 01 for reference. */
+  ratioToMean?: number
 }
 
 /** Round to two decimals so a rerun serializes byte-identically. */
@@ -297,6 +303,8 @@ export function reasonsOf(
 interface SignalSeed {
   text: string
   names: ReadonlySet<string>
+  /** Phase 01 measures the book-only signals; the proper-noun typo pass runs in phase 03. */
+  skipTypos?: boolean
 }
 
 interface SignalBody extends SignalSeed {
@@ -340,6 +348,7 @@ const bodyStage = defineStage('body', (seed: SignalSeed): SignalBody => {
 const typosStage = defineStage(
   'typos',
   async (run: SignalBody, ctx: ToolContext): Promise<SignalTypos> => {
+    if (run.skipTypos) return { ...run, per1kTypos: 0 }
     const typoWords = (await findTypos(run.text, ctx)).filter(
       (word) => !isProperNoun(word, run.names),
     )
@@ -398,11 +407,12 @@ export async function analyzeChapter(
   text: string,
   names: ReadonlySet<string> = new Set<string>(),
   ctx?: ToolContext,
+  options: { typos?: boolean } = {},
 ): Promise<ChapterSignals> {
   return runToolStages<SignalSeed, ChapterSignals>(
     { ctx: contextOf(ctx), toolName: 'chapter-quality' },
     'chapter-quality',
-    { text, names },
+    { text, names, skipTypos: options.typos === false },
     bodyStage,
     typosStage,
     forbiddenStage,

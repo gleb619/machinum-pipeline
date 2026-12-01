@@ -25,17 +25,13 @@ import {
   createWritePreprocessReport,
   createWriteQualityTool,
   defineStatFreq,
+  writeChapterQualityFrontmatter,
   writeEntities,
   writeGlossary,
   writeSummaries,
   writeVocabulary,
 } from '@mt/tools'
-import {
-  expandUri,
-  properNounSources,
-  readPreprocessGlossary,
-  readRatioToMean,
-} from '../lib/config.js'
+import { expandUri, properNounSources, readPreprocessGlossary } from '../lib/config.js'
 import { installSampleMock } from '../lib/mock-llm.js'
 
 /**
@@ -134,16 +130,27 @@ const collectChapterQuality = createCollectChapterQuality({
 const normalizedSource = (): string => expandUri('@normalized')
 const writeQuality = createWriteQualityTool({
   source: normalizedSource,
-  ratioToMean: readRatioToMean,
+  chaptersSubdir: 'normalized',
 })
 
-const qualityChild = definePipeline({ id: 'practical-quality-child' }).use(collectChapterQuality)
+/**
+ * The proper-noun-aware pass over phase 01's `quality:` frontmatter. `collectChapterQuality`
+ * corrects the typo signal with names from NER/glossary; the writer merges the row back into
+ * the same frontmatter block, and the aggregate reads every signal from there.
+ */
+const qualityChild = definePipeline({ id: 'practical-quality-child' })
+  .use(collectChapterQuality)
+  .use(writeChapterQualityFrontmatter)
 
 const qualityAggregateChild = definePipeline({ id: 'practical-quality-aggregate' }).use(
   writeQuality,
 )
 
-/** Quality gate (CPU only): per-chapter signals aggregated into `schema/quality.json`. */
+/**
+ * Quality gate (CPU only): appends the proper-noun signal to the normalized chapter
+ * frontmatter, then aggregates those md fields into `schema/quality.json`. `stats.json` is
+ * neither read nor required here.
+ */
 export const quality = annotate(
   definePipeline({ id: 'practical-quality' })
     .from('@normalized')

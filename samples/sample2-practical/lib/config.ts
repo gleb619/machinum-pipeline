@@ -50,11 +50,6 @@ export function uriPath(uri: string): string {
   return isAbsolute(raw) ? raw : resolve(projectRoot(), raw)
 }
 
-/** Read root of the quality gate (`@chapters`). */
-export function qualityRootPath(): string {
-  return uriPath('@chapters')
-}
-
 /**
  * Fail fast on a bad threshold, matching how the engine treats an invalid `MT_BATCH_SIZE`:
  * a present but non-numeric or non-positive value is an error, never a silent fallback.
@@ -79,18 +74,6 @@ export function minChapterChars(env: NodeJS.ProcessEnv = process.env): number {
     return parseMinChapterChars(fromSettings, `mt.json setting ${MIN_CHAPTER_CHARS_SETTING}`)
   }
   return DEFAULT_MIN_CHAPTER_CHARS
-}
-
-/** `stats.json` ratios for the quality artefact. */
-export function readRatioToMean(): Map<number, number> {
-  const file = join(qualityRootPath(), 'schema', 'stats.json')
-  if (!existsSync(file)) {
-    throw new Error(`quality: ${file} missing — run runner:stats first`)
-  }
-  const stats = JSON.parse(readFileSync(file, 'utf-8')) as {
-    chapters: { n: number; ratioToMean: number }[]
-  }
-  return new Map(stats.chapters.map((chapter) => [chapter.n, chapter.ratioToMean]))
 }
 
 /** Proper-noun corpus of the quality gate. */

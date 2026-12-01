@@ -119,6 +119,11 @@ describe('preprocess branch on a dirty fixture book', () => {
       timeout: 120_000,
     })
     const quality = JSON.parse(await readFile(book.qualityFile, 'utf-8')) as QualityArtifact
+    const normalized = await Promise.all(
+      book.texts.map((_, index) =>
+        readFile(join(book.normalizedDir, `chapter${index + 1}.md`), 'utf-8'),
+      ),
+    )
     expect(quality.verdict).toBe('preprocess')
     expect(quality.source).toBe(`chapter://${book.normalizedDir}`)
     expect(quality.summary.hard).toEqual([2, 6, 7, 8])
@@ -177,12 +182,12 @@ describe('preprocess branch on a dirty fixture book', () => {
     const files = (await readdir(book.preparedDir)).filter((file) => file.endsWith('.md')).sort()
     expect(files).toHaveLength(chapterCount)
     for (let n = 1; n <= chapterCount; n++) {
-      const source = book.texts[n - 1] ?? ''
+      const source = normalized[n - 1] ?? ''
       const cleaned = await readFile(join(book.preparedDir, `chapter${n}.md`), 'utf-8')
       expect(cleaned.split('\n').length, `chapter ${n} line count`).toBe(source.split('\n').length)
       expect(digitMultiset(cleaned), `chapter ${n} digits`).toBe(digitMultiset(source))
     }
-    expect(await readFile(join(book.preparedDir, 'chapter3.md'), 'utf-8')).toBe(book.texts[2])
+    expect(await readFile(join(book.preparedDir, 'chapter3.md'), 'utf-8')).toBe(normalized[2])
 
     const first = await readFile(join(book.preparedDir, 'chapter1.md'), 'utf-8')
     expect(first).not.toContain('recieved')

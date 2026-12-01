@@ -10,14 +10,18 @@ import {
   setVariable,
   tool,
   variableArg,
+  withItem,
 } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
+import matter from 'gray-matter'
 import { compactArrays } from '../core/json-format.js'
 import { appendMdOutput } from '../core/md-outputs.js'
+import { bodyCharsOf } from '../normalization/chapter-stats.js'
 import {
   type ChapterQuality,
   THRESHOLDS,
   analyzeChapter,
+  chapterBody,
   reasonsOf,
   round2,
 } from './chapter-signals.js'
@@ -26,8 +30,9 @@ import type { QualityReason, QualityThresholds } from './chapter-signals.js'
 /**
  * Offline quality gate behind the translate/preprocess branch.
  *
- * Every signal is offline and runs on the English source; no LLM is resolved or called. The
- * stage writes a `schema/quality.json` artefact and the consumer reads it; paths and the
+ * Every signal is offline and runs on the English source; no LLM is resolved or called. Phase
+ * 01 stores the book-only signals in each chapter's `quality:` frontmatter; phase 03 appends the
+ * proper-noun-aware pass and writes `schema/quality.json` from those fields. Paths and the
  * proper-noun corpus are the caller's policy, not this module's.
  *
  * The measurement itself (thresholds, proper nouns, the per-signal stages) lives in
@@ -61,6 +66,40 @@ export interface QualitySummary {
   passRate: number
   hard: number[]
 }
+
+/**
+ * Per-chapter quality fields persisted in a chapter's `quality:` frontmatter block. They are
+ * the signal set plus the length measurements phase 01 can derive from the book alone.
+ */
+export interface ChapterQualityFields {
+  words?: number
+  bodyChars?: number
+  ratioToMean?: number
+  per1kTypos?: number
+  forbidden?: number
+  structure?: number
+  leaks?: number
+  foreignPct?: number
+  quotePct?: number
+  tokPerWord?: number
+}
+
+/** Canonical key order of the `quality:` block (deterministic output). */
+const QUALITY_FIELD_ORDER: readonly (keyof ChapterQualityFields)[] = [
+  'bodyChars',
+  'forbidden',
+  'foreignPct',
+  'leaks',
+  'per1kTypos',
+  'quotePct',
+  'ratioToMean',
+  'structure',
+  'tokPerWord',
+  'words',
+]
+
+/** Frontmatter key carrying {@link ChapterQualityFields}. */
+export const QUALITY_FRONTMATTER_KEY = 'quality'
 
 /** `schema/quality.json` (stable key order, no timestamps). */
 export interface QualityArtifact {
@@ -102,9 +141,9 @@ function withThresholds(chapter: ChapterQuality, thresholds: QualityThresholds):
 /**
  * Deterministic artifact from the measured rows; chapter order is ascending `n`.
  *
- * `input.ratioToMean` is read (and a stats artefact is therefore a hard prerequisite for the
- * write tool) but deliberately never reaches `pass`/`reasons`: a chapter larger than 1.5x the
- * mean is informational, not bad.
+ * `input.ratioToMean` is accepted from older callers but deliberately never reaches
+ * `pass`/`reasons`: a chapter larger than 1.5x the mean is informational, not bad. The write
+ * tool reads every signal from the chapter frontmatter instead.
  */
 export function buildQuality(input: BuildQualityInput): QualityArtifact {
   const thresholds = thresholdsOf(input.thresholds)
@@ -136,6 +175,119 @@ export function serializeQuality(artifact: QualityArtifact): string {
   return `${compactArrays(JSON.stringify(artifact, null, 2))}\n`
 }
 
+/** Round to four decimals so the stored ratio matches the stats artefact. */
+function round4(value: number): number {
+  return Math.round(value * 10_000) / 10_000
+}
+
+/**
+ * Drop a leading YAML frontmatter block and the blank separator line a writer adds after it,
+ * keeping the markdown body (including its H1) byte-identical to the pre-frontmatter form.
+ */
+function withoutFrontmatter(markdown: string): string {
+  const match = /^(?:\uFEFF)?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(markdown)
+  if (match === null) return markdown
+  const rest = markdown.slice(match[0].length)
+  return rest.startsWith('\n') ? rest.slice(1) : rest
+}
+
+function finiteFields(value: unknown): ChapterQualityFields | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const record = value as Record<string, unknown>
+  const fields: ChapterQualityFields = {}
+  for (const key of QUALITY_FIELD_ORDER) {
+    const item = record[key]
+    if (typeof item === 'number' && Number.isFinite(item)) fields[key] = item
+  }
+  return Object.keys(fields).length > 0 ? fields : undefined
+}
+
+/** Read the `quality:` frontmatter block; `undefined` when absent or empty. */
+export function readChapterQualityFields(markdown: string): ChapterQualityFields | undefined {
+  try {
+    const { data } = matter(markdown)
+    return finiteFields((data as Record<string, unknown>)[QUALITY_FRONTMATTER_KEY])
+  } catch {
+    return undefined
+  }
+}
+
+function qualityBlockLines(fields: ChapterQualityFields): string[] {
+  const lines = [`${QUALITY_FRONTMATTER_KEY}:`]
+  for (const key of QUALITY_FIELD_ORDER) {
+    const value = fields[key]
+    if (typeof value === 'number' && Number.isFinite(value)) lines.push(`  ${key}: ${value}`)
+  }
+  return lines
+}
+
+/** Drop a top-level YAML key and its indented block, keeping every other line verbatim. */
+function withoutTopLevelKey(lines: string[], key: string): string[] {
+  const out: string[] = []
+  const keyRe = new RegExp(`^${key}[ \t]*:`)
+  let skipping = false
+  for (const line of lines) {
+    if (skipping) {
+      if (/^\S/.test(line)) skipping = false
+      else continue
+    }
+    if (keyRe.test(line)) {
+      skipping = true
+      continue
+    }
+    out.push(line)
+  }
+  return out
+}
+
+/**
+ * Merge {@link ChapterQualityFields} into the chapter's `quality:` frontmatter block. The body
+ * and every other frontmatter key stay byte-for-byte; a chapter without frontmatter gets a new
+ * block. Deterministic: the same fields always serialize identically.
+ */
+export function writeChapterQualityFields(markdown: string, fields: ChapterQualityFields): string {
+  const merged: ChapterQualityFields = { ...(readChapterQualityFields(markdown) ?? {}), ...fields }
+  const block = qualityBlockLines(merged)
+  if (block.length === 1) return markdown
+  const match = /^(?:\uFEFF)?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(markdown)
+  if (match === null) return `---\n${block.join('\n')}\n---\n\n${markdown}`
+
+  const inner = withoutTopLevelKey((match[1] ?? '').split(/\r?\n/), QUALITY_FRONTMATTER_KEY)
+  while (inner.length > 0 && (inner.at(-1) ?? '').trim() === '') inner.pop()
+  const nextInner = [...inner, ...block].join('\n')
+  const openEnd = match[0].indexOf('\n') + 1
+  const close = /\n---[ \t]*(?:\r?\n|$)$/.exec(match[0])
+  const closeStart = close?.index ?? match[0].length - 3
+  const prefix = match[0].slice(0, openEnd)
+  const suffix = match[0].slice(closeStart)
+  return `${prefix}${nextInner}${suffix}${markdown.slice(match[0].length)}`
+}
+
+/** Build a full quality row from the fields stored in a chapter's frontmatter. */
+export function chapterQualityFromFields(n: number, fields: ChapterQualityFields): ChapterQuality {
+  return {
+    n,
+    per1kTypos: fields.per1kTypos ?? 0,
+    forbidden: fields.forbidden ?? 0,
+    structure: fields.structure ?? 0,
+    leaks: fields.leaks ?? 0,
+    foreignPct: fields.foreignPct ?? 0,
+    quotePct: fields.quotePct ?? 0,
+    tokPerWord: fields.tokPerWord ?? 0,
+    pass: false,
+    reasons: [],
+  }
+}
+
+function fieldsOfRow(row: ChapterQualityFields): ChapterQualityFields {
+  const fields: ChapterQualityFields = {}
+  for (const key of QUALITY_FIELD_ORDER) {
+    const value = row[key]
+    if (typeof value === 'number' && Number.isFinite(value)) fields[key] = value
+  }
+  return fields
+}
+
 /**
  * Resolve a lazily-built proper-noun corpus once per project context. The corpus files are
  * produced by earlier stages of the same run, so the thunk must stay lazy; the memo must not
@@ -153,8 +305,22 @@ function namesOfProject(
   return names
 }
 
+/** Options of {@link createCollectChapterQuality}. */
+export interface CollectChapterQualityOptions {
+  names?: () => ReadonlySet<string>
+  /** Record the book-derived length fields (`words`, `bodyChars`, `ratioToMean`). */
+  length?: boolean
+  /** Map body characters to the book mean when `length` is on; typically `bodyChars / mean`. */
+  ratioToMean?: (bodyChars: number) => number
+  /**
+   * Measure the typo signal (`true`, default). Phase 01 passes `false`: the typo signal needs
+   * the proper-noun corpus, which only phase 03 has.
+   */
+  typos?: boolean
+}
+
 /** Stage A: measure one batch member and stash its row on the envelope. */
-export function createCollectChapterQuality(options: { names?: () => ReadonlySet<string> } = {}) {
+export function createCollectChapterQuality(options: CollectChapterQualityOptions = {}) {
   // Memo per project context: lazy corpus, dropped with the project.
   const namesByProject = new WeakMap<object, ReadonlySet<string>>()
   return defineTool<string, string>({
@@ -180,7 +346,7 @@ export function createCollectChapterQuality(options: { names?: () => ReadonlySet
         name: VAR_CHAPTER_QUALITY,
         type: 'object',
         direction: 'out',
-        description: 'measured chapter row (signals + pass/reasons)',
+        description: 'measured chapter row (signals + optional length fields)',
       }),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext) {
@@ -188,8 +354,25 @@ export function createCollectChapterQuality(options: { names?: () => ReadonlySet
       const names = options.names
         ? namesOfProject(namesByProject, ctx.run.global, options.names)
         : undefined
-      const signals = await analyzeChapter(itemOf(env), names, ctx)
-      return setVariable(env, VAR_CHAPTER_QUALITY, { n, ...signals } satisfies ChapterQuality)
+      // Frontmatter of an earlier pass must never feed the signals, or a rerun drifts.
+      const body = withoutFrontmatter(itemOf(env))
+      const measured = await analyzeChapter(body, names, ctx, { typos: options.typos !== false })
+      const { per1kTypos, ...bookSignals } = measured
+      const signals = options.typos === false ? bookSignals : { per1kTypos, ...bookSignals }
+      const length = options.length
+        ? {
+            words: chapterBody(body).split(/\s+/).filter(Boolean).length,
+            bodyChars: bodyCharsOf(body),
+            ...(options.ratioToMean
+              ? { ratioToMean: round4(options.ratioToMean(bodyCharsOf(body))) }
+              : {}),
+          }
+        : {}
+      return setVariable(env, VAR_CHAPTER_QUALITY, {
+        n,
+        ...signals,
+        ...length,
+      } satisfies ChapterQualityFields & { n: number })
     },
   })
 }
@@ -200,60 +383,116 @@ export const collectChapterQuality = createCollectChapterQuality()
 export interface WriteQualityToolOptions {
   /** Analysed source URI recorded in the artefact. */
   source: () => string
-  /** `stats.json` ratios; read lazily so the stats stage may run first. */
-  ratioToMean: () => Map<number, number>
   /** Overrides for the recorded thresholds; reasons are recomputed from the signals. */
   thresholds?: Partial<QualityThresholds>
+  /**
+   * When set, every member chapter is re-emitted to this subdirectory of the md target. Phase 03
+   * passes `normalized`: the quality row is the same frontmatter the stage just updated.
+   */
+  chaptersSubdir?: string
 }
 
-/** Stage B: aggregate the rows, log the verdict and emit `schema/quality.json`. */
+/** Stage B: aggregate the md frontmatter rows, log the verdict and emit `schema/quality.json`. */
 export function createWriteQualityTool(options: WriteQualityToolOptions) {
   return defineTool<unknown, unknown>({
     name: 'write-quality',
     version: '1.0.0',
     description:
-      'Emits schema/quality.json from the measured chapter rows and logs the translate/preprocess verdict.',
+      'Emits schema/quality.json from the chapter frontmatter and logs the translate/preprocess verdict.',
     annotations: [
       tool('TL267', {
         name: 'write-quality',
-        description: 'Aggregates chapter quality rows and records the branch verdict.',
+        description: 'Aggregates chapter quality fields and records the branch verdict.',
         refs: ['UC057'],
       }),
       category(['analyzer']),
     ],
     args: [
-      variableArg({
-        name: VAR_CHAPTER_QUALITY,
-        type: 'object',
-        description: 'per-member measured chapter row collected by collect-chapter-quality',
+      itemArg({
+        required: false,
+        description: 'batch package of chapter markdown carrying the quality frontmatter',
       }),
       variableArg({
         name: MD_OUTPUTS_VARIABLE,
         type: 'array',
         direction: 'out',
-        description: 'md:// write intent carrying `schema/quality.json`',
+        description: 'md:// write intents carrying `schema/quality.json` (and normalized chapters)',
       }),
     ],
     async invoke(env, ctx) {
       const members = batchMembersOf<unknown>(env) ?? []
-      const chapters = members
-        .map((member) => getVariable<ChapterQuality>(member, VAR_CHAPTER_QUALITY))
-        .filter((chapter): chapter is ChapterQuality => chapter !== undefined)
+      const rows = members.map((member) => {
+        const n = Number(member.meta.chapterNum ?? 0)
+        const markdown = String(itemOf(member) ?? '')
+        const fields = readChapterQualityFields(markdown)
+        if (!fields) {
+          throw new Error(
+            `write-quality: chapter ${n} has no ${QUALITY_FRONTMATTER_KEY}: frontmatter — run the normalization quality stage first`,
+          )
+        }
+        if (fields.bodyChars === undefined || fields.ratioToMean === undefined) {
+          throw new Error(
+            `write-quality: chapter ${n} is missing bodyChars/ratioToMean — run the normalization quality stage first`,
+          )
+        }
+        return { n, markdown, chapter: chapterQualityFromFields(n, fields) }
+      })
       const artifact = buildQuality({
-        chapters,
+        chapters: rows.map((row) => row.chapter),
         source: options.source(),
-        ratioToMean: options.ratioToMean(),
         thresholds: options.thresholds,
       })
       ctx.run.logger.info(
         `quality verdict=${artifact.verdict} passRate=${artifact.summary.passRate} hard=${artifact.summary.hard.length}`,
       )
-      return appendMdOutput(env, {
+      let out = appendMdOutput(env, {
         name: 'quality',
         subdir: 'schema',
         filename: 'quality.json',
         content: serializeQuality(artifact),
       })
+      if (options.chaptersSubdir !== undefined) {
+        for (const row of rows) {
+          out = appendMdOutput(out, {
+            name: 'quality-chapter',
+            subdir: options.chaptersSubdir,
+            filename: `chapter${row.n}.md`,
+            content: row.markdown,
+          })
+        }
+      }
+      return out
     },
   })
 }
+
+/** Merges the measured row into the chapter's `quality:` frontmatter and returns the markdown. */
+export const writeChapterQualityFrontmatter = defineTool<string, string>({
+  name: 'write-chapter-quality-frontmatter',
+  version: '1.0.0',
+  description:
+    'Merges the measured chapter quality row into the chapter quality frontmatter block.',
+  annotations: [
+    tool('TL289', {
+      name: 'write-chapter-quality-frontmatter',
+      description: 'Persists a chapter quality row in its markdown frontmatter.',
+      refs: ['UC057'],
+    }),
+    category(['serializer']),
+  ],
+  args: [
+    itemArg({ type: 'string', description: 'chapter markdown to update in place' }),
+    variableArg({
+      name: VAR_CHAPTER_QUALITY,
+      type: 'object',
+      description: 'measured chapter row set by collect-chapter-quality',
+    }),
+  ],
+  async invoke(env) {
+    const row = getVariable<ChapterQualityFields & { n: number }>(env, VAR_CHAPTER_QUALITY)
+    if (!row) {
+      throw new Error('write-chapter-quality-frontmatter: chapterQuality variable is missing')
+    }
+    return withItem(env, writeChapterQualityFields(itemOf(env), fieldsOfRow(row)))
+  },
+})

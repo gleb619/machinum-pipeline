@@ -1,20 +1,24 @@
+import { join } from 'node:path'
 import { annotate, definePipeline, defineProcess, useCase } from '@mt/core'
 import '@mt/filters'
 import {
   collectChapterStats,
+  createCollectChapterQuality,
   createSplitChapterTool,
+  readStats,
   tokenCounterBatchCached,
   wordCounter,
+  writeChapterQualityFrontmatter,
   writeSplitOutputs,
   writeStats,
 } from '@mt/tools'
 import '@mt/waypoint'
-import { minChapterChars } from '../lib/config.js'
+import { minChapterChars, uriPath } from '../lib/config.js'
 
 /**
  * Phase 1 — normalization: raw book → one canonical, renumbered md book. CPU only, no LLM.
  *
- *   books/book2 → stats → split/renumber → chapters/normalized/
+ *   books/book2 → stats → split/renumber → chapters/normalized/ (+ `quality:` frontmatter)
  *
  * Every stage reads `@book2` through the same junk filters (`non-empty`, `min-length`,
  * numbered chapter), so no separate cleaning pass is needed. `chapters/normalized/` always
@@ -64,6 +68,32 @@ export const split = annotate(
   useCase('UC056', { name: 'Split large chapters by token count' }),
 )
 
-export default defineProcess([stats, split], {
+/** Book mean body size from the stats artefact; the split threshold uses the same number. */
+function bookMeanBodyChars(): number {
+  return readStats(join(uriPath('@schema'), 'stats.json')).book.mean
+}
+
+/**
+ * CPU-only quality signals that need nothing but the book: length, the ratio to the book mean
+ * from `stats.json`, and the offline signals of `createCollectChapterQuality` (without names —
+ * phase 03 later corrects the typo signal against the NER/glossary corpus). The result is
+ * stored in each normalized chapter's `quality:` frontmatter.
+ */
+export const quality = definePipeline({ id: 'practical-quality-signals' })
+  .from('@normalized')
+  .use(
+    createCollectChapterQuality({
+      length: true,
+      typos: false,
+      ratioToMean: (bodyChars) => {
+        const mean = bookMeanBodyChars()
+        return mean > 0 ? bodyChars / mean : 0
+      },
+    }),
+  )
+  .use(writeChapterQualityFrontmatter)
+  .to('@normalized')
+
+export default defineProcess([stats, split, quality], {
   id: 'practical-normalization',
 }).config({ env: { MT_BATCH_SIZE: '100' } })
