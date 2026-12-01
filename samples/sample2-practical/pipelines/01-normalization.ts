@@ -19,16 +19,12 @@ import { minChapterChars } from '../lib/config.js'
  * Every stage reads `@book2` through the same junk filters (`non-empty`, `min-length`,
  * numbered chapter), so no separate cleaning pass is needed. `chapters/normalized/` always
  * holds the full book (an identity copy when nothing is oversized); `@normalized` is the single
- * source later phases read. `extractEn` stays as the legacy `chapters/en/` extraction used by
- * this sample's preparation/translation phases. `chapters/clean/` (`@clean`) belongs to
- * `03-preparation.ts#preprocess` alone.
+ * source later phases read, including the glossary index and the title pipelines.
+ * `chapters/clean/` (`@clean`) belongs to `03-preparation.ts#preprocess` alone.
  */
 
 /** Junk threshold, resolved once at module load so a bad value fails fast. */
 const MIN_CHAPTER_CHARS = minChapterChars()
-
-/** Extract `# Chapter N` documents into `chapters/en/chapter<N>.md`. */
-export const extractEn = definePipeline({ id: 'practical-extract-en' }).from('@book2').to('@en')
 
 /** Measure every clean chapter (words, tokens, body length) → `schema/stats.json`. */
 const statsChild = definePipeline({ id: 'practical-stats-child' })
@@ -67,6 +63,6 @@ export const split = annotate(
   useCase('UC056', { name: 'Split large chapters by token count' }),
 )
 
-export default defineProcess([extractEn, stats, split], {
+export default defineProcess([stats, split], {
   id: 'practical-normalization',
 }).config({ env: { MT_BATCH_SIZE: '100' } })

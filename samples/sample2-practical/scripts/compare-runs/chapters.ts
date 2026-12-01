@@ -13,7 +13,7 @@ const METADATA = /<(terms|result|id|translated)\b/gi
 
 async function chapterNumbers(dir: string): Promise<number[]> {
   try {
-    const names = await readdir(join(dir, 'chapters/en'))
+    const names = await readdir(join(dir, 'chapters/normalized'))
     const numbers = names
       .map((name) => /^chapter(\d+)\.md$/.exec(name))
       .filter((match): match is RegExpExecArray => match !== null)
@@ -33,7 +33,7 @@ async function countMarkdown(dir: string): Promise<number> {
 }
 
 async function readChapter(dir: string, chapter: number): Promise<ChapterQuality | undefined> {
-  const en = await readText(join(dir, 'chapters/en', `chapter${chapter}.md`))
+  const en = await readText(join(dir, 'chapters/normalized', `chapter${chapter}.md`))
   const ru = await readText(join(dir, 'chapters/ru', `chapter${chapter}.md`))
   if (en === undefined || ru === undefined) return undefined
 
@@ -76,7 +76,7 @@ export async function loadRun(dir: string): Promise<RunData> {
     ...(meta ? { meta } : {}),
     ...(timings ? { timings } : {}),
     chapters,
-    enFiles: meta?.counts.en ?? (await countMarkdown(join(dir, 'chapters/en'))),
+    enFiles: meta?.counts.normalized ?? (await countMarkdown(join(dir, 'chapters/normalized'))),
     ruFiles: await countMarkdown(join(dir, 'chapters/ru')),
     ...(names ? { names } : {}),
   }

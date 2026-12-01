@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { DEFAULT_MIN_CHAPTER_CHARS, type Settings, readMtConfigSync, registry } from '@mt/core'
-import { type Glossary, type StatsArtifact, parseGlossary, readStats } from '@mt/tools'
+import { type Glossary, parseGlossary } from '@mt/tools'
 
 /**
  * Sample-only path and artefact policy.
@@ -53,15 +53,6 @@ export function uriPath(uri: string): string {
 /** Read root of the quality gate (`@chapters`). */
 export function qualityRootPath(): string {
   return uriPath('@chapters')
-}
-
-/** Default stats artefact: `<chapters>/schema/stats.json`. */
-export function statsPath(): string {
-  return join(uriPath('@chapters'), 'schema', 'stats.json')
-}
-
-export function readStatsArtifact(): StatsArtifact {
-  return readStats(statsPath())
 }
 
 /**

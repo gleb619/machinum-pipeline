@@ -20,12 +20,6 @@ interface PipeRun {
   readonly root: string
 }
 
-const EXTRACT_EN: PipeRun = {
-  file: '01-normalization.ts',
-  pipeline: 'extractEn',
-  id: 'practical-extract-en',
-  root: 'chapters/en',
-}
 const STATS: PipeRun = {
   file: '01-normalization.ts',
   pipeline: 'stats',
@@ -56,7 +50,7 @@ const CLEANUP: PipeRun = {
  * child writes (`summary`, `ner`, `glossary`, `glossaryIndex`, all of `translation`) have no
  * root target, so the v1 interpreter leaves them plain — no hole to fill, no commit.
  */
-const PIPE_RUNS: readonly PipeRun[] = [EXTRACT_EN, STATS, SPLIT, QUALITY, CLEANUP]
+const PIPE_RUNS: readonly PipeRun[] = [STATS, SPLIT, QUALITY, CLEANUP]
 
 const roots: string[] = []
 
@@ -111,10 +105,8 @@ async function buildProject(): Promise<string> {
         uris: {
           book2: `chapter://${BOOK2}`,
           chapters: 'md://./chapters',
-          en: 'md://./chapters/en',
           ru: 'md://./chapters/ru',
           schema: 'md://./chapters/schema',
-          'en-chapters': 'chapter://./chapters/en',
           'ru-chapters': 'chapter://./chapters/ru',
           normalized: 'chapter://./chapters/normalized',
         },
@@ -204,7 +196,7 @@ describe('mt.json slots.git binding', () => {
 describe('slot git binding without a repository', () => {
   it('runs green and journals the run to .mt/history.jsonl', async () => {
     const root = await buildProject()
-    runPipe(root, EXTRACT_EN)
+    runPipe(root, STATS)
 
     const rows = (await readFile(join(root, '.mt', 'history.jsonl'), 'utf-8'))
       .trim()
@@ -212,14 +204,14 @@ describe('slot git binding without a repository', () => {
       .map((line) => JSON.parse(line) as Record<string, unknown>)
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({
-      pipelineId: 'practical-extract-en',
+      pipelineId: 'practical-stats',
       // The alias is expanded before it reaches the wrapper.
-      target: 'md://./chapters/en',
+      target: 'md://./chapters/schema',
     })
-    expect(String(rows[0]?.message)).toMatch(/^mt\(practical-extract-en\): /)
+    expect(String(rows[0]?.message)).toMatch(/^mt\(practical-stats\): /)
     expect(Number(rows[0]?.count)).toBeGreaterThan(0)
-    expect(await readFile(join(root, 'chapters', 'en', 'chapter1.md'), 'utf-8')).toContain(
-      'Chapter 1',
+    expect(await readFile(join(root, 'chapters', 'schema', 'stats.json'), 'utf-8')).toContain(
+      '"book"',
     )
   }, 120_000)
 })

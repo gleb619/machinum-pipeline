@@ -25,7 +25,7 @@ const SAMPLE_ROOT = resolve(import.meta.dirname, '..')
 
 /** Generated directories removed by a full cleanup (counted recursively). */
 export const CLEANUP_DIRS = [
-  'chapters/en',
+  'chapters/normalized',
   'chapters/ru',
   'chapters/schema',
   'chapters/book',

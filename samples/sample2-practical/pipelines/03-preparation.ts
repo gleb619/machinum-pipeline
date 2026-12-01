@@ -33,9 +33,9 @@ import { installSampleMock } from '../lib/mock-llm.js'
  * Phase 2 — preparation: every artefact the translator needs, derived from the EN book.
  *
  * Each stage reads a literal `mt.json` alias: `@normalized` (the canonical renumbered md book
- * written by phase 01), `@clean` (this phase's preprocess output) or `@en-chapters`. No stage
- * picks its source from a side artefact: the translate/preprocess branch is data that
- * `filter://gate/preprocess` reads from `schema/quality.json` at run time.
+ * written by phase 01) or `@clean` (this phase's preprocess output). No stage picks its source
+ * from a side artefact: the translate/preprocess branch is data that `filter://gate/preprocess`
+ * reads from `schema/quality.json` at run time.
  *
  * No backend is passed here: each LLM tool resolves the process backend at run time and the
  * process-level mock (or the picked real model) supplies the answers.
@@ -103,18 +103,17 @@ export const glossary = definePipeline({ id: 'practical-glossary' })
 /**
  * CPU-only: project `glossary.json` onto the chapters where each term occurs.
  *
- * Deliberately left on `@en-chapters`: `createGlossaryIndexTool` never reads the stream item —
- * it re-scans `chapters/en` from disk (`packages/tools/src/normalization/glossary-index.ts`), so
- * the chapter numbers in `glossary-index.json` come from that directory whichever alias feeds
- * the pipe. Pointing `.from()` at `@normalized` would change only the envelope count and hide the
- * coupling; moving the index itself onto the normalized numbering is a `@mt/tools` change.
+ * `createGlossaryIndexTool` never reads the stream item — it re-scans
+ * `chapters/normalized` from disk (`packages/tools/src/normalization/glossary-index.ts`), so
+ * the chapter numbers in `glossary-index.json` are the canonical numbering whichever alias
+ * feeds the pipe; `@normalized` keeps the envelope count honest.
  */
 const glossaryIndexChild = definePipeline({ id: 'practical-glossary-index-child' })
   .use(createGlossaryIndexTool({ chaptersUri: '@chapters' }))
   .to('@chapters')
 
 export const glossaryIndex = definePipeline({ id: 'practical-glossary-index' })
-  .from('@en-chapters')
+  .from('@normalized')
   .subflow('batch://', glossaryIndexChild)
 
 const collectChapterQuality = createCollectChapterQuality({

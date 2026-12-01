@@ -97,7 +97,6 @@ build
 /samples/sample1-tutorial/mt.local.json
 /samples/sample1-tutorial/.demo/*
 !/samples/sample1-tutorial/.demo/.gitkeep
-/samples/sample2-practical/chapters/en/*.md
 /samples/sample2-practical/chapters/ru/*.md
 /samples/sample2-practical/chapters/schema/*.md
 /samples/sample2-practical/chapters/book/

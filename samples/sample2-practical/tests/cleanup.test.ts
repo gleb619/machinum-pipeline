@@ -9,8 +9,8 @@ import { SAMPLE_DIR, TSX_BIN } from './helpers.js'
 /** A finished book (12 generated files) plus what a cleanup must never take. */
 const BOOK_FILES = [
   'chapters/.gitkeep',
-  'chapters/en/chapter1.md',
-  'chapters/en/chapter2.md',
+  'chapters/normalized/chapter1.md',
+  'chapters/normalized/chapter2.md',
   'chapters/ru/chapter1.md',
   'chapters/schema/chapter1.summary.md',
   'chapters/book/book.md',
@@ -103,7 +103,7 @@ describe('cleanupProject', () => {
       'chapters/ru/ 1 files (translated chapters)',
       'runs/ 2 files (run backups)',
     ])
-    expect(lines).toContain('cleanup: chapters/en/ 2 files')
+    expect(lines).toContain('cleanup: chapters/normalized/ 2 files')
     expect(lines).toContain('cleanup: never removed runs/ 2 files')
     expect(lines).toContain('cleanup: never removed chapters/names.json 1 files')
     expect(lines).toContain(
@@ -122,7 +122,7 @@ describe('cleanupProject', () => {
     expect(result.refused).toBeUndefined()
     expect(result.removedFiles).toBe(GENERATED)
     expect(result.entries.filter((entry) => entry.removed).map((entry) => entry.rel)).toEqual([
-      'chapters/en',
+      'chapters/normalized',
       'chapters/ru',
       'chapters/schema',
       'chapters/book',
@@ -135,7 +135,7 @@ describe('cleanupProject', () => {
     for (const rel of ['chapters/.gitkeep', 'chapters/names.json', 'runs/A/meta.json']) {
       await expect(exists(join(root, rel))).resolves.toBe(true)
     }
-    for (const rel of ['chapters/en', 'chapters/ru', 'chapters/book', '.mt']) {
+    for (const rel of ['chapters/normalized', 'chapters/ru', 'chapters/book', '.mt']) {
       await expect(exists(join(root, rel))).resolves.toBe(false)
     }
   })
@@ -209,13 +209,13 @@ describe('cleanupProject', () => {
   })
 
   it('proceeds without --force when nothing worth keeping exists', async () => {
-    const root = await makeRoot(['chapters/en/chapter1.md', '.mt/runs/x/checkpoint.json'])
+    const root = await makeRoot(['chapters/normalized/chapter1.md', '.mt/runs/x/checkpoint.json'])
     const { result } = await runOnce(root)
 
     expect(result.needsForce).toEqual([])
     expect(result.exitCode).toBe(0)
     expect(result.removedFiles).toBe(2)
-    await expect(exists(join(root, 'chapters/en'))).resolves.toBe(false)
+    await expect(exists(join(root, 'chapters/normalized'))).resolves.toBe(false)
   })
 
   it('is a no-op on an empty root', async () => {

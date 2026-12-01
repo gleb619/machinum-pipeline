@@ -16,7 +16,7 @@ import { readLlmConfig } from '@mt/tools'
 import { ROOT, modelEnvVar } from '../lib/llm.js'
 
 /** Directories copied wholesale into the backup. */
-export const BACKUP_DIRS = ['chapters/ru', 'chapters/book', 'chapters/en'] as const
+export const BACKUP_DIRS = ['chapters/ru', 'chapters/book', 'chapters/normalized'] as const
 
 /** Side tables copied when present; `chapters/schema/*.json` is handled separately. */
 export const BACKUP_FILES = [
@@ -44,7 +44,7 @@ const KNOB_ENV = [
 const LABEL_PATTERN = /^[A-Za-z0-9._-]+$/
 
 export interface BackupCounts {
-  en: number
+  normalized: number
   ru: number
   book?: { words: number; lines: number }
 }
@@ -206,12 +206,12 @@ export async function backupRun(options: BackupOptions): Promise<BackupResult> {
     console.log('backup: skip chapters/schema/*.json (missing)')
   }
 
-  const [en, ru, book] = await Promise.all([
-    countMarkdown(resolve(root, 'chapters/en')),
+  const [normalized, ru, book] = await Promise.all([
+    countMarkdown(resolve(root, 'chapters/normalized')),
     countMarkdown(resolve(root, 'chapters/ru')),
     countBook(root),
   ])
-  const counts: BackupCounts = book ? { en, ru, book } : { en, ru }
+  const counts: BackupCounts = book ? { normalized, ru, book } : { normalized, ru }
   if (!book && !missing.includes('chapters/book')) missing.push('chapters/book/book.md')
 
   const meta: BackupMeta = {

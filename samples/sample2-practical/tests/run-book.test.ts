@@ -32,17 +32,20 @@ describe('selectStages', () => {
   })
 
   it('keeps canonical order for --stages', () => {
-    expect(selectStages({ stages: 'stats,en' })).toEqual(['en', 'stats'])
+    expect(selectStages({ stages: 'split,stats' })).toEqual(['stats', 'split'])
   })
 
   it('removes --skip stages, including after --stages', () => {
-    expect(selectStages({ skip: 'en,stats' })).not.toContain('en')
-    expect(selectStages({ skip: 'en,stats' })).not.toContain('stats')
-    expect(selectStages({ stages: 'en,stats,split', skip: 'stats' })).toEqual(['en', 'split'])
+    expect(selectStages({ skip: 'split,stats' })).not.toContain('stats')
+    expect(selectStages({ skip: 'split,stats' })).not.toContain('split')
+    expect(selectStages({ stages: 'stats,split,summary', skip: 'stats' })).toEqual([
+      'split',
+      'summary',
+    ])
   })
 
   it('rejects an unknown stage', () => {
-    expect(() => selectStages({ stages: 'en,nope' })).toThrow(/unknown stage 'nope'/)
+    expect(() => selectStages({ stages: 'stats,nope' })).toThrow(/unknown stage 'nope'/)
   })
 })
 
@@ -53,23 +56,23 @@ describe('writeTimings', () => {
     const first: TimingsRecord = {
       label: 'x',
       startedAt: '2026-01-01T00:00:00.000Z',
-      stages: { en: { ms: 10, status: 'ok', exitCode: 0 } },
+      stages: { stats: { ms: 10, status: 'ok', exitCode: 0 } },
       totalMs: 10,
     }
     await writeTimings(dir, first)
     const second: TimingsRecord = {
       ...first,
       finishedAt: '2026-01-01T00:00:01.000Z',
-      stages: { en: { ms: 99, status: 'failed', exitCode: 1 } },
+      stages: { stats: { ms: 99, status: 'failed', exitCode: 1 } },
       totalMs: 99,
-      failedStage: 'en',
+      failedStage: 'stats',
     }
     await writeTimings(dir, second)
 
     const record = await readTimings(dir)
-    expect(record.stages.en?.ms).toBe(99)
-    expect(record.failedStage).toBe('en')
-    expect(record.stages.stats).toBeUndefined()
+    expect(record.stages.stats?.ms).toBe(99)
+    expect(record.failedStage).toBe('stats')
+    expect(record.stages.split).toBeUndefined()
   })
 })
 
@@ -80,7 +83,7 @@ describe('runBook', () => {
     const result = await runBook({
       label: 'fake',
       root,
-      stages: 'en,stats,split',
+      stages: 'stats,split,summary',
       noBackup: true,
       checkBackend: false,
       log: () => {},
@@ -90,14 +93,14 @@ describe('runBook', () => {
       },
     })
 
-    expect(calls).toEqual(['en', 'stats'])
+    expect(calls).toEqual(['stats'])
     expect(result.timings.label).toBe('fake')
     expect(result.timings.failedStage).toBe('stats')
     expect(result.timings.finishedAt).toBeTruthy()
     expect(typeof result.timings.totalMs).toBe('number')
 
     const record = await readTimings(join(root, 'runs', 'fake'))
-    expect(record.stages.en?.status).toBe('ok')
+    expect(record.stages.stats?.status).toBe('failed')
     expect(record.stages.stats?.status).toBe('failed')
     expect(record.stages.stats?.exitCode).toBe(1)
     expect(record.stages.split?.status).toBe('skipped')
@@ -110,7 +113,7 @@ describe('runBook', () => {
     const result = await runBook({
       label: 'clean',
       root,
-      stages: 'en,stats',
+      stages: 'stats,split',
       noBackup: true,
       checkBackend: false,
       log: () => {},
@@ -120,9 +123,9 @@ describe('runBook', () => {
       },
     })
 
-    expect(calls).toEqual(['en', 'stats'])
+    expect(calls).toEqual(['stats', 'split'])
     expect(result.timings.failedStage).toBeUndefined()
-    expect(result.timings.stages.en?.status).toBe('ok')
+    expect(result.timings.stages.stats?.status).toBe('ok')
   })
 
   it('applies the names table after a successful glossary stage', async () => {

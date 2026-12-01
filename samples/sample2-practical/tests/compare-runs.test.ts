@@ -18,7 +18,7 @@ const EN_ONE = '# Chapter One\n\nHello world.\n\nGoodbye moon.\n'
 const RU_ONE = '# Глава один\n\nПривет мир.\n\nПрощай луна.\n'
 const EN_TWO = '# Chapter Two\n\nThe rain falls.\n\nA cat sleeps.\n'
 
-function meta(label: string, counts: BackupMeta['counts'] = { en: 2, ru: 2 }): BackupMeta {
+function meta(label: string, counts: BackupMeta['counts'] = { normalized: 2, ru: 2 }): BackupMeta {
   return {
     label,
     createdAt: '2026-01-01T00:00:00.000Z',
@@ -37,7 +37,7 @@ function timings(label: string): TimingsRecord {
     startedAt: '2026-01-01T00:00:00.000Z',
     finishedAt: '2026-01-01T00:00:10.000Z',
     stages: {
-      en: { ms: 1000, status: 'ok', exitCode: 0 },
+      stats: { ms: 1000, status: 'ok', exitCode: 0 },
       chapters: { ms: 4000, status: 'ok', exitCode: 0 },
     },
     totalMs: 5000,
@@ -50,19 +50,19 @@ interface Fixture {
 
 async function makeRun(root: string, name: string, fixture: Fixture): Promise<string> {
   const dir = join(root, name)
-  await mkdir(join(dir, 'chapters/en'), { recursive: true })
+  await mkdir(join(dir, 'chapters/normalized'), { recursive: true })
   await mkdir(join(dir, 'chapters/ru'), { recursive: true })
   await writeFile(join(dir, 'meta.json'), JSON.stringify(meta(name)))
   await writeFile(join(dir, 'timings.json'), JSON.stringify(timings(name)))
-  await writeFile(join(dir, 'chapters/en/chapter1.md'), EN_ONE)
+  await writeFile(join(dir, 'chapters/normalized/chapter1.md'), EN_ONE)
   await writeFile(join(dir, 'chapters/ru/chapter1.md'), RU_ONE)
-  await writeFile(join(dir, 'chapters/en/chapter2.md'), EN_TWO)
+  await writeFile(join(dir, 'chapters/normalized/chapter2.md'), EN_TWO)
   await writeFile(join(dir, 'chapters/ru/chapter2.md'), fixture.chapter2Ru)
   return dir
 }
 
 interface CountsFixture {
-  en: string[]
+  normalized: string[]
   ru: string[]
   meta?: BackupMeta
 }
@@ -80,11 +80,11 @@ const EN_NAMES = '# Chapter\n\nOne.\n\nTwo.\n\nThree.\n\nFour.\n\nFive.\n\nSix.\
 /** One chapter whose RU paragraphs exercise pinned inflections and drifting name forms. */
 async function makeNamesRun(root: string, name: string, ru: string): Promise<string> {
   const dir = join(root, name)
-  await mkdir(join(dir, 'chapters/en'), { recursive: true })
+  await mkdir(join(dir, 'chapters/normalized'), { recursive: true })
   await mkdir(join(dir, 'chapters/ru'), { recursive: true })
-  await writeFile(join(dir, 'meta.json'), JSON.stringify(meta(name, { en: 1, ru: 1 })))
+  await writeFile(join(dir, 'meta.json'), JSON.stringify(meta(name, { normalized: 1, ru: 1 })))
   await writeFile(join(dir, 'chapters/names.json'), JSON.stringify(NAMES))
-  await writeFile(join(dir, 'chapters/en/chapter1.md'), EN_NAMES)
+  await writeFile(join(dir, 'chapters/normalized/chapter1.md'), EN_NAMES)
   await writeFile(join(dir, 'chapters/ru/chapter1.md'), ru)
   return dir
 }
@@ -92,11 +92,11 @@ async function makeNamesRun(root: string, name: string, ru: string): Promise<str
 /** Write a run directory with the given chapter files and an optional `meta.json`. */
 async function makeCountsRun(root: string, name: string, fixture: CountsFixture): Promise<string> {
   const dir = join(root, name)
-  await mkdir(join(dir, 'chapters/en'), { recursive: true })
+  await mkdir(join(dir, 'chapters/normalized'), { recursive: true })
   await mkdir(join(dir, 'chapters/ru'), { recursive: true })
   if (fixture.meta) await writeFile(join(dir, 'meta.json'), JSON.stringify(fixture.meta))
-  for (const [index, text] of fixture.en.entries()) {
-    await writeFile(join(dir, 'chapters/en', `chapter${index + 1}.md`), text)
+  for (const [index, text] of fixture.normalized.entries()) {
+    await writeFile(join(dir, 'chapters/normalized', `chapter${index + 1}.md`), text)
   }
   for (const [index, text] of fixture.ru.entries()) {
     await writeFile(join(dir, 'chapters/ru', `chapter${index + 1}.md`), text)
@@ -138,11 +138,11 @@ describe('compareRuns', () => {
   it('prints the real EN and RU chapter counts', async () => {
     const root = await makeRoot()
     const a = await makeCountsRun(root, 'with-meta', {
-      en: [EN_ONE, EN_TWO],
+      normalized: [EN_ONE, EN_TWO],
       ru: [RU_ONE],
-      meta: meta('with-meta', { en: 2, ru: 1 }),
+      meta: meta('with-meta', { normalized: 2, ru: 1 }),
     })
-    const b = await makeCountsRun(root, 'no-meta', { en: [EN_ONE, EN_TWO], ru: [RU_ONE] })
+    const b = await makeCountsRun(root, 'no-meta', { normalized: [EN_ONE, EN_TWO], ru: [RU_ONE] })
 
     const result = await compareRuns({ a, b })
 

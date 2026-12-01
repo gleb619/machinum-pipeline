@@ -4,7 +4,7 @@ import { lintLineParity, translateBlockLines } from '@mt/tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { CHAPTERS, SAMPLE_DIR, clean, lintParity, normalizeBook, run } from './helpers.js'
 
-const EN_DIR = join(CHAPTERS, 'en')
+const NORMALIZED_DIR = join(CHAPTERS, 'normalized')
 const RU_DIR = join(CHAPTERS, 'ru')
 const SCHEMA_DIR = join(CHAPTERS, 'schema')
 const PREPARED_DIR = join(CHAPTERS, 'prepared')
@@ -22,7 +22,7 @@ async function cleanup(): Promise<void> {
     PREPARED_DIR,
     GLOSSARY,
     TITLES,
-    EN_DIR,
+    NORMALIZED_DIR,
     PROMPT_LOG,
     join(SAMPLE_DIR, '.mt'),
   )
@@ -31,7 +31,6 @@ async function cleanup(): Promise<void> {
 beforeAll(async () => {
   await cleanup()
   const scoped = { MT_ONLY_CHAPTERS: '1,2' }
-  run('01-normalization.ts', { pipeline: 'extractEn', env: scoped })
   // Preparation reads `@normalized` only, so phase 01 has to have produced it.
   normalizeBook(scoped)
   run('03-preparation.ts', { pipeline: 'summary', env: scoped })
@@ -62,7 +61,9 @@ describe('translate-chapters', () => {
 
   it('prepares fixated chapter markdown without a JSONL sidecar', async () => {
     const prepared = await readFile(join(PREPARED_DIR, 'chapter1.md'), 'utf-8')
-    expect(prepared.trim()).toBe((await readFile(join(EN_DIR, 'chapter1.md'), 'utf-8')).trim())
+    expect(prepared.trim()).toBe(
+      (await readFile(join(NORMALIZED_DIR, 'chapter1.md'), 'utf-8')).trim(),
+    )
     await expect(readdir(join(SCHEMA_DIR, 'chunks'))).rejects.toThrow()
   })
 
@@ -151,8 +152,7 @@ describe('translate-chapters', () => {
   }, 60_000)
 
   it('translates the whole book in block mode within the request budget', async () => {
-    await clean(RU_DIR, PROMPT_LOG, EN_DIR, join(SAMPLE_DIR, '.mt'))
-    run('01-normalization.ts', { pipeline: 'extractEn', timeout: 120_000 })
+    await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
     normalizeBook()
     run('03-preparation.ts', { pipeline: 'fixateBase', timeout: 120_000 })
     run('04-translation.ts', {

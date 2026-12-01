@@ -30,7 +30,7 @@ import { installSampleMock } from '../lib/mock-llm.js'
  * `lib/mock-llm.ts`); nothing here knows about mocks.
  */
 
-/** Titles: EN chapters → one xml batch request per five chapters → paste into the ru docs. */
+/** Titles: canonical chapters → one xml batch request per five chapters → paste into the ru docs. */
 const titlesChild = definePipeline({ id: 'practical-translate-titles-child' })
   .use(chaptersToTitleInputs)
   .use(createBatchTitleTranslator({ chaptersUri: '@chapters', reuseTitles: false }))
@@ -38,7 +38,7 @@ const titlesChild = definePipeline({ id: 'practical-translate-titles-child' })
   .use(createPasteChapterTitle({ chaptersUri: '@chapters' }))
 
 export const translateTitles = definePipeline({ id: 'practical-translate-titles' })
-  .from('@en-chapters')
+  .from('@normalized')
   .subflow('batch://?size=5', titlesChild)
 
 /**

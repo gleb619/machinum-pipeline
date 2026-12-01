@@ -2,10 +2,10 @@
  * Chapter pairing and text normalization for the standalone parity linter.
  *
  * The linter must accept every EN side of the book: the fixated chapters
- * (`chapters/prepared/chapter<N>.md`), the extracted ones (`chapters/en/chapter<N>.md`) and
- * the book itself (`books/book2/chapter-<N>.en.md`). Those carry the same text in two file name
- * layouts, so chapters are paired by number, never by file name, and both sides are normalized
- * to the text the translator actually worked on.
+ * (`chapters/prepared/chapter<N>.md`), the canonical ones (`chapters/normalized/chapter<N>.md`)
+ * and the book itself (`books/book2/chapter-<N>.en.md`). Those carry the same text in two file
+ * name layouts, so chapters are paired by number, never by file name, and both sides are
+ * normalized to the text the translator actually worked on.
  */
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'

@@ -27,13 +27,13 @@ function fixture(withGlossary = true): {
 } {
   const chaptersDir = mkdtempSync(join(tmpdir(), 'mt-glossary-index-'))
   tempDirs.push(chaptersDir)
-  mkdirSync(join(chaptersDir, 'en'), { recursive: true })
+  mkdirSync(join(chaptersDir, 'normalized'), { recursive: true })
   writeFileSync(
-    join(chaptersDir, 'en', 'chapter1.md'),
+    join(chaptersDir, 'normalized', 'chapter1.md'),
     '# Chapter 1\n\nArin walked in. Arin left. Ash watched.\n',
   )
-  writeFileSync(join(chaptersDir, 'en', 'chapter2.md'), '# Chapter 2\n\nArin met Bren.\n')
-  writeFileSync(join(chaptersDir, 'en', 'chapter3.md'), '# Chapter 3\n\nCora found Bren.\n')
+  writeFileSync(join(chaptersDir, 'normalized', 'chapter2.md'), '# Chapter 2\n\nArin met Bren.\n')
+  writeFileSync(join(chaptersDir, 'normalized', 'chapter3.md'), '# Chapter 3\n\nCora found Bren.\n')
   const glossary: GlossaryIndexInput = {
     terms: [
       {

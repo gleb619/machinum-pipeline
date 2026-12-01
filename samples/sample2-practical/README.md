@@ -29,14 +29,13 @@ per stage.
 
 | Phase | Entry point | Stages (named exports) |
 |---|---|---|
-| Normalization | `pipelines/01-normalization.ts` | `extractEn` → `stats` → `split` |
+| Normalization | `pipelines/01-normalization.ts` | `stats` → `split` |
 | Preparation | `pipelines/03-preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossaryIndex` → `quality` → `preprocess` → `fixateBase` → `fixateClean` |
 | Translation | `pipelines/04-translation.ts` | `translateChunks` → `translateTitles` → `assemble` |
 | Filtering (example) | `pipelines/02-filtering.ts` | `cleanup` → `seriesFilter` |
 
 | Stage export | Job |
 |---|---|
-| `01-normalization.ts#extractEn` | `books/book2` → `chapters/en/chapter<N>.md` (skips `index.md` / `plot.md`) |
 | `01-normalization.ts#stats` | measure every chapter (junk filters inline in the stream) → `chapters/schema/stats.json` |
 | `01-normalization.ts#split` | split chapters over the stats threshold and renumber the whole book → `chapters/normalized/chapter<N>.md` (`@normalized`); an identity copy when nothing is oversized |
 | `02-filtering.ts#cleanup` | drop blank/whitespace-only/stub chapters → `chapters/filtered/cleanup/` |
@@ -86,11 +85,11 @@ into
 nothing is oversized it is a renumbered identity copy — so later phases read one static
 alias instead of probing a side artefact.
 
-`extractEn` uses the `chapter://` source: it recognises chapter files (authored or normalized
-names), skips `index.md`/`plot.md` and stamps `meta.chapterNum`; `.to('@en')` then writes
-`chapter<N>.md`. No `flatMap`/`chapterIndexer` step is needed. `@book2` itself is a `chapter://`
-alias, so every chapter stage reads the book through it directly; the other chapter-source aliases
-in `mt.json` are `@en-chapters`, `@ru-chapters`, `@clean` and `@normalized`.
+`stats` and `split` read `@book2` through the `chapter://` source: it recognises chapter files
+(authored or normalized names), skips `index.md`/`plot.md` and stamps `meta.chapterNum`. `@book2`
+itself is a `chapter://` alias, so every chapter stage reads the book through it directly; the
+other chapter-source aliases in `mt.json` are `@ru-chapters`, `@clean`, `@normalized` and
+`@prepared*`.
 
 ## Filtering example (`filter://`)
 
@@ -217,7 +216,6 @@ copied to `~/.mt/`. A `samples/sample2-practical/.mt/vault.json` would override 
 
 ```text
 chapters/
-├── en/chapter<N>.md            # extracted source
 ├── ru/chapter<N>.md            # translated chapters (RU title pasted into the heading)
 ├── schema/chapter<N>.summary.md
 ├── filtered/cleanup/           # chapters kept by the filter:// cleanup demo

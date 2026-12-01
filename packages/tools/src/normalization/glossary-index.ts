@@ -14,7 +14,7 @@ import {
 } from './term-tagger.js'
 
 /**
- * Book-wide term index derived from `chapters/en` and `chapters/glossary.json` (no LLM).
+ * Book-wide term index derived from `chapters/normalized` and `chapters/glossary.json` (no LLM).
  *
  * `glossary.json` is book-wide, so a chapter-1 prompt would otherwise carry names that first
  * appear in chapter 14 and a late chapter would get no memory of earlier decisions. The index
@@ -82,9 +82,9 @@ function byChapter(left: number, right: number): number {
   return left - right
 }
 
-/** Chapter files of `chaptersDir/en`, in numeric order. */
+/** Chapter files of `chaptersDir/normalized`, in numeric order. */
 async function chapterFiles(chaptersDir: string): Promise<Array<{ n: number; path: string }>> {
-  const dir = join(chaptersDir, 'en')
+  const dir = join(chaptersDir, 'normalized')
   const names = await readdir(dir)
   return names
     .map((name) => ({ name, match: /^chapter(\d+)\.md$/.exec(name) }))
@@ -94,8 +94,9 @@ async function chapterFiles(chaptersDir: string): Promise<Array<{ n: number; pat
 }
 
 /**
- * Counts every active glossary term in every chapter of `chaptersDir/en` and drops the terms
- * with count 0: a model-proposed name that never occurs in the source never reaches the index.
+ * Counts every active glossary term in every chapter of `chaptersDir/normalized` and drops the
+ * terms with count 0: a model-proposed name that never occurs in the source never reaches the
+ * index.
  */
 export async function buildGlossaryIndex(
   options: BuildGlossaryIndexOptions,
@@ -229,7 +230,7 @@ export function createGlossaryIndexTool(options: CreateGlossaryIndexToolOptions)
     name: 'write-glossary-index',
     version: '1.0.0',
     description:
-      'Emits glossary-index.json (per-term occurrence chapters) from chapters/en and glossary.json; no LLM.',
+      'Emits glossary-index.json (per-term occurrence chapters) from chapters/normalized and glossary.json; no LLM.',
     annotations: [
       tool('TL261', {
         name: 'write-glossary-index',

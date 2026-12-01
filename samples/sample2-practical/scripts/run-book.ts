@@ -2,7 +2,7 @@
  * Timed, crash-safe book chain runner.
  *
  *   pnpm run book -- --label baseline
- *   pnpm run book -- --label tuned --stages en,stats
+ *   pnpm run book -- --label tuned --stages stats,split
  *   pnpm run book -- --label tuned --skip chapters,assemble
  *
  * Runs the `runner:<stage>` scripts in the same order as `pnpm run runner`, records the wall
@@ -21,7 +21,6 @@ import { backupRun } from './backup-run.js'
 
 /** The chain in dependency order: identical to the `runner` script in package.json. */
 export const BOOK_STAGES = [
-  'en',
   'stats',
   'split',
   'summary',

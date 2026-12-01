@@ -3,17 +3,15 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { CHAPTERS, SAMPLE_DIR, clean, normalizeBook, run } from './helpers.js'
 
-const EN_DIR = join(CHAPTERS, 'en')
 const RU_DIR = join(CHAPTERS, 'ru')
 const TITLES = join(CHAPTERS, 'titles.json')
 const PREPARED_DIR = join(CHAPTERS, 'prepared')
 let hasFailure = false
 
 beforeAll(async () => {
-  await clean(EN_DIR, RU_DIR, PREPARED_DIR, TITLES, join(SAMPLE_DIR, '.mt'))
+  await clean(RU_DIR, PREPARED_DIR, TITLES, join(SAMPLE_DIR, '.mt'))
   const scoped = { MT_ONLY_CHAPTERS: '1,2' }
-  run('01-normalization.ts', { pipeline: 'extractEn', env: scoped })
-  // Preparation reads `@normalized` only, so phase 01 has to have produced it.
+  // Preparation and the title pipe read `@normalized` only, so phase 01 has to have produced it.
   normalizeBook(scoped)
   run('03-preparation.ts', { pipeline: 'fixateBase', env: scoped })
   run('04-translation.ts', { pipeline: 'translateChunks', env: scoped })
@@ -25,7 +23,7 @@ afterEach(({ task }) => {
 })
 
 afterAll(async () => {
-  if (!hasFailure) await clean(EN_DIR, RU_DIR, PREPARED_DIR, TITLES)
+  if (!hasFailure) await clean(RU_DIR, PREPARED_DIR, TITLES)
 })
 
 describe('translate-titles', () => {
