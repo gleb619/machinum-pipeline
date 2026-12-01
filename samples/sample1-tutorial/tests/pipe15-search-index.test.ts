@@ -29,7 +29,7 @@ const roots: string[] = []
 const backends: BackendHandle[] = []
 
 beforeAll(() => {
-  runScript('prepare-input.ts')
+  runScript('src/prepare-input.ts')
 })
 
 afterEach(async () => {

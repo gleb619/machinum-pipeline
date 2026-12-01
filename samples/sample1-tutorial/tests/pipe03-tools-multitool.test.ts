@@ -15,7 +15,7 @@ async function mdFiles(dir: string): Promise<string[]> {
 
 beforeAll(async () => {
   await clean(VERIFIED, SUBFLOW, PACKAGED, join(SAMPLE_DIR, '.mt'))
-  runScript('prepare-input.ts')
+  runScript('src/prepare-input.ts')
 })
 
 afterEach(({ task }) => {

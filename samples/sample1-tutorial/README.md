@@ -27,7 +27,7 @@ line-by-line translation, the LLM tool gallery, the secret-backend demo, and the
 Numbering has a deliberate gap: there is no `pipe11` (the git-persist demo was dropped; git history keeps it).
 
 Everything runs offline: the default LLM backend is `mock`. The lorem-ipsum fixtures are generated
-by `prepare-input.ts` into `input/`; the HTTP pipe and the gallery read the real `books/book1`
+by `src/prepare-input.ts` into `input/`; the HTTP pipe and the gallery read the real `books/book1`
 chapters in place (`chapter://../../books/book1`), only the typo-fix input is a generated copy.
 
 ## Filter example
@@ -71,9 +71,10 @@ samples/sample1-tutorial/
 ├── waypoints/my-target.ts          # sample-owned URI scheme
 ├── input/                          # generated lorem-ipsum + typo chapter (gitignored) + committed glossary
 ├── chapters/                       # pipe output (gitignored)
-├── prepare-input.ts                # writes input/
-├── markdown-stats-cli.ts           # `runToolCli` bin (UC011)
-├── simulate-book1.ts               # client of pipe02's HTTP source
+├── src/prepare-input.ts            # writes input/
+├── src/run-all.ts                  # runs every runner:NN
+├── src/markdown-stats-cli.ts       # `runToolCli` bin (UC011)
+├── src/simulate-book1.ts           # client of pipe02's HTTP source
 └── tests/                          # one test file per pipe
 ```
 

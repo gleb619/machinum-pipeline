@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { writeFixtures } from './lib/fixtures.js'
+import { writeFixtures } from '../lib/fixtures.js'
 
 /**
  * Writes the lorem-ipsum fixtures of the tutorial sample.
@@ -7,10 +7,10 @@ import { writeFixtures } from './lib/fixtures.js'
  *   pnpm run prepare-input          # write the missing fixtures, keep the existing ones
  *   pnpm run prepare-input:force    # regenerate every fixture (deterministic)
  *
- * The real book data (`books/book1`) is read directly by `simulate-book1.ts`, so it never
+ * The real book data (`books/book1`) is read directly by `src/simulate-book1.ts`, so it never
  * needs a fixture here.
  */
-const ROOT = join(import.meta.dirname)
+const ROOT = join(import.meta.dirname, '..')
 const FORCE = process.argv.includes('--force')
 
 async function main(): Promise<void> {

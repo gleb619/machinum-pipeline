@@ -13,7 +13,7 @@ let hasFailure = false
 
 beforeAll(async () => {
   await clean(OUTPUT, TYPED, DOMAIN, join(SAMPLE_DIR, '.mt'))
-  runScript('prepare-input.ts')
+  runScript('src/prepare-input.ts')
 })
 
 afterEach(({ task }) => {

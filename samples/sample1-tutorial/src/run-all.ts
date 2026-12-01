@@ -11,7 +11,7 @@ import { join } from 'node:path'
  * skipped: 02 waits for its HTTP client (`pnpm run simulate`), 06 waits for latch files and a
  * Ctrl-C (`mt resume`).
  */
-const SAMPLE_DIR = import.meta.dirname
+const SAMPLE_DIR = join(import.meta.dirname, '..')
 const SKIP = new Set(['runner:02', 'runner:06'])
 
 function run(name: string): Promise<{ name: string; code: number | null; output: string }> {

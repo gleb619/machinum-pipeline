@@ -9,7 +9,7 @@ import { join } from 'node:path'
  *   pnpm run simulate
  */
 const BASE_URL = process.env.MT_HTTP_URL ?? 'http://localhost:9877'
-const BOOK_DIR = join(import.meta.dirname, '..', '..', 'books', 'book1')
+const BOOK_DIR = join(import.meta.dirname, '..', '..', '..', 'books', 'book1')
 const FILES = ['chapter-1.en.md', 'chapter-2.en.md', 'chapter-3.en.md']
 
 function titleOf(markdown: string): string {

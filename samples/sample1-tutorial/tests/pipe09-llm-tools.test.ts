@@ -36,7 +36,7 @@ async function cleanup(): Promise<void> {
 
 beforeAll(async () => {
   await cleanup()
-  runScript('prepare-input.ts', [], CHILD_TIMEOUT_MS)
+  runScript('src/prepare-input.ts', [], CHILD_TIMEOUT_MS)
   // The module's default export is a `defineProcess` over every gallery pipeline, so one `mt run`
   // produces all twelve reports. Spawning the binary once per case paid the tsx + `@mt/*` cold
   // start twelve times (~2.3s idle, ~7.5s at load average 27 and far worse on a busy box), which

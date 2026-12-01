@@ -68,7 +68,7 @@ async function cleanup(): Promise<void> {
 
 beforeAll(async () => {
   await cleanup()
-  runScript('prepare-input.ts')
+  runScript('src/prepare-input.ts')
   await writeJsonl(LADDER_JSONL, LADDER_RECORDS)
 })
 

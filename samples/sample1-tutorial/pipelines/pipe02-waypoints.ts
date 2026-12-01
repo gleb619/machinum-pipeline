@@ -11,7 +11,7 @@ import '../waypoints/my-target.js'
  *
  *  1. A SOURCE THAT LISTENS. `hs://` starts an HTTP server and turns every POST body into an
  *     envelope. `?count=3` stops the source after three envelopes, so a run is bounded.
- *     `simulate-book1.ts` is the client that posts the chapters of `books/book1`.
+ *     `src/simulate-book1.ts` is the client that posts the chapters of `books/book1`.
  *
  *  2. URI ALIASES. `mt.json` → `"uris"` maps a short name to a full URI; a pipeline addresses it
  *     as `@name`. Here `@en` is `md://./chapters/en` and `@ru` is the sample-owned

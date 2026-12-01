@@ -80,7 +80,7 @@ describe('pipe02 waypoints (HTTP source, aliases, custom scheme)', () => {
     await waitForHealth().catch((error: unknown) => {
       throw new Error(`${error instanceof Error ? error.message : String(error)}\n${childLog}`)
     })
-    execFileSync(TSX_BIN, ['simulate-book1.ts'], {
+    execFileSync(TSX_BIN, ['src/simulate-book1.ts'], {
       cwd: SAMPLE_DIR,
       stdio: 'pipe',
       env: BASE_ENV,

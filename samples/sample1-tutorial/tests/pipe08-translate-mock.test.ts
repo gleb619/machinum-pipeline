@@ -99,7 +99,7 @@ const strip = (text: string) => text.replace(/<term id="[^"]*">([\s\S]*?)<\/term
 
 beforeAll(async () => {
   await cleanup()
-  runScript('prepare-input.ts')
+  runScript('src/prepare-input.ts')
   await mkdir(TAGGED_DIR, { recursive: true })
   await mkdir(SCHEMA_DIR, { recursive: true })
   for (const [name, text] of Object.entries(FIXTURE)) {
