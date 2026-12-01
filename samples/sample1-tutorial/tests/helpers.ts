@@ -62,13 +62,13 @@ export async function privateProject(name: string, uris: Record<string, string>)
   return root
 }
 
-export function runScript(script: string, args: string[] = []): string {
+export function runScript(script: string, args: string[] = [], timeout = 30_000): string {
   return execFileSync(TSX_BIN, [script, ...args], {
     cwd: SAMPLE_DIR,
     encoding: 'utf-8',
     stdio: 'pipe',
     env: BASE_ENV,
-    timeout: 30_000,
+    timeout,
   })
 }
 
