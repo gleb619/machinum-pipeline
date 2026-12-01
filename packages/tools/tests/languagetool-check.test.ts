@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getVariable, itemOf } from '@mt/core'
+import { getVariable, itemOf, toExchange } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type LanguageToolCheckResponse, LanguageToolError } from '../src/core/languagetool.js'
@@ -22,8 +22,9 @@ function stubFetch(handler: (call: FetchCall, index: number) => Response | Promi
   return { fetchImpl, calls }
 }
 
+/** Test envelope: the payload travels as the `item` variable (no `Exchange.item` field). */
 function exchange(item: unknown, extra: Record<string, unknown> = {}) {
-  return { id: 'ex-test', variables: [], item, meta: {}, ...extra }
+  return toExchange<unknown>({ id: 'ex-test', item, meta: {}, ...extra })
 }
 
 function ctxFor(root: string): ToolContext {

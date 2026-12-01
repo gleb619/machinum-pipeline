@@ -134,7 +134,7 @@ Extend/override via mt.json `context.limits` or `MT_CONTEXT_LIMITS` (`{"glob": t
 ### Gates and swapping a slot
 
 `createLlmGate(opts)` = `defineComposableTool` with slots `prepare -> fit -> call -> parse -> emit` (state travels as
-`GateState` in `env.item`). `opts.args` declares the gate's Exchange args (`mt tools call <name> --info`); the
+`GateState` in `itemOf(env)`). `opts.args` declares the gate's Exchange args (`mt tools call <name> --info`); the
 declaration survives `.with()`. Reliability: JSON mode (`responseFormat: 'json'`) parses with bounded corrective retries
 (`jsonRetries`, default 2), `shrinkOnContextError` re-fits via the `fit` slot and retries on `LlmContextLengthError`,
 usage/cost land in `llmUsage` variable. `check(content, input)` validates raw content (throw = reject): bounded

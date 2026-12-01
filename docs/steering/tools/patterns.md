@@ -12,8 +12,8 @@ export const myTool = defineTool<Input, Output>({
   version: '1.0.0',
   description: 'Tool purpose in Markdown.',
   async invoke(env, ctx) {
-    // transform env.item
-    return { ...env, item: result }
+    // transform itemOf(env); withItem pushes the payload and keeps the previous one as oldItemOf
+    return withItem(env, result)
   },
 })
 ```
@@ -105,7 +105,7 @@ failure is attributed to the check that produced it:
 const report = await runToolStages<Seed, Report>(
   { ctx, toolName: 'chapter-validator', exchangeId: env.id },
   'chapter-validator',
-  env.item,
+  itemOf(env),
   ...structureStages,
 )
 ```

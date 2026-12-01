@@ -328,7 +328,10 @@ class FilterBuilderImpl implements FilterBuilder {
  *
  * ```ts
  * defineFilter('odd')
- *   .when((ex) => typeof ex.item === 'number' && ex.item % 2 === 1)
+ *   .when((ex) => {
+ *     const n = itemOf(ex)
+ *     return typeof n === 'number' && n % 2 === 1
+ *   })
  *   .describe('Keeps odd numbers')
  *   .appliesTo('number')
  *   .register()

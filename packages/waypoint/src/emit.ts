@@ -64,7 +64,7 @@ export function emitPayload<T>(env: Exchange<T>, mode: EmitPayload): unknown {
  *
  * Payload selection — `?payload=item|items|envelope|meta` (default `item`):
  *
- * - `item` — `exchange.item` (the default; smallest useful payload)
+ * - `item` — `itemOf(exchange)` (the default; smallest useful payload)
  * - `items` — `exchange.items` (batch subflow output)
  * - `meta` — `exchange.meta`
  * - `envelope` — `{ id, item, items?, meta, variables }`

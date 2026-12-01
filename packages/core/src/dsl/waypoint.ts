@@ -19,7 +19,7 @@ import { registry } from '../uri.js'
  * @example
  * // Keep only chapters matching a predicate, wrap any jsonl:// input
  * const filtered = defineWaypoint<Chapter>('jsonl://./chapters.jsonl', {
- *   filter: (env) => env.item.title.startsWith('Part 1:'),
+ *   filter: (env) => itemOf<Chapter>(env).title.startsWith('Part 1:'),
  * })
  */
 export function defineWaypoint<T>(

@@ -217,7 +217,7 @@ describe('runner crash resume (UC015/UC016)', () => {
       const values = content
         .split('\n')
         .filter(Boolean)
-        .map((line) => (JSON.parse(line) as { item: { value: number } }).item.value)
+        .map((line) => (itemOf(JSON.parse(line) as Envelope<unknown>) as { value: number }).value)
       expect(values).toEqual(items)
     } finally {
       await rm(dir, { recursive: true, force: true })

@@ -130,6 +130,21 @@ describe('filter://chapter-longer-than-avg', () => {
     expect(kept).toEqual(['ex-1'])
   })
 
+  it('reads a member Exchange payload from the item variable', async () => {
+    // No `Exchange.item` field since T183: a member envelope carries its text in the `item`
+    // variable, so the loose `{ item }` read alone would measure nothing here.
+    const nested = (index: number, length: number): Exchange<unknown> =>
+      toExchange<unknown>({
+        id: `ex-${index}`,
+        item: toExchange<unknown>({ id: `m-${index}`, item: chapter(length) }),
+      })
+    const { kept } = await filterStream('filter://chapter-longer-than-avg', [
+      nested(0, 10),
+      nested(1, 50),
+    ])
+    expect(kept).toEqual(['ex-1'])
+  })
+
   it('contributes every member of a batch package to the average', async () => {
     const pkg = toExchange<unknown>({
       id: 'batch-1',

@@ -65,7 +65,7 @@ LanguageTool HTTP client for a self-hosted server (loopback only: `MT_LT_URL`, d
   `languagetoolServer` variable. A docker or readiness failure returns `ok: false` with an
   actionable message instead of a silent success.
 - `languagetoolCheckTool(options?)` / `languagetoolCheck` (TL281, category `validator`) —
-  report-only grammar/style check: reads `env.item` / `env.items` (string or `{ text }`), chunks,
+  report-only grammar/style check: reads `itemOf(env)` / `env.items` (string or `{ text }`), chunks,
   one `/v2/check` call per chunk (bounded by `MT_LT_CONCURRENCY`), normalizes + dedupes. Returns the
   report `{ source: 'languagetool', checker, summary: { chunks, issues, durationMs, byCategory },
   issues }` and records the `languagetoolIssues` variable. `reportPath` writes the JSON atomically.

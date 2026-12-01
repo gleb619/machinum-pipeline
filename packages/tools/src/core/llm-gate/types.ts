@@ -39,7 +39,7 @@ export interface GateInput {
 }
 
 /**
- * Value that travels between gate slots in `env.item` (or `env.items` for batches).
+ * Value that travels between gate slots in `itemOf(env)` (or `env.items` for batches).
  * Custom slots can read/replace any field; keep `request` and `response` coherent.
  */
 export interface GateState<In = unknown> {

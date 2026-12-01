@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (secrets/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.56.0 | 2026-11-30 -->
+<!-- skill-version: 1.56.1 | 2026-12-01 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters, translation-reply), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 
@@ -87,7 +87,7 @@ export default definePipeline({ id: 'translate', retry: { max: 3, backoffMs: 100
   .subflow('batch://members', memberPipe)    // per-member child: source + return injected
   .subflow(otherPipeline)                    // inline nested pipeline, same Runner
   .subflow('filter://no-repetition?min=8')   // named filter: keep/drop pass, no child pipeline
-  .filter((ex) => typeof ex.item === 'string') // inline predicate filter step (same engine node)
+  .filter((ex) => typeof itemOf(ex) === 'string') // inline predicate filter step (same engine node)
   .fork(branchA, branchB, branchC)           // parallel: branches per envelope, deterministic merge
   .forkSync(childPipeline)                   // sequential: child Runner per envelope
   .to('md://./out')                          // Target

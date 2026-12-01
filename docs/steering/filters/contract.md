@@ -35,20 +35,20 @@ type FilterPredicate = (
 `@mt/core` owns two fluent builders and one process-wide registry instance (`filters`):
 
 ```ts
-import { defineFilter, defineFilterAlias, filters, listFilters, listFilterAliases,
+import { defineFilter, defineFilterAlias, filters, itemOf, listFilters, listFilterAliases,
          resolveFilter, tryResolveFilter, parseFilterUri, resetFilterRegistry } from '@mt/core'
 
 const odd = defineFilter('odd')
   .describe('Keeps odd integers')               // optional catalogue text
   .appliesTo('number')                          // optional advisory metadata
-  .when((ex) => Number.isInteger(ex.item) && (ex.item as number) % 2 !== 0)
+  .when((ex) => { const n = itemOf(ex); return Number.isInteger(n) && n % 2 !== 0 })
   .register()
 
 const atLeast = defineFilter('at-least')
   .params([{ name: 'n', in: 'path', type: 'number', required: true }])
   .prepare(async (input, params, ctx) => {      // stateful: one pre-pass, then the predicate
     ctx.run.logger.debug(`at-least/${params.n}`)
-    return (ex) => (ex.item as number) >= (params.n as number)
+    return (ex) => (itemOf(ex) as number) >= (params.n as number)
   })
   .register()
 

@@ -284,11 +284,11 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
    * form narrows the builder's item type:
    *
    * @example
-   * .filter((ex) => typeof ex.item === 'number' && ex.item % 2 === 1)
+   * .filter((ex) => typeof itemOf(ex) === 'number' && (itemOf(ex) as number) % 2 === 1)
    *
    * @example
    * // Narrows the builder from Exchange<unknown> to Exchange<number>
-   * .filter((ex): ex is Exchange<number> => typeof ex.item === 'number')
+   * .filter((ex): ex is Exchange<number> => typeof itemOf(ex) === 'number')
    */
   filter<T extends I>(
     predicate: (ex: Readonly<Exchange<I>>, ctx: FilterContext) => ex is Exchange<T>,
@@ -411,7 +411,7 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
    *
    * @example
    * .subflow('batch://?size=5', definePipeline({ id: 'translate-titles' })
-   *   .use(extractTitles)     // env.item = unknown[], env.items = the same array
+   *   .use(extractTitles)     // itemOf(env) = unknown[], env.items = the same array
    *   .use(translateTitles)   // one call for the whole package
    *   .use(applyTitles))      // returns the patched package
    */

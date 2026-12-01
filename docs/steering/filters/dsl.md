@@ -11,7 +11,7 @@ definePipeline()
   .from('fs-in://book/chapters.json')
   .subflow('filter://odd')                       // named filter: the canonical form
   .subflow('filter://no-repetition?min=8')       // batch packages are judged per member
-  .filter((ex) => typeof ex.item === 'string')   // inline predicate, registry-free
+  .filter((ex) => typeof itemOf(ex) === 'string') // inline predicate, registry-free
   .filter<Chapter>((ex): ex is Exchange<Chapter> => isChapter(ex)) // type-guard narrowing
   .to('fs-out://out')
 

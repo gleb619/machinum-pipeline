@@ -6,7 +6,7 @@
 
 ### `heuristic-summary.ts` / `glossary-extractor.ts` / `term-tagger.ts`
 
-Analysis tools, all accept a single `env.item` or a batched `env.items` corpus. The glossary extractor is
+Analysis tools, all accept a single `itemOf(env)` or a batched `env.items` corpus. The glossary extractor is
 offline by default and uses an LLM backend when one is given.
 
 - `heuristicSummaryTool` / `createHeuristicSummaryTool({ sentences })` — extractive summary (lead sentence +
@@ -57,7 +57,7 @@ offline by default and uses an LLM backend when one is given.
 
 ### `stat-freq.ts`
 
-Offline (no LLM) statistical frequency analyzer (T147). Accepts `env.item` (string) or a batched
+Offline (no LLM) statistical frequency analyzer (T147). Accepts `itemOf(env)` (string) or a batched
 `env.items` corpus; the envelope (and its cardinality) is returned untouched.
 
 - `statFreq` / `defineStatFreq(options)` / `createStatFreq(options)` — options `{ stopwords?, minWordLen?,

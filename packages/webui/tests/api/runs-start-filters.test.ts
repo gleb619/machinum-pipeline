@@ -55,7 +55,9 @@ describe('POST /api/runs/start binds mt.json filters', () => {
     await mkdir(join(dir, 'filters'), { recursive: true })
     await writeFile(
       join(dir, 'filters', 'only-long.mjs'),
-      "export default (ex) => typeof ex.item === 'string' && ex.item.length >= 3\n",
+      `import { itemOf } from '@mt/core'
+export default (ex) => { const text = itemOf(ex); return typeof text === 'string' && text.length >= 3 }
+`,
     )
     handle = await startBackend({ port: 0, host: '127.0.0.1', router: false, projectRoot: dir })
   })

@@ -205,7 +205,8 @@ describe('item variable', () => {
       'new',
       'a',
     ])
-    expect(toExchange({ ...ex, item: 'a' })).toBe(ex)
+    // Same payload: not an edit, so no push and nothing added to the exchange.
+    expect(toExchange({ ...ex, item: 'a' })).toEqual(ex)
   })
 
   it('toExchange builds the item variable for { item, meta } literals', () => {

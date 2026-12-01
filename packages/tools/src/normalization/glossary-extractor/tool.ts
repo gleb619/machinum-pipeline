@@ -73,7 +73,7 @@ export interface GlossaryExtractorToolOptions extends GlossaryExtractOptions, Ch
 }
 
 /**
- * Tool: builds/updates the glossary from `env.items` (batched corpus) or `env.item`.
+ * Tool: builds/updates the glossary from `env.items` (batched corpus) or `itemOf(env)`.
  * Item untouched; result in `meta.glossary` (+ `meta.glossaryJson`, `meta.glossaryGraph`,
  * `meta.glossaryGraphJson`, `meta.chapterNums`).
  *

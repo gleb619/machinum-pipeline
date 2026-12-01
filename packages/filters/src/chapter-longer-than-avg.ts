@@ -6,20 +6,24 @@ import {
   thresholdOf,
 } from '@mt/common'
 import type { Exchange, FilterParams, FilterPredicate } from '@mt/core'
-import { itemOf } from '@mt/core'
+import { itemOf, itemsOf } from '@mt/core'
 import { defineBuiltinFilter, numberParam } from './builtin.js'
 import type { BuiltinFilterDefinition } from './builtin.js'
 
 /**
  * Chapter text of one stream member. Chapter items are plain markdown strings; the
- * envelope-shaped member form is tolerated so a batch package of chapter envelopes works too.
- * Anything else has no measurable length and is dropped (`undefined`).
+ * envelope-shaped member form is tolerated so a batch package of chapter envelopes works too,
+ * whether the member is a loose `{ item }` literal or a real Exchange (payload carried by the
+ * `item` variable - there is no `Exchange.item` field). Anything else has no measurable length
+ * and is dropped (`undefined`).
  */
 function chapterTextOf(member: unknown): string | undefined {
   if (typeof member === 'string') return member
   if (typeof member === 'object' && member !== null) {
-    const item = (member as { item?: unknown }).item
-    if (typeof item === 'string') return item
+    const loose = (member as { item?: unknown }).item
+    if (typeof loose === 'string') return loose
+    const variable = itemOf(member as Exchange<unknown>)
+    if (typeof variable === 'string') return variable
   }
   return undefined
 }
@@ -32,10 +36,10 @@ function memberLength(member: unknown): number | undefined {
 
 /**
  * Length of one envelope's payload. A package contributes each of its `items[]` members;
- * a plain envelope contributes its `item`. Non-text payloads contribute nothing.
+ * a plain envelope contributes `itemOf(env)`. Non-text payloads contribute nothing.
  */
 function lengthsOf(env: Readonly<Exchange<unknown>>): number[] {
-  const members = env.items ?? [itemOf(env)]
+  const members = itemsOf(env)
   const lengths: number[] = []
   for (const member of members) {
     const length = memberLength(member)
