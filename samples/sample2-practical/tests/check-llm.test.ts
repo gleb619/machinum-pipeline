@@ -26,7 +26,14 @@ describe('check-llm', () => {
           ...BASE_ENV,
           MT_LLM_TOOL: 'mock',
           MT_CANDIDATES_JSON: JSON.stringify({
-            translate: [{ tool: 'ollama', model: 'machinum:4b', baseUrl: 'http://127.0.0.1:9/v1' }],
+            translate: [
+              {
+                tool: 'ollama',
+                model: 'machinum:4b',
+                baseUrl: 'http://127.0.0.1:9/v1',
+                use: 'vault://ollama-loop',
+              },
+            ],
           }),
         },
         timeout: 30_000,

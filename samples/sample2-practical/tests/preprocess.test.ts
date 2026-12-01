@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   type PreprocessReport,
@@ -20,7 +19,7 @@ import {
   inferRuGrammar,
 } from '@mt/tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { CHAPTERS, NORMALIZED_DIR, SAMPLE_DIR, clean, run } from './helpers.js'
+import { CHAPTERS, KEYLESS_VAULT, NORMALIZED_DIR, SAMPLE_DIR, clean, run } from './helpers.js'
 
 const SCHEMA_DIR = join(CHAPTERS, 'schema')
 const QUALITY_FILE = join(SCHEMA_DIR, 'quality.json')
@@ -40,28 +39,6 @@ const FORCED_ENV = { MT_FORCE_BRANCH: 'preprocess' }
 const TEXT = '# Chapter 1: Test\n\nHe recieved the letter.\nShe waited outside.\n'
 
 let hasFailure = false
-let vaultDir = ''
-let vaultFile = ''
-
-/**
- * A keyless vault carrying the `openrouter-loop` entry an operator's gitignored `mt.local.json`
- * may reference in `settings.llm.use`. The mocked preprocess gate still runs its `prepare`
- * slot, which expands that ref against the run vault before the scripted `call` answers; a
- * keyless entry resolves offline and the mock never issues a request.
- */
-async function writeKeylessVault(): Promise<void> {
-  vaultDir = await mkdtemp(join(tmpdir(), 'mt-preprocess-vault-'))
-  vaultFile = join(vaultDir, 'vault.json')
-  await writeFile(
-    vaultFile,
-    `${JSON.stringify({
-      version: 1,
-      entries: {
-        'openrouter-loop': { provider: 'openrouter', baseUrl: 'http://127.0.0.1:1/v1' },
-      },
-    })}\n`,
-  )
-}
 
 function parse(text: string): PreprocessReport {
   return JSON.parse(text) as PreprocessReport
@@ -87,7 +64,6 @@ async function cleanAll(): Promise<void> {
 }
 
 beforeAll(async () => {
-  await writeKeylessVault()
   await cleanAll()
   run('01-normalization.ts', { pipeline: 'stats', timeout: 120_000 })
   run('01-normalization.ts', { pipeline: 'split', timeout: 120_000 })
@@ -99,7 +75,6 @@ afterEach(({ task }) => {
 })
 
 afterAll(async () => {
-  if (vaultDir) await rm(vaultDir, { recursive: true, force: true })
   if (!hasFailure) await cleanAll()
 })
 
@@ -145,7 +120,7 @@ describe('fixate-clean pass on a translate verdict', () => {
 describe('forced preprocess on a clean book', () => {
   it('writes every chapter with the source line count and digit multiset', async () => {
     await clean(CLEAN_DIR, REPORT_FILE)
-    const env = { ...FORCED_ENV, MT_VAULT: vaultFile }
+    const env = { ...FORCED_ENV, MT_VAULT: KEYLESS_VAULT }
     run('03-preparation.ts', { pipeline: 'preprocess', env, timeout: 120_000 })
 
     const files = (await readdir(CLEAN_DIR)).filter((file) => file.endsWith('.md')).sort()
@@ -172,7 +147,7 @@ describe('forced preprocess on a clean book', () => {
 
   it('reruns the report byte-identically', async () => {
     await clean(CLEAN_DIR, REPORT_FILE)
-    const env = { ...FORCED_ENV, MT_VAULT: vaultFile }
+    const env = { ...FORCED_ENV, MT_VAULT: KEYLESS_VAULT }
     run('03-preparation.ts', { pipeline: 'preprocess', env, timeout: 120_000 })
     const first = await readFile(REPORT_FILE, 'utf-8')
     run('03-preparation.ts', { pipeline: 'preprocess', env, timeout: 120_000 })

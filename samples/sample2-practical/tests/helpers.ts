@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
 import { lstat, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
@@ -8,16 +9,37 @@ export const MT_BIN = join(SAMPLE_DIR, 'node_modules', '.bin', 'mt')
 export const TSX_BIN = join(SAMPLE_DIR, 'node_modules', '.bin', 'tsx')
 export const CHAPTERS = join(SAMPLE_DIR, 'chapters')
 
+/**
+ * Keyless vault shared by every spawned run. The operator's gitignored `mt.local.json` may set
+ * `settings.llm.use` to `vault://openrouter-loop/<model>`; that ref is expanded against the run
+ * vault even when the mock answers. A keyless entry resolves offline (no plaintext key), so the
+ * suite never depends on the operator's own vault. `ollama-loop` lets the candidate probe test
+ * override that setting with a matching provider instead of tripping the provider-pin check.
+ */
+export const KEYLESS_VAULT = join(tmpdir(), `mt-test-vault-${process.pid}.json`)
+
+writeFileSync(
+  KEYLESS_VAULT,
+  `${JSON.stringify({
+    version: 1,
+    entries: {
+      'openrouter-loop': { provider: 'openrouter', baseUrl: 'http://127.0.0.1:1/v1' },
+      'ollama-loop': { provider: 'ollama', baseUrl: 'http://127.0.0.1:1/v1' },
+    },
+  })}\n`,
+  'utf-8',
+)
+
 export const BASE_ENV = {
   ...process.env,
   NODE_OPTIONS: '--import tsx',
   // Every test runs offline against the process mock: the operator's mt.local.json may name a
   // real backend, which must never be resolved from a test run.
   MT_LLM_TOOL: 'mock',
-  // Point every spawned run at a vault that does not exist, so a plaintext-key vault in the
-  // operator's home/project never fails the run eagerly (a test that needs an entry passes its
-  // own MT_VAULT).
-  MT_VAULT: join(tmpdir(), `mt-test-vault-${process.pid}.json`),
+  // Point every spawned run at the shared keyless vault above, so a `vault://` ref in the
+  // operator's mt.local.json resolves offline and a plaintext-key vault in the operator's
+  // home/project is never read (a test that needs another entry passes its own MT_VAULT).
+  MT_VAULT: KEYLESS_VAULT,
 }
 
 export interface RunOptions {
