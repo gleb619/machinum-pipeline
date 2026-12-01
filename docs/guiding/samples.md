@@ -36,7 +36,6 @@ Adding a new sample: see [adding-a-sample.md](adding-a-sample.md).
 |---|---|---|---|
 | Normalization | `pipelines/01-normalization.ts` | `stats` → `split` → `quality` | `schema/stats.json`, `chapters/normalized/` with `quality:` frontmatter |
 | Preparation | `pipelines/03-preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossary-index` → `quality` → `seed-prepared` → `preprocess` → `fixate` | summaries, entities, vocabulary, glossary, index, quality verdict (+ `per1kTypos` frontmatter append), `chapters/prepared/` working copy (seed → repairs → fixated chunks) |
-(feat(sample2): move CPU quality signals into phase 01 (S2))
 | Translation | `pipelines/04-translation.ts` | `translate-chunks` → `translate-titles` → `assemble` | `chapters/ru/`, `chapters/book/` |
 
 Each phase file exports every stage as a named pipeline (`--pipeline <export>`), so one stage can
@@ -59,7 +58,6 @@ part of the contract (`split` and phase 01's `quality` read `schema/stats.json`;
 | `03-preparation.ts#seedPrepared` | byte-identical copy of `@normalized` into `chapters/prepared/chapter<N>.md` through the pruning `@prepared-out` alias | CPU |
 | `03-preparation.ts#preprocess` | repaired chapters written back into `@prepared` (copy-on-write) + `chapters/schema/preprocess-report.json` | LLM (only on the `preprocess` branch; a `translate` verdict makes it a no-op) |
 | `03-preparation.ts#fixate` | budget-sized `---` chunk boundaries written into every prepared chapter in one pass over `@prepared` | CPU |
-(feat(sample2): move CPU quality signals into phase 01 (S2))
 | `04-translation.ts#translateChunks` | `chapters/ru/chapter<N>.md` (fixated parts assembled per chapter) | LLM (block mode) |
 | `04-translation.ts#translateTitles` | RU titles pasted into the ru chapter docs (heading; frontmatter `title:` when a block exists) | LLM |
 | `04-translation.ts#assemble` | `chapters/book/book.md` + `book.json` | CPU |

@@ -40,9 +40,9 @@ import { installSampleMock } from '../lib/mock-llm.js'
  * Each stage reads a literal `mt.json` alias: `@normalized` (the canonical renumbered md book
  * written by phase 01) or `@prepared` (this phase's working copy). No stage picks its source
  * from a side artefact: the translate/preprocess branch is data that `filter://gate/preprocess`
- * reads from `schema/quality.json` at run time. `@normalized` is read-only here: `seedPrepared`
- * copies it into `@prepared` and every write after that lands in the working copy
- * (copy-on-write).
+ * reads from `schema/quality.json` at run time. `@normalized` is only written by the `quality`
+ * stage (`per1kTypos` frontmatter append); `seedPrepared` copies it into `@prepared` and every
+ * later write lands in the working copy (copy-on-write).
  *
  * No backend is passed here: each LLM tool resolves the process backend at run time and the
  * process-level mock (or the picked real model) supplies the answers.

@@ -31,7 +31,6 @@ per stage.
 |---|---|---|
 | Normalization | `pipelines/01-normalization.ts` | `stats` → `split` → `quality` |
 | Preparation | `pipelines/03-preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossaryIndex` → `quality` → `seedPrepared` → `preprocess` → `fixate` |
-(feat(sample2): move CPU quality signals into phase 01 (S2))
 | Translation | `pipelines/04-translation.ts` | `translateChunks` → `translateTitles` → `assemble` |
 | Filtering (example) | `pipelines/02-filtering.ts` | `cleanup` → `seriesFilter` |
 
@@ -51,7 +50,6 @@ per stage.
 | `03-preparation.ts#seedPrepared` | copy `@normalized` byte-identically into `chapters/prepared/` (`@prepared`) through the pruning `@prepared-out` alias, so the working copy always holds the whole book |
 | `03-preparation.ts#preprocess` | conditional typo/proofread/gender pass that repairs the failed chapters in `@prepared` (copy-on-write; `@normalized` stays untouched) plus `schema/preprocess-report.json`; the whole stage is a `filter://gate/preprocess` no-op on a `translate` verdict |
 | `03-preparation.ts#fixate` | fixate every prepared chapter into budget-sized `---`-separated chunks (`translate.budget.*`) in one pass over `@prepared`; existing separators are reused |
-(feat(sample2): move CPU quality signals into phase 01 (S2))
 | `04-translation.ts#translateChunks` | read `@prepared-chunks` (one envelope per fixated `---` part), tag terms, load the context slots per chapter, one LLM call per line/block, parity lint, assemble parts → `chapters/ru/chapter<N>.md` |
 | `04-translation.ts#translateTitles` | one xml request per five titles → pasted into the ru chapter docs (heading; frontmatter `title:` when a block exists) — no `titles.json` |
 | `04-translation.ts#assemble` | numeric chapter sort → `bookCompiler` → `chapters/book/book.md` + `book.json` |
@@ -65,7 +63,8 @@ The body flow keeps its plan in the chapter markdown itself. `seedPrepared` firs
 there in place, and the single `fixate` pass splits every prepared chapter into budget-sized
 parts (`translate.budget.maxChars` − reserves in mt.json; `MT_TRANSLATE_BUDGET_*` env
 overrides), writing the body back with `---` separator lines. There is no JSONL sidecar and no
-second source of truth; `@normalized` is never modified. `translateChunks` reads
+second source of truth; apart from the quality frontmatter writes, `@normalized` is never
+modified. `translateChunks` reads
 `@prepared-chunks` (`chapter://./chapters/prepared?split=chunks`), so each envelope is one
 fixated part; it translates the parts and reassembles each chapter with a blank line between
 them. Translation never splits or preprocesses the book: run `runner:fixate-chunks` (seed +
@@ -100,7 +99,6 @@ offline `forbidden`/`structure`/`leaks`/`foreign`/`quotes`/`tokens` checks) and 
 `quality:` block in that chapter's frontmatter. It never checks spelling against names. Phase
 03's `quality` stage appends the proper-noun-aware `per1kTypos` value to the same block and
 derives `chapters/schema/quality.json` from those md fields; it no longer reads `stats.json`.
-(feat(sample2): move CPU quality signals into phase 01 (S2))
 
 ## Filtering example (`filter://`)
 
