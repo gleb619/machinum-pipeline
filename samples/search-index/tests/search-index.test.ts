@@ -14,6 +14,17 @@ interface SearchResponse {
   results: Array<{ id: string; title: string; source: { kind: string; ref: string } }>
 }
 
+/** The slice of `fetch`'s response this suite needs, typed locally so it does not depend
+ * on the DOM lib or on Node's undici globals being resolvable. */
+interface FetchResponse {
+  status: number
+  json(): Promise<unknown>
+}
+
+async function request(url: string): Promise<FetchResponse> {
+  return (await fetch(url)) as FetchResponse
+}
+
 const roots: string[] = []
 const backends: BackendHandle[] = []
 
@@ -90,24 +101,24 @@ describe('search-index sample', () => {
     buildIndex(root)
     const url = await backendFor(root)
 
-    const hit = (await (await fetch(`${url}/api/search?q=beginning`)).json()) as SearchResponse
+    const hit = (await (await request(`${url}/api/search?q=beginning`)).json()) as SearchResponse
     expect(hit.index).toMatchObject({ version: 1, docCount: 3 })
     expect(hit.results[0]?.id).toBe('chapter-1')
     expect(hit.results[0]?.source).toMatchObject({ kind: 'jsonl', ref: 'data/chapters.jsonl' })
     expect(hit.degraded).toBe(false)
 
-    const typo = (await (await fetch(`${url}/api/search?q=begining`)).json()) as SearchResponse
+    const typo = (await (await request(`${url}/api/search?q=begining`)).json()) as SearchResponse
     expect(typo.results.map((entry) => entry.id)).toContain('chapter-1')
   })
 
   it('serves recent documents for an empty query and 404 before the rebuild', async () => {
     const root = await project()
     const url = await backendFor(root)
-    expect((await fetch(`${url}/api/search?q=salt`)).status).toBe(404)
+    expect((await request(`${url}/api/search?q=salt`)).status).toBe(404)
 
     buildIndex(root)
     const recent = (await (
-      await fetch(`${url}/api/search?recent=1&limit=2`)
+      await request(`${url}/api/search?recent=1&limit=2`)
     ).json()) as SearchResponse
     expect(recent.results.map((entry) => entry.id)).toEqual(['chapter-3', 'chapter-2'])
   })
