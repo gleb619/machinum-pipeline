@@ -4,10 +4,10 @@ import {
   nextTick,
   onActivated,
   onBeforeUnmount,
+  onBeforeUpdate,
   onDeactivated,
   onMounted,
   ref,
-  watch,
 } from 'vue'
 import { TEXT, eventLevelColor } from '../lib/contract'
 import { type ListWindow, windowedList } from '../lib/list-window'
@@ -62,6 +62,7 @@ const searchEl = ref<HTMLInputElement | null>(null)
 const scrollTop = ref(0)
 
 let stream: ReturnType<typeof subscribeRunEvents> | null = null
+let activeRunId = ''
 let seq = 0
 /** Scroll position this component last set itself; the matching scroll event is not a user scroll. */
 let programmaticTop = -1
@@ -183,9 +184,19 @@ function onLine(raw: string, id: number | null): void {
   if (follow.value) void nextTick(scrollToBottom)
 }
 
+function reset(): void {
+  lines.value = []
+  seq = 0
+  expanded.value = null
+  follow.value = true
+}
+
 function open(): void {
   // KeepAlive fires `activated` right after `mounted`: one connection per visible tab, never two.
-  if (stream) return
+  if (stream && activeRunId === props.runId) return
+  if (activeRunId !== '' && activeRunId !== props.runId) reset()
+  if (stream) close()
+  activeRunId = props.runId
   streamError.value = null
   streamClosed.value = false
   stream = subscribeRunEvents(props.runId, {
@@ -224,17 +235,9 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
-watch(
-  () => props.runId,
-  () => {
-    lines.value = []
-    seq = 0
-    expanded.value = null
-    follow.value = true
-    close()
-    open()
-  },
-)
+onBeforeUpdate(() => {
+  if (props.runId !== activeRunId) open()
+})
 
 onMounted(open)
 

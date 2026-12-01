@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import type { RunStepTrace } from '../lib/chrome-api'
 import { TEXT } from '../lib/contract'
 import { prettyJson } from '../lib/run-detail'
@@ -24,10 +24,44 @@ const props = defineProps<{
 
 const PAGE_SIZE = 20
 
-// §10.10: collapsed until a step is selected — a step that is already selected on mount opens it.
-const open = ref(props.stepId !== null)
-const page = ref(0)
-const selected = ref<string | null>(null)
+// §10.10: collapsed until a step is selected — derived per stepId so switching steps resets without watch.
+const openState = ref<{ stepId: string | null; value: boolean }>({
+  stepId: props.stepId,
+  value: props.stepId !== null,
+})
+const pageState = ref<{ stepId: string | null; value: number }>({
+  stepId: props.stepId,
+  value: 0,
+})
+const selectedState = ref<{ stepId: string | null; value: string | null }>({
+  stepId: props.stepId,
+  value: null,
+})
+
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const open = computed<boolean>({
+  get: () => {
+    if (!props.stepId) return false
+    return openState.value.stepId === props.stepId ? openState.value.value : true
+  },
+  set: (value) => {
+    openState.value = { stepId: props.stepId, value }
+  },
+})
+
+const page = computed<number>({
+  get: () => (pageState.value.stepId === props.stepId ? pageState.value.value : 0),
+  set: (value) => {
+    pageState.value = { stepId: props.stepId, value }
+  },
+})
+
+const selected = computed<string | null>({
+  get: () => (selectedState.value.stepId === props.stepId ? selectedState.value.value : null),
+  set: (value) => {
+    selectedState.value = { stepId: props.stepId, value }
+  },
+})
 
 const entries = computed<RunItemEntry[]>(() => {
   const stepId = props.stepId
@@ -87,16 +121,6 @@ function label(entry: RunItemEntry): string {
 function stepPage(delta: number): void {
   page.value = Math.min(pageCount.value - 1, Math.max(0, page.value + delta))
 }
-
-watch(
-  () => props.stepId,
-  (stepId) => {
-    page.value = 0
-    selected.value = null
-    // §10.10: collapsed until a step is selected.
-    open.value = stepId !== null
-  },
-)
 </script>
 
 <template>
