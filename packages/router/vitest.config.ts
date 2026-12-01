@@ -1,7 +1,9 @@
 import { defineConfig } from 'vitest/config'
+import { resourceCaps } from '../../vitest.shared'
 
 export default defineConfig({
   test: {
+    ...resourceCaps,
     globals: true,
     // Never read the developer's real vault in tests; vault tests point MT_VAULT at a temp dir.
     // MT_ROUTER_TOKEN is part of the router config: a developer shell that exports it would turn

@@ -38,7 +38,7 @@ export function run(file: string, options: RunOptions = {}): string {
     encoding: 'utf-8',
     stdio: 'pipe',
     env: { ...BASE_ENV, ...options.env },
-    timeout: options.timeout ?? 30_000,
+    timeout: options.timeout ?? 60_000,
   })
 }
 

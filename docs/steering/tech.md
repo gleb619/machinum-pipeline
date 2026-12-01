@@ -61,6 +61,8 @@ Run `pnpm lint` to check, `pnpm format` to auto-fix.
   test type errors (guarded by `scripts/package-typecheck-scope.test.ts`; build configs still emit `src` only)
 - Vitest never watches: scripts call `vitest run`, configs pin `watch: false` + `bail: 1`
   (first failure stops the run). Guarded by `scripts/vitest-run-mode.test.ts` (part of `pnpm test`)
+- Every vitest config spreads `resourceCaps` (`vitest.shared.ts`): forks pool capped at `VITEST_MAX_WORKERS` (default 2);
+  heavy runs go through `scripts/heavy-run.sh` (`pnpm test:heavy`), see AGENTS.md "Concurrency & load"
 - Opt-in gates keep their own vitest config and stay out of `pnpm test`: `test:gpu` (real ollama) and
   `test:chrome` (real Chrome, `packages/chrome/tests-e2e/`). The chrome suite skips **loudly** — it
   prints every missing requirement (`MT_CHROME_PATH`, `playwright-core`, built `dist/`) instead of

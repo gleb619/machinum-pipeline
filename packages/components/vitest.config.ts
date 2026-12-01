@@ -1,5 +1,6 @@
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
+import { resourceCaps } from '../../vitest.shared'
 
 // Test environments: pure-logic suites run in `node` (default); suites that mount components
 // or touch DOM APIs (localStorage, document, navigator) run in `happy-dom`. jsdom is only
@@ -43,6 +44,7 @@ const jsdom = ['src/lib/notifications.test.ts', 'src/App.actions.test.ts']
 export default defineConfig({
   plugins: [vue()],
   test: {
+    ...resourceCaps,
     environment: 'node',
     environmentMatchGlobs: [
       ...jsdom.map((pattern) => [pattern, 'jsdom'] as const),

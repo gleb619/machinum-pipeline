@@ -1,7 +1,9 @@
 import { defineConfig } from 'vitest/config'
+import { resourceCaps } from '../../vitest.shared'
 
 export default defineConfig({
   test: {
+    ...resourceCaps,
     globals: true,
     // Never read the developer's real vault in tests; router tests point MT_HOME at a temp dir.
     // MT_SERVE_TOKEN: a token exported on the developer machine would 401 every /api/* call below;

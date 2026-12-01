@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config'
+import { resourceCaps } from '../../vitest.shared'
 
 /**
  * Chrome extension e2e (`tests-e2e`): a real Chrome with the unpacked extension, so it is
@@ -7,6 +8,7 @@ import { defineConfig } from 'vitest/config'
  */
 export default defineConfig({
   test: {
+    ...resourceCaps,
     include: ['tests-e2e/**/*.e2e.test.ts'],
     environment: 'node',
     testTimeout: 120_000,

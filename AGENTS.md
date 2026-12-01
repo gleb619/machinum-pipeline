@@ -62,6 +62,20 @@ pnpm filters [--json]                             # filter catalogue as a Markdo
 pnpm build:bin                                     # standalone `mt` binary (Bun --compile)
 ```
 
+## Concurrency & load
+
+The box is shared by several agents/loops; uncapped test runs saturate it (fork storms, timeouts, retries).
+
+- Run heavy work (tests, install, build) only via `scripts/heavy-run.sh` (shared 2-slot lock under `/tmp/heavy-tests`,
+  `nice`/`ionice`; nested calls run directly). Package scripts: `pnpm test:heavy` (full `pnpm test`),
+  `pnpm vitest:heavy <file>` (one file/project), `pnpm build:heavy`, `pnpm install:heavy`.
+  Loops/compose runners: pass `--test-cmd "pnpm test:heavy"` (or `pnpm vitest:heavy <paths>` for a slice).
+  Env: `HEAVY_SLOTS` (default 2), `HEAVY_LOCK_DIR`.
+- Every `vitest*.config.ts` spreads `resourceCaps` from `vitest.shared.ts`: `pool: 'forks'`, at most
+  `VITEST_MAX_WORKERS` forks (default 2). New configs must do the same. `pnpm test` runs turbo with `--concurrency=2`.
+- Prefer a narrow run (one file / one package) over the full suite; never run two full suites at once.
+- Worktrees: `pnpm install --offline --prefer-offline --frozen-lockfile` (shared pnpm store, hardlinks); never copy `node_modules`.
+
 ## Architecture map
 
 `@mt/core` (types, DSL, Runner) → `@mt/cli` (binary) + `@mt/webui`/`@mt/mcp`; `@mt/tools` (chapter tools);

@@ -1,7 +1,9 @@
 import { defineConfig } from 'vitest/config'
+import { resourceCaps } from '../../vitest.shared'
 
 export default defineConfig({
   test: {
+    ...resourceCaps,
     include: ['tests/**/*.test.ts'],
     environment: 'node',
     // Tests spawn real `mt run` subprocesses (helpers.run allows up to 120s); the vitest
