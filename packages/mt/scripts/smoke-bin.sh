@@ -179,20 +179,26 @@ set -e
 test "$ADDON_RC" -ne 0
 grep -q "Native addons are not supported by the \`mt\` binary" <<<"$ADDON_OUT"
 
-echo "10/17 token counter runs in the binary (tiktoken wasm -> gpt-tokenizer shim)"
+echo "10/17 token counter and compromise NER run in the binary (tiktoken shim + compromise)"
 mkdir -p jsonl-text
-printf '%s\n' '{"item":"Hello world, this is a test of the token counter."}' > jsonl-text/in.jsonl
+printf '%s\n' '{"item":"Maria met Pierre Curie in Paris. Hello world, this is a test of the token counter."}' > jsonl-text/in.jsonl
 cat > pipelines/tokens.ts <<'TS'
-import { definePipeline } from 'mt'
-import { tokenCounter } from 'mt/tools'
+import { writeFileSync } from 'node:fs'
+import { definePipeline, getVariable } from 'mt'
+import { createCompromiseNerBackend, createNamedEntityTool, tokenCounter } from 'mt/tools'
 import 'mt/waypoint'
 
 export default definePipeline()
   .from('jsonl://./jsonl-text/*.jsonl')
   .use(tokenCounter)
+  .use(createNamedEntityTool({ backends: [createCompromiseNerBackend()] }))
+  .tap(async (ex) => {
+    writeFileSync('ner.json', JSON.stringify(getVariable(ex, 'entities') ?? []))
+  })
 TS
 rm -rf .mt/runs
 run run ./pipelines/tokens.ts >/dev/null
+grep -q '"Pierre Curie"' ner.json
 
 # --- serve ---------------------------------------------------------------
 start_server() { # $1 = log file ; sets SERVER_PID and BASE
