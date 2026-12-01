@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process'
 import { createWriteStream, existsSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { annotate, useCase } from '@mt/core'
+import { annotate, atomicWriteFile, useCase } from '@mt/core'
 
 interface ServeOptions {
   port: number
@@ -66,7 +66,7 @@ async function detachServe(options: ServeOptions): Promise<void> {
     env: process.env,
   })
 
-  await writeFile(join(backendDir, 'pid'), String(child.pid ?? 0))
+  await atomicWriteFile(join(backendDir, 'pid'), String(child.pid ?? 0))
   child.unref()
 
   console.log(`Backend PID ${child.pid ?? 0}, logs at .mt/backend/server.log`)

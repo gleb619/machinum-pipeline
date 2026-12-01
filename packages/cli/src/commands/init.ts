@@ -1,7 +1,7 @@
-import { access } from 'node:fs/promises'
+import { access, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { MtConfig, Settings } from '@mt/core'
-import { DEFAULT_MT_CONFIG, Store, annotate, useCase } from '@mt/core'
+import { DEFAULT_MT_CONFIG, Store, annotate, atomicWriteFile, useCase } from '@mt/core'
 import { VAULT_IGNORE_PATTERNS, ensureIgnorePatterns } from '../utils/gitignore.js'
 import { ensureProjectMasterKey } from './master-key.js'
 import {
@@ -72,8 +72,7 @@ export async function initCommand(options: InitOptions = {}): Promise<void> {
   const store = new Store(join(projectRoot, '.mt'))
 
   // Create mt.json
-  const { writeFile: fsWriteFile, mkdir } = await import('node:fs/promises')
-  await fsWriteFile(configPath, `${JSON.stringify(config, null, 2)}\n`, 'utf-8')
+  await atomicWriteFile(configPath, `${JSON.stringify(config, null, 2)}\n`)
   console.log(`Created ${configPath}`)
 
   // Slot templates are written once; an existing edited file is skipped, even with --force
@@ -118,7 +117,7 @@ export default definePipeline({
   .from(source('jsonl://./input.jsonl'))
   .to(target('jsonl://./output.jsonl'))
 `
-    await fsWriteFile(samplePipelinePath, sampleContent, 'utf-8')
+    await atomicWriteFile(samplePipelinePath, sampleContent)
     console.log(`Created ${samplePipelinePath}`)
 
     console.log('\n\u2728 Project initialized with sample pipeline! Next steps:')

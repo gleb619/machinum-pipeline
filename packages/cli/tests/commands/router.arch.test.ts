@@ -35,7 +35,7 @@ describe('T086 - mt router CLI (architectural)', () => {
     const router = await source('src', 'commands', 'router.ts')
     expect(router).toMatch(/detached:\s*true/)
     expect(router).toMatch(/\$bunfs/)
-    expect(router).toMatch(/writeFile\(join\(routerDir, 'pid'\)/)
+    expect(router).toMatch(/atomicWriteFile\(join\(routerDir, 'pid'\)/)
     expect(router).toMatch(/server\.log/)
   })
 

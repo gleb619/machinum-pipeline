@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process'
 import { createWriteStream } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { annotate, loadGlobalContext, useCase } from '@mt/core'
+import { annotate, atomicWriteFile, loadGlobalContext, useCase } from '@mt/core'
 
 interface RouterOptions {
   port?: number
@@ -76,7 +76,7 @@ async function detachRouter(options: RouterOptions): Promise<void> {
     env: process.env,
   })
 
-  await writeFile(join(routerDir, 'pid'), String(child.pid ?? 0))
+  await atomicWriteFile(join(routerDir, 'pid'), String(child.pid ?? 0))
   child.unref()
 
   console.log(`Router PID ${child.pid ?? 0}, logs at .mt/router/server.log`)

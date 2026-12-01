@@ -71,7 +71,7 @@ describe('UC-26 - Background Serving CLI (architectural)', () => {
     const servePath = join(__dirname, '..', '..', 'src', 'commands', 'serve.ts')
     const source = await readFile(servePath, 'utf-8')
     expect(source).toMatch(/pid/)
-    expect(source).toMatch(/writeFile/)
+    expect(source).toMatch(/atomicWriteFile/)
   })
 
   it('serve.ts exports serveCommand', async () => {
