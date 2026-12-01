@@ -53,11 +53,13 @@ function buildIndex(root: string): string {
     cwd: root,
     encoding: 'utf-8',
     stdio: 'pipe',
-    // Empty MT_HOME: the run must not pick up a developer's `~/.mt/vault.json`.
+    // Hermetic home + vault: `MT_HOME` ignores `~/.mt/vault.json` and `MT_VAULT` ignores
+    // ancestor `<repo>/.mt/vault.json` (which may hold a legacy plaintext apiKey).
     env: {
       ...process.env,
       NODE_OPTIONS: '--import tsx',
       MT_HOME: join(root, '.mt-home'),
+      MT_VAULT: join(root, 'vault.absent.json'),
     },
     timeout: 60_000,
   })
