@@ -4,6 +4,9 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
+echo "== build =="
+pnpm --filter @mt/cli build
+
 echo "== typecheck =="
 pnpm --filter @mt/cli typecheck
 
