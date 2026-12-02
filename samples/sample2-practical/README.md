@@ -79,11 +79,11 @@ docs themselves; the `titles.json` of older runs is ignored and can be deleted.
 comes from `MT_BATCH_SIZE`, declared once on each default process (`100` here), so the stages
 need no `?size=` query.
 
-Phase 01 applies the junk filters (`filter://non-empty`, `filter://min-length`) inline in the
-`stats` and `split` streams. Preparation never writes back: `seedPrepared` copies `@normalized`
-into `@prepared` and every later repair stays there. `split` splits the chapters over the stats
-threshold and renumbers the full book 1..N
-into
+Phase 01 applies the junk filters (`filter://non-empty`, `filter://chapter-min-length`) inline
+in the `stats` and `split` streams. The length filter resolves its threshold from env, mt.json,
+or the core default before the first decision. Preparation never writes back: `seedPrepared` copies
+`@normalized` into `@prepared` and every later repair stays there. `split` splits the chapters over
+the stats threshold and renumbers the full book 1..N into
 `chapters/normalized/chapter<N>.md` (`@normalized`). The directory is always written — when
 nothing is oversized it is a renumbered identity copy — so later phases read one static
 alias instead of probing a side artefact.
@@ -94,10 +94,10 @@ itself is a `chapter://` alias, so every chapter stage reads the book through it
 other chapter-source aliases in `mt.json` are `@ru-chapters`, `@normalized` and `@prepared*`.
 
 `quality` closes phase 01: for every normalized chapter it drops any leading frontmatter,
-measures the CPU-only signals (`words`, `bodyChars`, `ratioToMean` from `stats.json`, and the
-offline `forbidden`/`structure`/`leaks`/`foreign`/`quotes`/`tokens` checks) and rewrites the
-`quality:` block in that chapter's frontmatter. It never checks spelling against names. Phase
-03's `quality` stage appends the proper-noun-aware `per1kTypos` value to the same block and
+measures the CPU-only signals (`words`, `bodyChars`, `ratioToMean` from the stats artefact under
+`@schema`, and the offline `forbidden`/`structure`/`leaks`/`foreign`/`quotes`/`tokens` checks) and
+rewrites the `quality:` block in that chapter's frontmatter. It never checks spelling against
+names. Phase 03's `quality` stage appends the proper-noun-aware `per1kTypos` value to the same block and
 derives `chapters/schema/quality.json` from those md fields; it no longer reads `stats.json`.
 
 ## Filtering example (`filter://`)
@@ -106,17 +106,18 @@ derives `chapters/schema/quality.json` from those md fields; it no longer reads 
 offline, no LLM calls. Split and renumbering moved to `01-normalization.ts`; this module keeps the
 filter demos only.
 
-- `cleanup` — `filter://non-empty` → `filter://min-length/<N>` → `.filter(cb)` → md. Empty,
+- `cleanup` — `filter://non-empty` → `filter://chapter-min-length` → `.filter(cb)` → md. Empty,
   whitespace-only and stub chapters are dropped as values (counted and logged, never an error),
   so a dirty book degrades instead of failing the run.
 - `seriesFilter` — the same cleanup, then `filter://series-filter` (the readable alias of
   `filter://chapter-longer-than-avg?factor=1.5`) → `chapters/filtered/series/`. The filter derives
   the 1.5x average from the cleaned stream itself, so it needs no stats artefact.
 
-The min-length threshold `N` resolves highest priority first: env `MT_MIN_CHAPTER_CHARS` →
-mt.json setting `filter.minChapterChars` → the core default `DEFAULT_MIN_CHAPTER_CHARS` (200).
-A non-numeric or non-positive value from env or settings fails the pipeline at load, like an
-invalid `MT_BATCH_SIZE`.
+`filter://chapter-min-length` resolves its threshold highest priority first: env
+`MT_MIN_CHAPTER_CHARS` → mt.json setting `filter.minChapterChars` → the core default
+`DEFAULT_MIN_CHAPTER_CHARS` (200). A blank env or setting falls through. A present non-numeric,
+non-integer or non-positive value fails in `prepare`, before the first decision. The sample has no
+local threshold helper.
 
 The builtins come from `@mt/filters`, imported at the top of the module: importing the package
 registers every `filter://` name process-wide. The `mt` CLI and umbrella register them too; the

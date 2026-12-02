@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
-import { DEFAULT_MIN_CHAPTER_CHARS, type Settings, readMtConfigSync, registry } from '@mt/core'
+import { type Settings, readMtConfigSync, registry } from '@mt/core'
 import { type Glossary, parseGlossary } from '@mt/tools'
 
 /**
@@ -16,9 +16,6 @@ import { type Glossary, parseGlossary } from '@mt/tools'
  * copy), so the branch stays data (`schema/quality.json`) read by `filter://gate/preprocess`
  * and never a source switch.
  */
-
-export const MIN_CHAPTER_CHARS_ENV = 'MT_MIN_CHAPTER_CHARS'
-export const MIN_CHAPTER_CHARS_SETTING = 'filter.minChapterChars'
 
 /** Project root — `MT_PROJECT_ROOT` when the host sets it, else `process.cwd()` (CLI semantics). */
 export function projectRoot(): string {
@@ -48,32 +45,6 @@ export function uriPath(uri: string): string {
   const parsed = registry.parse(expanded)
   const raw = parsed.path || parsed.host
   return isAbsolute(raw) ? raw : resolve(projectRoot(), raw)
-}
-
-/**
- * Fail fast on a bad threshold, matching how the engine treats an invalid `MT_BATCH_SIZE`:
- * a present but non-numeric or non-positive value is an error, never a silent fallback.
- */
-function parseMinChapterChars(raw: unknown, source: string): number {
-  const value = Number(raw)
-  if (!Number.isInteger(value) || value < 1) {
-    throw new RangeError(`${source} must be a positive integer, got ${JSON.stringify(String(raw))}`)
-  }
-  return value
-}
-
-/**
- * `filter://min-length` threshold for the filtering phase, highest priority first:
- * env `MT_MIN_CHAPTER_CHARS` → mt.json `filter.minChapterChars` → `DEFAULT_MIN_CHAPTER_CHARS`.
- */
-export function minChapterChars(env: NodeJS.ProcessEnv = process.env): number {
-  const fromEnv = env[MIN_CHAPTER_CHARS_ENV]?.trim()
-  if (fromEnv) return parseMinChapterChars(fromEnv, `env ${MIN_CHAPTER_CHARS_ENV}`)
-  const fromSettings = projectSettings()[MIN_CHAPTER_CHARS_SETTING]
-  if (fromSettings !== undefined && fromSettings !== null && fromSettings !== '') {
-    return parseMinChapterChars(fromSettings, `mt.json setting ${MIN_CHAPTER_CHARS_SETTING}`)
-  }
-  return DEFAULT_MIN_CHAPTER_CHARS
 }
 
 /** Proper-noun corpus of the quality gate. */

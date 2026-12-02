@@ -27,6 +27,7 @@ machine output.
 | FT015 | `min-length` | `filter://min-length/<n>` | string | `n` path (≥ 0) | Keeps strings at least `n` characters long (UTF-16 code units); drops non-string items | `length.ts` |
 | FT016 | `max-length` | `filter://max-length/<n>` | string | `n` path (≥ 0) | Keeps strings at most `n` characters long (UTF-16 code units); drops non-string items | `length.ts` |
 | FT017 | `chapter-longer-than-avg` | `filter://chapter-longer-than-avg?factor=<number>` | string | `factor` query (default 1.5, ≥ 0) | **`prepare`**: keeps chapters whose body exceeds `factor ×` the stream mean; drops non-text items | `chapter-longer-than-avg.ts` |
+| FT019 | `chapter-min-length` | `filter://chapter-min-length` | string | — | **`prepare`**: resolves the chapter threshold (env `MT_MIN_CHAPTER_CHARS` → mt.json `filter.minChapterChars` → `DEFAULT_MIN_CHAPTER_CHARS`, 200) before the first decision; keeps strings at least that length; drops non-string items; a present invalid value throws | `length.ts` |
 | FT020 | `gate` | `filter://gate/<active>[?artifact=<uri>&force=<boolean>]` | exchange | `active` path; `artifact`, `force` query | **`prepare`**: reads the gate artifact (variable `gate` → `meta.gate` → URI → env → settings) and keeps the whole stream when `verdict === active` or forced; drops everything otherwise; logs one INFO line and emits `gate` | `gate.ts` |
 
 Export names are the camelCase symbols in the last column's file (`nonEmpty`, `noTypoSymbols`, ...) -

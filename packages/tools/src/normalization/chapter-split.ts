@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
 import { splitTargetChars } from '@mt/common'
 import {
   batchMembersOf,
@@ -13,7 +11,6 @@ import {
   joinChunks,
   metaArg,
   parseChunks,
-  registry,
   setVariable,
   tool,
   variableArg,
@@ -22,7 +19,7 @@ import {
 import type { Exchange, Stage, ToolContext } from '@mt/core'
 import { appendMdOutput } from '../core/md-outputs.js'
 import { toolStageChain } from '../core/stage-chain.js'
-import type { StatsArtifact } from './chapter-stats.js'
+import { type StatsPathOptions, readStats, resolveStatsPath } from './stats-path.js'
 import { createSeriesSplitTool } from './text-splitter.js'
 import { resolveTranslateBudget } from './translation-stage/config.js'
 
@@ -35,13 +32,7 @@ import { resolveTranslateBudget } from './translation-stage/config.js'
  * Identity case: nothing is oversized, so the directory is a renumbered copy of the book.
  */
 
-export function readStats(path: string): StatsArtifact {
-  const stats = JSON.parse(readFileSync(path, 'utf-8')) as StatsArtifact
-  if (!Number.isFinite(stats.book?.threshold)) {
-    throw new Error(`split: ${path} has no numeric book.threshold - run the stats stage first`)
-  }
-  return stats
-}
+export { readStats }
 
 export interface ChapterMapEntry {
   /** Chapter number in the source book. */
@@ -123,64 +114,7 @@ export function planSplit(units: readonly SplitUnit[]): SplitPlan {
 /** Variable carrying one chapter's {@link SplitUnit} to the aggregation stage. */
 export const VAR_SPLIT_UNIT = 'splitUnit'
 
-export interface SplitChapterToolOptions {
-  /**
-   * Explicit stats artefact path or thunk, resolved lazily at the first invoke. Highest
-   * precedence; unchanged escape hatch when the project aliases cannot express the location.
-   */
-  statsPath?: string | (() => string)
-  /**
-   * Directory URI holding the stats artefact; default `@schema`. Expanded through the
-   * project's mt.json `uris` table (and code-registered aliases) before path resolution.
-   */
-  statsUri?: string
-  /** File name appended inside the resolved directory; default `stats.json`. */
-  statsFile?: string
-}
-
-const DEFAULT_STATS_URI = '@schema'
-const DEFAULT_STATS_FILE = 'stats.json'
-const URI_WITH_SCHEME = /^[a-zA-Z][a-zA-Z0-9+\-.]*:\/\//
-
-/** Use the resolved path as the file itself when it already names the stats artefact. */
-function withStatsFile(dir: string, statsFile: string): string {
-  const name = basename(dir)
-  return name === statsFile || name.endsWith('.json') ? dir : join(dir, statsFile)
-}
-
-/**
- * Resolve the stats file from a directory URI: expand `@alias` through mt.json `uris`, parse
- * the scheme, anchor the path at `project.root` and append the stats file name. Plain
- * absolute/relative paths are anchored the same way.
- */
-function resolveStatsUri(statsUri: string, statsFile: string, ctx: ToolContext): string {
-  const settings = ctx.run.global.settings
-  let expanded: string
-  try {
-    expanded = registry.expandAliases(statsUri, settings)
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
-    throw new Error(
-      `split-chapter: cannot resolve stats URI '${statsUri}': ${reason} Define "uris": { "schema": "md://./chapters/schema" } in mt.json, or pass statsUri / statsPath to createSplitChapterTool().`,
-    )
-  }
-  const projectRoot = ctx.run.global.project?.root || process.cwd()
-  const dir = URI_WITH_SCHEME.test(expanded)
-    ? resolve(projectRoot, registry.parse(expanded).path)
-    : resolve(projectRoot, expanded)
-  return withStatsFile(dir, statsFile)
-}
-
-function resolveStatsPath(options: SplitChapterToolOptions, ctx: ToolContext): string {
-  if (options.statsPath !== undefined) {
-    return typeof options.statsPath === 'function' ? options.statsPath() : options.statsPath
-  }
-  return resolveStatsUri(
-    options.statsUri ?? DEFAULT_STATS_URI,
-    options.statsFile ?? DEFAULT_STATS_FILE,
-    ctx,
-  )
-}
+export type SplitChapterToolOptions = StatsPathOptions
 
 /** Chapter identity read from the envelope, before the series splitter runs. */
 interface SplitChapterHead {
@@ -201,7 +135,9 @@ export function createSplitChapterTool(options: SplitChapterToolOptions = {}) {
   let cachedSplitter: ReturnType<typeof createSeriesSplitTool> | undefined
   const splitter = (ctx: ToolContext): ReturnType<typeof createSeriesSplitTool> => {
     cachedSplitter ??= createSeriesSplitTool({
-      targetChars: splitTargetChars(readStats(resolveStatsPath(options, ctx)).book.threshold),
+      targetChars: splitTargetChars(
+        readStats(resolveStatsPath(options, ctx, 'split-chapter')).book.threshold,
+      ),
     })
     return cachedSplitter
   }

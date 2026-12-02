@@ -171,6 +171,14 @@ describe('createSplitChapterTool', () => {
     expect(itemOf(out)).toEqual(recorded?.parts)
   })
 
+  it('resolves a URI host when the stats URI has no path', async () => {
+    const root = tempDir()
+    writeStatsAt(join(root, 'schema'), 120)
+    const tool = createSplitChapterTool({ statsUri: 'md://schema' })
+    const out = await tool.invoke(createExchange(LARGE, { meta: { chapterNum: 3 } }), ctxWith(root))
+    expect(getVariable<SplitUnit>(out, VAR_SPLIT_UNIT)?.parts.length ?? 0).toBeGreaterThan(1)
+  })
+
   it('honours the statsUri override over the @schema alias', async () => {
     const root = tempDir()
     writeStatsAt(join(root, 'custom'), 120)

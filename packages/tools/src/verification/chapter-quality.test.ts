@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   BATCH_MEMBERS_VARIABLE,
   MD_OUTPUTS_VARIABLE,
@@ -7,7 +10,7 @@ import {
   getVariable,
   setVariable,
 } from '@mt/core'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   type ChapterQuality,
   type ChapterQualityFields,
@@ -26,6 +29,24 @@ import {
   serializeQuality,
   writeChapterQualityFields,
 } from './chapter-quality.js'
+
+const tempDirs: string[] = []
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+function qualityContext(root: string): ToolContext {
+  return {
+    run: {
+      global: {
+        project: { name: 'quality-test', root },
+        settings: { uris: { schema: 'md://./schema' } },
+        env: {},
+      },
+    },
+  } as unknown as ToolContext
+}
 
 function chapter(n: number, overrides: Partial<ChapterQuality> = {}): ChapterQuality {
   return {
@@ -262,6 +283,37 @@ describe('quality frontmatter', () => {
       bodyChars: 15,
       ratioToMean: 0.15,
     })
+  })
+
+  it('reads ratioToMean from a statsUri once per run context', async () => {
+    const setup = (mean: number): { root: string; stats: string } => {
+      const root = mkdtempSync(join(tmpdir(), 'mt-quality-stats-'))
+      tempDirs.push(root)
+      mkdirSync(join(root, 'schema'), { recursive: true })
+      const stats = join(root, 'schema', 'stats.json')
+      writeFileSync(stats, JSON.stringify({ book: { mean, threshold: 100 } }))
+      return { root, stats }
+    }
+    const first = setup(30)
+    const second = setup(60)
+    const tool = createCollectChapterQuality({
+      length: true,
+      typos: false,
+      ratioToMean: { statsUri: '@schema' },
+    })
+    const firstCtx = qualityContext(first.root)
+    const secondCtx = qualityContext(second.root)
+    const markdown = '# Chapter\n\nOne two three.'
+    const measure = async (ctx: ToolContext) =>
+      getVariable<ChapterQuality>(
+        await tool.invoke(createExchange(markdown, { meta: { chapterNum: 2 } }), ctx),
+        VAR_CHAPTER_QUALITY,
+      )
+
+    expect((await measure(firstCtx))?.ratioToMean).toBe(0.5)
+    expect((await measure(secondCtx))?.ratioToMean).toBe(0.25)
+    writeFileSync(first.stats, JSON.stringify({ book: { mean: 10, threshold: 100 } }))
+    expect((await measure(firstCtx))?.ratioToMean).toBe(0.5)
   })
 
   it('measures the same signals before and after a quality block exists', async () => {

@@ -17,6 +17,7 @@ import matter from 'gray-matter'
 import { compactArrays } from '../core/json-format.js'
 import { appendMdOutput } from '../core/md-outputs.js'
 import { bodyCharsOf } from '../normalization/chapter-stats.js'
+import { readStats, resolveStatsPath } from '../normalization/stats-path.js'
 import {
   type ChapterQuality,
   THRESHOLDS,
@@ -310,8 +311,13 @@ export interface CollectChapterQualityOptions {
   names?: () => ReadonlySet<string>
   /** Record the book-derived length fields (`words`, `bodyChars`, `ratioToMean`). */
   length?: boolean
-  /** Map body characters to the book mean when `length` is on; typically `bodyChars / mean`. */
-  ratioToMean?: (bodyChars: number) => number
+  /**
+   * Map body characters to the book mean when `length` is on. A callback computes the ratio
+   * directly; `{ statsUri, statsFile? }` reads `book.mean` lazily from the shared stats artefact.
+   */
+  ratioToMean?:
+    | ((bodyChars: number) => number)
+    | { readonly statsUri: string; readonly statsFile?: string }
   /**
    * Measure the typo signal (`true`, default). Phase 01 passes `false`: the typo signal needs
    * the proper-noun corpus, which only phase 03 has.
@@ -323,6 +329,26 @@ export interface CollectChapterQualityOptions {
 export function createCollectChapterQuality(options: CollectChapterQualityOptions = {}) {
   // Memo per project context: lazy corpus, dropped with the project.
   const namesByProject = new WeakMap<object, ReadonlySet<string>>()
+  const meanByProject = new WeakMap<object, number>()
+  const ratioToMeanOf = (bodyChars: number, ctx: ToolContext): number | undefined => {
+    const ratio = options.ratioToMean
+    if (ratio === undefined) return undefined
+    if (typeof ratio === 'function') return ratio(bodyChars)
+    const project = ctx.run.global
+    let mean = meanByProject.get(project)
+    if (mean === undefined) {
+      mean = readStats(
+        resolveStatsPath(
+          { statsUri: ratio.statsUri, statsFile: ratio.statsFile },
+          ctx,
+          'collect-chapter-quality',
+        ),
+        'collect-chapter-quality',
+      ).book.mean
+      meanByProject.set(project, mean)
+    }
+    return mean > 0 ? bodyChars / mean : 0
+  }
   return defineTool<string, string>({
     name: 'collect-chapter-quality',
     version: '1.0.0',
@@ -359,13 +385,13 @@ export function createCollectChapterQuality(options: CollectChapterQualityOption
       const measured = await analyzeChapter(body, names, ctx, { typos: options.typos !== false })
       const { per1kTypos, ...bookSignals } = measured
       const signals = options.typos === false ? bookSignals : { per1kTypos, ...bookSignals }
+      const bodyChars = bodyCharsOf(body)
+      const ratioToMean = options.length ? ratioToMeanOf(bodyChars, ctx) : undefined
       const length = options.length
         ? {
             words: chapterBody(body).split(/\s+/).filter(Boolean).length,
-            bodyChars: bodyCharsOf(body),
-            ...(options.ratioToMean
-              ? { ratioToMean: round4(options.ratioToMean(bodyCharsOf(body))) }
-              : {}),
+            bodyChars,
+            ...(ratioToMean === undefined ? {} : { ratioToMean: round4(ratioToMean) }),
           }
         : {}
       return setVariable(env, VAR_CHAPTER_QUALITY, {

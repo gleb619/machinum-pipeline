@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (secrets/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.56.1 | 2026-12-01 -->
+<!-- skill-version: 1.57.0 | 2026-12-02 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters, translation-reply), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 
@@ -177,7 +177,8 @@ export default definePipeline({ id: 'translate', retry: { max: 3, backoffMs: 100
   `mt/waypoint` for URI schemes): `odd`, `even`,
   `gt/<n>`, `lt/<n>`, `between/<a>..<b>`, `non-empty`, `matches/<pattern>`, `id-starts/<prefix>`,
   `non-blank`, `no-url`, `no-ads`, `no-boilerplate`, `no-repetition?min=8`, `no-typo-symbols`,
-  `min-length/<n>`, `max-length/<n>`, `chapter-longer-than-avg?factor=1.5` (stateful: keeps chapters over
+  `min-length/<n>`, `max-length/<n>`, `chapter-min-length` (stateful: resolves the threshold before
+  the first decision), `chapter-longer-than-avg?factor=1.5` (stateful: keeps chapters over
   `factor`× the stream mean, for a following split), `preprocess-needed?plan=<path>[&force=true]` (stateful:
   keeps the whole stream only when the quality artifact verdict is `preprocess`) and the `series-filter` alias. Catalogue:
   `pnpm filters` (Markdown/`--json`), annotations: `pnpm annotations --kind filter` (`FT###`). The `mt`

@@ -160,10 +160,12 @@ budget and both knobs, so the engine retry applies instead of a misleading `retu
 `translate.title.maxTokens` / `MT_TRANSLATE_TITLE_MAX_TOKENS` or lowering `llm.reasoningEffort` fixes it.
 A reply cut off at the budget keeps its own retryable `finishReason: length` error.
 
-### `createSplitChapterTool` stats resolution
+### Shared stats-path resolution
 
-`createSplitChapterTool(options?)` resolves the stats artefact lazily at the first invoke, in this
-precedence order:
+`resolveStatsPath(options, ctx, owner?)` in `normalization/stats-path.ts` (internal, not
+barrel-exported) resolves the stats artefact lazily at the first invoke, in this precedence order.
+`readStats(path, owner = 'split')` lives in the same module; `chapter-split.ts` re-exports it for
+existing callers.
 
 1. `statsPath?: string | (() => string)` — explicit escape hatch, used verbatim.
 2. `statsUri?: string` (default `@schema`) + `statsFile?: string` (default `stats.json`) — the URI is
@@ -175,6 +177,12 @@ precedence order:
 Pipelines therefore call `createSplitChapterTool()` with no arguments when the project declares
 `"uris": { "schema": "md://./chapters/schema" }`; a missing alias throws an actionable error naming
 the URI and the `statsUri` / `statsPath` overrides.
+
+`createCollectChapterQuality({ ratioToMean })` uses the same resolver. `ratioToMean` accepts either
+a `(bodyChars: number) => number` callback or a source object `{ statsUri: string; statsFile?: string }`.
+The object form resolves at the first invoke, reads `book.mean`, caches it per run context, and
+records `mean > 0 ? bodyChars / mean : 0`. `ratioToMean: { statsUri: '@schema' }` therefore reads the
+project's `schema` alias without sample-local path code.
 
 Pure helpers (`buildStats`, `planSplit`, `buildQuality`, `buildGlossaryIndex`,
 `renderPriorTerms`, `buildVocabularyReport`, `projectEntities`) are exported for tests and

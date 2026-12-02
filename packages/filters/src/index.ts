@@ -8,7 +8,7 @@ import type { BuiltinFilterAliasDefinition, BuiltinFilterDefinition } from './bu
 import { chapterLongerThanAvg } from './chapter-longer-than-avg.js'
 import { gate } from './gate.js'
 import { idStarts } from './id-starts.js'
-import { maxLength, minLength } from './length.js'
+import { chapterMinLength, maxLength, minLength } from './length.js'
 import { matches } from './matches.js'
 import { noAds } from './no-ads.js'
 import { noBoilerplate } from './no-boilerplate.js'
@@ -34,7 +34,7 @@ export type {
 export { chapterLongerThanAvg } from './chapter-longer-than-avg.js'
 export { gate } from './gate.js'
 export { idStarts } from './id-starts.js'
-export { maxLength, minLength } from './length.js'
+export { chapterMinLength, maxLength, minLength } from './length.js'
 export { matches } from './matches.js'
 export { noAds } from './no-ads.js'
 export { noBoilerplate } from './no-boilerplate.js'
@@ -64,6 +64,7 @@ export const BUILTIN_FILTERS: readonly BuiltinFilterDefinition[] = Object.freeze
   noTypoSymbols,
   minLength,
   maxLength,
+  chapterMinLength,
   chapterLongerThanAvg,
   gate,
 ])

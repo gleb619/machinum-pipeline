@@ -59,7 +59,7 @@ Tracked in [kanban](../../kanban.md); documented here so nobody re-derives them:
 `non-empty` · `FT007` `matches` · `FT008` `id-starts` · `FT009` `non-blank` · `FT010` `no-url` ·
 `FT011` `no-ads` · `FT012` `no-boilerplate` · `FT013` `no-repetition` · `FT014` `no-typo-symbols` ·
 `FT015` `min-length` · `FT016` `max-length` · `FT017` `chapter-longer-than-avg` · `FT018`
-`series-filter` (alias) · `FT020` `gate`
+`series-filter` (alias) · `FT019` `chapter-min-length` · `FT020` `gate`
 
 IDs are sealed `filter` annotations - `FT` + at least 3 digits (`^FT\d{3,}$`), unique across
 `@mt/filters`, allocated by taking the next free number in [Builtin filters](builtin.md#builtin-filters). The
