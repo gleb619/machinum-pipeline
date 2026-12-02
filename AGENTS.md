@@ -102,6 +102,37 @@ Biome: 2-space, single quotes, no semicolons, trailing commas, `printWidth: 100`
 unions, `import type`, `unknown` + narrowing. Files `kebab-case.ts`, types `PascalCase`, builders `define*`,
 conventional commits. Tests co-located `*.test.ts`, `describe`/`it`. Full: steering/tech.md.
 
+## Self-documenting code
+
+- Name variables, functions, modules, and types for one unambiguous purpose.
+- Write code that reads like pseudocode for the business logic.
+- Add no explanatory comments. The code and names must carry the meaning.
+- Exception: a required tool directive (for example `// @ts-ignore`) may carry a short reason, as
+  required by `docs/steering/tech.md`.
+
+## Goals and evidence
+
+- State ambitious, measurable goals as hypotheses. Examples: "make this 100x faster" or "delete
+  half the codebase without regressions". Prove each goal with a benchmark, test, or counterexample.
+- Prefer measurement over reasoning. Use property tests, benchmarks, and counterexamples as the
+  primary proof instruments. Challenge assumptions adversarially.
+- Prefer small, focused changes that you can verify independently.
+- Convert each fixed bug into a property test or invariant check. If the behavior is not
+  property-shaped, add a deterministic regression test.
+- Back every performance or correctness claim with empirical evidence. Name the command and result.
+
+## Definition of done
+
+A task is done only when all of these hold:
+
+- The requested change works.
+- Relevant tests pass, including new property tests or invariant checks.
+- Lint and typecheck pass.
+- Names make the code self-documenting, and the change adds no explanatory comments.
+- Every performance or correctness claim has empirical evidence.
+
+For an FF-merge, the existing merge gates also apply: `pnpm test:gpu` and `pnpm ci:local`.
+
 ## Hard rules
 
 - **Default: use native subagents** (architect, coder, qa via the Agent tool) for nearly every task; coordinate them yourself.
@@ -156,6 +187,8 @@ conventional commits. Tests co-located `*.test.ts`, `describe`/`it`. Full: steer
 - **No git mutations** (commit/push/reset/rebase) unless asked.
 - **NEVER** `git stash` or `git reset` (any mode) without explicit approval - working tree is load-bearing.
 - **NEVER** add `Co-Authored-By` or AI-attribution trailers to commits/PRs.
+- **No secrets in git.** Never commit secrets or edit `.env` files. The sensitive-files policy above
+  applies to every tool and command.
 
 ## Logging (hard rule)
 
@@ -179,9 +212,14 @@ from `@mt/core`:
 
 ## Communication
 
-- Caveman/ultra-brief, minimal texting, save tokens. ADHD-friendly (`i-have-adhd`): lead with next action; number multi-step work; restate state
+- Chat replies: Caveman/ultra-brief, minimal texting, save tokens. ADHD-friendly (`i-have-adhd`): lead with next action; number multi-step work; restate state
   across turns; specific time estimates; matter-of-fact errors (cause + fix); cap lists ~5 items; no preamble,
   recap, or closing pleasantries.
+- Written technical artifacts: use ASD-STE100 style for docs, specs, agent instructions, and reports.
+  - One topic per sentence. Aim for 20-25 words or fewer.
+  - Use active voice and name the actor.
+  - Prefer simple, precise words with one clear meaning.
+  - Keep procedural text as direct commands.
 
 ## Env vars
 
