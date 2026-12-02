@@ -4,7 +4,8 @@ Guidance for coding agents in this repo. Humans: see [README.md](README.md).
 
 ## Required skills
 
-Invoke via `skills` tool at start of every task, never skip:
+Load these skills at the start of every task, never skip. Use the `skills` tool when the harness
+provides it; otherwise read `~/.agents/skills/<name>/SKILL.md`.
 
 - `caveman` - ultra-terse communication
 - `i-have-adhd` - ADHD-friendly planning/output
@@ -95,41 +96,45 @@ DSL: `definePipeline().from(uri).flatMap().tap().use(tool).subflow().fork().subf
 Dev-only markers (`tool()` TL###, `waypoint()` WT###, `useCase()` UC###, `category([...])`); no runtime effect.
 List: `pnpm annotations`.
 
-## Code style
+## Code style & naming
 
 Biome: 2-space, single quotes, no semicolons, trailing commas, `printWidth: 100`; `noExplicitAny` /
 `noNonNullAssertion` errors. TS strict + `noUncheckedIndexedAccess`: `interface` for public shapes, `type` for
 unions, `import type`, `unknown` + narrowing. Files `kebab-case.ts`, types `PascalCase`, builders `define*`,
 conventional commits. Tests co-located `*.test.ts`, `describe`/`it`. Full: steering/tech.md.
 
-## Self-documenting code
-
-- Name variables, functions, modules, and types for one unambiguous purpose.
+- Give variables, functions, modules, and types names that unambiguously indicate their purpose.
 - Write code that reads like pseudocode for the business logic.
-- Add no explanatory comments. The code and names must carry the meaning.
-- Exception: a required tool directive (for example `// @ts-ignore`) may carry a short reason, as
-  required by `docs/steering/tech.md`.
+- Do not add explanatory comments. Names and structure must carry the meaning.
+- A required tool directive may carry a short reason. For example, `// @ts-ignore` needs the
+  documented reason that `docs/steering/tech.md` requires; `// biome-ignore` names its rule.
 
 ## Goals and evidence
 
-- State ambitious, measurable goals as hypotheses. Examples: "make this 100x faster" or "delete
-  half the codebase without regressions". Prove each goal with a benchmark, test, or counterexample.
+- State an ambitious, measurable goal as a falsifiable hypothesis. Examples: "make this 100x
+  faster" or "delete half the codebase without regressions".
+- Prove each hypothesis with a benchmark, test, or counterexample. Name the command and result.
 - Prefer measurement over reasoning. Use property tests, benchmarks, and counterexamples as the
   primary proof instruments. Challenge assumptions adversarially.
-- Prefer small, focused changes that you can verify independently.
-- Convert each fixed bug into a property test or invariant check. If the behavior is not
-  property-shaped, add a deterministic regression test.
-- Back every performance or correctness claim with empirical evidence. Name the command and result.
+- Search the touched area for implicit invariants. Encode each as a property test or record a
+  counterexample.
+- Prefer small, focused changes that you can verify independently. An ambitious goal does not
+  justify an unverifiable change.
+- Every bug fix ships with a test: a property test or invariant check first; a deterministic
+  regression test when the behavior is not property-shaped.
+- Name the command and result behind every performance or correctness claim.
 
 ## Definition of done
 
 A task is done only when all of these hold:
 
 - The requested change works.
-- Relevant tests pass, including new property tests or invariant checks.
+- Relevant tests pass, including the new property test, invariant check, or deterministic
+  regression test for each fixed bug.
 - Lint and typecheck pass.
-- Names make the code self-documenting, and the change adds no explanatory comments.
-- Every performance or correctness claim has empirical evidence.
+- Names and structure make the code self-documenting; the change adds no explanatory comments.
+  Required tool directives are the only exception.
+- Every performance or correctness claim has empirical evidence, with the command and result.
 
 For an FF-merge, the existing merge gates also apply: `pnpm test:gpu` and `pnpm ci:local`.
 
@@ -215,7 +220,8 @@ from `@mt/core`:
 - Chat replies: Caveman/ultra-brief, minimal texting, save tokens. ADHD-friendly (`i-have-adhd`): lead with next action; number multi-step work; restate state
   across turns; specific time estimates; matter-of-fact errors (cause + fix); cap lists ~5 items; no preamble,
   recap, or closing pleasantries.
-- Written technical artifacts: use ASD-STE100 style for docs, specs, agent instructions, and reports.
+- Written technical artifacts (docs, specs, agent instructions, reports): use ASD-STE100 style.
+  Chat replies stay Caveman; ASD-STE100 does not apply to them.
   - One topic per sentence. Aim for 20-25 words or fewer.
   - Use active voice and name the actor.
   - Prefer simple, precise words with one clear meaning.
