@@ -15,7 +15,6 @@ import {
   VOCAB_MAX_NGRAM,
   VOCAB_MIN_WORD_LEN,
   VOCAB_TOP_K,
-  collectProperNouns,
   createChapterPartSplitter,
   createCollectChapterQuality,
   createGlossaryExtractor,
@@ -31,21 +30,14 @@ import {
   writeSummaries,
   writeVocabulary,
 } from '@mt/tools'
-import { expandUri, properNounSources, readPreprocessGlossary } from '../lib/config.js'
 import { installSampleMock } from '../lib/mock-llm.js'
 
 /**
  * Phase 2 — preparation: every artefact the translator needs, derived from the EN book.
  *
- * Each stage reads a literal `mt.json` alias: `@normalized` (the canonical renumbered md book
- * written by phase 01) or `@prepared` (this phase's working copy). No stage picks its source
- * from a side artefact: the translate/preprocess branch is data that `filter://gate/preprocess`
- * reads from `schema/quality.json` at run time. `@normalized` is only written by the `quality`
- * stage (`per1kTypos` frontmatter append); `seedPrepared` copies it into `@prepared` and every
- * later write lands in the working copy (copy-on-write).
- *
- * No backend is passed here: each LLM tool resolves the process backend at run time and the
- * process-level mock (or the picked real model) supplies the answers.
+ * Stages read literal mt.json aliases: `@normalized` (canonical book from phase 01) or
+ * `@prepared` (working copy). `filter://gate/preprocess` reads the preprocess branch from
+ * `schema/quality.json` at run time. LLM tools resolve the backend at run time.
  */
 
 /** Per-chapter summary: `chapters/schema/chapter<N>.summary.md`. */
@@ -108,12 +100,8 @@ export const glossary = definePipeline({ id: 'practical-glossary' })
   .subflow('batch://', glossaryChild)
 
 /**
- * CPU-only: project `glossary.json` onto the chapters where each term occurs.
- *
- * `createGlossaryIndexTool` never reads the stream item — it re-scans
- * `chapters/normalized` from disk (`packages/tools/src/normalization/glossary-index.ts`), so
- * the chapter numbers in `glossary-index.json` are the canonical numbering whichever alias
- * feeds the pipe; `@normalized` keeps the envelope count honest.
+ * CPU-only: project `glossary.json` onto the chapters where each term occurs. The tool
+ * re-scans `chapters/normalized` from disk; `@normalized` keeps the envelope count honest.
  */
 const glossaryIndexChild = definePipeline({ id: 'practical-glossary-index-child' })
   .use(createGlossaryIndexTool({ chaptersUri: '@chapters' }))
@@ -124,19 +112,16 @@ export const glossaryIndex = definePipeline({ id: 'practical-glossary-index' })
   .subflow('batch://', glossaryIndexChild)
 
 const collectChapterQuality = createCollectChapterQuality({
-  names: () => collectProperNouns(properNounSources()),
+  names: { chaptersUri: '@chapters' },
 })
-/** Provenance recorded in `schema/quality.json`: the resolved URI behind the `@normalized` alias. */
-const normalizedSource = (): string => expandUri('@normalized')
 const writeQuality = createWriteQualityTool({
-  source: normalizedSource,
+  source: '@normalized',
   chaptersSubdir: 'normalized',
 })
 
 /**
- * The proper-noun-aware pass over phase 01's `quality:` frontmatter. `collectChapterQuality`
- * corrects the typo signal with names from NER/glossary; the writer merges the row back into
- * the same frontmatter block, and the aggregate reads every signal from there.
+ * Proper-noun-aware pass over phase 01's `quality:` frontmatter: the collector corrects the
+ * typo signal, the writer merges the row back, and the aggregate reads every signal from there.
  */
 const qualityChild = definePipeline({ id: 'practical-quality-child' })
   .use(collectChapterQuality)
@@ -147,9 +132,8 @@ const qualityAggregateChild = definePipeline({ id: 'practical-quality-aggregate'
 )
 
 /**
- * Quality gate (CPU only): appends the proper-noun signal to the normalized chapter
- * frontmatter, then aggregates those md fields into `schema/quality.json`. `stats.json` is
- * neither read nor required here.
+ * Quality gate (CPU only): appends the proper-noun signal to chapter frontmatter, then
+ * aggregates those md fields into `schema/quality.json`.
  */
 export const quality = annotate(
   definePipeline({ id: 'practical-quality' })
@@ -161,23 +145,15 @@ export const quality = annotate(
 )
 
 /**
- * Preprocess (LLM, failed chapters only): writes the corrected chapters into `@prepared`
- * (copy-on-write, `@normalized` is never modified) plus `schema/preprocess-report.json`.
- * The gate name is all this module configures: `filter://gate/preprocess` and the tools
- * resolve the artifact from `settings["gates.preprocess.*"]` / `MT_GATE_PREPROCESS_*` at run
- * time. A `translate` verdict is a lazy no-op (no model call, no file): the filter drops the
- * whole stream before the first batch, so the target opens but writes nothing. The glossary
- * arrives as a lazy thunk, so the merged typo/gender prompt gets each chapter's pinned
- * characters without ever being read for a book that needs no work.
- *
- * The report child is a sink (`.to('@chapters')`), so its `preprocess-report.json` intent is
- * written there and the parent stream keeps the per-chapter rows. `applyPreprocessRow` then
- * swaps each envelope item for the cleaned text and the chapter target writes it into
- * `@prepared` by number. Passing chapters are copied verbatim, so the working copy always
- * holds the whole book once the gate is active.
+ * Preprocess (LLM, failed chapters only): writes corrected chapters into `@prepared`
+ * (copy-on-write) plus `schema/preprocess-report.json`. The gate name is the only config:
+ * `filter://gate/preprocess` resolves its artifact from `settings["gates.preprocess.*"]`.
+ * The glossary pins load lazily, so a book with a `translate` verdict costs no model call.
+ * `applyPreprocessRow` swaps each envelope item for the cleaned text; passing chapters are
+ * copied verbatim, so the working copy always holds the whole book.
  */
 const preprocessChapterChild = definePipeline({ id: 'practical-preprocess-chapter' }).use(
-  createPreprocessChapterTool({ glossary: readPreprocessGlossary }),
+  createPreprocessChapterTool({ glossaryUri: '@chapters' }),
 )
 
 const preprocessReportChild = definePipeline({ id: 'practical-preprocess-report' })
@@ -207,24 +183,16 @@ export const preprocess = annotate(
 )
 
 /**
- * Seeds the working copy: a byte-identical, renumbered copy of the canonical book into
- * `@prepared` through the pruning alias `@prepared-out`. It runs before `preprocess` so a
- * `translate` verdict (preprocess is a lazy no-op) still leaves every chapter for `fixate`,
- * and so a narrowed `MT_ONLY_CHAPTERS` rerun cannot leave stale prepared chapters behind.
+ * Seeds the working copy: a renumbered, byte-identical copy of `@normalized` into
+ * `@prepared` through the pruning `@prepared-out` alias, before `preprocess` runs.
  */
 export const seedPrepared = definePipeline({ id: 'practical-seed-prepared' })
   .from('@normalized')
   .to('@prepared-out')
 
 /**
- * Fixates the chunk boundaries of every prepared chapter for the translation phase: the
- * chapter markdown goes out unchanged except that its body is split into budget-sized parts
- * joined by `---` separator lines (`translate.budget.*` in mt.json, env
- * `MT_TRANSLATE_BUDGET_*` overrides). One deterministic pass reads and writes the same flat
- * `chapters/prepared/chapter<N>.md` layout (neither source nor target carries a language, so
- * no subdir is added). Existing separators are reused, so a rerun is byte-identical and the
- * plan lives in the chapter markdown itself — there is no sidecar index. Translation reads
- * `@prepared-chunks` and never re-splits or preprocesses the book.
+ * Fixates chunk boundaries for translation: splits each prepared chapter body into
+ * budget-sized `---` parts. Existing separators are reused, so a rerun is byte-identical.
  */
 export const fixate = definePipeline({ id: 'practical-fixate' })
   .from('@prepared')

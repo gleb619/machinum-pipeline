@@ -89,6 +89,55 @@ describe('createPreprocessChapterTool', () => {
     })
   })
 
+  it('reads gender pins from chapters/glossary.json when glossaryUri is set', async () => {
+    writeQuality({ verdict: 'preprocess', chapters: [{ n: 1, pass: false }] })
+    mkdirSync(join(root, 'chapters'), { recursive: true })
+    writeFileSync(
+      join(root, 'chapters', 'glossary.json'),
+      JSON.stringify({
+        terms: [
+          {
+            id: 'nadia',
+            term: 'Nadia',
+            type: 'character',
+            count: 1,
+            firstChapter: 1,
+            ru: null,
+            aliases: [],
+            ruGrammar: inferRuGrammar('Надя'),
+          },
+        ],
+      }),
+    )
+    let systemPrompt = ''
+    const tool = createPreprocessChapterTool({
+      glossaryUri: '@chapters',
+      llm: () => ({
+        call: async (input) => {
+          systemPrompt = input.systemPrompt ?? ''
+          return {
+            content: input.messages[0]?.content ?? '',
+            model: 'mock',
+            tokens: 0,
+            promptTokens: 0,
+            completionTokens: 0,
+          }
+        },
+      }),
+    })
+    const env = withMeta(createExchange('Nadia walked in.'), { chapterNum: 1 })
+    const out = await tool.invoke(
+      env,
+      ctxFor({
+        'gates.preprocess.artifact': qualityPath(),
+        uris: { chapters: 'md://./chapters' },
+      }),
+    )
+
+    expect(systemPrompt).toContain('- Nadia: female (f)')
+    expect(getVariable<PreprocessRow>(out, VAR_PREPROCESS_ROW)?.llmFixed).toBe(true)
+  })
+
   it('throws the core resolution-chain error when the gate has no artifact config', async () => {
     const tool = createPreprocessChapterTool({ gate: 'unconfigured-gate' })
     const env = withMeta(createExchange('chapter'), { chapterNum: 1 })

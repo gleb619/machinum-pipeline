@@ -7,6 +7,7 @@ import {
   itemArg,
   itemOf,
   metaArg,
+  registry,
   setVariable,
   tool,
   variableArg,
@@ -14,6 +15,7 @@ import {
 } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import matter from 'gray-matter'
+import { resolveChaptersDir } from '../core/chapters-uri.js'
 import { compactArrays } from '../core/json-format.js'
 import { appendMdOutput } from '../core/md-outputs.js'
 import { bodyCharsOf } from '../normalization/chapter-stats.js'
@@ -23,6 +25,8 @@ import {
   THRESHOLDS,
   analyzeChapter,
   chapterBody,
+  collectProperNouns,
+  properNounSourcesOf,
   reasonsOf,
   round2,
 } from './chapter-signals.js'
@@ -50,6 +54,7 @@ export {
   foreignScriptPct,
   isProperNoun,
   leakLines,
+  properNounSourcesOf,
   quotePct,
 } from './chapter-signals.js'
 export type {
@@ -308,7 +313,14 @@ function namesOfProject(
 
 /** Options of {@link createCollectChapterQuality}. */
 export interface CollectChapterQualityOptions {
-  names?: () => ReadonlySet<string>
+  /**
+   * Lazy proper-noun corpus: a thunk, or a chapter-directory source (`chaptersDir` wins,
+   * else `chaptersUri` expands through the project's URI aliases). Resolved once per project
+   * context from `glossary.json`, `names.json` and `schema/entities.json`.
+   */
+  names?:
+    | (() => ReadonlySet<string>)
+    | { readonly chaptersUri?: string; readonly chaptersDir?: string }
   /** Record the book-derived length fields (`words`, `bodyChars`, `ratioToMean`). */
   length?: boolean
   /**
@@ -323,6 +335,14 @@ export interface CollectChapterQualityOptions {
    * the proper-noun corpus, which only phase 03 has.
    */
   typos?: boolean
+}
+
+function properNounNames(
+  names: NonNullable<CollectChapterQualityOptions['names']>,
+  ctx: ToolContext,
+): ReadonlySet<string> {
+  if (typeof names === 'function') return names()
+  return collectProperNouns(properNounSourcesOf(resolveChaptersDir(ctx, names)))
 }
 
 /** Stage A: measure one batch member and stash its row on the envelope. */
@@ -377,8 +397,9 @@ export function createCollectChapterQuality(options: CollectChapterQualityOption
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext) {
       const n = Number(env.meta.chapterNum ?? 0)
-      const names = options.names
-        ? namesOfProject(namesByProject, ctx.run.global, options.names)
+      const namesOption = options.names
+      const names = namesOption
+        ? namesOfProject(namesByProject, ctx.run.global, () => properNounNames(namesOption, ctx))
         : undefined
       // Frontmatter of an earlier pass must never feed the signals, or a rerun drifts.
       const body = withoutFrontmatter(itemOf(env))
@@ -407,8 +428,11 @@ export function createCollectChapterQuality(options: CollectChapterQualityOption
 export const collectChapterQuality = createCollectChapterQuality()
 
 export interface WriteQualityToolOptions {
-  /** Analysed source URI recorded in the artefact. */
-  source: () => string
+  /**
+   * Analysed source recorded in the artefact. A string expands at invoke time through the
+   * project's URI aliases; a thunk is called unchanged.
+   */
+  source: string | (() => string)
   /** Overrides for the recorded thresholds; reasons are recomputed from the signals. */
   thresholds?: Partial<QualityThresholds>
   /**
@@ -463,9 +487,13 @@ export function createWriteQualityTool(options: WriteQualityToolOptions) {
         }
         return { n, markdown, chapter: chapterQualityFromFields(n, fields) }
       })
+      const source =
+        typeof options.source === 'function'
+          ? options.source()
+          : registry.expandAliases(options.source, ctx.run.global?.settings)
       const artifact = buildQuality({
         chapters: rows.map((row) => row.chapter),
-        source: options.source(),
+        source,
         thresholds: options.thresholds,
       })
       ctx.run.logger.info(

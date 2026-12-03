@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import {
   type Exchange,
   type ToolContext,
@@ -15,9 +16,11 @@ import {
   tool,
   variableArg,
 } from '@mt/core'
+import { resolveChaptersDir } from '../core/chapters-uri.js'
 import { LlmError } from '../core/llm-errors.js'
 import { resolveProcessLlm } from '../core/llm-install.js'
 import { VAR_MD_OUTPUTS, appendMdOutput } from '../core/md-outputs.js'
+import { readGlossaryFile } from '../normalization/glossary-extractor.js'
 import { LLM_TYPO_FIX_PROMPT, createLlmTypoFix } from '../normalization/llm-typo-fix.js'
 import type { RuGender } from '../normalization/ru-grammar.js'
 import type { SchemaDocLlmCall } from '../normalization/schema/llm.js'
@@ -91,6 +94,17 @@ export interface PreprocessChapterToolOptions {
   llm?: () => PreprocessLlm
   /** Lazy glossary: never read when no chapter is processed. */
   glossary?: () => Glossary
+  /**
+   * Chapter directory URI/alias holding `glossary.json` (e.g. `@chapters`). Read lazily only
+   * after the gate needs work; `glossary` wins when both are set. A missing or malformed file
+   * means no gender pins.
+   */
+  glossaryUri?: string
+}
+
+async function glossaryFromUri(glossaryUri: string, ctx: ToolContext): Promise<Glossary> {
+  const chaptersDir = resolveChaptersDir(ctx, { chaptersUri: glossaryUri })
+  return (await readGlossaryFile(join(chaptersDir, 'glossary.json'))) ?? { terms: [] }
 }
 
 const GENDER_LABEL: Record<RuGender, string> = {
@@ -291,7 +305,11 @@ export function createPreprocessChapterTool(options: PreprocessChapterToolOption
         markdown: itemOf(env),
         call: 'call' in llm ? llm.call : llm.schemaCall,
         ...(llm.model ? { model: llm.model } : {}),
-        glossary: options.glossary?.() ?? { terms: [] },
+        glossary:
+          options.glossary?.() ??
+          (options.glossaryUri !== undefined
+            ? await glossaryFromUri(options.glossaryUri, ctx)
+            : { terms: [] }),
         ctx,
       })
       return setVariable(env, VAR_PREPROCESS_ROW, row)

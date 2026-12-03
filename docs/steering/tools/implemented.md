@@ -184,6 +184,13 @@ The object form resolves at the first invoke, reads `book.mean`, caches it per r
 records `mean > 0 ? bodyChars / mean : 0`. `ratioToMean: { statsUri: '@schema' }` therefore reads the
 project's `schema` alias without sample-local path code.
 
+`createCollectChapterQuality({ names })` accepts a `() => ReadonlySet<string>` thunk or a
+chapter-directory source `{ chaptersUri?: string; chaptersDir?: string }`. The object form resolves
+`properNounSourcesOf(dir)` (`glossary.json`, `names.json`, `schema/entities.json`) and caches the
+corpus per project context; `chaptersDir` wins over the URI alias. `createWriteQualityTool({ source })`
+accepts a string or a thunk: a string expands through the project's URI aliases at invoke time, a
+thunk is called unchanged.
+
 Pure helpers (`buildStats`, `planSplit`, `buildQuality`, `buildGlossaryIndex`,
 `renderPriorTerms`, `buildVocabularyReport`, `projectEntities`) are exported for tests and
 custom pipelines. `withBookTitle`/TL273 was removed: `bookCompiler` takes `{ title, chapters }`
@@ -191,7 +198,7 @@ directly.
 
 ### Gate-aware preprocess tools
 
-`createPreprocessChapterTool({ gate?, llm?, glossary? })` and
+`createPreprocessChapterTool({ gate?, llm?, glossary?, glossaryUri? })` and
 `createWritePreprocessReport(gate = 'preprocess')` take a **gate name**, not a plan callback.
 Both call `readGatePlan(gate, env, ctx)` from `@mt/core` at invoke time: the artifact comes from
 exchange variable/meta overrides, then env `MT_GATE_<NAME>_ARTIFACT`, then settings
@@ -201,6 +208,9 @@ exchange variable/meta overrides, then env `MT_GATE_<NAME>_ARTIFACT`, then setti
 the report tool reads the plan once per invoke and writes the unchanged
 `{ version, verdict, forced, chapters }` shape. A missing artifact *file* means verdict
 `missing` (skip unless forced); missing *config* throws the core resolution-chain error.
+`glossaryUri` resolves a chapter directory (`chaptersDir`/`chaptersUri` rules) and reads its
+`glossary.json` lazily, only after the gate needs work; `glossary` wins when both are set. A missing
+or malformed file means no gender pins.
 
 ### Title and chapter-URI glue
 

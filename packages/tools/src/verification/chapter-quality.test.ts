@@ -41,9 +41,16 @@ function qualityContext(root: string): ToolContext {
     run: {
       global: {
         project: { name: 'quality-test', root },
-        settings: { uris: { schema: 'md://./schema' } },
+        settings: {
+          uris: {
+            schema: 'md://./schema',
+            chapters: 'md://./chapters',
+            normalized: 'md://./chapters/normalized',
+          },
+        },
         env: {},
       },
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
     },
   } as unknown as ToolContext
 }
@@ -206,6 +213,52 @@ describe('collectChapterQuality proper-noun memo', () => {
 
     await tool.invoke(input(), ctxFor({ env: {}, settings: {} }))
     expect(calls).toBe(2)
+  })
+})
+
+describe('collectChapterQuality chapter-directory names', () => {
+  it('loads the corpus from the project root and suppresses a proper-noun typo', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mt-quality-names-'))
+    tempDirs.push(root)
+    mkdirSync(join(root, 'chapters'), { recursive: true })
+    writeFileSync(
+      join(root, 'chapters', 'glossary.json'),
+      JSON.stringify({ terms: [{ term: 'Zarnak' }] }),
+    )
+    const ctx = qualityContext(root)
+    const markdown = '# Chapter\n\nZarnak arrived.'
+    const measure = async (tool: ReturnType<typeof createCollectChapterQuality>) =>
+      getVariable<ChapterQuality>(
+        await tool.invoke(createExchange(markdown, { meta: { chapterNum: 1 } }), ctx),
+        VAR_CHAPTER_QUALITY,
+      )
+
+    expect((await measure(createCollectChapterQuality()))?.per1kTypos).toBeGreaterThan(0)
+    expect(
+      (await measure(createCollectChapterQuality({ names: { chaptersUri: '@chapters' } })))
+        ?.per1kTypos,
+    ).toBe(0)
+  })
+})
+
+describe('writeQuality source option', () => {
+  it('expands a URI alias string at invoke time', async () => {
+    const markdown = writeChapterQualityFields('# Chapter 1\n\nBody.', FIELDS)
+    const member = createExchange(markdown, { meta: { chapterNum: 1 } })
+    const batch = setVariable(createExchange<unknown[]>([]), BATCH_MEMBERS_VARIABLE, {
+      members: [member],
+      base: [],
+    })
+    const root = mkdtempSync(join(tmpdir(), 'mt-quality-source-'))
+    tempDirs.push(root)
+    const out = await createWriteQualityTool({ source: '@normalized' }).invoke(
+      batch,
+      qualityContext(root),
+    )
+    const outputs = getVariable<MdOutputEntry[]>(out, MD_OUTPUTS_VARIABLE) ?? []
+    const quality = outputs.find((entry) => entry.filename === 'quality.json')
+
+    expect(JSON.parse(quality?.content ?? '{}').source).toBe('md://./chapters/normalized')
   })
 })
 

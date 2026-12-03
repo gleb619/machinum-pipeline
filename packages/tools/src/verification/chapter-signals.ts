@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { type ToolContext, createExchange, defineStage, getVariable, itemOf } from '@mt/core'
 import { spellCheckDocument } from 'cspell-lib'
 import { countTextTokens } from '../normalization/token-counter.js'
@@ -117,6 +118,15 @@ export interface ProperNounSources {
   entities?: string
   glossary?: string
   names?: string
+}
+
+/** Canonical proper-noun corpus files under a chapter directory. */
+export function properNounSourcesOf(chaptersDir: string): ProperNounSources {
+  return {
+    entities: join(chaptersDir, 'schema', 'entities.json'),
+    glossary: join(chaptersDir, 'glossary.json'),
+    names: join(chaptersDir, 'names.json'),
+  }
 }
 
 function readJson(path: string | undefined): unknown {

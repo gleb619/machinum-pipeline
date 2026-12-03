@@ -158,7 +158,7 @@ All tools live in `packages/tools/src/`, each as a `defineTool()` export. `src/i
 |---|---|---|
 | `chapter-validator.ts` | `chapterValidator`, `forbiddenCharDetector`, `typoFinder`, `markdownFormatter` | Structural validation, forbidden chars, broken links, repeated paragraphs |
 | `chapter-structure.ts` | `structureStages`, `ChapterReport` | chapter-validator's structural checks, one named stage each |
-| `chapter-signals.ts` | `THRESHOLDS`, `analyzeChapter`, `collectProperNouns`, `findTypos`, `isProperNoun` | chapter-quality signals, one named stage each |
+| `chapter-signals.ts` | `THRESHOLDS`, `analyzeChapter`, `collectProperNouns`, `properNounSourcesOf`, `findTypos`, `isProperNoun` | chapter-quality signals, one named stage each |
 | `stage-chain.ts` | `runToolStages` (internal) | Stage chains inside one tool: per-stage metrics + `StageError` attribution |
 | `chapter-doc.ts` | (internal helpers) | Chapter YAML-frontmatter doc read/write |
 | `schema-doc.ts` | `readDoc`, `writeDoc`, `schemaDocWriter`, `SchemaDocEnvelope` | mdshape schema-doc format + writer (no LLM call) |

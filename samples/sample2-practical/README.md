@@ -11,8 +11,7 @@ the test suite needs `MT_ALLOW_MOCK=1`. Switch to a real model with environment 
 
 Reusable stages (stats, split, quality gate, glossary index, vocabulary, entities, output
 emitters, preprocess, batch titles, LLM picker) live in [`@mt/tools`](../../packages/tools/).
-This sample keeps only `books/book2` paths, the book source, mock LLM answers and the
-`MT_ALLOW_MOCK` / `MT_ALLOW_PAID` policy in `lib/`.
+This sample keeps only mock LLM answers and the `MT_ALLOW_MOCK` / `MT_ALLOW_PAID` policy in `lib/`.
 
 Each phase file ends with
 `defineProcess([...], { id: 'practical-<phase>' }).install(installSampleMock())`.
