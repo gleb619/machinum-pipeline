@@ -1,6 +1,6 @@
 import { dirname } from 'node:path'
 import { category, defineTool, itemArg, itemOf, setVariable, tool, variableArg } from '@mt/core'
-import type { Exchange } from '@mt/core'
+import type { Exchange, ToolContext } from '@mt/core'
 import {
   REPEATED_SENTENCE_MIN_COUNT,
   STAT_FREQ_MAX_NGRAM,
@@ -8,6 +8,7 @@ import {
   STAT_FREQ_TOP_K,
 } from '@mt/core'
 import { atomicWriteFile, ensureParentDir } from '../core/fs-write.js'
+import { resolveTunedNum } from '../resolve-constants.js'
 import { INDEX_STOPWORDS, tokenizeWords } from './tokenize-index.js'
 
 export { tokenizeWords } from './tokenize-index.js'
@@ -263,7 +264,8 @@ export function buildStatFreqReport(
  * Tool: offline statistical frequency analyzer.
  *
  * Reads `itemOf(env)` (string) or `env.items` (batched corpus), keeps the envelope
- * cardinality untouched and stores the ranked report in `meta.statFreq`.
+ * cardinality untouched and stores the ranked report in `meta.statFreq`. Numeric defaults
+ * resolve at invoke time through the constants chain.
  */
 export function defineStatFreq(options: StatFreqOptions = {}) {
   return defineTool<string | string[], string | string[]>({
@@ -292,11 +294,22 @@ export function defineStatFreq(options: StatFreqOptions = {}) {
         description: 'ranked StatFreqReport produced from the envelope text',
       }),
     ],
-    async invoke(env: Exchange<string | string[]>): Promise<Exchange<string | string[]>> {
+    async invoke(
+      env: Exchange<string | string[]>,
+      ctx: ToolContext,
+    ): Promise<Exchange<string | string[]>> {
       const payload = itemOf(env)
       const items = env.items ?? (Array.isArray(payload) ? payload : [payload])
       const texts = items.filter((text): text is string => typeof text === 'string')
-      const report = buildStatFreqReport(texts, options)
+      const report = buildStatFreqReport(texts, {
+        ...options,
+        maxNgram:
+          options.maxNgram ?? resolveTunedNum('STAT_FREQ_MAX_NGRAM', STAT_FREQ_MAX_NGRAM, env, ctx),
+        minWordLen:
+          options.minWordLen ??
+          resolveTunedNum('STAT_FREQ_MIN_WORD_LENGTH', STAT_FREQ_MIN_WORD_LENGTH, env, ctx),
+        topK: options.topK ?? resolveTunedNum('STAT_FREQ_TOP_K', STAT_FREQ_TOP_K, env, ctx),
+      })
       if (options.outFile) {
         await ensureParentDir(options.outFile)
         await atomicWriteFile(options.outFile, `${JSON.stringify(report, null, 2)}\n`)

@@ -65,6 +65,7 @@ export const TRANSLATE_PREFIX_FALLBACK_TOKENS = 100
 
 export const DEFAULT_CHUNK_CONCURRENCY = 2
 export const GLOSSARY_CORPUS_MAX_CHARS = 12_000
+export const GLOSSARY_CHUNK_MODE = 'shrink'
 
 // ---------------------------------------------------------------------------
 // Sentences
@@ -128,8 +129,19 @@ export const STAT_DICT_TOP_K = 100
 export const STAT_DICT_MIN_COUNT = 3
 export const GLOSSARY_MIN_COUNT = 2
 export const GLOSSARY_ALWAYS_CAP_MIN_COUNT = 3
+export const GLOSSARY_RELATIONS_ENABLED = false
+export const GLOSSARY_ENRICH_ENABLED = false
+export const GLOSSARY_COOCCURRENCE = true
 export const MAX_ENTITIES = 200
 export const VOCABULARY_DEFAULT_LIMIT = 40
 export const VOCABULARY_MAX_LIMIT = 300
 export const MAX_SCHEMA_LINES = 80
 export const FREQUENT_TERMS_LIMIT = 20
+
+// ---------------------------------------------------------------------------
+// Quality
+// ---------------------------------------------------------------------------
+
+export const QUALITY_SOURCE_URI = '@normalized'
+export const QUALITY_CHAPTERS_SUBDIR = 'normalized'
+export const QUALITY_CHAPTERS_URI = '@chapters'

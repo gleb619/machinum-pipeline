@@ -41,6 +41,10 @@
     "prepared-chunks": "chapter://./chapters/prepared?split=chunks"
   },
   "settings": {
+    "constants.STAT_FREQ_MAX_NGRAM": 4,
+    "constants.STAT_FREQ_MIN_WORD_LENGTH": 3,
+    "constants.STAT_FREQ_TOP_K": 2000,
+    "constants.GLOSSARY_CHUNK_MODE": "auto",
     "llm.tool": "mock",
     "llm.model": "",
     "llm.cache": true,

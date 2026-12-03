@@ -22,7 +22,7 @@ offline by default and uses an LLM backend when one is given.
   lists are kept and `ignored` terms are never re-added. With an LLM backend (`call`, e.g.
   `pickLlmTool().schemaCall`) the corpus is analysed with the bundled
   `glossary.system` / `glossary.user` prompts: the terms of the previous glossary are **reused** (their `ru` and
-  `type` win), only the new candidates are extracted, and a failed reply falls back to the heuristic glossary.
+  `type` win), only the new candidates are extracted, and a failed reply falls back to the heuristic glossary. Zero-argument defaults resolve at invoke time through `GLOSSARY_CHUNK_MODE`, `GLOSSARY_MIN_COUNT`, `GLOSSARY_RELATIONS_ENABLED`, `GLOSSARY_ENRICH_ENABLED` and `GLOSSARY_COOCCURRENCE`; explicit factory options still win.
   Result in `glossary` variable / `glossaryJson` variable / `glossaryGraph` variable / `glossaryGraphJson` variable / `chapterNums` variable.
   Shape: `{ terms: [{ id, term, type, count, firstChapter, ru, aliases, pending?, references?, description? }],
   ignored?, rejected? }`.
@@ -63,7 +63,7 @@ Offline (no LLM) statistical frequency analyzer (T147). Accepts `itemOf(env)` (s
 - `statFreq` / `defineStatFreq(options)` / `createStatFreq(options)` — options `{ stopwords?, minWordLen?,
   maxNgram?, topK?, outFile? }`: `stopwords` extends the built-in EN+RU list, `minWordLen` (default 1) drops
   shorter tokens, `maxNgram` (default 3) caps the n-gram size, `topK` (default 500) caps every ranked list,
-  `outFile` additionally writes the report as JSON (atomic write, parent dir created).
+  `outFile` additionally writes the report as JSON (atomic write, parent dir created). Zero-argument defaults for `minWordLen`, `maxNgram` and `topK` resolve at invoke time through `STAT_FREQ_MIN_WORD_LENGTH`, `STAT_FREQ_MAX_NGRAM` and `STAT_FREQ_TOP_K`; explicit options still win.
 - Result in `statFreq` variable = `StatFreqReport`: `{ totalWords, uniqueWords, words: [{ word, count, share }],
   sentences: [{ sentence, count }], ngrams: [{ ngram, count }], top: [{ term, count, kind: 'word'|'ngram' }] }`.
   `totalWords` / `uniqueWords` count every token (stopwords included); `words` lists non-stopword tokens only,

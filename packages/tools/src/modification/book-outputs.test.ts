@@ -1,7 +1,13 @@
 import type { ToolContext } from '@mt/core'
 import { createExchange, getVariable, itemOf, setVariable } from '@mt/core'
 import { describe, expect, it } from 'vitest'
-import { sortChapters, writeGlossary, writeSummaries, writeTitles } from './book-outputs.js'
+import {
+  createSummaryWriter,
+  sortChapters,
+  writeGlossary,
+  writeSummaries,
+  writeTitles,
+} from './book-outputs.js'
 
 const ctx = {} as ToolContext
 
@@ -36,6 +42,32 @@ describe('writeSummaries', () => {
     const env = setVariable(createExchange(markdown), 'summary', 'Only one sentence.')
     const out = await writeSummaries.invoke(env, ctx)
     expect(outputsOf(out)[0]?.content).toContain('- Only one sentence.')
+  })
+})
+
+describe('createSummaryWriter', () => {
+  const markdown = `# Chapter 1: Start\n\n${Array.from({ length: 60 }, () => 'word').join(' ')}`
+
+  it('summarises the batch and emits schema/chapter1.summary.md', async () => {
+    const writer = createSummaryWriter({
+      call: async () => ({
+        content: '- The first event happened today.\n- Then the second event happened.',
+        model: 'mock',
+        tokens: 0,
+        promptTokens: 0,
+        completionTokens: 0,
+      }),
+    })
+    const env = createExchange(markdown, { items: [markdown] })
+    const out = await writer.invoke(env, ctx)
+    const summary = getVariable<string>(out, 'summary')
+    const byItem = getVariable<string[]>(out, 'summaryByItem')
+    const [entry] = outputsOf(out)
+
+    expect(byItem).toEqual([summary])
+    expect(summary).toBe('The first event happened today. Then the second event happened.')
+    expect(entry).toMatchObject({ filename: 'chapter1.summary.md', subdir: 'schema' })
+    expect(entry?.content).toContain('## Summary')
   })
 })
 

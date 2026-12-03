@@ -117,7 +117,7 @@ path/branch/LLM policy lives in `samples/sample2-practical/lib/`. No separate pa
 | TL264 | `createSplitChapterTool` | `split-chapter` | UC056 | `normalization/chapter-split.ts` |
 | TL265 | `writeSplitOutputs` | `write-split-outputs` | UC056 | `normalization/chapter-split.ts` |
 | TL266 | `createCollectChapterQuality`, `collectChapterQuality` | `collect-chapter-quality` | UC057 | `verification/chapter-quality.ts` |
-| TL267 | `createWriteQualityTool` | `write-quality` | UC057 | `verification/chapter-quality.ts` |
+| TL267 | `createWriteQualityTool`, `writeQuality` | `write-quality` | UC057 | `verification/chapter-quality.ts` |
 | TL268 | `writeSummaries` | `write-summaries` | — | `modification/book-outputs.ts` |
 | TL269 | `writeGlossary` | `write-glossary` | — | `modification/book-outputs.ts` |
 | TL270 | `writeTitles` | `write-titles` | UC059 | `modification/book-outputs.ts` |
@@ -133,6 +133,8 @@ path/branch/LLM policy lives in `samples/sample2-practical/lib/`. No separate pa
 | TL284 | `createPasteChapterTitle` | `paste-chapter-title` | — | `modification/paste-chapter-title.ts` |
 | TL285 | `titlesToPasteInputs` | `titles-to-paste-inputs` | UC059 | `modification/translate-title-inputs.ts` |
 | TL286 | `createRuTitleFromChapterDoc` | `ru-title-from-chapter-doc` | UC060 | `modification/ru-title-from-chapter-doc.ts` |
+| TL290 | `applyPreprocessRow` | `apply-preprocess-row` | UC058 | `modification/preprocess.ts` |
+| TL291 | `createSummaryWriter`, `summaryWriter` | `summary-writer` | — | `modification/book-outputs.ts` |
 
 ### `createBatchTitleTranslator` titles reuse
 

@@ -82,6 +82,19 @@ function parseStr(value: unknown, where: string): string | undefined {
   return value
 }
 
+function parseBool(value: unknown, where: string): boolean | undefined {
+  if (isAbsent(value)) return undefined
+  if (typeof value === 'boolean') return value
+  if (value === 1 || value === 0) return value === 1
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase()
+    if (normalized === '') return undefined
+    if (['true', '1', 'yes', 'on'].includes(normalized)) return true
+    if (['false', '0', 'no', 'off'].includes(normalized)) return false
+  }
+  throw new Error(`Invalid ${where}: expected a boolean, got ${JSON.stringify(value)}`)
+}
+
 function resolveTuned<T>(
   name: string,
   fallback: T,
@@ -120,4 +133,18 @@ export function resolveTunedStr(
   ctx?: ToolContext,
 ): string {
   return resolveTuned(name, fallback, parseStr, ex, ctx)
+}
+
+/**
+ * Resolve a tunable boolean constant through the override chain (see the module doc).
+ * Accepts booleans, `1`/`0`, and `true`/`false`/`1`/`0`/`yes`/`no`/`on`/`off` strings
+ * (case-insensitive, trimmed). An invalid value throws naming its source.
+ */
+export function resolveTunedBool(
+  name: string,
+  fallback: boolean,
+  ex?: ConstantsEnv,
+  ctx?: ToolContext,
+): boolean {
+  return resolveTuned(name, fallback, parseBool, ex, ctx)
 }

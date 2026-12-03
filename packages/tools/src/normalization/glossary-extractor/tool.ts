@@ -1,7 +1,21 @@
-import { category, defineTool, itemArg, itemOf, setVariables, tool, variableArg } from '@mt/core'
+import {
+  GLOSSARY_CHUNK_MODE,
+  GLOSSARY_COOCCURRENCE,
+  GLOSSARY_ENRICH_ENABLED,
+  GLOSSARY_MIN_COUNT,
+  GLOSSARY_RELATIONS_ENABLED,
+  category,
+  defineTool,
+  itemArg,
+  itemOf,
+  setVariables,
+  tool,
+  variableArg,
+} from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
-import type { ChunkModeOptions } from '../../core/chunk-processor.js'
+import type { ChunkMode, ChunkModeOptions } from '../../core/chunk-processor.js'
 import { resolveProcessLlm } from '../../core/llm-install.js'
+import { resolveTunedBool, resolveTunedNum, resolveTunedStr } from '../../resolve-constants.js'
 import { buildGlossaryGraph, serializeGlossaryGraph } from '../glossary-graph.js'
 import type { GlossaryGraph } from '../glossary-graph.js'
 import {
@@ -144,6 +158,32 @@ export function createGlossaryExtractor(options: GlossaryExtractorToolOptions = 
       env: Exchange<string | string[]>,
       ctx: ToolContext,
     ): Promise<Exchange<string | string[]>> {
+      const chunkMode =
+        options.chunkMode ?? resolveTunedStr('GLOSSARY_CHUNK_MODE', GLOSSARY_CHUNK_MODE, env, ctx)
+      if (chunkMode !== 'shrink' && chunkMode !== 'chunk' && chunkMode !== 'auto') {
+        throw new Error(
+          `Invalid GLOSSARY_CHUNK_MODE: expected one of shrink|chunk|auto, got ${JSON.stringify(chunkMode)}`,
+        )
+      }
+      const validChunkMode: ChunkMode = chunkMode
+      const minCount =
+        options.minCount ?? resolveTunedNum('GLOSSARY_MIN_COUNT', GLOSSARY_MIN_COUNT, env, ctx)
+      const relationsOptions = {
+        ...options.relations,
+        enabled:
+          options.relations?.enabled ??
+          resolveTunedBool('GLOSSARY_RELATIONS_ENABLED', GLOSSARY_RELATIONS_ENABLED, env, ctx),
+      }
+      const enrichOptions = {
+        ...options.enrich,
+        enabled:
+          options.enrich?.enabled ??
+          resolveTunedBool('GLOSSARY_ENRICH_ENABLED', GLOSSARY_ENRICH_ENABLED, env, ctx),
+      }
+      const coOccurrence =
+        options.coOccurrence ??
+        resolveTunedBool('GLOSSARY_COOCCURRENCE', GLOSSARY_COOCCURRENCE, env, ctx)
+
       const inputs = (env.items ?? [itemOf(env)]).flat()
       const chapterNums = inputs.map((t, i) => chapterNumberOf(t, i + 1))
       const chapters: GlossaryChapter[] = inputs.map((text, i) => ({
@@ -161,7 +201,7 @@ export function createGlossaryExtractor(options: GlossaryExtractorToolOptions = 
       const scanned =
         options.candidates ??
         extractCandidates(chapters, {
-          minCount: options.minCount,
+          minCount,
           ignored,
         })
       const backend = options.nerBackend ?? heuristicNerBackend
@@ -190,7 +230,7 @@ export function createGlossaryExtractor(options: GlossaryExtractorToolOptions = 
           temperature: options.temperature,
           maxTokens: options.maxTokens,
           maxAttempts: options.maxAttempts,
-          ...chunkArgs(options),
+          ...chunkArgs({ ...options, chunkMode: validChunkMode }),
           chapters,
           known: (existing?.terms ?? []).map((t) => t.term),
           candidates: freshNames,
@@ -201,7 +241,7 @@ export function createGlossaryExtractor(options: GlossaryExtractorToolOptions = 
 
       // --- merge --------------------------------------------------------------------------
       let glossary = buildGlossary(chapters, existing, {
-        minCount: options.minCount,
+        minCount,
         ignored,
         candidates: pool,
       })
@@ -217,8 +257,8 @@ export function createGlossaryExtractor(options: GlossaryExtractorToolOptions = 
       }
 
       // The relations of the terms the model did not relate yet (NameRelations prompt).
-      if (call && options.relations?.enabled) {
-        const maxTerms = options.relations.maxTerms ?? 8
+      if (call && relationsOptions.enabled) {
+        const maxTerms = relationsOptions.maxTerms ?? 8
         const pending = glossary.terms.filter((t) => !relations.has(t.term)).slice(0, maxTerms)
         for (const term of pending) {
           const result = await relateTermWithLlm(ctx, {
@@ -244,7 +284,7 @@ export function createGlossaryExtractor(options: GlossaryExtractorToolOptions = 
 
       // The terms that share a sentence of the corpus (heuristic relations).
       const coOccurrences: GlossaryRelations = new Map()
-      if (options.coOccurrence !== false) {
+      if (coOccurrence) {
         for (const [name, neighbours] of coOccurrenceRelations(chapters, glossary)) {
           coOccurrences.set(name, neighbours)
           relations.set(name, [...(relations.get(name) ?? []), ...neighbours])
@@ -253,8 +293,8 @@ export function createGlossaryExtractor(options: GlossaryExtractorToolOptions = 
       glossary = applyRelations(glossary, relations)
 
       // --- enrichment ---------------------------------------------------------------------
-      if (call && options.enrich?.enabled) {
-        const maxTerms = options.enrich.maxTerms ?? 5
+      if (call && enrichOptions.enabled) {
+        const maxTerms = enrichOptions.maxTerms ?? 5
         const pending = glossary.terms
           .filter((t) => !protectedIds.has(t.id) && !t.description)
           .slice(0, maxTerms)
@@ -265,7 +305,7 @@ export function createGlossaryExtractor(options: GlossaryExtractorToolOptions = 
             temperature: options.temperature,
             maxTokens: options.maxTokens,
             maxAttempts: options.maxAttempts,
-            ...chunkArgs(options),
+            ...chunkArgs({ ...options, chunkMode: validChunkMode }),
             term: term.term,
             chapters,
           })

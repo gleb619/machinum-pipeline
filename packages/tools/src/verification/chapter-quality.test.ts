@@ -36,7 +36,7 @@ afterEach(() => {
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-function qualityContext(root: string): ToolContext {
+function qualityContext(root: string, overrides: Record<string, unknown> = {}): ToolContext {
   return {
     run: {
       global: {
@@ -47,6 +47,7 @@ function qualityContext(root: string): ToolContext {
             chapters: 'md://./chapters',
             normalized: 'md://./chapters/normalized',
           },
+          ...overrides,
         },
         env: {},
       },
@@ -233,7 +234,10 @@ describe('collectChapterQuality chapter-directory names', () => {
         VAR_CHAPTER_QUALITY,
       )
 
-    expect((await measure(createCollectChapterQuality()))?.per1kTypos).toBeGreaterThan(0)
+    expect(
+      (await measure(createCollectChapterQuality({ names: () => new Set() })))?.per1kTypos,
+    ).toBeGreaterThan(0)
+    expect((await measure(createCollectChapterQuality()))?.per1kTypos).toBe(0)
     expect(
       (await measure(createCollectChapterQuality({ names: { chaptersUri: '@chapters' } })))
         ?.per1kTypos,
@@ -259,6 +263,43 @@ describe('writeQuality source option', () => {
     const quality = outputs.find((entry) => entry.filename === 'quality.json')
 
     expect(JSON.parse(quality?.content ?? '{}').source).toBe('md://./chapters/normalized')
+  })
+})
+
+describe('writeQuality defaults', () => {
+  it('uses @normalized as the source and normalized as the chapter subdir', async () => {
+    const markdown = writeChapterQualityFields('# Chapter 1\n\nBody.', FIELDS)
+    const member = createExchange(markdown, { meta: { chapterNum: 1 } })
+    const batch = setVariable(createExchange<unknown[]>([]), BATCH_MEMBERS_VARIABLE, {
+      members: [member],
+      base: [],
+    })
+    const root = mkdtempSync(join(tmpdir(), 'mt-quality-default-'))
+    tempDirs.push(root)
+    const out = await createWriteQualityTool().invoke(batch, qualityContext(root))
+    const outputs = getVariable<MdOutputEntry[]>(out, MD_OUTPUTS_VARIABLE) ?? []
+    const quality = outputs.find((entry) => entry.filename === 'quality.json')
+    const chapter = outputs.find((entry) => entry.filename === 'chapter1.md')
+
+    expect(JSON.parse(quality?.content ?? '{}').source).toBe('md://./chapters/normalized')
+    expect(chapter).toMatchObject({ subdir: 'normalized', content: markdown })
+  })
+
+  it('lets settings.constants.QUALITY_SOURCE_URI override the default source', async () => {
+    const markdown = writeChapterQualityFields('# Chapter 1\n\nBody.', FIELDS)
+    const member = createExchange(markdown, { meta: { chapterNum: 1 } })
+    const batch = setVariable(createExchange<unknown[]>([]), BATCH_MEMBERS_VARIABLE, {
+      members: [member],
+      base: [],
+    })
+    const root = mkdtempSync(join(tmpdir(), 'mt-quality-constant-'))
+    tempDirs.push(root)
+    const ctx = qualityContext(root, { 'constants.QUALITY_SOURCE_URI': '@schema' })
+    const out = await createWriteQualityTool().invoke(batch, ctx)
+    const outputs = getVariable<MdOutputEntry[]>(out, MD_OUTPUTS_VARIABLE) ?? []
+    const quality = outputs.find((entry) => entry.filename === 'quality.json')
+
+    expect(JSON.parse(quality?.content ?? '{}').source).toBe('md://./schema')
   })
 })
 
@@ -326,7 +367,11 @@ describe('quality frontmatter', () => {
   })
 
   it('records length fields and the ratio when asked', async () => {
-    const tool = createCollectChapterQuality({ length: true, ratioToMean: (chars) => chars / 100 })
+    const tool = createCollectChapterQuality({
+      length: true,
+      typos: false,
+      ratioToMean: (chars) => chars / 100,
+    })
     const markdown = '# Chapter\n\nOne two three.'
     const out = await tool.invoke(createExchange(markdown, { meta: { chapterNum: 2 } }), CTX)
 
@@ -370,7 +415,7 @@ describe('quality frontmatter', () => {
   })
 
   it('measures the same signals before and after a quality block exists', async () => {
-    const tool = createCollectChapterQuality({ length: true })
+    const tool = createCollectChapterQuality({ length: true, typos: false })
     const markdown = '# Chapter\n\nOne two three.'
     const tagged = writeChapterQualityFields(markdown, FIELDS)
     const measure = async (text: string) =>

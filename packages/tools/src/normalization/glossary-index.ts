@@ -224,7 +224,7 @@ export interface CreateGlossaryIndexToolOptions extends ChaptersDirOptions {
  * is not an error (the chain may run before the first extraction): it logs `index: no glossary`
  * and emits nothing.
  */
-export function createGlossaryIndexTool(options: CreateGlossaryIndexToolOptions) {
+export function createGlossaryIndexTool(options: CreateGlossaryIndexToolOptions = {}) {
   const indexFile = options.indexFile ?? GLOSSARY_INDEX_FILE
   return defineTool<unknown, unknown>({
     name: 'write-glossary-index',

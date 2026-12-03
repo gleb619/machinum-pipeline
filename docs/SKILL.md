@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (secrets/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.57.0 | 2026-12-02 -->
+<!-- skill-version: 1.58.0 | 2026-12-03 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters, translation-reply), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 
@@ -723,7 +723,9 @@ On the main machine: `ssh -N -L 8787:127.0.0.1:8787 user@remote`, then set
 
 Text-processing tuning constants (chunk targets, reserves, concurrency, verification thresholds —
 export names from `@mt/core`, e.g. `DEFAULT_CHUNK_TARGET`, `SERIES_SPLIT_TARGET_CHARS`, `DEFAULT_MAX_TOKENS`,
-`DEFAULT_OUTPUT_RESERVE`, `DEFAULT_CHUNK_CONCURRENCY`, `MIN_CYRILLIC_RATIO`, `MAX_UNTRANSLATED_SHARE`)
+`DEFAULT_OUTPUT_RESERVE`, `DEFAULT_CHUNK_CONCURRENCY`, `MIN_CYRILLIC_RATIO`, `MAX_UNTRANSLATED_SHARE`,
+`STAT_FREQ_MAX_NGRAM`, `STAT_FREQ_MIN_WORD_LENGTH`, `STAT_FREQ_TOP_K`, `GLOSSARY_CHUNK_MODE`,
+`GLOSSARY_MIN_COUNT`, `QUALITY_SOURCE_URI`, `QUALITY_CHAPTERS_SUBDIR`)
 resolve per call, first defined wins:
 
 1. per-call `constants` variable on the Exchange: `setVariable(ex, 'constants', { DEFAULT_CHUNK_TARGET: 250 })`

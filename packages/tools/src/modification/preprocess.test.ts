@@ -18,6 +18,7 @@ import {
   type PreprocessReport,
   type PreprocessRow,
   VAR_PREPROCESS_ROW,
+  applyPreprocessRow,
   createPreprocessChapterTool,
   createWritePreprocessReport,
   digitMultiset,
@@ -189,6 +190,29 @@ describe('createWritePreprocessReport', () => {
     expect(parsed.forced).toBe(true)
     expect(parsed.chapters.map((chapter) => chapter.n)).toEqual([1, 2])
     expect(parsed.chapters[0]?.calls).toBe(1)
+  })
+})
+
+describe('applyPreprocessRow', () => {
+  it('replaces the item with the row text', async () => {
+    const row: PreprocessRow = {
+      n: 1,
+      text: 'cleaned text',
+      llmFixed: true,
+      linesChanged: 1,
+      digitsEqual: true,
+      calls: 1,
+    }
+    const env = setVariable(createExchange('original text'), VAR_PREPROCESS_ROW, row)
+    const out = await applyPreprocessRow.invoke(env, ctxFor({}))
+
+    expect(itemOf(out)).toBe('cleaned text')
+  })
+
+  it('passes the item through when the row is absent', async () => {
+    const out = await applyPreprocessRow.invoke(createExchange('original text'), ctxFor({}))
+
+    expect(itemOf(out)).toBe('original text')
   })
 })
 

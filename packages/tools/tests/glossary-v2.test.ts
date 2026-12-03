@@ -46,6 +46,22 @@ const chapters = [
 
 const byTerm = (g: Glossary, term: string) => g.terms.find((t) => t.term === term)
 const ctx = {} as ToolContext
+const emptyNer = { name: 'empty', extract: () => [] }
+
+function ctxWithSettings(settings: Record<string, unknown>): ToolContext {
+  return { run: { global: { settings, env: {} } } } as unknown as ToolContext
+}
+
+function invokeExtractor(
+  options: Parameters<typeof createGlossaryExtractor>[0],
+  text: string,
+  context: ToolContext,
+) {
+  return createGlossaryExtractor(options).invoke(
+    createExchange([text], { id: 'ex-test', meta: {}, variables: [], items: [text] }),
+    context,
+  )
+}
 
 /** Scripted LLM backend: records the requests, always answers with `reply`. */
 function mockCall(reply: string, seen: ChatCompletionInput[] = []) {
@@ -392,5 +408,47 @@ describe('sortGlossary', () => {
       ],
     })
     expect(sorted.terms.map((t) => t.term)).toEqual(['Beta', 'Zeta', 'Alpha'])
+  })
+})
+
+describe('tunables', () => {
+  const ONE = '# Chapter 1: One\n\nKael found the Silver Fox.'
+
+  it('applies GLOSSARY_MIN_COUNT from settings and lets the factory option win', async () => {
+    const defaulted = await invokeExtractor({ nerBackend: emptyNer }, ONE, ctx)
+    expect(byTerm(getVariable(defaulted, 'glossary') as Glossary, 'Silver Fox')).toBeUndefined()
+
+    const settings = ctxWithSettings({ 'constants.GLOSSARY_MIN_COUNT': 1 })
+    const viaSettings = await invokeExtractor({ nerBackend: emptyNer }, ONE, settings)
+    expect(byTerm(getVariable(viaSettings, 'glossary') as Glossary, 'Silver Fox')).toBeDefined()
+
+    const explicit = await invokeExtractor({ nerBackend: emptyNer, minCount: 2 }, ONE, settings)
+    expect(byTerm(getVariable(explicit, 'glossary') as Glossary, 'Silver Fox')).toBeUndefined()
+  })
+
+  it('applies GLOSSARY_CHUNK_MODE from settings and lets the factory option win', async () => {
+    const long = Array.from(
+      { length: 80 },
+      (_, i) => `Arin Vale walked into the Iron Keep with Marta on day ${i}.`,
+    ).join('\n\n')
+    const settings = ctxWithSettings({
+      'constants.GLOSSARY_CHUNK_MODE': 'chunk',
+      'context.contextLimit': 600,
+    })
+    const reply = JSON.stringify([
+      { name: 'Arin Vale', category: 'Character', description: '', references: [] },
+    ])
+
+    const chunked: ChatCompletionInput[] = []
+    await invokeExtractor({ call: mockCall(reply, chunked), maxTokens: 50 }, long, settings)
+    expect(chunked.length).toBeGreaterThan(1)
+
+    const shrunk: ChatCompletionInput[] = []
+    await invokeExtractor(
+      { call: mockCall(reply, shrunk), maxTokens: 50, chunkMode: 'shrink' },
+      long,
+      settings,
+    )
+    expect(shrunk).toHaveLength(1)
   })
 })

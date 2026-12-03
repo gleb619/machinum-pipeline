@@ -12,6 +12,8 @@ import type { ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { VAR_MD_OUTPUTS, appendMdOutput } from '../core/md-outputs.js'
 import { chapterNumberOf } from '../normalization/glossary-extractor.js'
+import type { SchemaDocLlmOptions } from '../normalization/schema/llm.js'
+import { type SummaryChunkOptions, createSummaryTool } from '../normalization/schema/summary.js'
 import { assertSummaryIsShort } from '../normalization/summary-bullets.js'
 import { tagTerms } from '../normalization/term-tagger.js'
 import { loadGlossaryOrEmpty, titleOf } from '../normalization/translation-stage.js'
@@ -84,6 +86,38 @@ export const writeSummaries = defineTool<unknown, string>({
     return out
   },
 })
+
+/**
+ * Builds the summary stage: summarises each batched chapter and emits `schema/chapter<N>.summary.md`.
+ */
+export function createSummaryWriter(options?: SchemaDocLlmOptions & SummaryChunkOptions) {
+  const summarize = createSummaryTool(options)
+  const mdOutputsArg = writeSummaries.args?.find((arg) => arg.name === VAR_MD_OUTPUTS)
+  if (mdOutputsArg === undefined) {
+    throw new Error('summary-writer: write-summaries declares no mdOutputs argument')
+  }
+  return defineTool<unknown, string>({
+    name: 'summary-writer',
+    version: '1.0.0',
+    description: 'Summarizes each chapter and emits schema/chapter<N>.summary.md.',
+    args: [...(summarize.args ?? []), mdOutputsArg],
+    annotations: [
+      tool('TL291', {
+        name: 'summary-writer',
+        description: 'Summarizes each chapter and writes its schema summary file.',
+        refs: [],
+        meta: { alsoCovers: ['TL034', 'TL268'] },
+      }),
+      category(['serializer']),
+    ],
+    async invoke(env, ctx) {
+      const summarized = await summarize.invoke(env as never, ctx)
+      return writeSummaries.invoke(summarized as never, ctx) as never
+    },
+  })
+}
+
+export const summaryWriter = createSummaryWriter()
 
 /** Emits the editable `glossary.json` built by `createGlossaryExtractor`. */
 export const writeGlossary = defineTool<unknown, string>({

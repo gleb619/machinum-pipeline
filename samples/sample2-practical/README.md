@@ -53,6 +53,11 @@ per stage.
 | `04-translation.ts#translateTitles` | one xml request per five titles → pasted into the ru chapter docs (heading; frontmatter `title:` when a block exists) — no `titles.json` |
 | `04-translation.ts#assemble` | numeric chapter sort → `bookCompiler` → `chapters/book/book.md` + `book.json` |
 
+Preparation stages take no tool options. Their defaults resolve through the `constants` chain
+(per-call variable → `settings.constants.<NAME>` → `MT_CONST_<NAME>` → the `@mt/core` fallback).
+`mt.json` declares the sample-specific vocabulary values (`STAT_FREQ_MAX_NGRAM=4`,
+`STAT_FREQ_MIN_WORD_LENGTH=3`, `STAT_FREQ_TOP_K=2000`) and `GLOSSARY_CHUNK_MODE=auto`.
+
 Order matters: `normalization` writes the size and split artefacts; `preparation` builds the
 prompt context and the translate/preprocess verdict; `translation` consumes both and assembles
 the RU output. Run the phases in that order.

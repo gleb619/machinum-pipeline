@@ -15,6 +15,7 @@ import {
   setVariable,
   tool,
   variableArg,
+  withItem,
 } from '@mt/core'
 import { resolveChaptersDir } from '../core/chapters-uri.js'
 import { LlmError } from '../core/llm-errors.js'
@@ -259,6 +260,32 @@ function passThrough(env: Exchange<string>, n: number): Exchange<string> {
     calls: 0,
   } satisfies PreprocessRow)
 }
+
+export const applyPreprocessRow = defineTool<string, string>({
+  name: 'apply-preprocess-row',
+  version: '1.0.0',
+  description: 'Replaces the chapter item with the cleaned text of its preprocess row.',
+  args: [
+    itemArg({ type: 'string', description: 'chapter markdown' }),
+    variableArg({
+      name: VAR_PREPROCESS_ROW,
+      type: 'object',
+      description: 'preprocess row carrying the cleaned text',
+    }),
+  ],
+  annotations: [
+    tool('TL290', {
+      name: 'apply-preprocess-row',
+      description: 'Swaps the chapter item for the preprocess row text.',
+      refs: ['UC058'],
+    }),
+    category(['serializer']),
+  ],
+  async invoke(env) {
+    const row = getVariable<PreprocessRow>(env, VAR_PREPROCESS_ROW)
+    return row ? withItem(env, row.text) : env
+  },
+})
 
 /** Per-chapter stage: copy the chapter, or run the merged typo/gender pass when it failed. */
 export function createPreprocessChapterTool(options: PreprocessChapterToolOptions = {}) {

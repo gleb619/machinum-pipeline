@@ -2,7 +2,7 @@ import { readFile, readdir, rm } from 'node:fs/promises'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createExchange, getVariable, itemOf } from '@mt/core'
+import { createExchange, getVariable, itemOf, setVariable } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
@@ -16,6 +16,18 @@ import {
 import type { StatFreqReport } from '../src/normalization/stat-freq.js'
 
 const CTX = {} as ToolContext
+
+function ctxWithSettings(settings: Record<string, unknown>): ToolContext {
+  return { run: { global: { settings, env: {} } } } as unknown as ToolContext
+}
+
+function exWithConstants(map: Record<string, unknown>) {
+  return setVariable(
+    createExchange(EN, { id: 'ex-test', meta: {}, variables: [] }),
+    'constants',
+    map,
+  )
+}
 
 const EN = 'The cat sat on the mat. The cat sat on the mat. Dogs bark loudly.'
 const RU = 'Кот сидел на ковре. Кот сидел на ковре. Собака лаяла громко.'
@@ -186,5 +198,25 @@ describe('statFreq tool', () => {
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('statFreq tunables', () => {
+  it('resolves STAT_FREQ_MAX_NGRAM from settings at invoke time', async () => {
+    const out = await defineStatFreq().invoke(
+      createExchange(EN, { id: 'ex-test', meta: {}, variables: [] }),
+      ctxWithSettings({ 'constants.STAT_FREQ_MAX_NGRAM': 2 }),
+    )
+    const report = getVariable(out, 'statFreq') as StatFreqReport
+    expect(report.ngrams.map((n) => n.ngram)).toEqual(['cat sat', 'bark loudly', 'dogs bark'])
+  })
+
+  it('lets the per-call constants variable win over settings', async () => {
+    const out = await defineStatFreq().invoke(
+      exWithConstants({ STAT_FREQ_MAX_NGRAM: 2 }),
+      ctxWithSettings({ 'constants.STAT_FREQ_MAX_NGRAM': 3 }),
+    )
+    const report = getVariable(out, 'statFreq') as StatFreqReport
+    expect(report.ngrams.map((n) => n.ngram)).toEqual(['cat sat', 'bark loudly', 'dogs bark'])
   })
 })

@@ -1,33 +1,20 @@
-import {
-  annotate,
-  definePipeline,
-  defineProcess,
-  defineTool,
-  getVariable,
-  useCase,
-  withItem,
-} from '@mt/core'
+import { annotate, definePipeline, defineProcess, useCase } from '@mt/core'
 import '@mt/filters'
 import '@mt/waypoint'
 import {
-  type PreprocessRow,
-  VAR_PREPROCESS_ROW,
-  VOCAB_MAX_NGRAM,
-  VOCAB_MIN_WORD_LEN,
-  VOCAB_TOP_K,
+  applyPreprocessRow,
+  collectChapterQuality,
   createChapterPartSplitter,
-  createCollectChapterQuality,
-  createGlossaryExtractor,
   createGlossaryIndexTool,
   createPreprocessChapterTool,
-  createSummaryTool,
   createWritePreprocessReport,
-  createWriteQualityTool,
-  defineStatFreq,
+  glossaryExtractor,
+  statFreq,
+  summaryWriter,
   writeChapterQualityFrontmatter,
   writeEntities,
   writeGlossary,
-  writeSummaries,
+  writeQuality,
   writeVocabulary,
 } from '@mt/tools'
 import { installSampleMock } from '../lib/mock-llm.js'
@@ -42,8 +29,7 @@ import { installSampleMock } from '../lib/mock-llm.js'
 
 /** Per-chapter summary: `chapters/schema/chapter<N>.summary.md`. */
 const summaryChild = definePipeline({ id: 'practical-summary-child' })
-  .use(createSummaryTool())
-  .use(writeSummaries)
+  .use(summaryWriter)
   .to('@chapters')
 
 export const summary = definePipeline({ id: 'practical-summary' })
@@ -52,14 +38,7 @@ export const summary = definePipeline({ id: 'practical-summary' })
 
 /** Book-wide entities in one auto-chunked pass: `schema/entities.json` + per-chapter files. */
 const nerChild = definePipeline({ id: 'practical-ner-child' })
-  .use(
-    createGlossaryExtractor({
-      chunkMode: 'auto',
-      minCount: 2,
-      relations: { enabled: false },
-      enrich: { enabled: false },
-    }),
-  )
+  .use(glossaryExtractor)
   .use(writeEntities)
   .to('@schema')
 
@@ -69,13 +48,7 @@ export const ner = definePipeline({ id: 'practical-ner' })
 
 /** CPU-only 4/3/2/1-gram vocabulary: `schema/vocabulary.json`. */
 const vocabularyChild = definePipeline({ id: 'practical-vocabulary-child' })
-  .use(
-    defineStatFreq({
-      maxNgram: VOCAB_MAX_NGRAM,
-      minWordLen: VOCAB_MIN_WORD_LEN,
-      topK: VOCAB_TOP_K,
-    }),
-  )
+  .use(statFreq)
   .use(writeVocabulary)
   .to('@schema')
 
@@ -85,13 +58,7 @@ export const vocabulary = definePipeline({ id: 'practical-vocabulary' })
 
 /** Book-wide glossary with cross-chapter counts; hand edits in `glossary.json` survive a rerun. */
 const glossaryChild = definePipeline({ id: 'practical-glossary-child' })
-  .use(
-    createGlossaryExtractor({
-      minCount: 2,
-      relations: { enabled: false },
-      enrich: { enabled: false },
-    }),
-  )
+  .use(glossaryExtractor)
   .use(writeGlossary)
   .to('@chapters')
 
@@ -104,20 +71,12 @@ export const glossary = definePipeline({ id: 'practical-glossary' })
  * re-scans `chapters/normalized` from disk; `@normalized` keeps the envelope count honest.
  */
 const glossaryIndexChild = definePipeline({ id: 'practical-glossary-index-child' })
-  .use(createGlossaryIndexTool({ chaptersUri: '@chapters' }))
+  .use(createGlossaryIndexTool())
   .to('@chapters')
 
 export const glossaryIndex = definePipeline({ id: 'practical-glossary-index' })
   .from('@normalized')
   .subflow('batch://', glossaryIndexChild)
-
-const collectChapterQuality = createCollectChapterQuality({
-  names: { chaptersUri: '@chapters' },
-})
-const writeQuality = createWriteQualityTool({
-  source: '@normalized',
-  chaptersSubdir: 'normalized',
-})
 
 /**
  * Proper-noun-aware pass over phase 01's `quality:` frontmatter: the collector corrects the
@@ -159,17 +118,6 @@ const preprocessChapterChild = definePipeline({ id: 'practical-preprocess-chapte
 const preprocessReportChild = definePipeline({ id: 'practical-preprocess-report' })
   .use(createWritePreprocessReport())
   .to('@chapters')
-
-/** Per-chapter stage: replace the envelope item with the cleaned text of its preprocess row. */
-const applyPreprocessRow = defineTool<string, string>({
-  name: 'apply-preprocess-row',
-  version: '1.0.0',
-  description: 'Replaces the chapter item with the cleaned text of its preprocess row.',
-  async invoke(env) {
-    const row = getVariable<PreprocessRow>(env, VAR_PREPROCESS_ROW)
-    return row ? withItem(env, row.text) : env
-  },
-})
 
 export const preprocess = annotate(
   definePipeline({ id: 'practical-preprocess' })

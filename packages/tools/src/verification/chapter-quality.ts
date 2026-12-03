@@ -1,5 +1,8 @@
 import {
   MD_OUTPUTS_VARIABLE,
+  QUALITY_CHAPTERS_SUBDIR,
+  QUALITY_CHAPTERS_URI,
+  QUALITY_SOURCE_URI,
   batchMembersOf,
   category,
   defineTool,
@@ -15,11 +18,12 @@ import {
 } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import matter from 'gray-matter'
-import { resolveChaptersDir } from '../core/chapters-uri.js'
+import { DEFAULT_CHAPTERS_URI, resolveChaptersDir } from '../core/chapters-uri.js'
 import { compactArrays } from '../core/json-format.js'
 import { appendMdOutput } from '../core/md-outputs.js'
 import { bodyCharsOf } from '../normalization/chapter-stats.js'
 import { readStats, resolveStatsPath } from '../normalization/stats-path.js'
+import { resolveTunedStr } from '../resolve-constants.js'
 import {
   type ChapterQuality,
   THRESHOLDS,
@@ -121,6 +125,7 @@ export interface QualityArtifact {
 export const VAR_CHAPTER_QUALITY = 'chapterQuality'
 
 const VERSION = 1
+const qualityChaptersUri = QUALITY_CHAPTERS_URI || DEFAULT_CHAPTERS_URI
 
 function thresholdsOf(overrides?: Partial<QualityThresholds>): QualityThresholds {
   return { ...THRESHOLDS, ...overrides }
@@ -397,7 +402,13 @@ export function createCollectChapterQuality(options: CollectChapterQualityOption
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext) {
       const n = Number(env.meta.chapterNum ?? 0)
-      const namesOption = options.names
+      const namesOption =
+        options.names ??
+        (options.typos === false
+          ? undefined
+          : {
+              chaptersUri: resolveTunedStr('QUALITY_CHAPTERS_URI', qualityChaptersUri, env, ctx),
+            })
       const names = namesOption
         ? namesOfProject(namesByProject, ctx.run.global, () => properNounNames(namesOption, ctx))
         : undefined
@@ -432,7 +443,7 @@ export interface WriteQualityToolOptions {
    * Analysed source recorded in the artefact. A string expands at invoke time through the
    * project's URI aliases; a thunk is called unchanged.
    */
-  source: string | (() => string)
+  source?: string | (() => string)
   /** Overrides for the recorded thresholds; reasons are recomputed from the signals. */
   thresholds?: Partial<QualityThresholds>
   /**
@@ -443,7 +454,7 @@ export interface WriteQualityToolOptions {
 }
 
 /** Stage B: aggregate the md frontmatter rows, log the verdict and emit `schema/quality.json`. */
-export function createWriteQualityTool(options: WriteQualityToolOptions) {
+export function createWriteQualityTool(options: WriteQualityToolOptions = {}) {
   return defineTool<unknown, unknown>({
     name: 'write-quality',
     version: '1.0.0',
@@ -488,12 +499,17 @@ export function createWriteQualityTool(options: WriteQualityToolOptions) {
         return { n, markdown, chapter: chapterQualityFromFields(n, fields) }
       })
       const source =
-        typeof options.source === 'function'
-          ? options.source()
-          : registry.expandAliases(options.source, ctx.run.global?.settings)
+        options.source ?? resolveTunedStr('QUALITY_SOURCE_URI', QUALITY_SOURCE_URI, env, ctx)
+      const expandedSource =
+        typeof source === 'function'
+          ? source()
+          : registry.expandAliases(source, ctx.run.global?.settings)
+      const chaptersSubdir =
+        options.chaptersSubdir ??
+        resolveTunedStr('QUALITY_CHAPTERS_SUBDIR', QUALITY_CHAPTERS_SUBDIR, env, ctx)
       const artifact = buildQuality({
         chapters: rows.map((row) => row.chapter),
-        source,
+        source: expandedSource,
         thresholds: options.thresholds,
       })
       ctx.run.logger.info(
@@ -505,11 +521,11 @@ export function createWriteQualityTool(options: WriteQualityToolOptions) {
         filename: 'quality.json',
         content: serializeQuality(artifact),
       })
-      if (options.chaptersSubdir !== undefined) {
+      if (chaptersSubdir !== undefined) {
         for (const row of rows) {
           out = appendMdOutput(out, {
             name: 'quality-chapter',
-            subdir: options.chaptersSubdir,
+            subdir: chaptersSubdir,
             filename: `chapter${row.n}.md`,
             content: row.markdown,
           })
@@ -519,6 +535,8 @@ export function createWriteQualityTool(options: WriteQualityToolOptions) {
     },
   })
 }
+
+export const writeQuality = createWriteQualityTool()
 
 /** Merges the measured row into the chapter's `quality:` frontmatter and returns the markdown. */
 export const writeChapterQualityFrontmatter = defineTool<string, string>({

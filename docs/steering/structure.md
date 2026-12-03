@@ -178,9 +178,9 @@ All tools live in `packages/tools/src/`, each as a `defineTool()` export. `src/i
 | `glossary-index.ts` | `buildGlossaryIndex`, `renderPriorTerms`, `createGlossaryIndexTool` | Per-chapter glossary occurrence index |
 | `vocabulary-report.ts` | `buildVocabularyReport`, `writeVocabulary` | Statistical 4/3/2/1-gram vocabulary |
 | `entity-projection.ts` | `projectEntities`, `writeEntities` | Glossary-to-chapter NER projection |
-| `chapter-quality.ts` | `analyzeChapter` (re-export), `buildQuality`, `createWriteQualityTool` | Offline quality gate + verdict; measurement stages in `chapter-signals.ts` |
-| `book-outputs.ts` | `writeSummaries`, `writeGlossary`, `writeTitles`, `tagWithGlossary`, `sortChapters` | Deterministic book-stage emitters |
-| `preprocess.ts` | `preprocessText`, `createPreprocessChapterTool`, `createWritePreprocessReport` | Gate-aware (`readGatePlan` from core) typo/proofread/gender branch |
+| `chapter-quality.ts` | `analyzeChapter` (re-export), `buildQuality`, `createCollectChapterQuality`, `createWriteQualityTool`, `writeQuality` | Offline quality gate + verdict; measurement stages in `chapter-signals.ts` |
+| `book-outputs.ts` | `writeSummaries`, `createSummaryWriter`, `summaryWriter`, `writeGlossary`, `writeTitles`, `tagWithGlossary`, `sortChapters` | Deterministic book-stage emitters |
+| `preprocess.ts` | `preprocessText`, `createPreprocessChapterTool`, `createWritePreprocessReport`, `applyPreprocessRow` | Gate-aware (`readGatePlan` from core) typo/proofread/gender branch |
 | `batch-title-translator.ts` | `createBatchTitleTranslator` | One-request title batches |
 
 ## Runtime State Directory (`.mt/`)
