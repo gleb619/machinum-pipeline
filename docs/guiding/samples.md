@@ -126,7 +126,7 @@ Environment knobs:
 - Title batch knobs — `MT_TRANSLATE_TITLE_MAX_TOKENS` > `mt.json` `settings.translate.title.maxTokens` >
   default 4096 (tool option wins over both). A thinking model can burn the budget on reasoning and come back
   empty; raise this or lower `llm.reasoningEffort` — the tool then fails loudly naming the budget.
-- `MT_ONLY_CHAPTERS=1,2` — narrow every stage to the listed chapters.
+- `MT_ONLY_CHAPTERS=1,2` or `MT_ONLY_CHAPTERS=1-3` — narrow every stage to the listed chapters.
 - `MT_FORCE_BRANCH=translate|preprocess` — override the quality verdict.
 
 Measured on `books/book2` with `particle-ai/particle-1:free` (T263):
@@ -199,6 +199,7 @@ look exactly like real-LLM pipes.
 
 ```bash
 MT_ONLY_CHAPTERS=1,2 pnpm run runner:chapters
+mt run ./pipelines/04-translation.ts --only 1-3  # same, through the run flag
 MT_TRANSLATE_PROMPT_LOG=$PWD/.mt-translate-prompts.jsonl pnpm run runner:chapters
 # or run one whole phase
 pnpm run runner:normalization

@@ -13,6 +13,7 @@ import {
   loadRunnable as loadRunnableModule,
   nativeAddonHint,
   packageResolutionHint,
+  parseChapterSelection,
   setLogFormat,
   useCase,
 } from '@mt/core'
@@ -47,6 +48,8 @@ export interface RunCommandOptions {
   worker?: string
   /** Route to the first online worker carrying every tag. */
   tags?: string[]
+  /** Canonical `MT_ONLY_CHAPTERS` value from `--only`; local runs only. */
+  only?: string
 }
 
 /**
@@ -106,6 +109,9 @@ export function parseRunArgs(args: readonly string[]): RunCommandOptions {
         .split(',')
         .map((tag) => tag.trim())
         .filter(Boolean)
+    } else if (arg === '--only' || arg.startsWith('--only=')) {
+      const inline = arg.startsWith('--only=') ? arg.slice('--only='.length) : undefined
+      options.only = canonicalChapterSelection(inline ?? args[++index])
     } else if (arg === '--json' || arg === '--jsonl') {
       options.format = 'json'
     } else if (arg.startsWith('--')) {
@@ -113,6 +119,14 @@ export function parseRunArgs(args: readonly string[]): RunCommandOptions {
     } else {
       positional.push(arg)
     }
+  }
+  const exclusiveFlags = [
+    options.remote === undefined ? undefined : '--remote',
+    options.worker === undefined ? undefined : '--on',
+    options.tags === undefined ? undefined : '--tags',
+  ].filter((flag): flag is string => flag !== undefined)
+  if (options.only !== undefined && exclusiveFlags.length > 0) {
+    throw new Error(`--only applies to local runs only; remove ${exclusiveFlags.join(', ')}`)
   }
   options.pipelineFile = positional[0]
   return options
@@ -134,9 +148,10 @@ export async function runCommand(args: string[]): Promise<void> {
   setLogFormat(parsed.format ?? 'text')
   if (parsed.pipelineFile === undefined) {
     console.error(
-      'Usage: mt run <pipeline.ts> [--pipeline <name>] [--remote [url]] [--token-ref <ENV_OR_REF>] [--json|--jsonl]',
+      'Usage: mt run <pipeline.ts> [--pipeline <name>] [--only <1-3,5>] [--remote [url]] [--token-ref <ENV_OR_REF>] [--json|--jsonl]',
     )
     console.error('  Execute a pipeline file (foreground; logs to console + .mt)')
+    console.error('  --only <spec>   narrow chapter inputs to a comma list and inclusive ranges')
     console.error('  --json|--jsonl  emit one JSON object per log line (console + run.log)')
     process.exit(1)
   }
@@ -194,71 +209,82 @@ export async function runCommand(args: string[]): Promise<void> {
     return
   }
 
-  // Load the runnable export (pipeline or process)
-  const runnable = await loadRunnable(pipelineFile, pipelineName)
+  const previousOnlyChapters = process.env.MT_ONLY_CHAPTERS
+  if (parsed.only !== undefined) process.env.MT_ONLY_CHAPTERS = parsed.only
+  try {
+    // Load the runnable export (pipeline or process)
+    const runnable = await loadRunnable(pipelineFile, pipelineName)
 
-  // Build global context from mt.json
-  const globalContext = await loadGlobalContext(projectRoot)
+    // Build global context from mt.json
+    const globalContext = await loadGlobalContext(projectRoot)
 
-  // Create logger
-  const logger = new DuplexLogger(join(projectRoot, '.mt', 'runs'), parsed.format)
-  const reporter =
-    parsed.runId !== undefined && parsed.reportTo !== undefined
-      ? new RunReporter({
-          mainUrl: parsed.reportTo,
-          token: process.env.MT_WORKER_MAIN_TOKEN,
-          runId: parsed.runId,
-          eventsPath: join(projectRoot, '.mt', 'runs', parsed.runId, 'events.jsonl'),
+    // Create logger
+    const logger = new DuplexLogger(join(projectRoot, '.mt', 'runs'), parsed.format)
+    if (parsed.only !== undefined) logger.info(`chapter selection: ${parsed.only} (--only)`)
+    const reporter =
+      parsed.runId !== undefined && parsed.reportTo !== undefined
+        ? new RunReporter({
+            mainUrl: parsed.reportTo,
+            token: process.env.MT_WORKER_MAIN_TOKEN,
+            runId: parsed.runId,
+            eventsPath: join(projectRoot, '.mt', 'runs', parsed.runId, 'events.jsonl'),
+            logger,
+          })
+        : undefined
+
+    // Lifecycle hook: scripts.start before the main run. A start-hook failure fails the run.
+    await runLifecycleScript(globalContext, 'start', { logger, logFormat: parsed.format })
+
+    // Run identity: unless the caller pinned an id (worker child), derive a human-friendly
+    // id + family from the pipeline source so every rerun of one file is grouped together.
+    const sourceText =
+      parsed.runId === undefined ? await readPipelineSource(projectRoot, pipelineFile) : undefined
+    const family = sourceText === undefined ? undefined : familyFromSource(sourceText)
+    const generatedRunId = sourceText === undefined ? undefined : createRunId(sourceText)
+    const nextRunId = sourceText === undefined ? undefined : () => createRunId(sourceText)
+
+    const failure = isProcess(runnable)
+      ? await runProcess(
+          runnable,
+          pipelineFile,
+          pipelineName,
+          globalContext,
+          projectRoot,
           logger,
-        })
-      : undefined
+          parsed.format,
+          family,
+          nextRunId,
+        )
+      : await runPipeline(
+          runnable,
+          pipelineFile,
+          pipelineName,
+          globalContext,
+          projectRoot,
+          logger,
+          parsed.format,
+          parsed.runId ?? generatedRunId,
+          reporter,
+          family,
+        )
 
-  // Lifecycle hook: scripts.start before the main run. A start-hook failure fails the run.
-  await runLifecycleScript(globalContext, 'start', { logger, logFormat: parsed.format })
+    // scripts.end runs on success AND failure; an end-hook error must not mask the outcome.
+    await runSwallowingHookErrors(globalContext, 'end', { logger, logFormat: parsed.format })
 
-  // Run identity: unless the caller pinned an id (worker child), derive a human-friendly
-  // id + family from the pipeline source so every rerun of one file is grouped together.
-  const sourceText =
-    parsed.runId === undefined ? await readPipelineSource(projectRoot, pipelineFile) : undefined
-  const family = sourceText === undefined ? undefined : familyFromSource(sourceText)
-  const generatedRunId = sourceText === undefined ? undefined : createRunId(sourceText)
-  const nextRunId = sourceText === undefined ? undefined : () => createRunId(sourceText)
+    // scripts.exit runs once as the process is about to leave, after end.
+    await runSwallowingHookErrors(globalContext, 'exit', { logger, logFormat: parsed.format })
 
-  const failure = isProcess(runnable)
-    ? await runProcess(
-        runnable,
-        pipelineFile,
-        pipelineName,
-        globalContext,
-        projectRoot,
-        logger,
-        parsed.format,
-        family,
-        nextRunId,
-      )
-    : await runPipeline(
-        runnable,
-        pipelineFile,
-        pipelineName,
-        globalContext,
-        projectRoot,
-        logger,
-        parsed.format,
-        parsed.runId ?? generatedRunId,
-        reporter,
-        family,
-      )
+    // Make sure the per-run log file is fully written before the process exits
+    await logger.flush()
 
-  // scripts.end runs on success AND failure; an end-hook error must not mask the outcome.
-  await runSwallowingHookErrors(globalContext, 'end', { logger, logFormat: parsed.format })
-
-  // scripts.exit runs once as the process is about to leave, after end.
-  await runSwallowingHookErrors(globalContext, 'exit', { logger, logFormat: parsed.format })
-
-  // Make sure the per-run log file is fully written before the process exits
-  await logger.flush()
-
-  if (failure !== undefined) process.exit(1)
+    if (failure !== undefined) process.exit(1)
+  } finally {
+    if (parsed.only !== undefined) {
+      if (previousOnlyChapters === undefined)
+        Reflect.deleteProperty(process.env, 'MT_ONLY_CHAPTERS')
+      else process.env.MT_ONLY_CHAPTERS = previousOnlyChapters
+    }
+  }
 }
 
 annotate(
@@ -427,4 +453,18 @@ async function readPipelineSource(
  */
 export async function loadRunnable(filePath: string, name?: string): Promise<Runnable> {
   return loadRunnableModule(resolve(process.cwd(), filePath), name)
+}
+
+/** Validate `--only` against the shared chapter grammar and return the canonical env value. */
+function canonicalChapterSelection(raw: string | undefined): string {
+  if (raw === undefined) {
+    throw new Error('--only requires a chapter selection (for example --only 1-3,5)')
+  }
+  const selection = parseChapterSelection(raw, { strict: true })
+  if (selection === undefined) {
+    throw new Error(
+      `--only '${raw}' selects no chapters; use positive chapter numbers (for example --only 1,2,3)`,
+    )
+  }
+  return [...selection].join(',')
 }

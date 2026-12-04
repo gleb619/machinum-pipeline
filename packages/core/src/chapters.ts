@@ -1,4 +1,4 @@
-import { CHAPTER_HEADING_RE } from './constants.js'
+import { CHAPTER_HEADING_RE, CHAPTER_NUMBER_RE, CHAPTER_RANGE_RE } from './constants.js'
 
 /**
  * The chapter contract shared by the `chapter://` source and the `@mt/tools` stages.
@@ -15,13 +15,60 @@ export function chapterHeadingNumber(markdown: string): number | undefined {
   return Number.isFinite(value) ? value : undefined
 }
 
-/** Parsed `MT_ONLY_CHAPTERS` ("1,3"); `undefined` = no narrowing. Invalid entries are dropped. */
+/** Options of {@link parseChapterSelection}. */
+export interface ChapterSelectionOptions {
+  /** Throw on a malformed entry instead of dropping it. */
+  strict?: boolean
+}
+
+/**
+ * Parse a chapter selection. Accepts a comma list of positive integers and inclusive ranges
+ * (`1,3`, `1-3`, `1-3,5`). Duplicates collapse and the result is sorted.
+ * `strict` throws on a malformed entry; otherwise invalid entries are dropped.
+ * `undefined` means no narrowing.
+ */
+export function parseChapterSelection(
+  raw: string,
+  options: ChapterSelectionOptions = {},
+): Set<number> | undefined {
+  const numbers = new Set<number>()
+  const fail = (entry: string): void => {
+    if (options.strict === true) {
+      throw new Error(`invalid chapter selection entry '${entry}' in '${raw}'`)
+    }
+  }
+  for (const entry of raw.split(',')) {
+    const text = entry.trim()
+    if (text === '') continue
+    const range = CHAPTER_RANGE_RE.exec(text)
+    if (range !== null) {
+      const start = Number(range[1])
+      const end = Number(range[2])
+      if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start) {
+        fail(entry)
+        continue
+      }
+      for (let chapter = start; chapter <= end; chapter++) numbers.add(chapter)
+      continue
+    }
+    if (!CHAPTER_NUMBER_RE.test(text)) {
+      fail(entry)
+      continue
+    }
+    const chapter = Number(text)
+    if (chapter < 1) {
+      fail(entry)
+      continue
+    }
+    numbers.add(chapter)
+  }
+  if (numbers.size === 0) return undefined
+  return new Set([...numbers].sort((a, b) => a - b))
+}
+
+/** Parsed `MT_ONLY_CHAPTERS` ("1,3" or "1-3"); `undefined` = no narrowing. Invalid entries are dropped. */
 export function chapterSelection(
   env?: Record<string, string | undefined>,
 ): Set<number> | undefined {
-  const nums = (env?.MT_ONLY_CHAPTERS ?? '')
-    .split(',')
-    .map((entry) => Number(entry.trim()))
-    .filter((entry) => Number.isInteger(entry) && entry > 0)
-  return nums.length > 0 ? new Set(nums) : undefined
+  return parseChapterSelection(env?.MT_ONLY_CHAPTERS ?? '')
 }

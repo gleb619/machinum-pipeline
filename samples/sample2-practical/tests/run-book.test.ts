@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   BOOK_STAGES,
   type TimingsRecord,
+  parseArgs,
   runBook,
   selectStages,
   writeTimings,
@@ -24,6 +25,20 @@ async function readTimings(dir: string): Promise<TimingsRecord> {
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+})
+
+describe('parseArgs', () => {
+  it('requires a value for a bare --only', () => {
+    expect(() => parseArgs(['--label', 'x', '--only'])).toThrow(/requires a chapter selection/)
+  })
+
+  it('accepts --only=<spec>', () => {
+    expect(parseArgs(['--label', 'x', '--only=1-2']).only).toBe('1-2')
+  })
+
+  it('accepts --only <spec>', () => {
+    expect(parseArgs(['--label', 'x', '--only', '1-2']).only).toBe('1-2')
+  })
 })
 
 describe('selectStages', () => {
@@ -199,5 +214,111 @@ describe('runBook', () => {
     })
 
     expect(lines).toContain('stage=glossary names-applied=0')
+  })
+
+  it('passes canonical MT_ONLY_CHAPTERS to every stage', async () => {
+    const root = await makeRoot()
+    const seen: Array<string | undefined> = []
+    await runBook({
+      label: 'only-env',
+      root,
+      stages: 'stats,split,summary',
+      only: '3,1-2',
+      noBackup: true,
+      checkBackend: false,
+      log: () => {},
+      runStage: async (_stage, env) => {
+        seen.push(env?.MT_ONLY_CHAPTERS)
+        return 0
+      },
+    })
+
+    expect(seen).toEqual(['1,2,3', '1,2,3', '1,2,3'])
+  })
+
+  it('records canonical MT_ONLY_CHAPTERS in meta.json knobs', async () => {
+    const root = await makeRoot()
+    await runBook({
+      label: 'only-meta',
+      root,
+      stages: 'stats',
+      only: '3,1-2',
+      checkBackend: false,
+      log: () => {},
+      runStage: async () => 0,
+    })
+
+    const meta = JSON.parse(
+      await readFile(join(root, 'runs', 'only-meta', 'meta.json'), 'utf-8'),
+    ) as { knobs: Record<string, string> }
+    expect(meta.knobs.MT_ONLY_CHAPTERS).toBe('1,2,3')
+  })
+
+  it('rejects an invalid or empty --only selection before the first stage', async () => {
+    const root = await makeRoot()
+    let calls = 0
+    const runStage = async (): Promise<number> => {
+      calls += 1
+      return 0
+    }
+
+    await expect(
+      runBook({
+        label: 'bad-only',
+        root,
+        only: '1,x',
+        noBackup: true,
+        checkBackend: false,
+        log: () => {},
+        runStage,
+      }),
+    ).rejects.toThrow(/invalid chapter selection/)
+    await expect(
+      runBook({
+        label: 'empty-only',
+        root,
+        only: '',
+        noBackup: true,
+        checkBackend: false,
+        log: () => {},
+        runStage,
+      }),
+    ).rejects.toThrow(/--only selects no chapters/)
+    expect(calls).toBe(0)
+  })
+
+  it('restores the previous MT_ONLY_CHAPTERS after the run', async () => {
+    const root = await makeRoot()
+    const previous = process.env.MT_ONLY_CHAPTERS
+    try {
+      process.env.MT_ONLY_CHAPTERS = '9'
+      await runBook({
+        label: 'restore-set',
+        root,
+        stages: 'stats',
+        only: '1-2',
+        noBackup: true,
+        checkBackend: false,
+        log: () => {},
+        runStage: async () => 0,
+      })
+      expect(process.env.MT_ONLY_CHAPTERS).toBe('9')
+
+      Reflect.deleteProperty(process.env, 'MT_ONLY_CHAPTERS')
+      await runBook({
+        label: 'restore-unset',
+        root,
+        stages: 'stats',
+        only: '1-2',
+        noBackup: true,
+        checkBackend: false,
+        log: () => {},
+        runStage: async () => 0,
+      })
+      expect(process.env.MT_ONLY_CHAPTERS).toBeUndefined()
+    } finally {
+      if (previous === undefined) Reflect.deleteProperty(process.env, 'MT_ONLY_CHAPTERS')
+      else process.env.MT_ONLY_CHAPTERS = previous
+    }
   })
 })

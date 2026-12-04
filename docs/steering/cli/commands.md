@@ -64,6 +64,8 @@ accepting queued runs, waits for active children, then exits 0.
 
 ### `src/commands/run.ts`
 
+`--only <spec>` selects chapters for one local run (comma list + inclusive ranges `1,2,3`, `1-3`). `parseChapterSelection` validates strictly; the CLI writes the sorted value to `MT_ONLY_CHAPTERS` before the pipeline import and `loadGlobalContext()`, then restores it. `--remote`, `--on`, and `--tags` reject `--only`. `mt resume` reuses the recorded `context.json` selection; a conflicting shell value is ignored.
+
 1. `loadGlobalContext(projectRoot)` → `GlobalContext` (from `@mt/core`; no CLI-local `mt.json` parsing)
 2. `loadRunnable(file, name?)` → `Pipeline | Process` (named export → default process → implicit process)
 3. `runLifecycleScript(ctx, 'start')` → no-op unless `scripts.start` is defined in mt.json

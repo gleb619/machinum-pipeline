@@ -9,6 +9,7 @@ import {
   loadGlobalContext,
   nativeAddonHint,
   packageResolutionHint,
+  parseChapterSelection,
   setLogFormat,
   useCase,
 } from '@mt/core'
@@ -125,11 +126,15 @@ export async function resumeCommand(args: string[]): Promise<void> {
     return
   }
 
+  const store = new Store(join(projectRoot, '.mt'))
+  const persistedOnlyChapters = await readPersistedChapterSelection(store, runId)
+  const shellOnlyChapters = process.env.MT_ONLY_CHAPTERS
+  if (persistedOnlyChapters !== undefined) process.env.MT_ONLY_CHAPTERS = persistedOnlyChapters
+
   // Build global context
   const globalContext = await loadGlobalContext(projectRoot)
 
   // Always read state.json: it carries the pipeline id, plus file/name provenance.
-  const store = new Store(join(projectRoot, '.mt'))
   if (!(await store.exists('runs', runId, 'state.json'))) {
     throw new Error(
       `No state found for run '${runId}' (expected .mt/runs/${runId}/state.json). Cannot resume without the recorded pipeline id.`,
@@ -165,6 +170,16 @@ export async function resumeCommand(args: string[]): Promise<void> {
   // Create logger — the run id is known up front, so logs go straight to the run's log
   const logger = new DuplexLogger(join(projectRoot, '.mt', 'runs'), parsed.format)
   logger.setRunId(runId)
+  if (
+    persistedOnlyChapters !== undefined &&
+    shellOnlyChapters !== undefined &&
+    canonicalChapterSelection(shellOnlyChapters) !==
+      canonicalChapterSelection(persistedOnlyChapters)
+  ) {
+    logger.warn(
+      `chapter selection: resuming with persisted MT_ONLY_CHAPTERS=${persistedOnlyChapters}; shell value ${shellOnlyChapters} is ignored`,
+    )
+  }
   const reporter =
     parsed.reportTo === undefined
       ? undefined
@@ -283,6 +298,28 @@ async function loadPipeline(
 
 function findInProcess(proc: Process, pipelineId: string): Pipeline | undefined {
   return proc.pipelines.find((pipeline) => pipeline.id === pipelineId)
+}
+
+async function readPersistedChapterSelection(
+  store: Store,
+  runId: string,
+): Promise<string | undefined> {
+  try {
+    const context = await store.readJson<{ global?: { env?: Record<string, string | undefined> } }>(
+      'runs',
+      runId,
+      'context.json',
+    )
+    const value = context.global?.env?.MT_ONLY_CHAPTERS
+    return value === undefined || value === '' ? undefined : value
+  } catch {
+    return undefined
+  }
+}
+
+function canonicalChapterSelection(value: string): string {
+  const selection = parseChapterSelection(value)
+  return selection === undefined ? value.trim() : [...selection].join(',')
 }
 
 function isLegacyPipeline(value: unknown): value is Pipeline {

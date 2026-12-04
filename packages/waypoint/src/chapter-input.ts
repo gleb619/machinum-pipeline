@@ -6,6 +6,7 @@ import {
   category,
   chapterHeadingNumber,
   chapterSelection,
+  parseChapterSelection,
   parseChunks,
   useCase,
 } from '@mt/core'
@@ -62,25 +63,16 @@ function langOfDir(relativeDir: string): string | undefined {
   return relativeDir === '' ? undefined : relativeDir.split(sep).at(-1)
 }
 
-/**
- * `?only=` as a chapter list. `x` is not a number at all and throws; a number that is not a
- * positive integer (`0`, `1.5`) is dropped, as `MT_ONLY_CHAPTERS` drops it. Empty = no narrowing.
- */
+/** `?only=` as a chapter list. Empty = no narrowing; a malformed entry throws at factory time. */
 function parseOnly(value: string | undefined, raw: string): Set<number> | undefined {
   if (value === undefined) return undefined
-  const nums: number[] = []
-  for (const entry of value.split(',')) {
-    const text = entry.trim()
-    if (text === '') continue
-    const parsed = Number(text)
-    if (Number.isNaN(parsed)) {
-      throw new Error(
-        `chapter source '${raw}': ?only must be a comma-separated list of chapter numbers, got '${value}'`,
-      )
-    }
-    if (Number.isInteger(parsed) && parsed > 0) nums.push(parsed)
+  try {
+    return parseChapterSelection(value, { strict: true })
+  } catch {
+    throw new Error(
+      `chapter source '${raw}': ?only must be a comma-separated list of chapter numbers or ranges, got '${value}'`,
+    )
   }
-  return nums.length > 0 ? new Set(nums) : undefined
 }
 
 /** Validate `?split=` at factory time; `undefined` means one envelope per chapter. */

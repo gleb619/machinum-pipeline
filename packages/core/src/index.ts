@@ -312,7 +312,8 @@ export type {
   LineWordSplitter,
   ParagraphBodySplitter,
 } from './domain-tree.js'
-export { chapterHeadingNumber, chapterSelection } from './chapters.js'
+export { chapterHeadingNumber, chapterSelection, parseChapterSelection } from './chapters.js'
+export type { ChapterSelectionOptions } from './chapters.js'
 export {
   readBookContent,
   readChapterContent,

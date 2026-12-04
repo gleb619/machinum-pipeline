@@ -40,6 +40,7 @@ describe('resume command', () => {
     )
 
     vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(process, 'exit').mockImplementation((code) => {
       throw new Error(`EXIT ${code}`)
@@ -50,6 +51,7 @@ describe('resume command', () => {
     process.chdir(originalCwd)
     await rm(testDir, { recursive: true, force: true })
     vi.restoreAllMocks()
+    Reflect.deleteProperty(process.env, 'MT_ONLY_CHAPTERS')
   })
 
   async function writeState(
@@ -71,6 +73,12 @@ describe('resume command', () => {
         ...extra,
       }),
     )
+  }
+
+  async function writeContext(runId: string, env: Record<string, string>): Promise<void> {
+    const runDir = join(testDir, '.mt', 'runs', runId)
+    await mkdir(runDir, { recursive: true })
+    await writeFile(join(runDir, 'context.json'), JSON.stringify({ runId, global: { env } }))
   }
 
   function plainPipeline(id: string): Pipeline {
@@ -280,5 +288,49 @@ describe('resume command', () => {
       /process cannot be resumed as a whole|belongs to a pipeline in process/,
     )
     expect(mockResume).not.toHaveBeenCalled()
+  })
+  it('reuses the persisted chapter selection and warns when the shell differs', async () => {
+    const pipelinePath = join(testDir, 'pipeline.ts')
+    await writeFile(pipelinePath, 'export default { id: "test-pipeline" }')
+    await writeState()
+    await writeContext('test-run-id', { MT_ONLY_CHAPTERS: '1,2' })
+    vi.doMock(pipelinePath, () => ({ default: { id: 'test-pipeline' } }))
+    process.env.MT_ONLY_CHAPTERS = '9'
+
+    await resumeCommand(['test-run-id', 'pipeline.ts'])
+
+    expect(vi.mocked(Runner).mock.calls.at(-1)?.[1]).toMatchObject({
+      env: { MT_ONLY_CHAPTERS: '1,2' },
+    })
+    const lines = [
+      ...vi.mocked(console.log).mock.calls.flat(),
+      ...vi.mocked(console.warn).mock.calls.flat(),
+      ...vi.mocked(console.error).mock.calls.flat(),
+    ]
+      .map((line) => String(line))
+      .join('\n')
+    expect(lines).toContain('[WARN]')
+    expect(lines).toContain('resuming with persisted MT_ONLY_CHAPTERS=1,2')
+    expect(lines).toContain('shell value 9 is ignored')
+  })
+
+  it('reuses the persisted selection without a warning', async () => {
+    const pipelinePath = join(testDir, 'pipeline.ts')
+    await writeFile(pipelinePath, 'export default { id: "test-pipeline" }')
+    await writeState()
+    await writeContext('test-run-id', { MT_ONLY_CHAPTERS: '1,2' })
+    vi.doMock(pipelinePath, () => ({ default: { id: 'test-pipeline' } }))
+
+    await resumeCommand(['test-run-id', 'pipeline.ts'])
+
+    expect(vi.mocked(Runner).mock.calls.at(-1)?.[1]).toMatchObject({
+      env: { MT_ONLY_CHAPTERS: '1,2' },
+    })
+    const lines = vi
+      .mocked(console.log)
+      .mock.calls.flat()
+      .map((line) => String(line))
+      .join('\n')
+    expect(lines).not.toContain('chapter selection:')
   })
 })

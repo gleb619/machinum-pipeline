@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chapterHeadingNumber, chapterSelection } from '../src/chapters.js'
+import { chapterHeadingNumber, chapterSelection, parseChapterSelection } from '../src/chapters.js'
 
 describe('chapterHeadingNumber', () => {
   it('reads an English heading', () => {
@@ -28,6 +28,29 @@ describe('chapterHeadingNumber', () => {
   })
 })
 
+describe('parseChapterSelection', () => {
+  it('accepts ranges, duplicates, and whitespace', () => {
+    expect(parseChapterSelection('1,3-5,5')).toEqual(new Set([1, 3, 4, 5]))
+    expect(parseChapterSelection(' 2 , 2-4 ')).toEqual(new Set([2, 3, 4]))
+    expect(parseChapterSelection('5-5')).toEqual(new Set([5]))
+  })
+
+  it('drops invalid entries when not strict', () => {
+    expect(parseChapterSelection('1,x,0,-2,3.5,4-2,1,,2')).toEqual(new Set([1, 2]))
+  })
+
+  it('throws on invalid entries when strict', () => {
+    for (const value of ['x', '0', '-1', '3.5', '4-2', '1e2', '0x10']) {
+      expect(() => parseChapterSelection(value, { strict: true })).toThrow(/invalid chapter selection/)
+    }
+  })
+
+  it('returns undefined when nothing valid remains', () => {
+    expect(parseChapterSelection('')).toBeUndefined()
+    expect(parseChapterSelection('x')).toBeUndefined()
+  })
+})
+
 describe('chapterSelection', () => {
   it('parses a comma list', () => {
     expect(chapterSelection({ MT_ONLY_CHAPTERS: '1, 3' })).toEqual(new Set([1, 3]))
@@ -35,6 +58,10 @@ describe('chapterSelection', () => {
 
   it('drops non-integer and non-positive entries', () => {
     expect(chapterSelection({ MT_ONLY_CHAPTERS: '1,x,0,-2,3.5' })).toEqual(new Set([1]))
+  })
+
+  it('expands ranges', () => {
+    expect(chapterSelection({ MT_ONLY_CHAPTERS: '1-3,5' })).toEqual(new Set([1, 2, 3, 5]))
   })
 
   it('undefined when nothing valid remains', () => {

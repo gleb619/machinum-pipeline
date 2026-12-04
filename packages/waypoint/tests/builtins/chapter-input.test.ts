@@ -138,7 +138,7 @@ describe('chapter-input source (WT018)', () => {
 
   it('throws at factory time on a malformed ?only=', () => {
     expect(() => createChapterInputSource<string>(chapterUri(dir, { only: '1,x,' }))).toThrow(
-      `chapter source 'chapter://${dir}?only=1,x,': ?only must be a comma-separated list of chapter numbers, got '1,x,'`,
+      `chapter source 'chapter://${dir}?only=1,x,': ?only must be a comma-separated list of chapter numbers or ranges, got '1,x,'`,
     )
   })
 

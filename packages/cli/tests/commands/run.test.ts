@@ -2,10 +2,10 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Runner, defineProcess } from '@mt/core'
-import type { Pipeline } from '@mt/core'
+import type { Pipeline, TargetContext } from '@mt/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
-import { runCommand } from '../../src/commands/run.js'
+import { parseRunArgs, runCommand } from '../../src/commands/run.js'
 
 vi.mock('@mt/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@mt/core')>()
@@ -62,6 +62,7 @@ describe('run command', () => {
     process.chdir(originalCwd)
     await rm(testDir, { recursive: true, force: true })
     vi.restoreAllMocks()
+    Reflect.deleteProperty(process.env, 'MT_ONLY_CHAPTERS')
     process.removeAllListeners('SIGINT')
   })
 
@@ -515,6 +516,85 @@ describe('run command', () => {
       expect(output).toContain('Resume with: mt resume test-run-id')
 
       process.removeAllListeners('SIGINT')
+    })
+  })
+  describe('--only chapter selection', () => {
+    const recordingPipeline = (id: string, seen: Array<string | undefined>): Pipeline => ({
+      id,
+      retry: { max: 0, backoffMs: 0, strategy: 'fixed' },
+      onError: 'fail-run',
+      steps: [
+        { type: 'tap', config: { fn: () => undefined } },
+        {
+          type: 'target',
+          config: {
+            uri: 'mem://record',
+            instance: {
+              uri: 'mem://record',
+              open: async (ctx: TargetContext) => {
+                seen.push(ctx.run.global.env.MT_ONLY_CHAPTERS)
+              },
+              write: async () => undefined,
+              close: async () => undefined,
+            },
+          },
+        },
+      ],
+    })
+
+    it('parses and canonicalizes ranges, and rejects bad selections', () => {
+      expect(parseRunArgs(['p.ts', '--only', '3,1-2,2']).only).toBe('1,2,3')
+      expect(parseRunArgs(['p.ts', '--only=5-6']).only).toBe('5,6')
+      expect(() => parseRunArgs(['p.ts', '--only'])).toThrow('--only requires')
+      expect(() => parseRunArgs(['p.ts', '--only='])).toThrow('selects no chapters')
+      for (const spec of ['0', '-1', '3.5', 'x', '4-2', '1e2', '0x10']) {
+        expect(() => parseRunArgs(['p.ts', '--only', spec])).toThrow(/invalid chapter selection/)
+      }
+    })
+
+    it('rejects --only with remote, worker, and tag routing', async () => {
+      expect(() => parseRunArgs(['p.ts', '--remote', '--only', '1'])).toThrow(/remove --remote/)
+      expect(() => parseRunArgs(['p.ts', '--on', 'w', '--only', '1'])).toThrow(/remove --on/)
+      expect(() => parseRunArgs(['p.ts', '--tags', 'gpu', '--only', '1'])).toThrow(/remove --tags/)
+      await expect(runCommand(['p.ts', '--remote', '--only', '1'])).rejects.toThrow(
+        /--only applies to local runs only/,
+      )
+    })
+
+    it('sets MT_ONLY_CHAPTERS before importing the pipeline and restores it', async () => {
+      process.env.MT_ONLY_CHAPTERS = '9'
+      let seenAtImport: string | undefined
+      const pipelinePath = join(testDir, 'pipeline.ts')
+      await writeFile(pipelinePath, '// mocked')
+      vi.doMock(pipelinePath, () => {
+        seenAtImport = process.env.MT_ONLY_CHAPTERS
+        return { default: { id: 'test-pipeline' } }
+      })
+
+      await runCommand(['pipeline.ts', '--only', '2-3'])
+
+      expect(seenAtImport).toBe('2,3')
+      expect(process.env.MT_ONLY_CHAPTERS).toBe('9')
+      expect(vi.mocked(Runner).mock.calls.at(-1)?.[1]?.env.MT_ONLY_CHAPTERS).toBe('2,3')
+      const lines = vi.mocked(console.log).mock.calls.flat().map(String)
+      expect(lines.filter((line) => line.includes('chapter selection: 2,3'))).toHaveLength(1)
+    })
+
+    it('exposes the selection to every pipeline in a process', async () => {
+      const seen: Array<string | undefined> = []
+      const pipelinePath = join(testDir, 'pipeline.ts')
+      await writeFile(pipelinePath, '// mocked')
+      vi.doMock(pipelinePath, () => ({
+        default: defineProcess([recordingPipeline('one', seen), recordingPipeline('two', seen)], {
+          id: 'only-process',
+          mode: 'sync',
+        }),
+      }))
+
+      await runCommand(['pipeline.ts', '--only', '1,2'])
+
+      expect(seen).toEqual(['1,2', '1,2'])
+      expect(process.env.MT_ONLY_CHAPTERS).toBeUndefined()
     })
   })
 })

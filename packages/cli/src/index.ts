@@ -118,7 +118,7 @@ Usage: mt <command> [options]
 
 Commands:
   init                    Scaffold a new Mt project
-  run <pipeline.ts>      Execute a pipeline (foreground; --remote [url] runs it on a remote mt serve) [--json|--jsonl]
+  run <pipeline.ts>      Execute a pipeline (foreground; --only <1-3,5> selects chapters, --remote [url] runs it on a remote mt serve) [--json|--jsonl]
   explain <pipeline.ts>  Describe the declared dataflow without executing it [--pipeline <name>] [--json]
   install                Run the scripts.install lifecycle hook from mt.json
   resume <runId>         Resume a paused/failed run (--remote [url] re-attaches to a remote run) [--json|--jsonl]

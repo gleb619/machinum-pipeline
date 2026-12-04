@@ -4,6 +4,7 @@
  *   pnpm run book -- --label baseline
  *   pnpm run book -- --label tuned --stages stats,split
  *   pnpm run book -- --label tuned --skip chapters,assemble
+ *   pnpm run book -- --label tuned --only 3,1-2
  *
  * Runs the `runner:<stage>` scripts in the same order as `pnpm run runner`, records the wall
  * time of every stage in `runs/<label>/timings.json` after each stage, and (unless
@@ -14,6 +15,7 @@ import { spawn } from 'node:child_process'
 import { access, mkdir, rename, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseChapterSelection } from '@mt/core'
 import { readLlmConfig } from '@mt/tools'
 import { ROOT, assertRealBackend } from '../lib/llm.js'
 import { applyNames } from './apply-names.js'
@@ -61,11 +63,13 @@ export interface RunBookOptions {
   stages?: string
   /** Comma list from `--skip`. */
   skip?: string
+  /** Chapter selection from `--only`; canonicalized to sorted `MT_ONLY_CHAPTERS`. */
+  only?: string
   /** Skip the `backupRun` step (`--no-backup`). */
   noBackup?: boolean
   root?: string
   /** Injected stage runner (tests); must return the process exit code. */
-  runStage?: (stage: BookStage) => Promise<number>
+  runStage?: (stage: BookStage, env?: NodeJS.ProcessEnv) => Promise<number>
   /** Injected monotonic clock in nanoseconds (tests). */
   clock?: () => bigint
   /** Resolve and refuse the `mock` backend before starting. Default true. */
@@ -124,9 +128,21 @@ export async function writeTimings(dir: string, record: TimingsRecord): Promise<
   await writeJsonAtomic(join(dir, 'timings.json'), record)
 }
 
-function spawnStage(root: string, stage: BookStage): Promise<number> {
+function canonicalOnly(raw: string): string {
+  const chapters = parseChapterSelection(raw, { strict: true })
+  if (chapters === undefined) {
+    throw new Error(`--only selects no chapters: '${raw}'`)
+  }
+  return [...chapters].join(',')
+}
+
+function spawnStage(root: string, stage: BookStage, env?: NodeJS.ProcessEnv): Promise<number> {
   return new Promise((resolvePromise) => {
-    const child = spawn('pnpm', ['run', `runner:${stage}`], { cwd: root, stdio: 'inherit' })
+    const child = spawn('pnpm', ['run', `runner:${stage}`], {
+      cwd: root,
+      stdio: 'inherit',
+      ...(env === undefined ? {} : { env }),
+    })
     child.on('error', () => resolvePromise(1))
     child.on('close', (code, signal) => resolvePromise(code ?? (signal ? 1 : 0)))
   })
@@ -193,6 +209,7 @@ export async function runBook(options: RunBookOptions): Promise<RunBookResult> {
   const root = options.root ?? ROOT
   const { label } = options
   if (!label) throw new Error('run label is empty')
+  const onlyChapters = options.only === undefined ? undefined : canonicalOnly(options.only)
   if (options.checkBackend !== false) {
     const config = readLlmConfig(process.env, resolve(root, 'mt.json'))
     assertRealBackend('run-book', config.tool)
@@ -201,71 +218,85 @@ export async function runBook(options: RunBookOptions): Promise<RunBookResult> {
   const stages = selectStages({ stages: options.stages, skip: options.skip })
   if (stages.length === 0) throw new Error('no stages selected')
 
-  const runStage = options.runStage ?? ((stage: BookStage) => spawnStage(root, stage))
-  const clock = options.clock ?? (() => process.hrtime.bigint())
-  const log = options.log ?? ((line: string) => console.log(line))
+  const previousOnlyChapters = process.env.MT_ONLY_CHAPTERS
+  if (onlyChapters !== undefined) process.env.MT_ONLY_CHAPTERS = onlyChapters
+  const stageEnv =
+    onlyChapters === undefined ? undefined : { ...process.env, MT_ONLY_CHAPTERS: onlyChapters }
 
-  const dir = resolve(root, 'runs', label)
-  await mkdir(dir, { recursive: true })
+  try {
+    const runStage =
+      options.runStage ??
+      ((stage: BookStage, env?: NodeJS.ProcessEnv) => spawnStage(root, stage, env))
+    const clock = options.clock ?? (() => process.hrtime.bigint())
+    const log = options.log ?? ((line: string) => console.log(line))
 
-  const record: TimingsRecord = {
-    label,
-    startedAt: new Date().toISOString(),
-    stages: {},
-    totalMs: 0,
-  }
-  const chainStart = clock()
-  await writeTimings(dir, record)
+    const dir = resolve(root, 'runs', label)
+    await mkdir(dir, { recursive: true })
 
-  let failed = false
-  for (const stage of stages) {
-    if (failed) {
-      record.stages[stage] = { ms: 0, status: 'skipped', exitCode: null }
-      continue
+    const record: TimingsRecord = {
+      label,
+      startedAt: new Date().toISOString(),
+      stages: {},
+      totalMs: 0,
     }
-    const start = clock()
-    const exitCode = await runStage(stage)
-    const ms = toMs(clock() - start)
-    const status: StageStatus = exitCode === 0 ? 'ok' : 'failed'
-    record.stages[stage] = { ms, status, exitCode }
-    if (status === 'failed') {
-      failed = true
-      record.failedStage = stage
+    const chainStart = clock()
+    await writeTimings(dir, record)
+
+    let failed = false
+    for (const stage of stages) {
+      if (failed) {
+        record.stages[stage] = { ms: 0, status: 'skipped', exitCode: null }
+        continue
+      }
+      const start = clock()
+      const exitCode = await runStage(stage, stageEnv)
+      const ms = toMs(clock() - start)
+      const status: StageStatus = exitCode === 0 ? 'ok' : 'failed'
+      record.stages[stage] = { ms, status, exitCode }
+      if (status === 'failed') {
+        failed = true
+        record.failedStage = stage
+      }
+      record.totalMs = toMs(clock() - chainStart)
+      await writeTimings(dir, record)
+      log(`stage=${stage} ${status} ${ms}ms`)
+      if (stage === 'glossary' && status === 'ok') {
+        await applyNamesAfterGlossary(root, log)
+      }
     }
+
+    record.finishedAt = new Date().toISOString()
     record.totalMs = toMs(clock() - chainStart)
     await writeTimings(dir, record)
-    log(`stage=${stage} ${status} ${ms}ms`)
-    if (stage === 'glossary' && status === 'ok') {
-      await applyNamesAfterGlossary(root, log)
+
+    if (!options.noBackup) {
+      const { meta } = await backupRun({ label, root })
+      // `backupRun` replaces the directory, so restore the timings and merge them into the meta.
+      await writeTimings(dir, record)
+      await writeJsonAtomic(join(dir, 'meta.json'), { ...meta, timings: record })
     }
+
+    printTable(stages, record)
+    return { dir, timings: record }
+  } finally {
+    if (previousOnlyChapters === undefined) Reflect.deleteProperty(process.env, 'MT_ONLY_CHAPTERS')
+    else process.env.MT_ONLY_CHAPTERS = previousOnlyChapters
   }
-
-  record.finishedAt = new Date().toISOString()
-  record.totalMs = toMs(clock() - chainStart)
-  await writeTimings(dir, record)
-
-  if (!options.noBackup) {
-    const { meta } = await backupRun({ label, root })
-    // `backupRun` replaces the directory, so restore the timings and merge them into the meta.
-    await writeTimings(dir, record)
-    await writeJsonAtomic(join(dir, 'meta.json'), { ...meta, timings: record })
-  }
-
-  printTable(stages, record)
-  return { dir, timings: record }
 }
 
-interface CliArgs {
+export interface CliArgs {
   label: string
   stages?: string
   skip?: string
+  only?: string
   noBackup: boolean
 }
 
-function parseArgs(argv: string[]): CliArgs {
+export function parseArgs(argv: string[]): CliArgs {
   let label = ''
   let stages: string | undefined
   let skip: string | undefined
+  let only: string | undefined
   let noBackup = false
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
@@ -273,10 +304,15 @@ function parseArgs(argv: string[]): CliArgs {
     if (arg === '--label') label = argv[++i] ?? ''
     else if (arg === '--stages') stages = argv[++i]
     else if (arg === '--skip') skip = argv[++i]
+    else if (arg === '--only') {
+      const value = argv[++i]
+      if (value === undefined) throw new Error('--only requires a chapter selection')
+      only = value
+    } else if (arg.startsWith('--only=')) only = arg.slice('--only='.length)
     else if (arg === '--no-backup') noBackup = true
     else if (!arg.startsWith('-') && !label) label = arg
   }
-  return { label, stages, skip, noBackup }
+  return { label, stages, skip, only, noBackup }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
@@ -286,6 +322,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
       label: args.label,
       ...(args.stages !== undefined ? { stages: args.stages } : {}),
       ...(args.skip !== undefined ? { skip: args.skip } : {}),
+      ...(args.only !== undefined ? { only: args.only } : {}),
       noBackup: args.noBackup,
     })
     console.log(`run-book: wrote ${result.dir}`)

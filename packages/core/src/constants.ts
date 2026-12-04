@@ -184,6 +184,8 @@ export const CATEGORY_PATTERN = Object.freeze(/^[a-z][a-z0-9-]*$/)
 export const TMP_MARKER = '.tmp.'
 
 export const CHAPTER_HEADING_RE = /^#\s*(?:Chapter|Глава)\s+(\d+)\b/im
+export const CHAPTER_RANGE_RE = /^(\d+)\s*-\s*(\d+)$/
+export const CHAPTER_NUMBER_RE = /^\d+$/
 
 export const SAFE_PROJECT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 
