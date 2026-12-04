@@ -45,7 +45,7 @@ const QUALITY: PipeRun = {
   root: 'chapters',
 }
 const CLEANUP: PipeRun = {
-  file: '02-filtering.ts',
+  file: '01-normalization.ts',
   pipeline: 'cleanup',
   id: 'practical-filter-cleanup',
   root: 'chapters/filtered/cleanup',

@@ -83,6 +83,37 @@ export const quality = definePipeline({ id: 'practical-quality-signals' })
   .use(writeChapterQualityFrontmatter)
   .to('@normalized')
 
+/**
+ * Filtering examples — the keep/drop side of the engine on the same book. Deterministic and
+ * offline: no LLM calls. These are extra named exports, not members of the default process, so
+ * `runner:normalization` never writes `chapters/filtered/`.
+ */
+
+/**
+ * Drop blank chapters, then chapters below the resolved minimum length, then anything without
+ * a positive chapter number. `filter://chapter-min-length` resolves env
+ * `MT_MIN_CHAPTER_CHARS`, then mt.json `filter.minChapterChars`, then the core default before
+ * its first decision. The inline `.filter()` shows the registry-free form for a one-off guard.
+ */
+export const cleanup = definePipeline({ id: 'practical-filter-cleanup' })
+  .from('@book2')
+  .subflow('filter://non-empty')
+  .subflow('filter://chapter-min-length')
+  .filter((ex) => Number(ex.meta.chapterNum) > 0)
+  .to('md://./chapters/filtered/cleanup')
+
+/**
+ * Keep only chapters longer than 1.5x the book average (`filter://series-filter`, the readable
+ * alias of `filter://chapter-longer-than-avg?factor=1.5`) → `chapters/filtered/series/`. The
+ * filter derives the average from the cleaned stream itself, so it needs no stats artefact.
+ */
+export const seriesFilter = definePipeline({ id: 'practical-filter-series' })
+  .from('@book2')
+  .subflow('filter://non-empty')
+  .subflow('filter://chapter-min-length')
+  .subflow('filter://series-filter')
+  .to('md://./chapters/filtered/series')
+
 export default defineProcess([stats, split, quality], {
   id: 'practical-normalization',
 }).config({ env: { MT_BATCH_SIZE: '100' } })

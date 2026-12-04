@@ -1,6 +1,6 @@
 # T530 — Preview run: `--only` chapter selection for a full pipeline review
 
-Status: **Draft — awaiting user approval**. No implementation before approval.
+Status: **Implemented — option 1 (v1 as written)** in `8c2b73d3`.
 Scope: `packages/core` (chapter selection parser), `packages/cli` (`mt run`, `mt resume`),
 `samples/sample2-practical` (`run-book`), docs. No new package, no DSL op, no URI scheme, no new tool.
 

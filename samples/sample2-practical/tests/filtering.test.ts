@@ -72,7 +72,7 @@ async function buildFixture(): Promise<void> {
 }
 
 function runFilter(stage: 'cleanup' | 'seriesFilter'): void {
-  run(join(SAMPLE_DIR, 'pipelines', '02-filtering.ts'), {
+  run(join(SAMPLE_DIR, 'pipelines', '01-normalization.ts'), {
     pipeline: stage,
     cwd: fixtureRoot,
     timeout: 120_000,

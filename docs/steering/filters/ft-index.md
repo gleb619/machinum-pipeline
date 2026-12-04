@@ -50,7 +50,7 @@ Tracked in [kanban](../../kanban.md); documented here so nobody re-derives them:
   `.filter()` (`filterStream()` carries the annotation); the tutorial is
   `samples/sample1-tutorial/pipelines/pipe12-filters.ts` (named, inline and child-pipeline forms,
   asserted by `tests/pipe12-filters.test.ts`); the book-scale stages are
-  `samples/sample2-practical/pipelines/02-filtering.ts` plus the `filter://gate/preprocess` pass in
+  `samples/sample2-practical/pipelines/01-normalization.ts` plus the `filter://gate/preprocess` pass in
   `03-preparation.ts` (`tests/filtering.test.ts`).
 
 ## FT index

@@ -22,24 +22,25 @@ no per-stage `call` or mock callbacks.
 
 ## Pipes
 
-Three phase modules plus a filtering example. Each phase module exports its individual stages as
-named pipelines and a default process that runs them in order; the process keeps one run/checkpoint
-per stage.
+Three phase modules. Each phase module exports its individual stages as named pipelines and a
+default process that runs them in order; the process keeps one run/checkpoint per stage. The
+filtering examples live as extra named exports in `01-normalization.ts` and are not part of its
+default process.
 
 | Phase | Entry point | Stages (named exports) |
 |---|---|---|
 | Normalization | `pipelines/01-normalization.ts` | `stats` → `split` → `quality` |
 | Preparation | `pipelines/03-preparation.ts` | `summary` → `ner` → `vocabulary` → `glossary` → `glossaryIndex` → `quality` → `seedPrepared` → `preprocess` → `fixate` |
 | Translation | `pipelines/04-translation.ts` | `translateChunks` → `translateTitles` → `assemble` |
-| Filtering (example) | `pipelines/02-filtering.ts` | `cleanup` → `seriesFilter` |
+| Filtering (example) | `pipelines/01-normalization.ts` | `cleanup` → `seriesFilter` (extra exports, not in the default process) |
 
 | Stage export | Job |
 |---|---|
 | `01-normalization.ts#stats` | measure every chapter (junk filters inline in the stream) → `chapters/schema/stats.json` |
 | `01-normalization.ts#split` | split chapters over the stats threshold and renumber the whole book → `chapters/normalized/chapter<N>.md` (`@normalized`); an identity copy when nothing is oversized |
 | `01-normalization.ts#quality` | CPU-only signals (length, ratio to the stats mean, offline checks) → each `@normalized` chapter's `quality:` frontmatter |
-| `02-filtering.ts#cleanup` | drop blank/whitespace-only/stub chapters → `chapters/filtered/cleanup/` |
-| `02-filtering.ts#seriesFilter` | keep chapters over 1.5x the average → `chapters/filtered/series/` |
+| `01-normalization.ts#cleanup` | drop blank/whitespace-only/stub chapters → `chapters/filtered/cleanup/` |
+| `01-normalization.ts#seriesFilter` | keep chapters over 1.5x the average → `chapters/filtered/series/` |
 | `03-preparation.ts#summary` | per-chapter summary → `chapters/schema/chapter<N>.summary.md` (prompt context only) |
 | `03-preparation.ts#ner` | book entities → `chapters/schema/entities.json` + per-chapter projections |
 | `03-preparation.ts#vocabulary` | statistical n-grams → `chapters/schema/vocabulary.json` |
@@ -106,9 +107,9 @@ derives `chapters/schema/quality.json` from those md fields; it no longer reads 
 
 ## Filtering example (`filter://`)
 
-`pipelines/02-filtering.ts` is the keep/drop side of the engine on the same book: deterministic,
-offline, no LLM calls. Split and renumbering moved to `01-normalization.ts`; this module keeps the
-filter demos only.
+`pipelines/01-normalization.ts` exposes the keep/drop side of the engine on the same book as the
+extra `cleanup` and `seriesFilter` exports: deterministic, offline, no LLM calls. Split and
+renumbering stay in the same file's default process; the filter demos never join it.
 
 - `cleanup` — `filter://non-empty` → `filter://chapter-min-length` → `.filter(cb)` → md. Empty,
   whitespace-only and stub chapters are dropped as values (counted and logged, never an error),

@@ -13,7 +13,6 @@
   },
   "pipelines": [
     "pipelines/01-normalization.ts",
-    "pipelines/02-filtering.ts",
     "pipelines/03-preparation.ts",
     "pipelines/04-translation.ts"
   ],

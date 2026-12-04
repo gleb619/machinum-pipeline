@@ -90,7 +90,7 @@
 | UC082 | Use built-in URI waypoint schemes | [WT001](../steering/waypoint/reference.md) … [WT018](../steering/waypoint/reference.md) | [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe02-waypoints.ts), [sample2-practical](../../samples/sample2-practical) (chapter waypoints: `@prepared-out`, `@prepared-chunks`) |
 | UC084 | Build a book glossary occurrence index | [TL261](../steering/tools.md) | [sample2-practical](../../samples/sample2-practical/pipelines/03-preparation.ts) (`glossaryIndex`) |
 | UC085 | Define and use programmatic aliases (tools, waypoints, schemes) | —          | — |
-| UC087 | Drop items with filters (`filter://`, `.filter()`) | [FT001](../steering/filters/ft-index.md) … [FT020](../steering/filters/ft-index.md) | [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe12-filters.ts) (`filter://odd`, inline `.filter()`, `filter://gt/3`), [sample2-practical](../../samples/sample2-practical/pipelines/02-filtering.ts) (`filter://non-empty`, `filter://chapter-min-length`, `filter://series-filter`) |
+| UC087 | Drop items with filters (`filter://`, `.filter()`) | [FT001](../steering/filters/ft-index.md) … [FT020](../steering/filters/ft-index.md) | [sample1-tutorial](../../samples/sample1-tutorial/pipelines/pipe12-filters.ts) (`filter://odd`, inline `.filter()`, `filter://gt/3`), [sample2-practical](../../samples/sample2-practical/pipelines/01-normalization.ts) (`filter://non-empty`, `filter://chapter-min-length`, `filter://series-filter`) |
 
 ## Legacy ID Mapping
 
