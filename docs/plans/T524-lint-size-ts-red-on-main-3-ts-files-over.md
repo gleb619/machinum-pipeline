@@ -18,7 +18,7 @@ Split each file so every file lands under the limit. No behaviour change, no pub
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 1h
-Estimated: 1h
+Estimated: 27m27s
 
 ## Steps
 
