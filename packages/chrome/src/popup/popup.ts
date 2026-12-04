@@ -1,4 +1,4 @@
-import type { ScrapeRequest, ScrapeResponse } from '../messages'
+import type { ScrapeRequest, ScrapeResponse, UploadRequest } from '../messages'
 import { findTargetTab } from '../tab-target.js'
 
 /** Popup page — loaded as a module (`<script type="module">`), so it may import. */
@@ -58,18 +58,19 @@ async function scrapeBtnClick() {
     const scrapeResult = await scrapePage(tab.id)
     setStatus('Uploading to backend...')
 
-    const uploadResponse = await fetch(`${backendUrl}/api/runs/${runId}/items`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    const uploadResponse = (await chrome.runtime.sendMessage({
+      type: 'upload',
+      runId,
+      backendUrl,
+      item: {
         title: scrapeResult.title,
         url: scrapeResult.url,
         content: scrapeResult.content,
-      }),
-    })
+      },
+    } satisfies UploadRequest)) as { success: boolean; error?: string } | undefined
 
-    if (!uploadResponse.ok) {
-      throw new Error(`Upload failed: ${uploadResponse.status}`)
+    if (!uploadResponse?.success) {
+      throw new Error(uploadResponse?.error ?? 'Upload failed')
     }
 
     setStatus('Success! Page scraped and uploaded.')
