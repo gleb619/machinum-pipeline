@@ -11,7 +11,7 @@ Replace the MCP stub (T381) with the MCP surface: transports, exposed tools/reso
 ## Time
 
 Planned: 45m
-Estimated: -
+Estimated: 45m
 
 ## Steps
 
