@@ -179,4 +179,6 @@ packages/vscode/tests/
 
 ### Build (VS Code)
 
-`pnpm --filter=mt-vscode build:webview` builds `@mt/components` in webview mode and copies `webview.js` and `webview.css` into `packages/vscode/media/`. `vscode:prepublish` runs the same copy after `tsc`. Load the extension via "Extension Development Host" in VS Code (F5).
+`pnpm --filter=mt-vscode build:webview` builds `@mt/components` in webview mode and copies `webview.js` and `webview.css` into `packages/vscode/media/`. `vscode:prepublish` runs the same copy after `tsc`, so `vsce package` always ships the current bundle. Load the extension via "Extension Development Host" in VS Code (F5).
+
+Packaging: `npx @vscode/vsce package --no-dependencies`. vsce runs `vscode:prepublish` first. `.vscodeignore` ships only `dist/`, `media/`, and `schemas/`; `src/`, `tests/`, and `scripts/` stay out. `tests/package.arch.test.ts` guards the contract: the webview document has a nonce CSP, references no `http(s)` URL, and `src/` has no runtime `@mt/*` import.

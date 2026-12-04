@@ -1,8 +1,9 @@
 import { access } from 'node:fs/promises'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { renderGraphWebviewHtml } from '../src/webview-html'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -14,6 +15,26 @@ async function fileExists(relativePath: string): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+async function sourceFiles(root: string): Promise<string[]> {
+  const entries = await readdir(root, { withFileTypes: true })
+  const nested = await Promise.all(
+    entries.map((entry) => {
+      const path = join(root, entry.name)
+      if (entry.isDirectory()) return sourceFiles(path)
+      return Promise.resolve(path.endsWith('.ts') ? [path] : [])
+    }),
+  )
+  return nested.flat()
+}
+
+const WEBVIEW_ASSETS = {
+  scriptUri: 'vscode-webview://host/media/webview.js',
+  styleUri: 'vscode-webview://host/media/webview.css',
+  cspSource: 'vscode-webview://host',
+  nonce: 'arch-nonce',
+  declared: 'pipelines/basic.ts',
 }
 
 describe('UC-44..46 - VSCode Extension (architectural)', () => {
@@ -172,5 +193,58 @@ describe('UC-44..46 - VSCode Extension (architectural)', () => {
     const content = await readFile(join(__dirname, '../src/codelens-provider.ts'), 'utf-8')
     expect(content).toContain('Show graph')
     expect(content).toContain('mt.showGraph')
+  })
+})
+
+describe('T273 - webview bundle packaging (architectural)', () => {
+  it('the webview document carries a nonce CSP and loads no remote asset', () => {
+    const html = renderGraphWebviewHtml(WEBVIEW_ASSETS)
+
+    expect(html).toContain("script-src 'nonce-arch-nonce'")
+    expect(html).toContain('nonce="arch-nonce"')
+    expect(html).not.toMatch(/https?:\/\//)
+    expect(html).not.toMatch(/<script[^>]+src="(?!vscode-webview:)/)
+  })
+
+  it('src imports no @mt/* package at runtime', async () => {
+    const files = await sourceFiles(join(__dirname, '../src'))
+    const runtimeImport =
+      /(?:^|\n)\s*(?:import|export)\b[^\n]*?['"]@mt\/|import\(\s*['"]@mt\/|require\(\s*['"]@mt\//
+    const offenders: string[] = []
+    for (const file of files) {
+      if (runtimeImport.test(await readFile(file, 'utf-8'))) offenders.push(file)
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('package.json declares no @mt/* dependency', async () => {
+    const raw = await readFile(join(__dirname, '../package.json'), 'utf-8')
+    const pkg = JSON.parse(raw)
+    const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })
+    expect(deps.filter((name) => name.startsWith('@mt/'))).toEqual([])
+  })
+
+  it('vscode:prepublish copies the shared bundle into media before packaging', async () => {
+    const raw = await readFile(join(__dirname, '../package.json'), 'utf-8')
+    const pkg = JSON.parse(raw)
+    expect(pkg.scripts['vscode:prepublish']).toContain('scripts/copy-webview.mjs')
+
+    const copy = await readFile(join(__dirname, '../scripts/copy-webview.mjs'), 'utf-8')
+    expect(copy).toContain("'..', 'components', 'dist-webview'")
+    expect(copy).toContain("'webview.js'")
+    expect(copy).toContain("'webview.css'")
+  })
+
+  it('.vscodeignore keeps media/ in the packaged extension', async () => {
+    expect(await fileExists('../.vscodeignore')).toBe(true)
+    const raw = await readFile(join(__dirname, '../.vscodeignore'), 'utf-8')
+    const patterns = raw
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '' && !line.startsWith('#'))
+    const excludesEverything = patterns.some((line) => line === '*' || line === '**')
+    const excludesMedia = patterns.some((line) => /^\/?media(\/|$)/.test(line))
+    expect(excludesEverything).toBe(false)
+    expect(excludesMedia).toBe(false)
   })
 })

@@ -1,0 +1,9 @@
+# Runtime files only: dist/ (compiled extension), media/ (webview bundle), schemas/.
+src/**
+tests/**
+scripts/**
+tsconfig.json
+tsconfig.build.json
+vitest.config.ts
+**/*.map
+**/*.tsbuildinfo
