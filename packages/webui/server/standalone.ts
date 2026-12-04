@@ -36,6 +36,7 @@ import registerIngestRoute from './routes/api/ingest/register.js'
 import installRoute from './routes/api/install.js'
 import liveEventsRoute from './routes/api/live/events.js'
 import livePollRoute from './routes/api/live/poll.js'
+import mcpRoute from './routes/api/mcp.js'
 import pipelinesRoute from './routes/api/pipelines.js'
 import pipelinesExplainRoute from './routes/api/pipelines/explain.js'
 import pipelinesGraphRoute from './routes/api/pipelines/graph.js'
@@ -252,6 +253,7 @@ export function createBackendApp(
   adminRouter.use('/api/tools/run', toolsRunRoute)
   adminRouter.use('/api/filters', filtersRoute)
   adminRouter.use('/api/secrets', secretsRoute)
+  adminRouter.use('/api/mcp', mcpRoute)
   adminRouter.use('/api/search', searchRoute)
   adminRouter.use('/api/search/rebuild', searchRebuildRoute)
   adminRouter.use('/api/runs/:id', runRoute)

@@ -75,6 +75,7 @@ import AnnotationRegistryView from './views/AnnotationRegistryView.vue'
 import FileView from './views/FileView.vue'
 import FiltersView from './views/FiltersView.vue'
 import LabView from './views/LabView.vue'
+import McpView from './views/McpView.vue'
 import PipelinesView from './views/PipelinesView.vue'
 import RegistryStubView from './views/RegistryStubView.vue'
 import RouterView from './views/RouterView.vue'
@@ -162,7 +163,7 @@ const VIEW_COMPONENTS: Record<string, Component> = {
   'view:lab': LabView,
   'view:vault': VaultView,
   'view:skill': RegistryStubView,
-  'view:mcp': RegistryStubView,
+  'view:mcp': McpView,
   ...(InfoView ? { 'view:info': InfoView } : {}),
 }
 
@@ -306,7 +307,8 @@ const activeProps = computed<Record<string, unknown>>(() => {
       name === 'filters' ||
       name === 'annotations' ||
       name === 'waypoints' ||
-      name === 'vault'
+      name === 'vault' ||
+      name === 'mcp'
     )
       return {}
     if (name && name in REGISTRY_STUBS) {

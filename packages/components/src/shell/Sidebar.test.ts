@@ -245,10 +245,13 @@ describe('Sidebar', () => {
     expect(wrapper.emitted('open-screen')).toEqual([['waypoints']])
   })
 
-  it('labels the registry open button after its view', () => {
+  it('marks the mcp panel live (T381)', () => {
     const wrapper = mountSidebar({ panel: 'mcp' })
     expect(wrapper.get('[data-testid="sidebar-mcp-open"]').text()).toBe('Open MCP')
-    expect(wrapper.get('[data-testid="sidebar-mcp-panel"]').text()).toContain('Tracked as T381')
+    const panel = wrapper.get('[data-testid="sidebar-mcp-panel"]')
+    expect(panel.text()).toContain('MCP transports')
+    expect(panel.text()).toContain('Live on the MCP screen')
+    expect(panel.text()).not.toContain('Tracked as T381')
   })
 
   it('opens a screen from the rail', async () => {

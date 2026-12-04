@@ -69,6 +69,11 @@ describe('UC-27 - Admin API Routes & Config (architectural)', () => {
     expect(await fileExists('../server/utils/filter-catalogue.ts')).toBe(true)
   })
 
+  it('MCP surface route and its catalogue exist', async () => {
+    expect(await fileExists('../server/routes/api/mcp.ts')).toBe(true)
+    expect(await fileExists('../server/utils/mcp-catalogue.ts')).toBe(true)
+  })
+
   it('runs start route exists', async () => {
     expect(await fileExists('../server/routes/api/runs/start.ts')).toBe(true)
   })

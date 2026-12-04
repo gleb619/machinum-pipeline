@@ -2,8 +2,8 @@
  * Copy for the registry sidebar panels (layout.md §10.2 follow-up).
  *
  * Each stub names the kanban task that will replace it, so the sidebar panel and the view both
- * point at the same source of truth instead of drifting apart. `live` marks the screens that are
- * already implemented (tools, T376): their panel copy stays, the view no longer renders a stub.
+ * point at the same source of truth instead of drifting apart. `live` marks a screen that is
+ * already implemented: its panel copy stays, the view no longer renders a stub.
  */
 
 export type RegistryName = 'tools' | 'filters' | 'annotations' | 'vault' | 'skill' | 'mcp'
@@ -68,9 +68,10 @@ export const REGISTRY_STUBS: Record<RegistryName, RegistryStub> = {
   },
   mcp: {
     taskId: 'T381',
+    live: true,
     summary: 'MCP transports, exposed tools/resources/prompts and a client snippet.',
     bullets: [
-      'stdio and HTTP transports.',
+      'stdio transport and JSON-RPC methods.',
       'Exposed tools, resources and prompts.',
       'Copyable client configuration snippet.',
     ],

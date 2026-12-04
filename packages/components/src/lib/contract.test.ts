@@ -124,6 +124,7 @@ describe('TEXT', () => {
       loadingFilters: 'Loading filters...',
       noFilters: 'No filters registered.',
       loadingVault: 'Loading vault inventory...',
+      loadingMcp: 'Loading MCP surface...',
       searchPlaceholder: 'Search…',
       searchLoading: 'Searching...',
       searchNoResults: 'No results.',
