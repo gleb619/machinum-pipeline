@@ -16,11 +16,11 @@
     "lint": {},
     "test": {
       "dependsOn": ["build"],
-      "inputs": ["src/**/*.ts", "test/**/*.ts", "tests/**/*.test.ts", "tsconfig.json"]
+      "inputs": ["src/**/*.ts", "test/**/*.ts", "tests/**/*.ts", "tsconfig.json"]
     },
     "test:coverage": {
       "dependsOn": ["build"],
-      "inputs": ["src/**/*.ts", "tests/**/*.test.ts", "tsconfig.json"]
+      "inputs": ["src/**/*.ts", "tests/**/*.ts", "tsconfig.json"]
     },
     "clean": {
       "cache": false
