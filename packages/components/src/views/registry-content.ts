@@ -59,11 +59,12 @@ export const REGISTRY_STUBS: Record<RegistryName, RegistryStub> = {
   },
   skill: {
     taskId: 'T380',
+    live: true,
     summary: 'Rendered docs/SKILL.md, install targets and drift status.',
     bullets: [
-      'Current skill version and date.',
-      'Install targets for Codex and Claude.',
-      'Drift test status against the CLI.',
+      'Current skill version, size and content hash.',
+      'Install targets: agents, claude, codex, opencode.',
+      'Drift test status against the bundled CLI copy.',
     ],
   },
   mcp: {

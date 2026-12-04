@@ -29,6 +29,7 @@ packages/webui/server/routes/api/
 │   └── run.ts                        # POST /api/tools/run — invoke one tool standalone (mt tool path)
 ├── filters/
 │   └── index.ts                      # GET /api/filters — filter:// catalogue for the registry screen (T378)
+├── skill.ts                          # GET /api/skill — skill document, install targets, drift (T380)
 ├── mcp.ts                            # GET /api/mcp — MCP transports, methods, tools, resources (T381)
 ├── search/
 │   ├── index.ts                      # GET /api/search — ranked offline query over .mt/index/search.json (T423)
@@ -127,7 +128,7 @@ Two read-only routes feed the UI pipeline viewer. Both take one query parameter,
   `compilerOptions.paths`; the client caches the payload in `localStorage` and falls back to the
   curated `MT_CORE_TYPINGS_FALLBACK` when the request fails. Editor diagnostics therefore match
   `tsc` (T447/T448).
-- `GET /api/tools` → `{ schemaVersion, tools, warnings }` (T376) and `GET /api/filters` → `{ schemaVersion, filters, warnings }` (T378) — the registry catalogues: [webui/tools-registry.md](webui/tools-registry.md) (rows, size gate), [webui/filters-registry.md](webui/filters-registry.md) (code/alias/project rows, examples). `GET /api/secrets` → `{ schemaVersion, backends, warnings }` (T379) — the read-only Vault inventory: backend enabled/present status, key names and the `mt.json`/vault paths that reference them, never values. `GET /api/mcp` → the static MCP surface: [webui/mcp-screen.md](webui/mcp-screen.md) (transports, tools/resources/prompts, client snippet, configured state).
+- `GET /api/tools` → `{ schemaVersion, tools, warnings }` (T376) and `GET /api/filters` → `{ schemaVersion, filters, warnings }` (T378) — the registry catalogues: [webui/tools-registry.md](webui/tools-registry.md) (rows, size gate), [webui/filters-registry.md](webui/filters-registry.md) (code/alias/project rows, examples). `GET /api/secrets` → `{ schemaVersion, backends, warnings }` (T379) — the read-only Vault inventory: backend enabled/present status, key names and the `mt.json`/vault paths that reference them, never values. `GET /api/skill` → `{ schemaVersion, source, available, version, text, hash, bytes, drift, installTargets }` (T380) — the agent skill document, its SHA-256, the `mt skill --install --target` rows and the drift status against the bundled CLI copy: [webui/skill-screen.md](webui/skill-screen.md). `GET /api/mcp` → the static MCP surface: [webui/mcp-screen.md](webui/mcp-screen.md) (transports, tools/resources/prompts, client snippet, configured state).
 
 `declared` is matched on *resolved* paths, so `pipelines/books.ts`, `./pipelines/books.ts` and the
 absolute path `GET /api/pipelines` returns all resolve to the same declaration; the response echoes

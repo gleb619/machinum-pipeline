@@ -245,6 +245,15 @@ describe('Sidebar', () => {
     expect(wrapper.emitted('open-screen')).toEqual([['waypoints']])
   })
 
+  it('marks the skill panel live (T380)', () => {
+    const wrapper = mountSidebar({ panel: 'skill' })
+    expect(wrapper.get('[data-testid="sidebar-skill-open"]').text()).toBe('Open Skill')
+    const panel = wrapper.get('[data-testid="sidebar-skill-panel"]')
+    expect(panel.text()).toContain('Rendered docs/SKILL.md')
+    expect(panel.text()).toContain('Live on the Skill screen')
+    expect(panel.text()).not.toContain('Tracked as T380')
+  })
+
   it('marks the mcp panel live (T381)', () => {
     const wrapper = mountSidebar({ panel: 'mcp' })
     expect(wrapper.get('[data-testid="sidebar-mcp-open"]').text()).toBe('Open MCP')

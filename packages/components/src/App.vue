@@ -77,13 +77,13 @@ import FiltersView from './views/FiltersView.vue'
 import LabView from './views/LabView.vue'
 import McpView from './views/McpView.vue'
 import PipelinesView from './views/PipelinesView.vue'
-import RegistryStubView from './views/RegistryStubView.vue'
 import RouterView from './views/RouterView.vue'
 import RunDetailView from './views/RunDetailView.vue'
 import RunsView from './views/RunsView.vue'
 import ScriptsRunView from './views/ScriptsRunView.vue'
 import ScriptsView from './views/ScriptsView.vue'
 import SettingsView from './views/SettingsView.vue'
+import SkillView from './views/SkillView.vue'
 import ToolRunView from './views/ToolRunView.vue'
 import ToolsView from './views/ToolsView.vue'
 import VaultView from './views/VaultView.vue'
@@ -162,7 +162,7 @@ const VIEW_COMPONENTS: Record<string, Component> = {
   'view:annotations': AnnotationRegistryView,
   'view:lab': LabView,
   'view:vault': VaultView,
-  'view:skill': RegistryStubView,
+  'view:skill': SkillView,
   'view:mcp': McpView,
   ...(InfoView ? { 'view:info': InfoView } : {}),
 }
@@ -308,6 +308,7 @@ const activeProps = computed<Record<string, unknown>>(() => {
       name === 'annotations' ||
       name === 'waypoints' ||
       name === 'vault' ||
+      name === 'skill' ||
       name === 'mcp'
     )
       return {}
