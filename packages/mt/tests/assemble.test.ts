@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { MT_PACKAGES, rewriteMtSpecifiers } from '../scripts/rewrite-specifiers.mjs'
 
 /**
  * The publishable `mt` tarball carries no `node_modules`: assemble.mjs copies each built `@mt/*`
@@ -13,7 +14,6 @@ import { describe, expect, it } from 'vitest'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const pkgDir = join(here, '..')
-const source = readFileSync(join(pkgDir, 'scripts', 'assemble.mjs'), 'utf8')
 const manifest = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as {
   devDependencies?: Record<string, string>
 }
@@ -27,54 +27,54 @@ function expectedPackages(): string[] {
   return names.filter((name) => name !== 'components').sort()
 }
 
-function quotedNames(list: string): string[] {
-  return [...list.matchAll(/'([^']+)'/g)].map((match) => match[1] as string).sort()
-}
-
-/** Package names `assemble.mjs` copies into `dist/<name>/`. */
-function assembledPackages(): string[] {
-  const list = /const pkgs = \[([^\]]*)\]/.exec(source)?.[1]
-  expect(list, 'assemble.mjs declares a `const pkgs = [...]` list').toBeTruthy()
-  return quotedNames(list as string)
-}
-
-/** Package names of the specifier-rewrite pattern in `assemble.mjs`. */
-function rewrittenPackages(): string[] {
-  // The source holds the literal text `@mt\/(name|name|…)`.
-  const list = /@mt\\\/\(([^)]+)\)/.exec(source)?.[1]
-  expect(list, 'assemble.mjs rewrites @mt/* specifiers by package name').toBeTruthy()
-  return (list as string).split('|').sort()
-}
-
-/** Rebuilds a `const <name> = /pattern/flags` literal of `assemble.mjs`, so tests use the real one. */
-function regexFromSource(name: string): RegExp {
-  const line = new RegExp(`^const ${name} =\\s*(/.*/[gimsuy]*)$`, 'm').exec(source)?.[1]
-  expect(line, `assemble.mjs keeps ${name} as a single-line regex literal`).toBeTruthy()
-  const literal = line as string
-  const flags = /[gimsuy]+$/.exec(literal)?.[0] ?? ''
-  return new RegExp(literal.slice(1, literal.length - flags.length - 1), flags)
-}
-
 describe('mt package assembly (architectural)', () => {
   it('copies every workspace package the umbrella depends on', () => {
-    expect(assembledPackages()).toEqual(expectedPackages())
+    expect([...MT_PACKAGES].sort()).toEqual(expectedPackages())
+  })
+})
+
+describe('rewriteMtSpecifiers', () => {
+  const file = join(sep, 'pkg', 'dist', 'cli', 'index.js')
+
+  it('rewrites static, re-export and dynamic-import specifiers to relative paths', () => {
+    const source = [
+      "import { definePipeline } from '@mt/core'",
+      "export * from '@mt/tools'",
+      "const filters = await import('@mt/filters')",
+      "import { chapterTree } from '@mt/core/domain'",
+    ].join('\n')
+
+    const out = rewriteMtSpecifiers(source, file)
+    expect(out).toContain("from '../core/index.js'")
+    expect(out).toContain("from '../tools/index.js'")
+    expect(out).toContain("import('../filters/index.js')")
+    expect(out).toContain("from '../core/domain.js'")
   })
 
-  it('rewrites the specifier of every copied package', () => {
-    expect(rewrittenPackages()).toEqual(assembledPackages())
+  it('rewrites the import() type form in a declaration file', () => {
+    const declaration = join(sep, 'pkg', 'dist', 'cli', 'types.d.ts')
+    const source = "export type Thing = import('@mt/core').Thing\n"
+    expect(rewriteMtSpecifiers(source, declaration)).toContain("import('../core/index.js').Thing")
   })
 
-  it('keeps the generated skill text out of the rewrite pass', () => {
-    const skip = regexFromSource('skip')
-    expect(skip.test('/pkg/dist/cli/generated/skill-content.js')).toBe(true)
-    expect(skip.test('/pkg/dist/cli/generated/skill-content.d.ts')).toBe(true)
-    expect(skip.test('/pkg/dist/cli/index.js')).toBe(false)
-    expect(skip.test('/pkg/dist/plugins/index.js')).toBe(false)
+  it('leaves specifier text inside string and template literals untouched', () => {
+    const source = [
+      "const prose = \"import '@mt/core' and from '@mt/tools'\"",
+      "const template = `import '@mt/plugins'`",
+    ].join('\n')
 
-    // docs/SKILL.md tells its readers to `import '@mt/plugins'`, which looks exactly like a
-    // side-effect import to the rewrite pattern. Left in the pass, the published binary would print
-    // a mangled skill (`mt skill`), so the file must be skipped, not the pattern weakened.
-    const skill = readFileSync(join(pkgDir, '..', '..', 'docs', 'SKILL.md'), 'utf8')
-    expect(regexFromSource('re').test(skill)).toBe(true)
+    expect(rewriteMtSpecifiers(source, file)).toBe(source)
+  })
+
+  it('keeps the generated skill text intact', () => {
+    const skillPath = join(pkgDir, '..', 'cli', 'src', 'generated', 'skill-content.ts')
+    const skill = readFileSync(skillPath, 'utf8')
+    expect(skill).toContain("import '@mt/plugins'")
+    expect(rewriteMtSpecifiers(skill, file)).toBe(skill)
+  })
+
+  it('preserves the original quote character', () => {
+    const out = rewriteMtSpecifiers('import x from "@mt/core"\n', file)
+    expect(out).toBe('import x from "../core/index.js"\n')
   })
 })

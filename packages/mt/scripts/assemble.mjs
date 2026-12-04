@@ -11,24 +11,13 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { MT_PACKAGES, rewriteMtSpecifiers } from './rewrite-specifiers.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const dist = join(root, 'dist')
-const pkgs = [
-  'common',
-  'core',
-  'tools',
-  'waypoint',
-  'filters',
-  'plugins',
-  'webui',
-  'router',
-  'mcp',
-  'integrations',
-  'cli',
-]
+const pkgs = MT_PACKAGES
 
 function* walk(dir) {
   for (const name of readdirSync(dir)) {
@@ -57,24 +46,13 @@ try {
   console.warn('mt: packages/components/dist missing; admin UI not included (run pnpm build)')
 }
 
-// Only import/export-from contexts, so plain string literals (e.g. secrets.ts keys) stay intact.
-const re =
-  /\b(from\s*|import\s*\(\s*|import\s+)(['"])@mt\/(common|core|tools|waypoint|filters|plugins|webui|router|mcp|integrations|cli)(\/[^'"]*)?\2/g
-// The generated skill text is documentation prose: an `import '@mt/…'` inside it is advice for the
-// reader (and looks exactly like a side-effect import to `re`), never a specifier to resolve.
-const skip = /(^|\/)generated\/skill-content\.(js|d\.ts)$/
+// The parser-based rewriter changes real specifiers only, so string literals (secrets.ts keys,
+// generated skill prose) and slot template strings stay intact.
 let rewritten = 0
 for (const file of walk(dist)) {
   if (!/\.(js|d\.ts)$/.test(file)) continue
-  if (skip.test(file)) continue
   const src = readFileSync(file, 'utf8')
-  const out = src.replace(re, (_m, kw, q, name, sub) => {
-    let target = join(dist, name, sub ? sub.slice(1) : 'index.js')
-    if (sub && !/\.[cm]?js$/.test(target)) target += '.js'
-    let rel = relative(dirname(file), target)
-    if (!rel.startsWith('.')) rel = `./${rel}`
-    return `${kw}${q}${rel}${q}`
-  })
+  const out = rewriteMtSpecifiers(src, file)
   if (out !== src) {
     writeFileSync(file, out)
     rewritten++

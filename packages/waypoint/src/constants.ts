@@ -97,7 +97,3 @@ export const SECRET_QUERY_KEY_PATTERN =
   /(?:^|_)(?:api_?keys?|tokens?|secrets?|passwords?|passwd|credentials?|auth|authorization|bearer|access_key|client_secret|signature|sig|keys?)(?:_|$)/i
 
 export const PATH_SEPARATOR_RE = /[\\/]/
-
-export const CORE = '@mt/core'
-
-export const TOOLS = '@mt/tools'
