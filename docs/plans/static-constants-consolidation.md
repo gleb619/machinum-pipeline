@@ -41,7 +41,7 @@ Existing homes: `packages/core/src/constants.ts` (text/token constants only),
 ## Time
 
 Planned: 4h
-Estimated: 1h31m47s
+Estimated: 4h
 
 ## Steps
 
