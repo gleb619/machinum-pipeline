@@ -1,9 +1,11 @@
-chapters/ru/*.md
-chapters/schema/*.md
-chapters/schema/*.json
+chapters/ru/
+chapters/schema/
 chapters/book/
 chapters/split/
 chapters/normalized/
+chapters/filtered/
+chapters/prepared/
+chapters/summary/
 chapters/titles.json
 chapters/glossary.json
 chapters/glossary-index.json
@@ -11,8 +13,7 @@ chapters/glossary.graph.json
 .mt/
 .mt-translate-prompts.jsonl
 out/
+out-git/
 runs/
 reports/
 mt.local.json
-chapters/filtered/
-chapters/prepared/
