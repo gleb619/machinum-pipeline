@@ -24,6 +24,9 @@ $anchors: (
     red: (
       base: #a63a32,
     ),
+    rose: (
+      base: #b3485e,
+    ),
   ),
   dark: (
     gray: (
@@ -46,6 +49,10 @@ $anchors: (
     red: (
       base: #a63a32,
       signal: #e0736a,
+    ),
+    rose: (
+      base: #b3485e,
+      signal: #e78d9b,
     ),
   ),
 );
@@ -137,7 +144,8 @@ $anchors: (
       blue: accent-scale($a, blue, light, map.get($g, paper)),
       green: accent-scale($a, green, light, map.get($g, paper)),
       yellow: accent-scale($a, yellow, light, map.get($g, paper)),
-      red: accent-scale($a, red, light, map.get($g, paper))
+      red: accent-scale($a, red, light, map.get($g, paper)),
+      rose: accent-scale($a, rose, light, map.get($g, paper))
     );
   }
   @return (
@@ -145,7 +153,8 @@ $anchors: (
     blue: accent-scale($a, blue, dark, map.get($g, page)),
     green: accent-scale($a, green, dark, map.get($g, page)),
     yellow: accent-scale($a, yellow, dark, map.get($g, page)),
-    red: accent-scale($a, red, dark, map.get($g, page))
+    red: accent-scale($a, red, dark, map.get($g, page)),
+    rose: accent-scale($a, rose, dark, map.get($g, page))
   );
 }
 

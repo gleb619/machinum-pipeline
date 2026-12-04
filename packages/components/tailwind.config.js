@@ -18,6 +18,7 @@ export default {
       green: ramp('green'),
       yellow: ramp('yellow'),
       red: ramp('red'),
+      rose: ramp('rose'),
     },
     boxShadow: {
       DEFAULT: 'var(--mt-shadow-sm)',
