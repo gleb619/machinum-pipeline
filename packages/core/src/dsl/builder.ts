@@ -36,6 +36,7 @@ import {
   withBatchMemberSource,
   withBatchReturn,
 } from './batch.js'
+import { resolveEndpoint } from './endpoint.js'
 import { assertForkBranches, assertNestedPipeline } from './guards.js'
 import { callerLoc } from './loc.js'
 import { renderLogItem } from './log-render.js'
@@ -46,10 +47,6 @@ import {
   getCallerFileId,
   withVoidTarget,
 } from './pipeline-utils.js'
-
-/**
- * Default retry configuration
- */
 
 /**
  * DSL builder for defining a pipeline.
@@ -196,7 +193,7 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
   from<T>(source: Source<T> | string): PipelineBuilder<T, O> {
     this.pushStep({
       type: 'source',
-      config: this.resolveEndpoint(source, (uri) => registry.resolveSource<T>(uri)),
+      config: resolveEndpoint(source, (uri) => registry.resolveSource<T>(uri)),
     })
     return this as unknown as PipelineBuilder<T, O>
   }
@@ -263,7 +260,7 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
   to<T>(target: Target<T> | string): PipelineBuilder<I, O> {
     this.pushStep({
       type: 'target',
-      config: this.resolveEndpoint(target, (uri) => registry.resolveTarget<T>(uri)),
+      config: resolveEndpoint(target, (uri) => registry.resolveTarget<T>(uri)),
     })
     return this
   }
@@ -572,29 +569,5 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
   private pushStep(step: Omit<PipelineStep, 'loc'>): void {
     const loc = callerLoc()
     this._steps.push(loc ? { ...step, loc } : step)
-  }
-
-  /**
-   * Resolve a Source/Target given as an instance or a URI string into a step config.
-   * Shared by {@link from} and {@link to} — only the step type and the registry lookup differ.
-   */
-  private resolveEndpoint<T>(
-    endpoint: Source<T> | Target<T> | string,
-    resolve: (uri: string) => { uri: string },
-  ): { uri: string; instance?: Source<T> | Target<T> } {
-    if (typeof endpoint === 'string' && endpoint.startsWith('slot://')) {
-      // Slot hole — filled at definition time by `applyTemplate`; no waypoint is registered.
-      return { uri: endpoint }
-    }
-    if (typeof endpoint === 'string' && registry.isAliasCandidate(endpoint)) {
-      // Named URI alias — needs mt.json settings, so the Runner resolves it at run time
-      return { uri: endpoint }
-    }
-    if (typeof endpoint !== 'string') {
-      // Keep the instance: the Runner uses it instead of re-resolving the URI from the registry
-      // (this is what lets `defineWaypoint` wrappers and custom Sources/Targets reach the actual run).
-      return { uri: endpoint.uri, instance: endpoint }
-    }
-    return { uri: resolve(endpoint).uri }
   }
 }

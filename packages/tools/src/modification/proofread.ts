@@ -30,7 +30,6 @@ import { attemptMeta, resolveLlmOptions, runPromptWithRetry } from '../normaliza
 import type {
   LlmAttemptMeta,
   PromptRetryResult,
-  PromptValidation,
   SchemaDocLlmOptions,
 } from '../normalization/schema/llm.js'
 import { countTextTokens } from '../normalization/token-counter.js'
@@ -45,6 +44,7 @@ import {
   parseResultBlocks,
   proofreadParagraphs,
   toResultMap,
+  validateProofreadBlocks,
   wrapResults,
 } from './proofread-blocks.js'
 
@@ -147,24 +147,6 @@ interface ProofreadCall {
 // ---------------------------------------------------------------------------
 // Shared LLM proofreader and chunk budget
 // ---------------------------------------------------------------------------
-
-/** Rejects an answer that misses an id or carries an empty value for it. */
-function validateProofreadBlocks(
-  content: string,
-  expectedIds: readonly number[],
-  parse: (content: string) => ResultBlock[],
-): PromptValidation<Map<number, string>> {
-  const map = toResultMap(parse(content))
-  const missing = expectedIds.filter((id) => !map.has(id))
-  if (missing.length > 0) {
-    return { ok: false, reason: `missing proofread for ids ${missing.join(', ')}` }
-  }
-  const empty = expectedIds.filter((id) => (map.get(id) ?? '').trim() === '')
-  if (empty.length > 0) {
-    return { ok: false, reason: `empty proofread for ids ${empty.join(', ')}` }
-  }
-  return { ok: true, value: map }
-}
 
 /**
  * Sends one payload to the model and re-prompts until the answer carries every expected id.

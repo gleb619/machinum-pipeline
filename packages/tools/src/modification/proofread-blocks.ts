@@ -1,4 +1,5 @@
 import { extractPropertiesEntries, extractXmlResultEntries } from '../core/prompt-blocks.js'
+import type { PromptValidation } from '../normalization/schema/llm.js'
 
 // The numbered-block plumbing shared by the three proofreading flavours: how texts become a
 // model payload and how an answer becomes blocks again. Pure string work, no LLM.
@@ -65,6 +66,24 @@ export function toResultMap(blocks: readonly ResultBlock[]): Map<number, string>
     map.set(block.id, block.text)
   }
   return map
+}
+
+/** Rejects an answer that misses an id or carries an empty value for it. */
+export function validateProofreadBlocks(
+  content: string,
+  expectedIds: readonly number[],
+  parse: (content: string) => ResultBlock[],
+): PromptValidation<Map<number, string>> {
+  const map = toResultMap(parse(content))
+  const missing = expectedIds.filter((id) => !map.has(id))
+  if (missing.length > 0) {
+    return { ok: false, reason: `missing proofread for ids ${missing.join(', ')}` }
+  }
+  const empty = expectedIds.filter((id) => (map.get(id) ?? '').trim() === '')
+  if (empty.length > 0) {
+    return { ok: false, reason: `empty proofread for ids ${empty.join(', ')}` }
+  }
+  return { ok: true, value: map }
 }
 
 /** The proofread value of every paragraph, falling back to the original text. */
