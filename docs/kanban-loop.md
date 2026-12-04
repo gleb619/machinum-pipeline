@@ -118,6 +118,12 @@ Pin a job to one row with `--task <ID>` instead of `--loop`: two `--loop` jobs c
 rows, which can hand a dependent row (T272 after T271) to a parallel job. Pass `--agent ds-code` — the
 tier-2 default `pi` backend (borispc3.ai:5013) is often down and aborts the row without a fallback.
 
+The merge gate is `scripts/merge-worktree.sh`: guardrails `pnpm exec biome ci .`, `pnpm build`,
+`pnpm typecheck`, `pnpm test`, no heavy-run lock. Two merges at once each run a full suite and
+`samples/sample1-tutorial` binds port 9876 → stagger the two job starts by a few minutes, and retry a
+merge that fails only on the sample port. Do not set `AT_MERGE_GUARDRAILS`: it leaks into nested
+`merge-worktree.sh` calls and breaks the repo's own guardrail tests.
+
 Start jobs only while fewer than 3 `loop-*` jobs are `running` and a task is prepared. ⏸ end tick.
 Each job works 1 task (claim → implement → test gate → merge); the next tick enters **CHECK**.
 
