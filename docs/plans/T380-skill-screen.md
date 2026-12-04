@@ -11,7 +11,7 @@ Replace the Skill stub (T380) with a rendered `docs/SKILL.md`, the install targe
 ## Time
 
 Planned: 45m
-Estimated: -
+Estimated: 20m35s
 
 ## Steps
 
