@@ -25,7 +25,7 @@ End state: a typecheck never trips over a build info that names a file that no l
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 30m
-Estimated: 7m52s
+Estimated: 7m30s
 
 ## Steps
 
