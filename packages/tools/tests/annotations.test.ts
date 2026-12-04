@@ -1,7 +1,14 @@
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { annotationOf, annotationsOf, resetAnnotationRegistry } from '@mt/core'
+import ts from 'typescript'
 import { beforeEach, describe, expect, it } from 'vitest'
 import * as tools from '../src/index.js'
 import { TOOL_CATEGORIES } from '../src/index.js'
+
+const TOOL_SOURCE_DIR = fileURLToPath(new URL('../src', import.meta.url))
+const TOOL_ID_PATTERN = /^TL\d{3,}$/
 
 interface ToolShape {
   readonly invoke: (...args: unknown[]) => unknown
@@ -31,18 +38,126 @@ function collectToolExports(): Array<[string, ToolShape]> {
   return found
 }
 
+function exportedToolIds(): Set<string> {
+  const ids = new Set<string>()
+  for (const [, value] of collectToolExports()) {
+    const annotation = annotationOf(value, 'tool')
+    if (annotation) {
+      ids.add(annotation.id)
+    }
+  }
+  return ids
+}
+
+interface DeclaredToolIds {
+  /** Every TL id passed to a `tool(...)` annotation anywhere in the sources. */
+  readonly all: ReadonlySet<string>
+  /** TL ids whose annotation call sits outside every function body (module scope). */
+  readonly moduleScope: ReadonlySet<string>
+}
+
+function toolSourceFiles(dir: string): string[] {
+  const files: string[] = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      files.push(...toolSourceFiles(path))
+    } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) {
+      files.push(path)
+    }
+  }
+  return files
+}
+
+function isFunctionLike(node: ts.Node): boolean {
+  return (
+    ts.isFunctionDeclaration(node) ||
+    ts.isFunctionExpression(node) ||
+    ts.isArrowFunction(node) ||
+    ts.isMethodDeclaration(node) ||
+    ts.isConstructorDeclaration(node) ||
+    ts.isGetAccessorDeclaration(node) ||
+    ts.isSetAccessorDeclaration(node)
+  )
+}
+
+function isInsideFunction(node: ts.Node): boolean {
+  for (let parent: ts.Node | undefined = node.parent; parent; parent = parent.parent) {
+    if (isFunctionLike(parent)) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * The id of an annotation call: a TL literal that is the first argument of `tool(...)` or of
+ * an annotation helper such as `proofreadAnnotations(...)`.
+ */
+function annotationCallId(node: ts.CallExpression): string | undefined {
+  if (!ts.isIdentifier(node.expression)) {
+    return undefined
+  }
+  const callee = node.expression.text
+  if (callee !== 'tool' && !callee.endsWith('Annotations')) {
+    return undefined
+  }
+  const first = node.arguments[0]
+  if (!first || !ts.isStringLiteral(first) || !TOOL_ID_PATTERN.test(first.text)) {
+    return undefined
+  }
+  return first.text
+}
+
+function collectDeclaredToolIds(): DeclaredToolIds {
+  const all = new Set<string>()
+  const moduleScope = new Set<string>()
+  for (const file of toolSourceFiles(TOOL_SOURCE_DIR)) {
+    const source = ts.createSourceFile(
+      file,
+      readFileSync(file, 'utf-8'),
+      ts.ScriptTarget.Latest,
+      true,
+    )
+    const visit = (node: ts.Node): void => {
+      if (ts.isCallExpression(node)) {
+        const id = annotationCallId(node)
+        if (id !== undefined) {
+          all.add(id)
+          if (!isInsideFunction(node)) {
+            moduleScope.add(id)
+          }
+        }
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(source)
+  }
+  return { all, moduleScope }
+}
+
 describe('tool annotations', () => {
   beforeEach(() => {
     resetAnnotationRegistry()
   })
 
-  it('exports exactly 101 tool-shaped values', () => {
-    const toolExports = collectToolExports()
-    const names = toolExports.map(([exportName]) => exportName).sort()
+  it('declares a TL annotation id in the sources for every exported tool', () => {
+    const { all } = collectDeclaredToolIds()
+    const undeclared = [...exportedToolIds()].filter((id) => !all.has(id)).sort()
     expect(
-      toolExports.length,
-      `expected 101 tool-shaped exports, got ${toolExports.length}: ${names.join(', ')}`,
-    ).toBe(101)
+      undeclared,
+      `exported tools whose TL id is not declared in packages/tools/src: ${undeclared.join(', ')}`,
+    ).toEqual([])
+  })
+
+  it('exports a tool for every TL id declared at module scope', () => {
+    const { moduleScope } = collectDeclaredToolIds()
+    const exported = exportedToolIds()
+    const orphaned = [...moduleScope].filter((id) => !exported.has(id)).sort()
+    expect(
+      orphaned,
+      `TL ids declared at module scope without an exported tool: ${orphaned.join(', ')}`,
+    ).toEqual([])
   })
 
   it('annotates every tool-shaped export with a valid TL annotation', () => {
