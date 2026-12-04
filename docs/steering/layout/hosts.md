@@ -47,7 +47,9 @@ Web layout:
 
 ## 11. Hosts: web and VS Code (shared components)
 
-**Status: planned** (§11.4 step 1 is not shipped yet).
+**Status: partly shipped.** §11.4 steps 1 and 2 are in place: `HostAdapter`, `http-host.ts`,
+`mock-host.ts`, `vscode-host.ts`, typed messages and the `dist-webview/` build target exist. Steps 3 and 4
+(VS Code graph panel, Activity Bar views, status bar) are planned.
 
 `packages/components/` is the single UI source. Three packages, one contract:
 

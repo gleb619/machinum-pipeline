@@ -107,7 +107,51 @@ function offlineShell(): Plugin {
   }
 }
 
-export default defineConfig(({ command }) => {
+/**
+ * Replace both Monaco hosts with a placeholder in the webview build (layout.md §11.3). The glob
+ * imports resolve to several path forms, so a `resolve.alias` entry misses some of them; a pre
+ * `resolveId` hook catches every form.
+ */
+const webviewEditorPlugin: Plugin = {
+  name: 'mt:webview-editor-placeholder',
+  enforce: 'pre',
+  resolveId(source) {
+    if (/(^|[\\/])(PipelineCodeEditor|FileCodeViewer)\.vue$/.test(source)) {
+      return resolve(packageRoot, 'src/host/webview-editor-placeholder.vue')
+    }
+    return null
+  },
+}
+
+function webviewFileNames(assetInfo: { names?: readonly string[] }): string {
+  const name = assetInfo.names?.[0] ?? ''
+  return name.endsWith('.css') ? 'webview.css' : 'webview.[ext]'
+}
+
+export default defineConfig(({ command, mode }) => {
+  const webview = command === 'build' && mode === 'webview'
+  if (webview) {
+    return {
+      plugins: [webviewEditorPlugin, vue()],
+      publicDir: false,
+      build: {
+        outDir: 'dist-webview',
+        emptyOutDir: true,
+        cssCodeSplit: false,
+        manifest: false,
+        rollupOptions: {
+          input: resolve(packageRoot, 'src/webview.ts'),
+          output: {
+            inlineDynamicImports: true,
+            entryFileNames: 'webview.js',
+            chunkFileNames: 'webview-[name].js',
+            assetFileNames: webviewFileNames,
+          },
+        },
+      },
+    }
+  }
+
   const hmr = resolveHmrConfig(command, process.env)
   return {
     plugins:

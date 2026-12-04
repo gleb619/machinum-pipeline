@@ -14,19 +14,14 @@ import {
 import type { Component } from 'vue'
 import NotificationHost from './components/NotificationHost.vue'
 import ToastRow from './components/ToastRow.vue'
+import { useHost } from './host/host'
 import {
   type PipelineInfo,
   type RunInfo,
   type ToolRunRequest,
   type ToolRunResult,
   fetchRouterCost,
-  listPipelines,
-  listRuns,
-  pauseRun,
-  resumeRun,
   runTool,
-  startRun,
-  stopRun,
 } from './lib/api'
 import { fetchInspect } from './lib/chrome-api'
 import { ROUTER_TOKEN_KEY } from './lib/contract'
@@ -232,6 +227,7 @@ const explainOpen = ref(false)
  */
 const explainTarget = ref<{ pipelineName?: string; stepIndex: number } | null>(null)
 const notifications = useNotifications()
+const host = useHost()
 
 /**
  * One durable settings document for every shell preference: `mt.json -> settings.ui`, mirrored
@@ -599,7 +595,7 @@ async function startPipeline(
   const previous = { open: runDrawerOpen.value, id: runDrawerId.value }
   if (!runDrawerPending.value) openRunDrawerPending()
   try {
-    const result = await startRun(declared, options)
+    const result = await host.startRun(declared, options)
     const runId = result.runId
     const runIds = result.runIds && result.runIds.length > 0 ? result.runIds : [runId]
     for (const id of runIds) startedRunIds.add(id)
@@ -1005,7 +1001,7 @@ async function onPause(): Promise<void> {
   const target = toolbarTarget.value
   if (target?.kind !== 'run') return
   try {
-    await pauseRun(target.ref)
+    await host.pauseRun(target.ref)
     showToast(`Run ${target.ref} paused`, 'info')
     void loadDocuments()
   } catch (failure) {
@@ -1017,7 +1013,7 @@ async function onResume(): Promise<void> {
   const target = toolbarTarget.value
   if (target?.kind !== 'run') return
   try {
-    await resumeRun(target.ref)
+    await host.resumeRun(target.ref)
     showToast(`Run ${target.ref} resumed`, 'info')
     void loadDocuments()
   } catch (failure) {
@@ -1035,7 +1031,7 @@ async function onStop(): Promise<void> {
   const target = toolbarTarget.value
   if (target?.kind !== 'run') return
   try {
-    await stopRun(target.ref)
+    await host.stopRun(target.ref)
     showToast(`Run ${target.ref} stopped`, 'info')
     void loadDocuments()
   } catch (failure) {
@@ -1456,7 +1452,7 @@ function scheduleRunsRefresh(): void {
 }
 
 async function refreshRuns(): Promise<void> {
-  const next = await listRuns()
+  const next = await host.listRuns()
   if (next === null) return
   runs.value = reconcileRuns(runs.value, next)
   setRunIds(runs.value.map((run) => run.id))
@@ -1493,7 +1489,7 @@ const staleLabel = computed(() => {
 })
 
 async function loadDocuments(): Promise<void> {
-  const [pipeResult, runResult] = await Promise.allSettled([listPipelines(), listRuns()])
+  const [pipeResult, runResult] = await Promise.allSettled([host.listPipelines(), host.listRuns()])
   if (pipeResult.status === 'fulfilled') {
     pipelines.value = pipeResult.value
     pipelineIds.value = pipeResult.value.map((pipe) => pipe.declared)

@@ -1,5 +1,7 @@
 import { createApp } from 'vue'
 import App from './App.vue'
+import { HOST_KEY } from './host/host'
+import { httpHost } from './host/http-host'
 import { registerAppShell } from './lib/offline'
 import { installProjectHeader, projectFromPath, setActiveProject } from './lib/project'
 import { registerServiceWorker } from './lib/pwa'
@@ -16,6 +18,6 @@ setActiveProject(projectFromPath(window.location.pathname))
 installProjectHeader()
 registerAppShell()
 
-createApp(App).mount('#app')
+createApp(App).provide(HOST_KEY, httpHost).mount('#app')
 // Production builds only; see lib/pwa.ts for the scope rules behind the /mt gateway.
 registerServiceWorker()

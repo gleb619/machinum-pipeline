@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:webview": "vite build --mode webview",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
     "preview": "vite preview"

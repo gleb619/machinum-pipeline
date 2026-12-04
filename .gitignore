@@ -1,6 +1,7 @@
 .ollama-remote.md
 node_modules/
 dist/
+dist-webview/
 .turbo/
 .mt/
 .mt/vault*
