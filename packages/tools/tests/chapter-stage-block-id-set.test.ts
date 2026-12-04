@@ -93,6 +93,47 @@ describe('block reply id set', () => {
   })
 })
 
+/** The 2026-12-04 gemma-4-12B block shape: one `<result>` opener per line, closer only at the end. */
+const unclosedResultReply = (values: readonly string[], closers: number): string =>
+  values
+    .map((value, i) => `<result><id>${i + 1}</id><translated>${value}</translated>`)
+    .join('\n')
+    .concat('\n</result>'.repeat(closers))
+
+describe('block reply with a missing </result> (gemma-4-12B, 2026-12-04)', () => {
+  const values = ['Первый.', 'Второй.', 'Третий.', 'Четвёртый.', 'Пятый.', 'Шестой.']
+
+  it('recovers every id when only the last entry is closed: 6 openers, 1 closer', () => {
+    const reply = unclosedResultReply(values, 1)
+    expect(blockReplyEntries(reply).map((e) => e.key)).toEqual([1, 2, 3, 4, 5, 6])
+    expect(blockReplyEntries(reply).map((e) => e.value)).toEqual(values)
+    expect(() => assertCompleteBlockIdSet(reply, 6)).not.toThrow()
+  })
+
+  it('recovers an entry whose </translated> is missing too: 6 openers, 4 closers, 4 values closed', () => {
+    const reply = [
+      '<result><id>1</id><translated>Первый.</translated>',
+      '<result><id>2</id><translated>Второй.</translated>',
+      '<result><id>3</id><translated>Третий.</translated>',
+      '<result><id>4</id><translated>Четвёртый.',
+      '<result><id>5</id><translated>Пятый.',
+      '<result><id>6</id><translated>Шестой.</translated></result>',
+    ].join('\n')
+    expect(blockReplyEntries(reply).map((e) => e.key)).toEqual([1, 2, 3, 4, 5, 6])
+    expect(blockReplyEntries(reply).map((e) => e.value)).toEqual(values)
+    expect(() => assertCompleteBlockIdSet(reply, 6)).not.toThrow()
+  })
+
+  it('still rejects a merged entry: two ids inside one <result> lose the second id', () => {
+    const merged =
+      '<result><id>1</id><translated>Первый.</translated>' +
+      '<id>2</id><translated>Второй.</translated></result>' +
+      '<result><id>3</id><translated>Третий.</translated></result>'
+    expect(blockReplyEntries(merged).map((e) => e.key)).toEqual([1, 3])
+    expect(() => assertCompleteBlockIdSet(merged, 3)).toThrow(/missing id\(s\) 2/)
+  })
+})
+
 describe('block stage on a rejected reply', () => {
   it('re-requests the block once, then translates every line of the window per line', async () => {
     const linePrompts: string[] = []

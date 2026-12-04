@@ -1,9 +1,5 @@
 import type { ReportedTerm } from '@mt/core'
-import {
-  StructuredReplyParseError,
-  extractXmlResultEntries,
-  parseStructuredReply,
-} from '../core/prompt-blocks.js'
+import { StructuredReplyParseError, parseStructuredReply } from '../core/prompt-blocks.js'
 import type { StructuredReplyEntry } from '../core/prompt-blocks.js'
 import { cleanTranslation, parseReportedTerms } from './translation-prompt.js'
 import type { TranslateWorkMode } from './translation-prompt.js'
@@ -89,11 +85,33 @@ export class BlockIdSetError extends Error {
 
 /**
  * The `<result>` entries an `xml` block reply carries, after the reply's metadata is removed
- * ({@link cleanTranslation}): one per block holding both an `<id>` and a `<translated>` child, in
- * document order, values untrimmed. Empty when the reply carries no ids at all.
+ * ({@link cleanTranslation}): one per `<result>` opener, keyed by the `<id>` and valued by the
+ * `<translated>` child, in document order, values untrimmed. Empty when the reply carries no
+ * `<result>` opener.
+ *
+ * An entry is delimited by the next opener, so a reply that opens `<result>` on every line and
+ * closes only the last — gemma-4-12B did this on 2 of 9 measured block prompts, and again with
+ * `</translated>` missing on some entries — still yields one entry per id. A segment without an
+ * `<id>` or a `<translated>` child is dropped, so a merged entry (two ids in one `<result>`) still
+ * fails the set check: the id set is what guards against a shift, never the tags.
  */
 export function blockReplyEntries(reply: string): StructuredReplyEntry[] {
-  return extractXmlResultEntries(cleanTranslation(reply), 'translated')
+  const content = cleanTranslation(reply)
+  const openers = [...content.matchAll(/<result\b[^>]*>/g)]
+  const out: StructuredReplyEntry[] = []
+  for (let i = 0; i < openers.length; i++) {
+    const opener = openers[i]
+    const next = openers[i + 1]
+    if (!opener) continue
+    const start = (opener.index ?? 0) + opener[0].length
+    const end = next ? (next.index ?? content.length) : content.length
+    const segment = content.slice(start, end)
+    const id = /<id>\s*(\d+)\s*<\/id>/.exec(segment)
+    const value = /<translated>([\s\S]*?)(?:<\/translated>|<\/result>|$)/.exec(segment)
+    if (!id || !value) continue
+    out.push({ key: Number(id[1] ?? ''), value: (value[1] ?? '').trimEnd() })
+  }
+  return out
 }
 
 /**
