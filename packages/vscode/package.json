@@ -9,9 +9,75 @@
     "vscode": "^1.85.0"
   },
   "categories": ["Other"],
-  "activationEvents": ["onLanguage:typescript", "workspaceContains:mt.json"],
+  "activationEvents": [
+    "onLanguage:typescript",
+    "workspaceContains:mt.json",
+    "onView:mt.pipelines",
+    "onView:mt.runs",
+    "onCommand:mt.showGraph"
+  ],
   "main": "./dist/src/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "The graph runs `mt explain`, which imports the pipeline module."
+    }
+  },
   "contributes": {
+    "commands": [
+      {
+        "command": "mt.showGraph",
+        "title": "Mt: Show graph"
+      },
+      {
+        "command": "mt.refreshGraph",
+        "title": "Mt: Refresh graph"
+      },
+      {
+        "command": "mt.refreshPipelines",
+        "title": "Mt: Refresh pipelines"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "mt",
+          "title": "Mt",
+          "icon": "media/mt.svg"
+        }
+      ]
+    },
+    "views": {
+      "mt": [
+        {
+          "id": "mt.pipelines",
+          "name": "Pipelines"
+        },
+        {
+          "id": "mt.runs",
+          "name": "Runs"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "mt.refreshPipelines",
+          "when": "view == mt.pipelines || view == mt.runs",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Mt",
+      "properties": {
+        "mt.cliPath": {
+          "type": "string",
+          "default": "mt",
+          "description": "Path to the mt CLI used for `mt explain --json`."
+        }
+      }
+    },
     "jsonValidation": [
       {
         "fileMatch": "mt.json",
@@ -26,8 +92,9 @@
     ]
   },
   "scripts": {
-    "vscode:prepublish": "tsc -p tsconfig.build.json",
+    "vscode:prepublish": "tsc -p tsconfig.build.json && node scripts/copy-webview.mjs",
     "compile": "tsc -p tsconfig.build.json",
+    "build:webview": "pnpm --filter=@mt/components build:webview && node scripts/copy-webview.mjs",
     "watch": "tsc -watch -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

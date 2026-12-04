@@ -92,6 +92,7 @@ export function createVscodeHost(options: VscodeHostOptions = {}): VscodeHost {
   }
 
   function handleEvent(data: Exclude<HostToWebview, HostResponse>): void {
+    if (data.kind !== 'runEvent' && data.kind !== 'runStatus') return
     const group = subscriptions.get(data.runId)
     if (!group) return
     if (data.kind === 'runEvent') {

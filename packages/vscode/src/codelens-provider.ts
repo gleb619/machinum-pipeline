@@ -20,13 +20,18 @@ export class CodeLensProvider implements vscode.CodeLensProvider {
       const position = document.positionAt(index)
       const range = new vscode.Range(position, position)
 
-      const codeLens = new vscode.CodeLens(range, {
-        title: '▶ Run pipeline',
-        command: 'mt.runPipeline',
-        arguments: [{ file: document.uri.fsPath }],
-      })
-
-      codeLenses.push(codeLens)
+      codeLenses.push(
+        new vscode.CodeLens(range, {
+          title: '▶ Run pipeline',
+          command: 'mt.runPipeline',
+          arguments: [{ file: document.uri.fsPath }],
+        }),
+        new vscode.CodeLens(range, {
+          title: 'Show graph',
+          command: 'mt.showGraph',
+          arguments: [{ file: document.uri.fsPath }],
+        }),
+      )
     }
 
     return codeLenses

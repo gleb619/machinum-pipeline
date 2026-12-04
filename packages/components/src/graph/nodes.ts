@@ -19,6 +19,8 @@ export type StepKind = (typeof STEP_KINDS)[number]
 export interface StepLocation {
   readonly line: number
   readonly column?: number
+  /** Absolute source file of the call site; the web host ignores it. */
+  readonly file?: string
 }
 
 /** Compact nested-pipeline summary shown in the node body. */

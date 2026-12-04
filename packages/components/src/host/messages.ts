@@ -42,6 +42,10 @@ export type HostResponse =
 export type HostEvent =
   | { kind: 'runEvent'; runId: string; line: HostStreamLine }
   | { kind: 'runStatus'; runId: string; status: HostStreamStatus; detail?: string }
+  /** Re-run `getGraph` for the mounted pane without losing its viewport. */
+  | { kind: 'refreshGraph' }
+  /** Point the graph panel at another pipeline (active editor change). */
+  | { kind: 'openGraph'; declared: string }
 
 /** Webview → extension. */
 export type WebviewToHost = HostRequest

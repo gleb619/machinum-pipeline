@@ -37,6 +37,30 @@ describe('UC-44..46 - VSCode Extension (architectural)', () => {
     expect(await fileExists('../src/codelens-provider.ts')).toBe(true)
   })
 
+  it('graph-panel.ts exists', async () => {
+    expect(await fileExists('../src/graph-panel.ts')).toBe(true)
+  })
+
+  it('activity-views.ts exists', async () => {
+    expect(await fileExists('../src/activity-views.ts')).toBe(true)
+  })
+
+  it('explain-model.ts exists', async () => {
+    expect(await fileExists('../src/explain-model.ts')).toBe(true)
+  })
+
+  it('explain-command.ts exists', async () => {
+    expect(await fileExists('../src/explain-command.ts')).toBe(true)
+  })
+
+  it('webview-html.ts exists', async () => {
+    expect(await fileExists('../src/webview-html.ts')).toBe(true)
+  })
+
+  it('media/mt.svg exists', async () => {
+    expect(await fileExists('../media/mt.svg')).toBe(true)
+  })
+
   it('package.json has engines.vscode', async () => {
     const raw = await readFile(join(__dirname, '../package.json'), 'utf-8')
     const pkg = JSON.parse(raw)
@@ -90,5 +114,63 @@ describe('UC-44..46 - VSCode Extension (architectural)', () => {
   it('extension.ts registers mt.runPipeline command', async () => {
     const content = await readFile(join(__dirname, '../src/extension.ts'), 'utf-8')
     expect(content).toContain('mt.runPipeline')
+  })
+
+  it('package.json contributes the activity bar views', async () => {
+    const raw = await readFile(join(__dirname, '../package.json'), 'utf-8')
+    const pkg = JSON.parse(raw)
+    expect(pkg.contributes.viewsContainers.activitybar[0].id).toBe('mt')
+    expect(pkg.contributes.views.mt.map((view: { id: string }) => view.id)).toEqual([
+      'mt.pipelines',
+      'mt.runs',
+    ])
+  })
+
+  it('package.json contributes the graph commands', async () => {
+    const raw = await readFile(join(__dirname, '../package.json'), 'utf-8')
+    const pkg = JSON.parse(raw)
+    const commands = pkg.contributes.commands.map((entry: { command: string }) => entry.command)
+    expect(commands).toContain('mt.showGraph')
+    expect(commands).toContain('mt.refreshGraph')
+  })
+
+  it('package.json activates on both views and the graph command', async () => {
+    const raw = await readFile(join(__dirname, '../package.json'), 'utf-8')
+    const pkg = JSON.parse(raw)
+    expect(pkg.activationEvents).toContain('onView:mt.pipelines')
+    expect(pkg.activationEvents).toContain('onView:mt.runs')
+    expect(pkg.activationEvents).toContain('onCommand:mt.showGraph')
+  })
+
+  it('package.json rejects untrusted workspaces', async () => {
+    const raw = await readFile(join(__dirname, '../package.json'), 'utf-8')
+    const pkg = JSON.parse(raw)
+    expect(pkg.capabilities.untrustedWorkspaces.supported).toBe(false)
+  })
+
+  it('extension.ts gates the graph on save and active editor changes', async () => {
+    const content = await readFile(join(__dirname, '../src/extension.ts'), 'utf-8')
+    expect(content).toContain('onDidSaveTextDocument')
+    expect(content).toContain('onDidChangeActiveTextEditor')
+    expect(content).toContain('REFRESH_DELAY_MS = 500')
+  })
+
+  it('graph-panel.ts opens beside the editor with a nonce CSP and media root', async () => {
+    const content = await readFile(join(__dirname, '../src/graph-panel.ts'), 'utf-8')
+    expect(content).toContain('ViewColumn.Beside')
+    expect(content).toContain("'media'")
+    expect(content).toContain('renderGraphWebviewHtml')
+  })
+
+  it('graph-panel.ts reveals the step line natively', async () => {
+    const content = await readFile(join(__dirname, '../src/graph-panel.ts'), 'utf-8')
+    expect(content).toContain('showTextDocument')
+    expect(content).toContain('revealRange')
+  })
+
+  it('codelens-provider.ts offers Show graph', async () => {
+    const content = await readFile(join(__dirname, '../src/codelens-provider.ts'), 'utf-8')
+    expect(content).toContain('Show graph')
+    expect(content).toContain('mt.showGraph')
   })
 })

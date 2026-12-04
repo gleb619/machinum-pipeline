@@ -19,7 +19,6 @@ import {
   type PipelineGraphEdge,
   type PipelineGraphNode,
   aggregatePipelines,
-  fetchPipelineGraph,
   pipelineSelector,
 } from '../graph/api'
 import { expandGraph, isForkWithBranches } from '../graph/expand'
@@ -45,6 +44,7 @@ import {
   nodeStepIndex,
   stepIdForNode,
 } from '../graph/run-overlay'
+import { useHost } from '../host/host'
 import type { ToolRunResult } from '../lib/api'
 import { TEXT } from '../lib/contract'
 import type { RunNodeState } from '../lib/run-detail'
@@ -95,6 +95,8 @@ type RetryStrategy = 'fixed' | 'linear' | 'exp'
 const RETRY_STRATEGIES: readonly RetryStrategy[] = ['fixed', 'linear', 'exp']
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const ERROR_POLICIES: readonly GraphErrorPolicy[] = ['fail-run', 'skip-item', 'dead-letter']
+
+const hostAdapter = useHost()
 
 const emit = defineEmits<{
   'select-step': [loc: StepLocation]
@@ -723,7 +725,7 @@ async function reload(declared: string | null, switching = false): Promise<void>
   loading.value = graph.value === null
 
   try {
-    const response = await fetchPipelineGraph(declared)
+    const response = await hostAdapter.getGraph(declared)
     if (seq !== loadSeq) return
     if (response.pipelines.length === 0) {
       clearGraph()

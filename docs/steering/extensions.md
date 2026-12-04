@@ -100,16 +100,22 @@ so `dist/` is a complete unpacked extension — that is the directory to load in
 ## VS Code Extension
 
 Path: `packages/vscode/`  
-Provides `mt.json` JSON schema validation, DSL hover information, and a "Run pipeline" code lens. Planned: hosts the shared `@mt/components` Vue UI (graph, runs, router) in a webview, so pipeline `.ts` files are worked on locally in VS Code with the same components as the web admin — contract in [layout.md §11](layout.md).
+Provides `mt.json` JSON schema validation, DSL hover information, a "Run pipeline" code lens, a graph panel beside the editor, and Activity Bar views. The graph panel hosts the shared `@mt/components` Vue graph in a webview — contract in [layout.md §11](layout.md).
 
 ### Architecture (VS Code)
 
 ```text
 packages/vscode/src/
-├── extension.ts          # activate()/deactivate() — registers providers
-├── codelens-provider.ts  # CodeLensProvider — adds "Run pipeline" above definePipeline() calls
+├── extension.ts          # activate()/deactivate() — registers providers, commands and listeners
+├── codelens-provider.ts  # CodeLensProvider — adds "Run pipeline" and "Show graph" above definePipeline()
 ├── dsl-docs.ts           # DSL hover docs (pure module — no vscode import) + docsFor() lookup
-└── hover-provider.ts     # HoverProvider — resolves the hovered word to DSL docs
+├── hover-provider.ts     # HoverProvider — resolves the hovered word to DSL docs
+├── graph-panel.ts        # GraphPanel — WebviewPanel beside the editor, postMessage host
+├── activity-views.ts     # Pipelines/Runs TreeDataProvider + StatusBarItem
+├── explain-command.ts    # runs `mt explain --json` (pure argv/parse helpers)
+├── explain-model.ts      # explain JSON → graph wire model (pure)
+├── webview-html.ts       # nonce CSP document for the graph webview (pure)
+└── run-state.ts          # parses `.mt/runs/<id>/state.json` for the Runs view
 ```
 
 ### Features
@@ -132,17 +138,26 @@ packages/vscode/src/
 **Code Lens Provider** (`codelens-provider.ts`):
 
 - `provideCodeLenses()` — scans for `definePipeline()` calls
-- Adds "▶ Run pipeline" code lens above each pipeline definition
-- Command: triggers `mt run <file>` in terminal
+- Adds "▶ Run pipeline" and "Show graph" code lenses above each pipeline definition
+- "Run pipeline" triggers `mt run <file>` in a terminal; "Show graph" opens the graph panel
 
-### Planned: shared Vue UI in a webview
+**Graph panel** (`graph-panel.ts`):
 
-- `packages/components` builds a webview bundle (`dist-webview/`, no Monaco, no CDN); `packages/vscode` copies it to
-  `media/` at package time and serves it from a `WebviewPanel`/`WebviewViewProvider` with a nonce CSP.
-- Components talk to the host through `HostAdapter` (`vscode-host.ts` = `postMessage` bridge). The editor is the
-  native VS Code editor, not Monaco; the graph (Vue Flow) opens beside it and refreshes on save via `mt explain --json`.
-- Full split of responsibilities, message protocol rules and delivery order: [layout.md §11](layout.md).
-- Workspace trust is required before running `mt explain` (it executes the pipeline module).
+- Opens in `ViewColumn.Beside` with `retainContextWhenHidden` off.
+- `localResourceRoots` is `media/` only. The document uses a nonce CSP (`webview-html.ts`).
+- The webview loads `media/webview.js?view=graph&declared=<path>`. This is the shared `@mt/components` bundle in graph mode.
+- The extension answers `getGraph` by running `mt explain --json` in the workspace root and mapping the model with `explain-model.ts`.
+- The pane sends `revealLine` on node select. The extension calls `showTextDocument` and `revealRange` on the step's `loc`.
+- On save (`onDidSaveTextDocument`, debounced 500 ms) the panel posts `refreshGraph`. On active editor change it posts `openGraph`.
+- `mt explain` imports the pipeline module. The extension requires workspace trust and rejects untrusted workspaces in `package.json`.
+
+**Activity Bar and status bar** (`activity-views.ts`):
+
+- `mt.pipelines` lists `**/pipelines/*.ts`. Selecting a file runs `mt.showGraph`.
+- `mt.runs` reads `.mt/runs/*/state.json` and opens the state file.
+- The `StatusBarItem` shows the active pipeline and its step count.
+
+**CLI path**: the `mt.cliPath` setting defaults to `mt`. Set it to the workspace CLI when `mt` is not on `PATH`.
 
 ### Key Constraints (VS Code)
 
@@ -154,10 +169,14 @@ packages/vscode/src/
 
 ```text
 packages/vscode/tests/
-├── package.arch.test.ts   # Validates extension manifest, activationEvents, contributes
-└── hover-docs.test.ts     # Hover doc lookup — every op documented, unknown words not
+├── package.arch.test.ts      # Manifest, contributions, architecture markers
+├── hover-docs.test.ts        # Hover doc lookup — every op documented, unknown words not
+├── graph-model.test.ts       # explain model → graph wire nodes/edges/branches
+├── explain-command.test.ts   # `mt explain --json` argv and payload parsing
+├── webview-html.test.ts      # nonce CSP, local-only assets, graph query
+└── run-state.test.ts         # Runs view state parsing and icons
 ```
 
 ### Build (VS Code)
 
-VS Code extensions use `vsce` for packaging. During development, load the extension via "Extension Development Host" in VS Code (F5).
+`pnpm --filter=mt-vscode build:webview` builds `@mt/components` in webview mode and copies `webview.js` and `webview.css` into `packages/vscode/media/`. `vscode:prepublish` runs the same copy after `tsc`. Load the extension via "Extension Development Host" in VS Code (F5).
