@@ -103,7 +103,7 @@ describe('lint chain leaves', () => {
       'tsx scripts/lint-mermaid.ts',
       'tsx scripts/lint-file-size.ts --kind md',
       'tsx scripts/lint-file-size.ts --kind ts',
-      'vitest run scripts/package-ownership.test.ts',
+      'vitest run scripts/package-ownership.test.ts scripts/constants-ownership.test.ts',
       'tsx scripts/lint-no-vue-watch.ts',
     ])
   })

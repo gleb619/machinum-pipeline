@@ -3,7 +3,7 @@ import { type Server, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { startRouter } from '../server/standalone.js'
 import { sanitizeClientId } from '../server/utils/client-id.js'
 import { logCall } from '../server/utils/cost-tracker.js'
@@ -115,14 +115,18 @@ describe('per-client budget (fake upstream)', () => {
     expect((await post(on.url)).status).toBe(429)
     const res = await post(on.url, 'bad<>id')
     expect(res.status).toBe(200)
-    // calls are logged under the sanitised id and shown in the dashboard without keys
-    const dash = await fetch(`${on.url}/api/dashboard`, {
-      headers: { authorization: `Bearer ${TOKEN}` },
+    // The route logs the call with `void logCall()`, so the dashboard can lag the response.
+    const json = await vi.waitFor(async () => {
+      const dash = await fetch(`${on.url}/api/dashboard`, {
+        headers: { authorization: `Bearer ${TOKEN}` },
+      })
+      const current = (await dash.json()) as {
+        clients: Record<string, { calls: number; cost: number }>
+        clientBudgetLimit: number
+      }
+      if (current.clients.bad__id?.calls !== 1) throw new Error('call not logged yet')
+      return current
     })
-    const json = (await dash.json()) as {
-      clients: Record<string, { calls: number; cost: number }>
-      clientBudgetLimit: number
-    }
     expect(json.clientBudgetLimit).toBe(1)
     expect(json.clients.A?.cost).toBeCloseTo(2, 3)
     expect(json.clients.bad__id?.calls).toBe(1)

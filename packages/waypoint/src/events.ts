@@ -13,8 +13,6 @@ import type {
 import { LIFECYCLE_TYPES } from './constants.js'
 import { registerWaypointPair } from './registration.js'
 
-/** Lifecycle event types — a channel named after one of them is a lifecycle subscription. */
-
 function parseQualifier(query: Record<string, string>): Set<string> | null {
   const raw = query.only ?? query.qualifier ?? query.filter ?? ''
   if (!raw) return null

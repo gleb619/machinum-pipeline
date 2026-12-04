@@ -33,6 +33,7 @@ export const FRONTMATTER_RE = /^(?:\uFEFF)?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(
 
 export const LANG_SEGMENT_RE = /^[\p{L}\p{N}_-]+$/u
 
+/** Lifecycle event types — reserved for the Runner, so an emit channel must not shadow one. */
 export const LIFECYCLE_TYPES = new Set([
   'started',
   'step-done',
