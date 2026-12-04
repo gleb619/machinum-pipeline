@@ -37,7 +37,7 @@ Invoke before any work:
 
 - Never edit the board or code by hand. Board changes only via `at kanban`; code only via `at compose`.
 - Never `git push`, `git stash`, `git reset`, or edit `~/.at/*` by hand.
-- Parallel = 3 compose jobs (`loop-1` … `loop-3`, one task each). No plan-then-do beyond the PREPARE step.
+- Parallel = 2 compose jobs (`loop-1` … `loop-2`, one task each). No plan-then-do beyond the PREPARE step.
 - Every task runs in its own worktree + branch (`--worktree`), merged to main only after the test gate (`--merge`).
   No `Co-Authored-By` / AI trailers in commits.
 - You are not alone: touch only what the task needs, ignore unrelated failures.
@@ -75,7 +75,7 @@ Apply whenever LINT reports violations, `main` fails the gate, or a task is stuc
 ### State: CHECK
 
 `at compose jobs`. Any `loop-*` job `running` → `at compose logs <name> -n 20`, one line per job, ⏸ end tick.
-Never exceed 3 concurrent `loop-*` jobs. If the loop was started with a stop time ("stop after HH:MM") and it is now
+Never exceed 2 concurrent `loop-*` jobs. If the loop was started with a stop time ("stop after HH:MM") and it is now
 past: do NOT start a new job — let a running job finish, then `CronDelete` every job referencing this
 file (`ScheduleWakeup` with `stop: true` in dynamic mode) and **STOP** (`LOOP: TIME WINDOW`).
 Otherwise → **LINT**.
@@ -106,13 +106,17 @@ expected output), `Planned: <duration>` (>= 2m per step), then `at kanban estima
 
 ### State: RUN
 
-**Parallel = 3** (user override 2026-11-27): keep up to 3 compose jobs running concurrently, each with
-`--max-tasks 1`, names `loop-1` … `loop-3` (reuse the name of a job that exited). Start one detached job:
+**Parallel = 2** (user override 2026-12-04): keep up to 2 compose jobs running concurrently, each with
+`--max-tasks 1`, names `loop-1` … `loop-2` (reuse the name of a job that exited). Start one detached job:
 
 ```bash
 at compose --loop --worktree --merge --max-tasks 1 --stop-on-fail \
   --test-cmd '<TEST>' --background --name <loop-N>
 ```
+
+Pin a job to one row with `--task <ID>` instead of `--loop`: two `--loop` jobs claim the scheduler's next
+rows, which can hand a dependent row (T272 after T271) to a parallel job. Pass `--agent ds-code` — the
+tier-2 default `pi` backend (borispc3.ai:5013) is often down and aborts the row without a fallback.
 
 Start jobs only while fewer than 3 `loop-*` jobs are `running` and a task is prepared. ⏸ end tick.
 Each job works 1 task (claim → implement → test gate → merge); the next tick enters **CHECK**.
