@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   ANNOTATION_FACTORIES,
@@ -34,6 +36,18 @@ describe('annotations', () => {
       'category',
       'filter',
     ])
+  })
+
+  it('keeps the module docstring closed-set list in sync with ANNOTATION_KINDS', () => {
+    const source = readFileSync(
+      fileURLToPath(new URL('../src/annotation.ts', import.meta.url)),
+      'utf8',
+    )
+    const closedSet = source.match(/Kinds are a closed set \(([^)]*)\)/)?.[1]
+    expect(closedSet).toBeDefined()
+    const documented = [...(closedSet ?? '').matchAll(/`([^`]+)`/g)].map((m) => m[1])
+    expect(documented.length).toBeGreaterThan(0)
+    expect(documented).toEqual([...ANNOTATION_KINDS])
   })
 
   it('validates the ID namespace per kind', () => {

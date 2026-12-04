@@ -10,7 +10,7 @@ import type {
 } from './types.js'
 
 /**
- * Runtime annotations — one common mechanism, four sealed kinds.
+ * Runtime annotations — one common mechanism, five sealed kinds.
  *
  * The engine works with plain values, not classes: a Tool is an object produced by
  * `defineTool()`, a waypoint is a factory function, a use case is a command or a DSL
@@ -19,7 +19,7 @@ import type {
  * non-enumerable symbol, so the annotated value keeps its shape and never leaks into
  * serialization).
  *
- * Kinds are a closed set (`tool`, `waypoint`, `useCase`, `category`). `annotations` is
+ * Kinds are a closed set (`tool`, `waypoint`, `useCase`, `category`, `filter`). `annotations` is
  * optional everywhere: user-defined tools need no annotation at all. Each ID kind is
  * produced by a frozen factory with its own namespace and pattern; `category` instead
  * carries a frozen list of lowercase category names. No third-party code can mint a new
