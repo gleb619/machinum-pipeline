@@ -60,6 +60,7 @@ async function loadContentScript(): Promise<MessageListener> {
     },
   })
   vi.resetModules()
+  // @ts-ignore — content.ts is a classic content script without exports, so TS finds no module
   await import('../src/content/content.js')
   if (!listener) throw new Error('content script registered no message listener')
   return listener
