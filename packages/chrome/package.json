@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json && cp manifest.json dist/ && cp src/popup/popup.html dist/popup/",
+    "clean": "rm -rf dist .turbo",
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

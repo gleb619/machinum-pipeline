@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc",
+    "clean": "rm -rf dist .turbo",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
