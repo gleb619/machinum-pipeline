@@ -1,52 +1,63 @@
 import { readFile, readdir } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { lintLineParity, translateBlockLines } from '@mt/tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { CHAPTERS, SAMPLE_DIR, clean, lintParity, normalizeBook, run } from './helpers.js'
+import { BOOK_DIR, clean, lintParity, normalizeBook, privateSampleRoot, run } from './helpers.js'
 
-const NORMALIZED_DIR = join(CHAPTERS, 'normalized')
-const RU_DIR = join(CHAPTERS, 'ru')
-const SCHEMA_DIR = join(CHAPTERS, 'schema')
-const PREPARED_DIR = join(CHAPTERS, 'prepared')
-const GLOSSARY = join(CHAPTERS, 'glossary.json')
-const TITLES = join(CHAPTERS, 'titles.json')
-const PROMPT_LOG = join(SAMPLE_DIR, '.mt-translate-prompts.jsonl')
-const BOOK_DIR = resolve(SAMPLE_DIR, '../../books/book2')
+let root: string
+let normalizedDir: string
+let ruDir: string
+let schemaDir: string
+let preparedDir: string
+let glossary: string
+let titles: string
+let promptLog: string
 
 let hasFailure = false
 
 /** Seed `@prepared` from `@normalized`, then fixate every chapter in one pass. */
 function seedAndFixate(env: Record<string, string> = {}, timeout = 120_000): void {
-  run('03-preparation.ts', { pipeline: 'seedPrepared', env, timeout })
-  run('03-preparation.ts', { pipeline: 'fixate', env, timeout })
+  run('03-preparation.ts', { pipeline: 'seedPrepared', env, cwd: root, timeout })
+  run('03-preparation.ts', { pipeline: 'fixate', env, cwd: root, timeout })
 }
 
 async function cleanup(): Promise<void> {
   await clean(
-    RU_DIR,
-    SCHEMA_DIR,
-    PREPARED_DIR,
-    GLOSSARY,
-    TITLES,
-    NORMALIZED_DIR,
-    PROMPT_LOG,
-    join(SAMPLE_DIR, '.mt'),
+    ruDir,
+    schemaDir,
+    preparedDir,
+    glossary,
+    titles,
+    normalizedDir,
+    promptLog,
+    join(root, '.mt'),
   )
 }
 
 beforeAll(async () => {
+  root = await privateSampleRoot('translate-chapters')
+  const chapters = join(root, 'chapters')
+  normalizedDir = join(chapters, 'normalized')
+  ruDir = join(chapters, 'ru')
+  schemaDir = join(chapters, 'schema')
+  preparedDir = join(chapters, 'prepared')
+  glossary = join(chapters, 'glossary.json')
+  titles = join(chapters, 'titles.json')
+  promptLog = join(root, '.mt-translate-prompts.jsonl')
+
   await cleanup()
   const scoped = { MT_ONLY_CHAPTERS: '1,2' }
   // Preparation reads `@normalized` only, so phase 01 has to have produced it.
-  normalizeBook(scoped)
-  run('03-preparation.ts', { pipeline: 'summary', env: scoped })
-  run('03-preparation.ts', { pipeline: 'glossary', env: scoped })
+  normalizeBook(scoped, root)
+  run('03-preparation.ts', { pipeline: 'summary', env: scoped, cwd: root })
+  run('03-preparation.ts', { pipeline: 'glossary', env: scoped, cwd: root })
   seedAndFixate(scoped)
   run('04-translation.ts', {
     pipeline: 'translateChunks',
-    env: { ...scoped, MT_TRANSLATE_PROMPT_LOG: PROMPT_LOG },
+    env: { ...scoped, MT_TRANSLATE_PROMPT_LOG: promptLog },
+    cwd: root,
   })
-  run('04-translation.ts', { pipeline: 'translateTitles', env: scoped })
+  run('04-translation.ts', { pipeline: 'translateTitles', env: scoped, cwd: root })
 }, 180_000)
 
 afterEach(({ task }) => {
@@ -54,36 +65,36 @@ afterEach(({ task }) => {
 })
 
 afterAll(async () => {
-  if (!hasFailure) await cleanup()
+  if (!hasFailure) await clean(root)
 })
 
 describe('translate-chapters', () => {
   it('writes one RU chapter per selected chapter', async () => {
-    expect((await readdir(RU_DIR)).filter((file) => file.endsWith('.md')).sort()).toEqual([
+    expect((await readdir(ruDir)).filter((file) => file.endsWith('.md')).sort()).toEqual([
       'chapter1.md',
       'chapter2.md',
     ])
   })
 
   it('prepares fixated chapter markdown without a JSONL sidecar', async () => {
-    const prepared = await readFile(join(PREPARED_DIR, 'chapter1.md'), 'utf-8')
+    const prepared = await readFile(join(preparedDir, 'chapter1.md'), 'utf-8')
     expect(prepared.trim()).toBe(
-      (await readFile(join(NORMALIZED_DIR, 'chapter1.md'), 'utf-8')).trim(),
+      (await readFile(join(normalizedDir, 'chapter1.md'), 'utf-8')).trim(),
     )
-    await expect(readdir(join(SCHEMA_DIR, 'chunks'))).rejects.toThrow()
+    await expect(readdir(join(schemaDir, 'chunks'))).rejects.toThrow()
   })
 
   it('keeps rerunning preparation byte-identical', async () => {
-    const before = await readFile(join(PREPARED_DIR, 'chapter1.md'), 'utf-8')
+    const before = await readFile(join(preparedDir, 'chapter1.md'), 'utf-8')
     seedAndFixate({ MT_ONLY_CHAPTERS: '1,2' })
-    const after = await readFile(join(PREPARED_DIR, 'chapter1.md'), 'utf-8')
+    const after = await readFile(join(preparedDir, 'chapter1.md'), 'utf-8')
     expect(after).toBe(before)
   })
 
   it('keeps prepared EN/RU line parity', async () => {
     for (const name of ['chapter1.md', 'chapter2.md']) {
-      const en = await readFile(join(PREPARED_DIR, name), 'utf-8')
-      const ru = await readFile(join(RU_DIR, name), 'utf-8')
+      const en = await readFile(join(preparedDir, name), 'utf-8')
+      const ru = await readFile(join(ruDir, name), 'utf-8')
       const report = lintLineParity(en, ru)
       expect(report.ok, JSON.stringify(report.issues.slice(0, 3))).toBe(true)
       expect(report.cyrillicRatio).toBeGreaterThan(0.5)
@@ -91,15 +102,15 @@ describe('translate-chapters', () => {
   })
 
   it('pastes the translated titles into the ru chapter docs (no titles.json)', async () => {
-    const chapter1 = await readFile(join(RU_DIR, 'chapter1.md'), 'utf-8')
+    const chapter1 = await readFile(join(ruDir, 'chapter1.md'), 'utf-8')
     expect(chapter1.split('\n')[0]).toBe('# слово 1: слово слово')
     // surgical paste: no frontmatter block is added to a frontmatter-less chapter
     expect(chapter1.startsWith('---')).toBe(false)
-    await expect(readFile(TITLES, 'utf-8')).rejects.toThrow()
+    await expect(readFile(titles, 'utf-8')).rejects.toThrow()
   })
 
   it('translates no titles in the body stage', async () => {
-    const prompts = (await readFile(PROMPT_LOG, 'utf-8'))
+    const prompts = (await readFile(promptLog, 'utf-8'))
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line) as { system: string; user: string })
@@ -109,7 +120,7 @@ describe('translate-chapters', () => {
   })
 
   it('injects the glossary and the chapter summary into the prompts', async () => {
-    const prompts = (await readFile(PROMPT_LOG, 'utf-8'))
+    const prompts = (await readFile(promptLog, 'utf-8'))
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line) as { system: string; user: string })
@@ -120,7 +131,7 @@ describe('translate-chapters', () => {
   })
 
   it('logs the resolved context slots per chapter', async () => {
-    const runsDir = join(SAMPLE_DIR, '.mt', 'runs')
+    const runsDir = join(root, '.mt', 'runs')
     const files = (await readdir(runsDir, { recursive: true })).filter((file) =>
       file.endsWith('.log'),
     )
@@ -129,50 +140,52 @@ describe('translate-chapters', () => {
   })
 
   it('passes the standalone parity linter', () => {
-    const result = lintParity(PREPARED_DIR, RU_DIR)
+    const result = lintParity(preparedDir, ruDir)
     expect(result.stdout).toContain('OK: 2 chapter(s)')
     expect(result.status).toBe(0)
   })
 
   it('lints a book translated straight from books/book2', () => {
-    const result = lintParity(BOOK_DIR, RU_DIR, { MT_ONLY_CHAPTERS: '1,2' })
+    const result = lintParity(BOOK_DIR, ruDir, { MT_ONLY_CHAPTERS: '1,2' })
     expect(result.stdout, result.stderr).not.toContain('RU file missing')
     expect(result.stdout).toContain('OK: 2 chapter(s)')
     expect(result.status).toBe(0)
   })
 
   it('supports a retry after a bad mock reply', async () => {
-    await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
+    await clean(ruDir, promptLog, join(root, '.mt'))
     seedAndFixate({ MT_ONLY_CHAPTERS: '1' })
     run('04-translation.ts', {
       pipeline: 'translateChunks',
       env: {
         MT_ONLY_CHAPTERS: '1',
         MT_MOCK_FLAKY: '1',
-        MT_TRANSLATE_PROMPT_LOG: PROMPT_LOG,
+        MT_TRANSLATE_PROMPT_LOG: promptLog,
       },
+      cwd: root,
     })
-    expect((await readdir(RU_DIR)).filter((file) => file.endsWith('.md'))).toEqual(['chapter1.md'])
-    const prompts = (await readFile(PROMPT_LOG, 'utf-8')).trim().split('\n')
+    expect((await readdir(ruDir)).filter((file) => file.endsWith('.md'))).toEqual(['chapter1.md'])
+    const prompts = (await readFile(promptLog, 'utf-8')).trim().split('\n')
     expect(prompts.length).toBeGreaterThan(3)
   }, 60_000)
 
   it('translates the whole book in block mode within the request budget', async () => {
-    await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
-    normalizeBook()
+    await clean(ruDir, promptLog, join(root, '.mt'))
+    normalizeBook({}, root)
     seedAndFixate()
     run('04-translation.ts', {
       pipeline: 'translateChunks',
       env: {
         MT_TRANSLATE_BLOCK_LINES: '40',
         MT_TRANSLATE_SLOTS: 'glossary',
-        MT_TRANSLATE_PROMPT_LOG: PROMPT_LOG,
+        MT_TRANSLATE_PROMPT_LOG: promptLog,
       },
+      cwd: root,
       timeout: 120_000,
     })
-    const calls = (await readFile(PROMPT_LOG, 'utf-8')).trim().split('\n').filter(Boolean).length
+    const calls = (await readFile(promptLog, 'utf-8')).trim().split('\n').filter(Boolean).length
     expect(calls).toBeLessThanOrEqual(30)
-    const result = lintParity(PREPARED_DIR, RU_DIR)
+    const result = lintParity(preparedDir, ruDir)
     expect(result.status, result.stdout).toBe(0)
   }, 180_000)
 
@@ -182,13 +195,14 @@ describe('translate-chapters', () => {
   })
 
   it('uses the mt.json body settings when the env is unset', async () => {
-    await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
+    await clean(ruDir, promptLog, join(root, '.mt'))
     seedAndFixate({ MT_ONLY_CHAPTERS: '1' })
     run('04-translation.ts', {
       pipeline: 'translateChunks',
       env: { MT_ONLY_CHAPTERS: '1' },
+      cwd: root,
     })
-    const runsDir = join(SAMPLE_DIR, '.mt', 'runs')
+    const runsDir = join(root, '.mt', 'runs')
     const files = (await readdir(runsDir, { recursive: true })).filter((file) =>
       file.endsWith('.log'),
     )
@@ -197,13 +211,14 @@ describe('translate-chapters', () => {
   }, 60_000)
 
   it('warns once when the block size exceeds the measured safe size', async () => {
-    await clean(RU_DIR, PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
+    await clean(ruDir, promptLog, join(root, '.mt'))
     seedAndFixate({ MT_ONLY_CHAPTERS: '1' })
     run('04-translation.ts', {
       pipeline: 'translateChunks',
       env: { MT_ONLY_CHAPTERS: '1', MT_TRANSLATE_BLOCK_LINES: '9' },
+      cwd: root,
     })
-    const runsDir = join(SAMPLE_DIR, '.mt', 'runs')
+    const runsDir = join(root, '.mt', 'runs')
     const files = (await readdir(runsDir, { recursive: true })).filter((file) =>
       file.endsWith('.log'),
     )

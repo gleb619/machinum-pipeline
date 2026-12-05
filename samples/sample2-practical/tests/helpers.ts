@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
-import { lstat, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 
@@ -8,6 +8,7 @@ export const SAMPLE_DIR = resolve(import.meta.dirname, '..')
 export const MT_BIN = join(SAMPLE_DIR, 'node_modules', '@mt', 'cli', 'dist', 'index.js')
 export const TSX_BIN = join(SAMPLE_DIR, 'node_modules', '.bin', 'tsx')
 export const CHAPTERS = join(SAMPLE_DIR, 'chapters')
+export const BOOK_DIR = resolve(SAMPLE_DIR, '../../books/book2')
 
 /**
  * Keyless vault shared by every spawned run. The operator's gitignored `mt.local.json` may set
@@ -70,6 +71,27 @@ export async function writeFileAt(path: string, content: string): Promise<void> 
 }
 
 /**
+ * Creates a throwaway project root inside the sample directory. It holds the sample's `mt.json`
+ * with the `book2` alias anchored absolutely and the operator's `imports` dropped, plus an empty
+ * `chapters/`. A run in this root never reads or writes the sample's shared output tree, so a
+ * live run and a test run cannot collide. Living under the sample keeps `tsx` and `@mt/*`
+ * resolvable from the private root.
+ */
+export async function privateSampleRoot(name: string): Promise<string> {
+  const root = await mkdtemp(join(SAMPLE_DIR, `.mt-${name}-`))
+  await mkdir(join(root, 'chapters'), { recursive: true })
+  const config = JSON.parse(await readFile(join(SAMPLE_DIR, 'mt.json'), 'utf-8')) as Record<
+    string,
+    unknown
+  >
+  const { imports: _operatorImports, ...own } = config
+  const uris = own.uris as Record<string, string> | undefined
+  own.uris = { ...uris, book2: `chapter://${BOOK_DIR}` }
+  await writeFile(join(root, 'mt.json'), `${JSON.stringify(own, null, 2)}\n`, 'utf-8')
+  return root
+}
+
+/**
  * Empties a directory while keeping its tracked `.gitkeep`, so a test run never deletes a
  * repository file. A directory without a `.gitkeep` (an output directory) is removed entirely.
  */
@@ -110,7 +132,7 @@ export const NORMALIZED_DIR = join(CHAPTERS, 'normalized')
  * (`stats` needs no model, `split` is the renumbering pass), so `env` may point the run at a
  * narrowed `MT_ONLY_CHAPTERS` selection.
  */
-export function normalizeBook(env: Record<string, string> = {}): void {
-  run('01-normalization.ts', { pipeline: 'stats', env, timeout: 120_000 })
-  run('01-normalization.ts', { pipeline: 'split', env, timeout: 120_000 })
+export function normalizeBook(env: Record<string, string> = {}, cwd = SAMPLE_DIR): void {
+  run('01-normalization.ts', { pipeline: 'stats', env, cwd, timeout: 120_000 })
+  run('01-normalization.ts', { pipeline: 'split', env, cwd, timeout: 120_000 })
 }

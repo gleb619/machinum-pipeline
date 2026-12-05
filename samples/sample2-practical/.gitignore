@@ -11,6 +11,7 @@ chapters/glossary.json
 chapters/glossary-index.json
 chapters/glossary.graph.json
 .mt/
+.mt-*/
 .mt-translate-prompts.jsonl
 out/
 out-git/
