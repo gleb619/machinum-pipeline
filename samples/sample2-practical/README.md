@@ -98,6 +98,11 @@ alias instead of probing a side artefact.
 itself is a `chapter://` alias, so every chapter stage reads the book through it directly; the
 other chapter-source aliases in `mt.json` are `@ru-chapters`, `@normalized` and `@prepared*`.
 
+`@book2` resolves to `chapter://../../books/book2`, two levels above this sample. Relative
+waypoint paths anchor at the project root (the directory where `mt run` starts), so the alias
+works only inside this repository. A copy of the sample elsewhere needs its own book data; see
+[Waypoint paths](../../docs/guiding/adding-a-sample.md#waypoint-paths).
+
 `quality` closes phase 01: for every normalized chapter it drops any leading frontmatter,
 measures the CPU-only signals (`words`, `bodyChars`, `ratioToMean` from the stats artefact under
 `@schema`, and the offline `forbidden`/`structure`/`leaks`/`foreign`/`quotes`/`tokens` checks) and

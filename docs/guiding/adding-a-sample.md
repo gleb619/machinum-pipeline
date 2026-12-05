@@ -48,7 +48,7 @@ samples/sampleN/
    ```
 
    Extra pipelines → named exports; run with `mt run <file> --pipeline <name>`.
-7. **Input data** — reuse `books/book1` / `books/book2`, either directly through `md://../../books/book2` (as `sample2-practical` does) or via a `prepare-input.ts` fixture writer (`sample1-tutorial`) / HTTP client script (`simulate-book1.ts`).
+7. **Input data** — reuse `books/book1` / `books/book2`, either directly through `chapter://../../books/book2` (as `sample2-practical` does) or via a `prepare-input.ts` fixture writer (`sample1-tutorial`) / HTTP client script (`simulate-book1.ts`). See [Waypoint paths](#waypoint-paths) before a copied sample.
    Never commit generated output; commit `.gitkeep` for runtime dirs.
 8. **Integration test** (pattern identical across samples):
    - `SAMPLE_DIR = resolve(import.meta.dirname, '..')`, `MT_BIN = <SAMPLE_DIR>/node_modules/@mt/cli/dist/index.js`
@@ -61,6 +61,27 @@ samples/sampleN/
    (`npm run example`), *How to clean up*, *How to run manually*, *How the test works*.
 10. **Register** — add a row to [samples.md](samples.md). Workspace glob `samples/*` already picks it up;
     run `pnpm install` to link.
+
+## Waypoint paths
+
+Relative `md://` and `chapter://` paths resolve against the project root. The project root is the
+directory where `mt run` starts, which holds `mt.json`. These paths never resolve against the
+pipeline file's directory. `resolveWaypointPath` in `packages/waypoint/src/settings.ts` applies
+this rule.
+
+Start `mt run` inside the sample directory. A run started from another directory uses that
+directory as the project root, and relative paths move with it.
+
+A sample can reach outside the repository. `sample2-practical` reads `books/book2` through its
+`@book2` alias, `chapter://../../books/book2`. The path goes two levels up from
+`samples/sample2-practical/`. This resolves only while the sample stays in this repository. Copy
+the sample elsewhere and the source fails with `ENOENT`.
+
+Use one of these fixes for a copied sample:
+
+- Copy `books/book2` into the sample and read it with a path inside the project root.
+- Use an absolute path.
+- Generate the input with a `prepare-input.ts` fixture writer, as `sample1-tutorial` does.
 
 ## Verify (gate)
 
