@@ -20,7 +20,9 @@ registry.registerSource('layout-source', (uri) => ({
 registry.registerTarget('layout-target', (uri) => ({
   uri: uri.raw,
   async open() {},
-  async write() {},
+  async write(_ex, ctx) {
+    await writeFile(join(ctx.run.artifactsDir, 'target-output.txt'), 'target ok', 'utf8')
+  },
   async close() {},
 }))
 
@@ -115,7 +117,7 @@ describe('run-dir contract (UC052 artifacts, UC053 per-step logs)', () => {
     vi.restoreAllMocks()
   })
 
-  it('creates the artifacts directory and keeps tool outputs there', async () => {
+  it('creates the artifacts directory and keeps tool and target outputs there', async () => {
     sourceItems.push(createExchange('a', { id: 'ex-artifact' }))
 
     const runner = new Runner(pipeline(), context())
@@ -124,9 +126,15 @@ describe('run-dir contract (UC052 artifacts, UC053 per-step logs)', () => {
 
     expect(runId).not.toBeNull()
     expect(runContext.artifactsDir).toBe(join(runDir(runId as string), 'artifacts'))
-    expect(await readdir(runContext.artifactsDir)).toEqual(['analysis.json'])
+    expect((await readdir(runContext.artifactsDir)).sort()).toEqual([
+      'analysis.json',
+      'target-output.txt',
+    ])
     expect(await readFile(join(runContext.artifactsDir, 'analysis.json'), 'utf8')).toBe(
       '{"ok":true}',
+    )
+    expect(await readFile(join(runContext.artifactsDir, 'target-output.txt'), 'utf8')).toBe(
+      'target ok',
     )
   })
 
@@ -141,6 +149,14 @@ describe('run-dir contract (UC052 artifacts, UC053 per-step logs)', () => {
 
     const content = await readStepLog(runId, 'tool-log-writer-')
     const lines = splitLogLines(content)
+
+    // Each logger call is one physical line: a raw CR/LF/TAB never splits a line.
+    const callLines = lines.filter(
+      (line) => line.includes('first line') || line.includes('plain warning line'),
+    )
+    expect(callLines).toHaveLength(2)
+    expect(content).not.toContain('\r')
+    expect(content).not.toContain('\t')
 
     for (const line of lines) {
       expect(line).toMatch(FORMAT_LOG_LINE)
@@ -157,6 +173,8 @@ describe('run-dir contract (UC052 artifacts, UC053 per-step logs)', () => {
     const warnLine = lines.find((line) => line.includes('plain warning line'))
     expect(warnLine).toBeDefined()
     expect(warnLine).toContain('[WARN]')
+    // Empty meta is omitted entirely ({@link formatLogLine}).
+    expect(warnLine).not.toContain('{')
 
     // The console copy carries the same escaped message and the same line shape.
     const consoleLine = consoleInfo.mock.calls
