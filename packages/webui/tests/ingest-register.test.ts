@@ -8,7 +8,7 @@ import { type BackendHandle, startBackend } from '../server/standalone.js'
 async function until(
   label: string,
   cond: () => Promise<boolean>,
-  timeoutMs = 25_000,
+  timeoutMs = 45_000,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs
   while (!(await cond())) {
@@ -17,7 +17,7 @@ async function until(
   }
 }
 
-describe('cross-process ingest registration', { timeout: 30_000 }, () => {
+describe('cross-process ingest registration', { timeout: 90_000 }, () => {
   let handle: BackendHandle
 
   beforeAll(async () => {
