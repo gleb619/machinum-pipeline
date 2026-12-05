@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type ToolContext, createExchange, itemOf } from '@mt/core'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { SchemaDocLlmCall } from '../normalization/schema/llm.js'
 import { createBatchTitleTranslator } from './batch-title-translator.js'
 
@@ -109,6 +109,37 @@ function capturingCall(content: string): {
 }
 
 describe('createBatchTitleTranslator', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('honours MT_TRANSLATE_TERMS in the batch prompt', async () => {
+    const systems: string[] = []
+    const tool = createBatchTitleTranslator({
+      chaptersDir,
+      call: async (req) => {
+        systems.push(req.systemPrompt ?? '')
+        return {
+          content: xmlReply([1], ['Глава 1: Дорога']),
+          model: 'stub',
+          tokens: 10,
+          promptTokens: 8,
+          completionTokens: 2,
+          finishReason: 'stop',
+        }
+      },
+    })
+    const input = { text: '# Chapter 1: The Road', targetLang: 'ru' }
+
+    vi.stubEnv('MT_TRANSLATE_TERMS', 'off')
+    await tool.invoke(createExchange(input), ctx)
+    expect(systems[0]).not.toContain('<terms>')
+
+    vi.stubEnv('MT_TRANSLATE_TERMS', undefined)
+    await tool.invoke(createExchange(input), ctx)
+    expect(systems[1]).toContain('<terms>')
+  })
+
   it('translates a title batch in one XML request and preserves member order', async () => {
     const tool = createBatchTitleTranslator({
       chaptersDir,

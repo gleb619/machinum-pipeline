@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createExchange, getVariable, itemOf, toExchange, variable } from '@mt/core'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { LlmError } from '../src/core/llm-errors.js'
 import {
@@ -205,5 +205,41 @@ describe('translation stage', () => {
     const dir = mkdtempSync(join(tmpdir(), 'mt-glossary-'))
     writeFileSync(join(dir, 'glossary.json'), '{ not json')
     await expect(loadGlossaryOrEmpty(dir)).rejects.toThrow(/glossary\.json/)
+  })
+
+  describe('MT_TRANSLATE_TERMS switch', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs()
+    })
+
+    it('the glossary title translator follows the env', async () => {
+      const systems: string[] = []
+      const title = createGlossaryTitleTranslator({
+        chaptersDir: chaptersDir(),
+        call: async (req) => {
+          systems.push(req.systemPrompt ?? '')
+          return {
+            content: 'Глава 1: Начало',
+            model: 'm',
+            tokens: 0,
+            promptTokens: 0,
+            completionTokens: 0,
+          }
+        },
+      })
+      const input = toExchange({
+        id: 'ex-test',
+        item: { text: '# Chapter 1: Start', targetLang: 'ru' },
+        meta: {},
+      })
+
+      vi.stubEnv('MT_TRANSLATE_TERMS', 'off')
+      await title.invoke(input, ctx)
+      expect(systems[0]).not.toContain('<terms>')
+
+      vi.stubEnv('MT_TRANSLATE_TERMS', undefined)
+      await title.invoke(input, ctx)
+      expect(systems[1]).toContain('<terms>')
+    })
   })
 })

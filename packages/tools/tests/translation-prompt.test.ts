@@ -11,6 +11,7 @@ import {
   translateTermsEnabled,
   translateTermsInstruction,
 } from '../src/normalization/translation-prompt.js'
+import { linePrompt, translateBlock } from '../src/normalization/translation-stage/lines.js'
 
 const glossary: Glossary = {
   terms: [
@@ -382,5 +383,54 @@ describe('MT_TRANSLATE_TERMS is the default when terms is absent', () => {
     vi.stubEnv('MT_TRANSLATE_TERMS', undefined)
     const prompt = buildTranslationPrompt({ ...input, terms: false }).systemPrompt
     expect(prompt).not.toContain('<terms>')
+  })
+})
+
+describe('prompt callers honour MT_TRANSLATE_TERMS', () => {
+  const opts = {
+    glossary: { terms: [] } satisfies Glossary,
+    summary: '',
+    titleRu: 'Глава 1',
+    concurrency: 1,
+  }
+  const blockJob = { index: 0, text: 'Hello there.' }
+  const stats = () => ({ lines: 1, calls: 0, fallbackLines: 0 })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('linePrompt defaults to the env and matches an explicit terms: true', () => {
+    vi.stubEnv('MT_TRANSLATE_TERMS', 'off')
+    const line = linePrompt(blockJob, { ...opts, ask: async () => 'Привет.' })
+    expect(line.systemPrompt).not.toContain('<terms>')
+
+    vi.stubEnv('MT_TRANSLATE_TERMS', undefined)
+    const implicit = linePrompt(blockJob, { ...opts, ask: async () => 'Привет.' })
+    expect(implicit.systemPrompt).toContain('<terms>')
+    expect(implicit.systemPrompt).toBe(
+      buildTranslationPrompt({
+        text: blockJob.text,
+        glossary: opts.glossary,
+        summary: '',
+        terms: true,
+      }).systemPrompt,
+    )
+  })
+
+  it('translateBlock drops the <terms> request when the env is off', async () => {
+    const systems: string[] = []
+    const ask = async (system: string) => {
+      systems.push(system)
+      return '<result><id>1</id><translated>Привет.</translated></result>'
+    }
+
+    vi.stubEnv('MT_TRANSLATE_TERMS', 'off')
+    await translateBlock([blockJob], { ...opts, ask }, stats())
+    expect(systems[0]).not.toContain('<terms>')
+
+    vi.stubEnv('MT_TRANSLATE_TERMS', undefined)
+    await translateBlock([blockJob], { ...opts, ask }, stats())
+    expect(systems[1]).toContain('<terms>')
   })
 })
