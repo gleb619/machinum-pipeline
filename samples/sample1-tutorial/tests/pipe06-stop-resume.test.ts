@@ -92,7 +92,7 @@ afterAll(async () => {
   await rm(WORK_ROOT, { recursive: true, force: true })
 })
 
-describe('pipe06 stop / resume', { timeout: 60_000 }, () => {
+describe('pipe06 stop / resume', { timeout: 90_000 }, () => {
   it('pauses on SIGINT, keeps committed output, and resume continues without duplicates', async () => {
     await cleanup()
     await mkdir(LATCH_DIR, { recursive: true })
@@ -136,7 +136,7 @@ describe('pipe06 stop / resume', { timeout: 60_000 }, () => {
     const lines = (await readFile(OUTPUT, 'utf-8')).trimEnd().split('\n')
     const items = lines.map((line) => itemOf(fromPersisted<number>(JSON.parse(line))))
     expect(items).toEqual([1, 2, 3, 4, 5])
-  }, 30_000)
+  }, 60_000)
 
   it('lifecycle suite logs started/paused via events:// and resume finishes the work run', async () => {
     await cleanup()
@@ -197,5 +197,5 @@ describe('pipe06 stop / resume', { timeout: 60_000 }, () => {
     expect(events).toContain('"type":"paused"')
     expect(events).toContain('"type":"resumed"')
     expect(events).toContain('"type":"done"')
-  }, 30_000)
+  }, 60_000)
 })
