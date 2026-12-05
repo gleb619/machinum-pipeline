@@ -82,13 +82,9 @@ const listWindow = computed<ListWindow>(() => {
 
 const slice = computed(() => visible.value.slice(listWindow.value.start, listWindow.value.end))
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const empty = computed(() => lines.value.length === 0)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const emptyText = computed(() => (streamClosed.value ? TEXT.noEvents : TEXT.loadingEvents))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const noMatches = computed(() => lines.value.length > 0 && visible.value.length === 0)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const summary = computed(() => {
   const hidden = lines.value.length - visible.value.length
   const parts = [`${lines.value.length} events`]
@@ -121,38 +117,31 @@ function scrollToBottom(): void {
   scrollTop.value = node.scrollTop
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function toggleFollow(): void {
   follow.value = !follow.value
   if (follow.value) void scrollToBottom()
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function chooseFilter(next: LevelFilter): void {
   filter.value = next
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function clearQuery(): void {
   query.value = ''
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function toggleRow(line: RunEventLine): void {
   expanded.value = expanded.value === line.seq ? null : line.seq
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function rowTitle(line: RunEventLine): string {
   return line.raw
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function rowClock(line: RunEventLine): string {
   return line.ts.length >= 19 ? line.ts.slice(11, 19) : '--:--:--'
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function prettyPayload(line: RunEventLine): string {
   return prettyJson(line.payload ?? line.raw)
 }
@@ -213,7 +202,6 @@ function close(): void {
   stream = null
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function retryStream(): void {
   if (stream) stream.retry()
   else open()

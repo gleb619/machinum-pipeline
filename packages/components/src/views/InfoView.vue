@@ -29,7 +29,6 @@ function installScript(config: Record<string, unknown> | undefined): string | nu
 
 const canInstall = computed(() => installScript(info.value?.config) !== null)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const configJson = computed(() => (info.value ? JSON.stringify(info.value.config, null, 2) : ''))
 
 async function load(): Promise<void> {
@@ -55,7 +54,6 @@ async function load(): Promise<void> {
 }
 
 /** Run `mt install`, report through the shared notification store, then refresh the document. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function install(): Promise<void> {
   if (installing.value || !canInstall.value || isOffline.value) return
   installing.value = true
@@ -79,14 +77,12 @@ async function install(): Promise<void> {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function bytes(value: number): string {
   if (value < 1024) return `${value} B`
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
   return `${(value / (1024 * 1024)).toFixed(2)} MB`
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function stateSummary(runs: InfoDocument['state']['runs']): string {
   const states = Object.entries(runs.byState)
     .map(([state, count]) => `${state} ${count}`)

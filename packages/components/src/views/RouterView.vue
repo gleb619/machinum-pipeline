@@ -20,7 +20,6 @@ function readRouterToken(): string {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function persistRouterToken(): void {
   try {
     const token = routerToken.value.trim()

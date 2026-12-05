@@ -24,7 +24,6 @@ const TOOLS: readonly LabTool[] = [
 
 const query = ref('')
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const filteredTools = computed(() => {
   const needle = query.value.trim().toLowerCase()
   if (!needle) return TOOLS

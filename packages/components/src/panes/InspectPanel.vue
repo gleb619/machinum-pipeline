@@ -23,7 +23,6 @@ const emit = defineEmits<{
   close: []
 }>()
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const { size, widthClass, setSize } = useDrawerSize('inspect')
 
 const document = ref<InspectDocument | null>(null)
@@ -31,20 +30,17 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 let loadSeq = 0
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const heading = computed(() => {
   const value = document.value
   if (!value) return props.runId
   return `${value.pipelineId} · ${value.state.toUpperCase()}`
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function slug(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]+/g, '-')
 }
 
 /** Flatten the checkpoint tree into indented rows; the drawer has no tree control. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function flatten(
   node: InspectCheckpointNode | null,
   depth = 0,

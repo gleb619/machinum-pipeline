@@ -24,14 +24,12 @@ import HistorySnapshotsPanel from './HistorySnapshotsPanel.vue'
 
 type HistoryTab = 'git' | 'snapshots'
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const props = defineProps<{
   /** Active pipeline tab's declared path; `null` falls back to whole-project history. */
   declared?: string | null
 }>()
 
 const open = ref(false)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const { size, widthClass, setSize } = useDrawerSize('history')
 const tab = ref<HistoryTab>('git')
 const status = ref<HistoryStatus | null>(null)
@@ -41,20 +39,16 @@ const loadingStatus = ref(false)
 const visited = ref<Record<HistoryTab, boolean>>({ git: false, snapshots: false })
 const controller = shallowRef<AbortController | null>(null)
 /** Never-aborting fallback; panels only render while a session controller exists. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const fallback = new AbortController()
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const gitStatus = computed<HistoryStatusAvailable | null>(() =>
   status.value?.available && status.value.mode === 'git' ? status.value : null,
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const snapshotsAvailable = computed(
   () => status.value?.available === true && status.value.mode !== 'off',
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const emptyReason = computed(() => {
   const current = status.value
   if (!current) return null
@@ -100,7 +94,6 @@ function close(): void {
   visited.value = { git: false, snapshots: false }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function selectTab(next: HistoryTab): void {
   tab.value = next
   visited.value = { ...visited.value, [next]: true }

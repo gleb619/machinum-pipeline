@@ -8,7 +8,6 @@ const loading = ref(true)
 const error = ref<string | null>(null)
 
 /** Test-id-safe fragment, same rule as the tab strip (`TabStrip.vue`). */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function slug(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]+/g, '-')
 }

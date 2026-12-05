@@ -25,7 +25,6 @@ defineProps<{
   steps?: readonly RunStepRef[]
 }>()
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const emit = defineEmits<{
   /** A flow node was picked: selection only, the panel shows its details. */
   'select-node': [payload: { nodeId: string; name: string; kind: string }]

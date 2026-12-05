@@ -38,7 +38,6 @@ const selectedState = ref<{ stepId: string | null; value: string | null }>({
   value: null,
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const open = computed<boolean>({
   get: () => {
     if (!props.stepId) return false
@@ -79,10 +78,8 @@ const pageCount = computed(() => Math.max(1, Math.ceil(entries.value.length / PA
 const pageEntries = computed(() =>
   entries.value.slice(page.value * PAGE_SIZE, page.value * PAGE_SIZE + PAGE_SIZE),
 )
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const pageLabel = computed(() => `${page.value + 1} / ${pageCount.value}`)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const summary = computed(() => {
   const step = props.stepId
   if (!step) return TEXT.noRunSelected
@@ -91,7 +88,6 @@ const summary = computed(() => {
   return parts.join(' · ')
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const expandedPayload = computed(() => {
   const entry = entries.value.find((row) => row.id === selected.value)
   return entry ? prettyJson(entry.payload) : ''
@@ -107,17 +103,14 @@ function goFirst(): void {
   selected.value = entries.value[0]?.id ?? null
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function choose(entry: RunItemEntry): void {
   selected.value = entry.id
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function label(entry: RunItemEntry): string {
   return itemLabel(entry)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function stepPage(delta: number): void {
   page.value = Math.min(pageCount.value - 1, Math.max(0, page.value + delta))
 }

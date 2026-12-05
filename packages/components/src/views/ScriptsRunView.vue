@@ -31,11 +31,8 @@ let disposed = false
 let firstLoad = true
 
 const isRunning = computed(() => run.value?.status === 'running')
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const statusLabel = computed(() => (run.value === null ? 'LOADING' : stateLabel(run.value.status)))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const statusColor = computed(() => stateColor(run.value?.status ?? 'loading'))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const exitLabel = computed(() => {
   const current = run.value
   if (current === null || current.status === 'running') return ''
@@ -97,13 +94,11 @@ async function poll(): Promise<void> {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function refresh(): Promise<void> {
   stopPolling()
   await poll()
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function stop(): Promise<void> {
   if (!isRunning.value) return
   stopping.value = true

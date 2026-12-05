@@ -14,15 +14,12 @@ type AnnotationTag = (typeof TAGS)[number]
 const query = ref('')
 const activeTags = ref<AnnotationTag[]>([])
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const hasFilters = computed(() => query.value.trim().length > 0 || activeTags.value.length > 0)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function tagId(tag: AnnotationTag): string {
   return tag.toLowerCase().replace(/\s+/g, '-')
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function toggleTag(tag: AnnotationTag): void {
   activeTags.value = activeTags.value.includes(tag)
     ? activeTags.value.filter((entry) => entry !== tag)

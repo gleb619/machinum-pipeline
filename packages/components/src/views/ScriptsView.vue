@@ -9,7 +9,6 @@ import { type ScriptRunRef, type ScriptSummary, listScripts } from '../lib/scrip
  * and the recent-runs strip announces the run id (`open-script-run`). This file never calls the
  * run API itself.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const props = withDefaults(
   defineProps<{
     /** Recent runs handed down by the shell; empty means "no strip". */
@@ -18,7 +17,6 @@ const props = withDefaults(
   { runs: () => [] },
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const emit = defineEmits<{
   'run-script': [payload: { name: string }]
   'open-script-run': [id: string]
@@ -29,7 +27,6 @@ const loading = ref(true)
 const error = ref<string | null>(null)
 const filter = ref('')
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const visibleScripts = computed<ScriptSummary[]>(() => {
   const needle = filter.value.trim().toLowerCase()
   if (needle === '') return scripts.value

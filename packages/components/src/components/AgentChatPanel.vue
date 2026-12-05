@@ -47,7 +47,6 @@ interface ChatMessage {
 }
 
 const open = ref(false)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const { size, widthClass, setSize } = useDrawerSize('agent-chat')
 const session = ref<AgentSessionView | null>(null)
 const messages = ref<ChatMessage[]>([])
@@ -68,9 +67,7 @@ let source: EventSource | null = null
 let lastEventId = 0
 let nextMessageId = 1
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canSend = computed(() => input.value.trim().length > 0 && !busy.value && hint.value === null)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canType = computed(() => hint.value === null)
 
 function pushMessage(role: ChatMessage['role']): ChatMessage {
@@ -218,7 +215,6 @@ async function switchMode(next: AgentMode): Promise<void> {
   void scrollToEnd()
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onModeChange(event: Event): void {
   const next = (event.target as HTMLSelectElement).value
   if (next !== 'assist' && next !== 'book') return
@@ -227,13 +223,11 @@ function onModeChange(event: Event): void {
   void switchMode(next)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function toggle(): void {
   if (open.value) closeDrawer()
   else void openDrawer()
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function send(): Promise<void> {
   const text = input.value.trim()
   if (text === '' || busy.value || hint.value !== null) return
@@ -257,7 +251,6 @@ async function send(): Promise<void> {
   void scrollToEnd()
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function stop(): Promise<void> {
   const id = session.value?.id
   if (!id) return
@@ -270,7 +263,6 @@ async function stop(): Promise<void> {
 }
 
 /** Toggle the history list; the drawer keeps the composer hidden while it is open. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function toggleHistory(): Promise<void> {
   if (showHistory.value) {
     showHistory.value = false
@@ -288,13 +280,11 @@ async function toggleHistory(): Promise<void> {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function backToChat(): void {
   showHistory.value = false
 }
 
 /** Reattach to an existing session; the SSE buffer replays its transcript from id 0. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function selectSession(view: AgentSessionView): void {
   closeStream()
   lastEventId = 0
@@ -310,7 +300,6 @@ function selectSession(view: AgentSessionView): void {
   void scrollToEnd()
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function formatJson(value: unknown): string {
   try {
     return JSON.stringify(value) ?? String(value)
@@ -319,13 +308,11 @@ function formatJson(value: unknown): string {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function toolState(tool: ToolCard): string {
   if (tool.ok === undefined) return 'running'
   return tool.ok ? 'ok' : 'failed'
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function sessionStamp(view: AgentSessionView): string {
   return new Date(view.updatedAt).toLocaleString()
 }

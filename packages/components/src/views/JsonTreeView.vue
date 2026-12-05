@@ -47,7 +47,6 @@ const kind = computed<JsonKind>(() => {
   }
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const isBranch = computed(() => kind.value === 'object' || kind.value === 'array')
 const open = ref(props.depth < props.expandDepth)
 const expanded = ref(false)
@@ -63,7 +62,6 @@ const entries = computed<Array<{ key: string; value: unknown }>>(() => {
   return []
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const summary = computed(() => {
   const count = entries.value.length
   if (count === 0) return kind.value === 'array' ? '[]' : '{}'
@@ -83,13 +81,11 @@ const isLong = computed(
   () => kind.value === 'string' && String(props.value).length > props.maxString,
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const leafText = computed(() => {
   if (!isLong.value || expanded.value) return rawText.value
   return `${JSON.stringify(String(props.value).slice(0, props.maxString))}\u2026`
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const leafClass = computed(() => {
   switch (kind.value) {
     case 'string':
@@ -103,7 +99,6 @@ const leafClass = computed(() => {
   }
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const toggleLabel = computed(() => (open.value ? 'Collapse' : 'Expand'))
 </script>
 

@@ -84,7 +84,6 @@ const EditorLoading = defineComponent({
   },
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const PipelineCodeEditor = defineAsyncComponent({
   loader: () => import('./PipelineCodeEditor.vue'),
   loadingComponent: EditorLoading,
@@ -150,7 +149,6 @@ const graphNodes = computed<readonly EditorGraphNode[]>(
  * VS-Code-like inline actions for every step and `definePipeline(`/`defineProcess(` line. The
  * hints toggle publishes none of them; caret Run/Replay keep working either way.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const lenses = computed<readonly EditorLens[]>(() =>
   props.showHints ? buildEditorLenses(graphNodes.value, text.value) : [],
 )
@@ -267,7 +265,6 @@ function schedule(declared: string): void {
 }
 
 /** Retry runs immediately; the 500 ms wait is only for the first activation of a tab. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function retry(): void {
   if (props.declared.length === 0) return
   cancelTimer()
@@ -313,7 +310,6 @@ function revealLine(line: number): void {
   pendingLine = line
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onEditorChange(next: string): void {
   text.value = next
   saveError.value = ''
@@ -347,7 +343,6 @@ async function save(): Promise<void> {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onCursor(position: { line: number; col: number }): void {
   cursorLine.value = position.line
 }
@@ -379,7 +374,6 @@ function replayAtCursor(): void {
  * "Replay to here" adds the step index so App can send `stopAfter`, and "Explain to here" emits
  * the target explain payload.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onLensAction(action: EditorLensAction): void {
   if (phase.value !== 'ready' || saving.value) return
   const step = action.step
@@ -413,7 +407,6 @@ function onLensAction(action: EditorLensAction): void {
  * Monaco owns `Ctrl+S` inside its own action registry; these two live on the pane so the same
  * mapping works with any focused child (the VS Code webview calls the exposed handle instead).
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onKeydown(event: KeyboardEvent): void {
   if (!(event.ctrlKey || event.metaKey) || event.key !== 'Enter') return
   const step = cursorStep.value

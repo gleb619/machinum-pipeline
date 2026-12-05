@@ -76,7 +76,6 @@ const emit = defineEmits<{
 function isFinished(state: string | undefined): boolean {
   return state === 'done' || state === 'failed'
 }
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canRun = computed(() => {
   if (props.offline) return false
   const target = props.target
@@ -84,21 +83,17 @@ const canRun = computed(() => {
   if (target.kind === 'tool') return true
   return target.kind === 'pipeline' || isFinished(target.state)
 })
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const runLabel = computed(() => {
   if (props.target?.kind === 'tool') return 'Rerun'
   return props.target?.kind === 'run' ? 'Run again' : BUTTONS.run
 })
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const runMode = computed(() => {
   if (props.target?.kind === 'tool') return 'tool-rerun'
   return props.target?.kind === 'run' ? 'rerun' : 'run'
 })
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canPause = computed(
   () => !props.offline && props.target?.kind === 'run' && props.target.state === 'running',
 )
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canResume = computed(
   () => !props.offline && props.target?.kind === 'run' && props.target.state === 'paused',
 )
@@ -108,20 +103,16 @@ const canStop = computed(
     props.target?.kind === 'run' &&
     (props.target.state === 'running' || props.target.state === 'paused'),
 )
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canSave = computed(() => !props.offline && props.target?.kind === 'pipeline')
 
 /** Declared path the history drawer keys its per-file history on; `null` = whole project. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const historyDeclared = computed(() =>
   props.target?.kind === 'pipeline' ? props.target.ref : null,
 )
 
 const saveMenuOpen = ref(false)
 const saveGroup = ref<HTMLElement | null>(null)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const autosaveLabel = computed(() => AUTOSAVE_LABELS[props.autosave])
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedProject = computed(
   () => props.project ?? props.projects.find((entry) => entry.current)?.id ?? '',
 )
@@ -130,7 +121,6 @@ const selectedProject = computed(
  * Stop is destructive (the run is aborted at its last checkpoint), so it always confirms
  * first. `window.confirm` is the shell's existing modal primitive (see App's dirty-tab guard).
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function confirmStop(): void {
   if (!canStop.value) return
   const confirmed =
@@ -141,13 +131,11 @@ function confirmStop(): void {
   if (confirmed) emit('stop')
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onProjectChange(event: Event): void {
   if (!(event.target instanceof HTMLSelectElement)) return
   emit('select-project', event.target.value)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function chooseAutosave(mode: AutosaveMode): void {
   emit('select-autosave', mode)
   saveMenuOpen.value = false
@@ -174,17 +162,12 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', onDocumentKeydown)
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const BASE =
   'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-opacity disabled:cursor-not-allowed disabled:opacity-40'
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const GREEN = 'bg-green-400 text-gray-50 hover:opacity-90'
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const YELLOW = 'bg-yellow-400 text-gray-50 hover:opacity-90'
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const RED = 'bg-red-400 text-gray-50 hover:opacity-90'
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function hint(label: string, shortcut: string): string {
   const base = `${label} (${shortcut})`
   return props.offline ? `${base} — offline: the server is unreachable` : base

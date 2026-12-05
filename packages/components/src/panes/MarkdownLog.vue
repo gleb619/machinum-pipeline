@@ -40,7 +40,6 @@ interface CodeBlock {
 
 type Block = HeadingBlock | ParagraphBlock | ListBlock | CodeBlock
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const blocks = computed(() => parseMarkdown(props.markdown))
 
 function parseMarkdown(markdown: string): Block[] {

@@ -14,13 +14,11 @@ const emit = defineEmits<{
 }>()
 
 const error = ref<string | null>(null)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const lineNumbers = computed(() => {
   const count = props.modelValue.split('\n').length
   return Array.from({ length: Math.max(1, count) }, (_, index) => index + 1)
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onInput(event: Event): void {
   emit('update:modelValue', (event.target as HTMLTextAreaElement).value)
 }

@@ -91,7 +91,6 @@ function selectEvent(id: string): void {
   void loadDiff()
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function restore(event: SnapshotEvent): Promise<void> {
   if (!window.confirm(`Restore ${event.path} from snapshot ${event.id}?`)) return
   try {

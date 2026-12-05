@@ -67,7 +67,6 @@ const panel = ref<HTMLElement | null>(null)
 /** The modal owns its visibility; the footer only mirrors it for `aria-expanded`. */
 const visible = ref(false)
 /** Modal width modes (`sm`/`md`/`xl`), persisted per surface like every other drawer. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const { size, widthClass, setSize } = useDrawerSize('status-transport')
 const inspect = ref<InspectDocument | null>(null)
 const inspectLoading = ref(false)
@@ -81,21 +80,15 @@ let liveRev: string | null = null
 let bodyLocked = false
 
 const tier = computed(() => props.live.tier)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const tierGlyph = computed(() => TIER_GLYPH[tier.value])
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const tierLabel = computed(() => TIER_LABEL[tier.value])
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const tierClass = computed(() => TIER_CLASS[tier.value])
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const tierHint = computed(() => TIER_HINT[tier.value])
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const lastEvent = computed(() =>
   props.live.lastEventAt === null
     ? STATUS_TEXT.noEvents
     : clock(new Date(props.live.lastEventAt).toISOString()),
 )
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const nextUpgrade = computed(() =>
   props.live.nextUpgradeAt === null
     ? STATUS_TEXT.noUpgrade
@@ -257,18 +250,15 @@ function detachLive(): void {
   liveRev = null
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onForce(next: 'sse' | 'poll'): void {
   forceLiveTier(next)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onRetry(): void {
   retryLiveTransport()
   void loadInspect(props.runId)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function copyLastError(): Promise<void> {
   const text = props.live.lastError ?? lastRunError.value
   if (!text) return

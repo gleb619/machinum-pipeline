@@ -12,7 +12,6 @@ import {
 const notifications = useNotifications()
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function roleFor(severity: NotificationSeverity): 'status' | 'alert' {
   return severity === 'warning' || severity === 'error' ? 'alert' : 'status'
 }
@@ -49,7 +48,6 @@ function syncTimers(entries: readonly NotificationEntry[]): void {
 
 watch(() => notifications.notifications.slice(), syncTimers, { immediate: true })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function runAction(entry: NotificationEntry): void {
   if (!entry.action) return
   try {

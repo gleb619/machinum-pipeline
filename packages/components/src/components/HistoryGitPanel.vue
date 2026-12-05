@@ -32,7 +32,6 @@ const diffLoading = ref(false)
 const diffError = ref<string | null>(null)
 const againstWorktree = ref(false)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const branchLabel = computed(() => {
   if (props.status.branch) return props.status.branch
   return props.status.detached
@@ -40,7 +39,6 @@ const branchLabel = computed(() => {
     : 'no branch'
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const aheadBehind = computed(() => {
   const parts: string[] = []
   if (props.status.ahead) parts.push(`↑${props.status.ahead}`)
@@ -48,13 +46,11 @@ const aheadBehind = computed(() => {
   return parts.join(' ')
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const dirty = computed(() => {
   const d = props.status.dirty
   return d.staged + d.modified + d.untracked + d.conflicted > 0 ? d : null
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canCompareWorktree = computed(
   () => props.status.dirty.modified > 0 || props.status.dirty.staged > 0,
 )
@@ -117,7 +113,6 @@ function selectCommit(sha: string): void {
   void loadDiff()
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function retryDiff(): void {
   void loadDiff()
 }
@@ -135,7 +130,6 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 // The drawer remounts this panel (`:key`) when the declared path changes, so no prop watch.
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onWorktreeToggle(): void {
   void loadDiff()
 }

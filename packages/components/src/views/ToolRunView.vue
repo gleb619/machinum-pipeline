@@ -29,7 +29,6 @@ import {
  * (see `lib/tool-run-cache`), so the empty state can offer a refresh instead of a dead end; the
  * refreshed result is aliased onto the old id so reloading that tab keeps working.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const TOOL_MODES = ['pretty', 'diff', 'raw'] as const
 
 const props = defineProps<{
@@ -52,7 +51,6 @@ const refreshing = ref(false)
 const refreshError = ref<string | null>(null)
 /** User-picked diff baseline (a history entry id); `null` means "newest previous call". */
 const baselineId = ref<string | null>(null)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const historyOpen = ref(true)
 
 const cached = computed<CachedToolRun | null>(() =>
@@ -95,13 +93,11 @@ const baseline = computed<CachedToolRun | null>(() => {
 })
 
 /** One value for the whole surface: `{ input, output }`, so Pretty/Diff/Raw cover both sides. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const exchangeValue = computed(() => ({
   input: shownInput.value,
   output: shownResult.value?.output,
 }))
 /** Empty object when there is nothing to compare: diff then shows the whole run as added. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const baselineValue = computed(() => {
   const base = baseline.value
   return base ? { input: base.request.input, output: base.result.output } : {}
@@ -117,7 +113,6 @@ function pretty(value: unknown): string {
 }
 
 /** Human byte count for the metrics header; `\u2014` when the route did not report the metric. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function formatBytes(value: number | undefined): string {
   if (value === undefined) return '\u2014'
   if (value < 1024) return `${value} B`
@@ -125,38 +120,31 @@ function formatBytes(value: number | undefined): string {
   return `${(value / (1024 * 1024)).toFixed(1)} MB`
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const inputText = computed(() => pretty(shownInput.value))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const outputText = computed(() => pretty(shownResult.value?.output))
 
 /** Deterministic UTC clock for the history rows (full ISO in the title). */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function formatTime(at: number): string {
   return `${new Date(at).toISOString().slice(11, 19)} UTC`
 }
 
 /** Keep the row narrow: the tail of the id is the unique part. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function shortId(id: string): string {
   return id.length > 14 ? `\u2026${id.slice(-12)}` : id
 }
 
 /** Pick a history row as the diff baseline; picking the same row again restores the default. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function selectBaseline(id: string): void {
   if (id === currentId.value) return
   baselineId.value = baselineId.value === id ? null : id
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function copy(text: string): Promise<void> {
   const ok = await copyText(text)
   emit('toast', ok ? 'Copied to clipboard' : 'Clipboard unavailable')
 }
 
 /** Re-run the cached request so a tab restored after a reload becomes useful again. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function refresh(): Promise<void> {
   const request = resolvedRequest.value
   if (!request || refreshing.value) return

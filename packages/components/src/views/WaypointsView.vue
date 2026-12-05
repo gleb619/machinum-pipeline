@@ -11,7 +11,6 @@ import { TEXT } from '../lib/contract'
  */
 type Capability = 'all' | 'source' | 'target'
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const CAPABILITIES: ReadonlyArray<{ value: Capability; label: string }> = [
   { value: 'all', label: 'All' },
   { value: 'source', label: 'Sources' },
@@ -25,12 +24,10 @@ const query = ref('')
 const capability = ref<Capability>('all')
 const selectedScheme = ref<string | null>(null)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function slug(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]+/g, '-')
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function capabilityLabel(entry: WaypointInfo): string {
   if (entry.source && entry.target) return 'Source + target'
   return entry.source ? 'Source' : 'Target'
@@ -54,7 +51,6 @@ const selected = computed<WaypointInfo | null>(() => {
   return chosen ?? filtered.value[0] ?? null
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const countLabel = computed(() => {
   const total = entries.value.length
   const shown = filtered.value.length
@@ -62,7 +58,6 @@ const countLabel = computed(() => {
   return `${shown} of ${total} schemes`
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function isSelected(entry: WaypointInfo): boolean {
   return selected.value?.scheme === entry.scheme
 }

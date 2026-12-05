@@ -18,7 +18,6 @@ defineProps<Props>()
 
 const SIGNS: Record<'ctx' | 'add' | 'del', string> = { ctx: ' ', add: '+', del: '-' }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function sign(kind: 'ctx' | 'add' | 'del'): string {
   return SIGNS[kind]
 }

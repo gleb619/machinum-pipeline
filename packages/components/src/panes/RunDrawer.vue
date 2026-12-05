@@ -33,7 +33,6 @@ const emit = defineEmits<{
   'open-details': [runId: string]
 }>()
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const { size, widthClass, setSize } = useDrawerSize('run')
 
 const run = ref<RunDetailInfo | null>(null)
@@ -44,7 +43,6 @@ const error = ref<string | null>(null)
 const copied = ref(false)
 /** Sticky studio preference: minimum level kept by the next run's logger (T459). */
 const logLevel = ref<RunLogLevel | ''>(readRunLogLevel() ?? '')
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const RUN_LOG_LEVEL_LABELS: Readonly<Record<RunLogLevel, string>> = {
   debug: 'Debug',
   info: 'Info',
@@ -59,29 +57,21 @@ let unwatchState: (() => void) | undefined
 /** Last `rev` this drawer refetched for; a snapshot with the same rev changes nothing. */
 let liveRev: string | null = null
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const heading = computed(() => (runId.value ? `Run ${shortId(runId.value)}` : 'Run'))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const elapsed = computed(() =>
   run.value?.startedAt ? formatElapsed(run.value.startedAt, checkedAt.value ?? Date.now()) : '—',
 )
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const steps = computed(() =>
   flattenCheckpoint(run.value?.checkpoint ?? inspect.value?.checkpoint ?? null),
 )
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const debug = computed(() => inspect.value?.debug ?? null)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const logCount = computed<number | null>(
   () => run.value?.logTail?.length ?? inspect.value?.logTail.length ?? null,
 )
 /** Replay-to-step stop: the exchange entering and leaving the paused step. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const pausedSides = computed(() => (debug.value ? debugSides(debug.value) : {}))
 /** Nothing to render yet: an eager open or the first summary fetch still in flight. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const showSkeleton = computed(() => pending.value || (loading.value && run.value === null))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const pausedStepName = computed(() => {
   // `step` is a name on legacy snapshots and a `{ stepId, name, index, type }` record on new ones.
   const step: unknown = debug.value?.step
@@ -136,7 +126,6 @@ function pad(value: number): string {
   return String(value).padStart(2, '0')
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function copyError(): Promise<void> {
   if (!error.value) return
   const ok = await copyText(error.value)
@@ -182,7 +171,6 @@ function open(payload: { runId?: string | null; pending?: boolean } = {}): void 
 
 defineExpose<RunDrawerHandle>({ open, close })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function openDetails(): void {
   if (runId.value) emit('open-details', runId.value)
 }
@@ -282,7 +270,6 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 /** Sticky preference: the select's change is the only writer, so no watcher mirrors it (T459). */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function persistLogLevel(): void {
   writeRunLogLevel(logLevel.value === '' ? null : logLevel.value)
 }

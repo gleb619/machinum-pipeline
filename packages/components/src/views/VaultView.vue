@@ -19,46 +19,38 @@ const loading = ref(true)
 const error = ref<string | null>(null)
 const query = ref('')
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function slug(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]+/g, '-')
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function backendId(prefix: string): string {
   return slug(prefix.replace(':', ''))
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function presenceLabel(present: boolean | null): string {
   if (present === null) return 'unknown'
   return present ? 'present' : 'missing'
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function presenceClass(present: boolean | null): string {
   if (present === null) return 'text-gray-500'
   return present ? 'text-green-600' : 'text-red-500'
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function refLabel(file: string, path: string): string {
   return `${file} · ${path}`
 }
 
 /** `mt.json` is a readable project file: link it to the read-only file tab. Vault files stay text. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function refHref(file: string): string | null {
   return file === 'mt.json' ? tabToHash(fileTab(file)) : null
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function keyText(key: SecretKeyInfo): string {
   const refs = key.references.map((ref) => refLabel(ref.file, ref.path)).join(' ')
   return `${key.name} ${refs}`.toLowerCase()
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function matchesBackend(backend: SecretBackendInfo, needle: string): boolean {
   return `${backend.prefix} ${backend.label} ${backend.description} ${backend.location}`
     .toLowerCase()
@@ -77,7 +69,6 @@ const filteredBackends = computed(() => {
   })
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const countLabel = computed(() => {
   const backends = inventory.value?.backends.length ?? 0
   const keys =

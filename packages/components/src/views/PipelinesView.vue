@@ -19,10 +19,8 @@ const visiblePipelines = computed(() => pipelines.value.slice(0, visibleLimit.va
 const hiddenPipelineCount = computed(() =>
   Math.max(0, pipelines.value.length - visiblePipelines.value.length),
 )
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const nextPipelinePageSize = computed(() => Math.min(hiddenPipelineCount.value, PAGE_SIZE))
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function showMorePipelines(): void {
   visibleLimit.value += PAGE_SIZE
 }
@@ -31,7 +29,6 @@ const error = ref<string | null>(null)
 /** ISO time of the cached rows on screen; `null` while the list is live (T401). */
 const staleAt = ref<string | null>(null)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const staleLabel = computed(() =>
   staleAt.value ? new Date(staleAt.value).toLocaleTimeString() : null,
 )
@@ -40,12 +37,10 @@ const staleLabel = computed(() =>
  * Row contract shared with `RunsView` (`runs-list`): both lists are one family, so the token
  * string must stay byte-identical across the two files (36 px row, same padding/border/hover).
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const ROW_CLASS =
   'flex h-9 items-center justify-between gap-2 rounded-md border border-gray-300 bg-gray-100/70 px-2.5 py-1.5 hover:border-gray-400 transition-colors'
 
 /** Test-id-safe fragment, same rule as the tab strip (`TabStrip.vue`). */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function slug(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]+/g, '-')
 }
@@ -74,7 +69,6 @@ async function fetchPipelines(): Promise<void> {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function run(declared: string): Promise<void> {
   if (isOffline.value) return
   try {

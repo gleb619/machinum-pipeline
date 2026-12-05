@@ -45,7 +45,6 @@ const props = withDefaults(
   },
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const rootClass = computed(() =>
   props.inline
     ? 'h-6 min-w-0 flex-1 flex items-center gap-1 px-1 text-[11px] text-gray-600'
@@ -61,19 +60,15 @@ const emit = defineEmits<{
   'toggle-hints': []
 }>()
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const status = computed(() => {
   if (props.saving) return EDITOR_TEXT.saving
   return props.dirty ? EDITOR_TEXT.unsaved : EDITOR_TEXT.saved
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const statusClass = computed(() => (props.dirty ? 'text-amber-600' : 'text-gray-500'))
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const hintsTitle = computed(() => (props.hints ? 'Hide run hints' : 'Show run hints'))
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function command(action: 'format' | 'find' | 'problems'): void {
   if (props.disabled || props.saving) return
   if (action === 'format') emit('format')

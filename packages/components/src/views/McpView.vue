@@ -18,12 +18,10 @@ const surface = ref<McpSurface | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function slug(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]+/g, '-')
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const toolCountLabel = computed(() => {
   const tools = surface.value?.tools ?? []
   return `${tools.length} tool${tools.length === 1 ? '' : 's'}`
@@ -41,7 +39,6 @@ async function load(): Promise<void> {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function copySnippet(): Promise<void> {
   if (!surface.value) return
   const ok = await copyText(surface.value.client.config)

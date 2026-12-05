@@ -15,11 +15,8 @@ const props = defineProps({
   },
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const badgeClass = computed(() => KIND_BADGE[props.data.kind])
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const lines = computed(() => configLines(props.data))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const nameClass = computed(() => (isUriName(props.data.name) ? 'font-mono' : ''))
 </script>
 

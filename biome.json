@@ -19,6 +19,18 @@
       }
     }
   },
+  "overrides": [
+    {
+      "include": ["packages/components/src/**/*.vue"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedVariables": "off"
+          }
+        }
+      }
+    }
+  ],
   "formatter": {
     "enabled": true,
     "indentStyle": "space",

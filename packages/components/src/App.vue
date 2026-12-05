@@ -146,7 +146,6 @@ function lazyComponent(
 }
 
 const InfoView = lazyComponent(viewModules, './views/InfoView.vue')
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const ExplainPanel = lazyComponent(paneModules, './panes/ExplainPanel.vue')
 
 const VIEW_COMPONENTS: Record<string, Component> = {
@@ -240,7 +239,6 @@ const ui = uiStore.settings
 provideUiSettings(uiStore)
 
 /** `KeepAlive` cap for both caches (editor + view), driven by Settings → Memory. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const keepAliveMax = computed(() => ui.memory?.keepAliveTabs ?? KEEP_ALIVE_FALLBACK)
 
 const pipelines = ref<PipelineInfo[]>([])
@@ -267,7 +265,6 @@ const lastToolRunId = ref<string | null>(null)
 const lastToolResult = ref<ToolRunResult | null>(null)
 const lastToolError = ref<string | null>(null)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const activeComponent = computed<Component>(() => {
   const tab = activeTab.value
   if (!tab) return PipelinesView
@@ -279,7 +276,6 @@ const activeComponent = computed<Component>(() => {
   return PlaceholderPane
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const activeProps = computed<Record<string, unknown>>(() => {
   const tab = activeTab.value
   if (!tab) return {}
@@ -322,7 +318,6 @@ const activeProps = computed<Record<string, unknown>>(() => {
   return placeholder ? { label: placeholder } : {}
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const activeTitle = computed(() => activeTab.value?.title ?? '')
 const activeView = computed<ViewName | null>(() =>
   activeTab.value ? viewNameFromId(activeTab.value.id) : null,
@@ -341,7 +336,6 @@ const activeFilePath = computed<string | null>(() => {
 })
 
 /** Rail marker: a doc tab keeps its owning screen lit (`pipelines` / `runs`). */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const activeRoute = computed<ViewName | null>(() => {
   const tab = activeTab.value
   if (!tab || tab.kind !== 'doc') return activeView.value
@@ -494,13 +488,11 @@ const runStates = computed<Record<string, string>>(() => {
   return map
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onTabRunState(runId: string | null, state: string): void {
   if (runId === null || tabRunStates.value[runId] === state) return
   tabRunStates.value = { ...tabRunStates.value, [runId]: state }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const statusRun = computed<{ id: string; state?: string } | null>(() => {
   const tab = activeTab.value
   if (!tab || !tab.id.startsWith('run:')) return null
@@ -528,7 +520,6 @@ const toolbarTarget = computed<ToolbarTarget | null>(() => {
   return null
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onToast(message: string): void {
   const severity: NotificationSeverity = /error|fail|invalid/i.test(message) ? 'error' : 'info'
   showToast(message, severity)
@@ -558,7 +549,6 @@ function notifyFailure(
 }
 
 /** `EditorPane` failures are warnings (the buffer is still in memory), not run errors. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onEditorToast(message: string): void {
   const severity = /fail|error|invalid/i.test(message) ? 'warning' : 'info'
   notifications.push({ severity, title: message, source: 'editor' })
@@ -818,7 +808,6 @@ function onEditorReplayStep(payload: EditorStepPayload): void {
 }
 
 /** Graph node menu: replay starts a fresh run and pauses after the selected step. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onGraphReplay(
   payload: { pipelineName?: string; stopAfter?: { stepIndex: number } } = {},
 ): void {
@@ -856,7 +845,6 @@ function onPolicyChange(payload: {
  * Returns the tool-run id so the editor CodeLens can open its view tab (the graph drawer shows
  * the same result in place).
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function onGraphToolRun(payload: {
   declared?: string
   pipelineName?: string
@@ -907,7 +895,6 @@ async function onGraphToolRun(payload: {
 }
 
 /** Drawer "Details" on a tool node: reopen the tab produced by the last successful invoke. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onOpenToolRun(toolRunId: string): void {
   workspace.openTab(toolTab(toolRunId))
 }
@@ -934,7 +921,6 @@ const runDialogError = ref<string | null>(null)
 const runDialogToolRunId = ref<string | null>(null)
 
 /** Editor step args carry no `description`; the dialog only needs the name/target/default. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const runDialogNode = computed(() => {
   const state = runDialogState.value
   if (!state) return null
@@ -968,7 +954,6 @@ function openRunDialog(state: RunDialogState): void {
 }
 
 /** Dialog submit: parse the form, invoke once, and hand the outcome back to the same dialog. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function onRunDialogRun(payload: {
   args?: Record<string, string>
   json?: string
@@ -988,7 +973,6 @@ async function onRunDialogRun(payload: {
 }
 
 /** Result phase "Details": the full tool-run tab, then close the sheet. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onRunDialogDetails(): void {
   const toolRunId = runDialogToolRunId.value
   if (toolRunId) workspace.openTab(toolTab(toolRunId))
@@ -1029,7 +1013,6 @@ async function onResume(): Promise<void> {
  * server checkpoints the run and leaves `.mt/runs/<id>` intact, so Resume can pick it up.
  * A 404 (run no longer live in this process) is a toast, never an unhandled rejection.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function onStop(): Promise<void> {
   const target = toolbarTarget.value
   if (target?.kind !== 'run') return
@@ -1059,12 +1042,10 @@ function onSelectMode(mode: UiMode): void {
   uiStore.set({ mode })
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onSelectAutosave(mode: AutosaveMode): void {
   uiStore.set({ editor: { autosave: mode } })
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onSaveEditor(): void {
   if (offlineBlocked()) return
   void editorRef.value?.save()
@@ -1073,7 +1054,6 @@ function onSaveEditor(): void {
 /** Inline run hints (`▶ Run pipe` / `▶ Run step` / `⟲ Replay` / `? Explain`) in the editor. */
 const showHints = computed(() => ui.editor.showHints !== false)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onToggleHints(): void {
   uiStore.set({ editor: { showHints: !showHints.value } })
 }
@@ -1082,7 +1062,6 @@ function onToggleHints(): void {
  * Explain instance identity (T469): the drawer loads in `onMounted` and never watches its props,
  * so switching pipeline or explain scope must swap the instance instead of mutating it.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const explainKey = computed(() => {
   const target = explainTarget.value
   return `${activePipeline.value ?? ''}|${target?.pipelineName ?? ''}|${target?.stepIndex ?? ''}`
@@ -1093,7 +1072,6 @@ function onExplainClose(): void {
   explainOpen.value = false
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onExplain(): void {
   if (!activePipeline.value) return
   explainTarget.value = null
@@ -1101,7 +1079,6 @@ function onExplain(): void {
 }
 
 /** Editor CodeLens "? Explain to here": explain the pipeline trimmed to the clicked step. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onEditorExplainTarget(payload: {
   declared: string
   stepIndex: number
@@ -1116,7 +1093,6 @@ function onEditorExplainTarget(payload: {
 }
 
 /** Graph "Explain to here" button: same scoped request, without the `declared` echo. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onGraphExplainTarget(payload: { stepIndex: number; pipelineName?: string }): void {
   if (!activePipeline.value) return
   explainTarget.value = {
@@ -1126,8 +1102,6 @@ function onGraphExplainTarget(payload: { stepIndex: number; pipelineName?: strin
   explainOpen.value = true
 }
 
-/** Drawer "Details" → open the full run tab (markdown log view). */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 /** Cap of the sidebar "recent script runs" strip; in-memory only (server keeps the truth). */
 const RECENT_SCRIPT_RUNS = 8
 const recentScripts = ref<ScriptRunRef[]>([])
@@ -1151,12 +1125,12 @@ async function onRunScript(payload: { name: string }): Promise<void> {
 }
 
 /** Recent-runs strip: a script run tab is a plain doc tab (`script:<id>`). */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onOpenScriptRun(id: string): void {
   const known = recentScripts.value.find((entry) => entry.id === id)
   workspace.openTab(scriptTab(id, known?.name))
 }
 
+/** Drawer "Details" → open the full run tab (markdown log view). */
 function onRunDrawerDetails(runId: string): void {
   hideRunDrawer()
   workspace.openTab(runTab(runId))
@@ -1167,13 +1141,11 @@ function onSelectProject(id: string): void {
   navigateToProject(id)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onSettingsChange(patch: UiSettingsPatch): void {
   if (activeView.value !== 'settings') return
   uiStore.set(patch)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onSettingsReset(): void {
   if (activeView.value !== 'settings') return
   uiStore.set({
@@ -1186,7 +1158,6 @@ function onSettingsReset(): void {
 }
 
 /** `EditorPane` reports the active buffer; the map keeps markers for cached tabs. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onPipelineDirty(declared: string | null, dirty: boolean): void {
   if (declared === null || declared.length === 0) return
   const next = { ...dirtyPipelines.value }
@@ -1220,7 +1191,6 @@ function closeTabs(ids: string[]): void {
   workspace.closeTabs(ids)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onTabMenu(action: TabMenuAction): void {
   const list = tabs.value
   const activeIndex = list.findIndex((tab) => tab.id === activeId.value)
@@ -1242,7 +1212,6 @@ function onTabMenu(action: TabMenuAction): void {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onTabReorder(ids: string[]): void {
   workspace.reorderTabs(ids)
 }
@@ -1268,7 +1237,6 @@ function onCloseActiveTab(): void {
   if (tab) closeTabs([tab.id])
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onCommand(command: CommandId): void {
   switch (command) {
     case 'run':
@@ -1310,23 +1278,19 @@ function onCommand(command: CommandId): void {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onOpenPipeline(declared: string): void {
   // §10.9 rule 4: a row click opens a preview tab; the next click replaces it.
   workspace.openTab({ ...pipelineTab(declared), preview: true })
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onOpenRun(runId: string): void {
   workspace.openTab({ ...runTab(runId), preview: true })
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onOpenPipelines(): void {
   workspace.openTab(viewTab('pipelines'))
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onOpenScreen(name: ViewName): void {
   workspace.openTab(viewTab(name))
 }
@@ -1335,18 +1299,15 @@ function onOpenScreen(name: ViewName): void {
  * Navbar search selection (T423): a result whose source names a project document opens it;
  * event-name refs have no destination of their own, so the dropdown just closes.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onSearchSelect(result: SearchResult): void {
   const tab = searchResultTab(result)
   if (tab !== null) workspace.openTab(tab)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onTabActivate(id: string): void {
   workspace.activate(id)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onTabClose(id: string): void {
   closeTabs([id])
 }
@@ -1367,7 +1328,6 @@ function onToggleSidebar(collapsed: boolean): void {
 function onExplorerExpanded(paths: string[]): void {
   uiStore.set({ sidebar: { explorer: { expanded: paths } } })
 }
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onResized(payload: SplitpanesResizedPayload): void {
   // A single pane at 100 % in editor/flow mode is not a user-chosen split.
   if (ui.mode !== 'split' || payload.panes.length < 2) return
@@ -1522,7 +1482,6 @@ async function loadDocuments(): Promise<void> {
 }
 
 /** Offline banner Retry: kick the transport ladder and refetch both lists immediately. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onOfflineRetry(): void {
   retryLiveTransport()
   void loadDocuments()

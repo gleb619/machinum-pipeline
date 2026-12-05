@@ -93,7 +93,6 @@ const props = defineProps<{
 type RetryStrategy = 'fixed' | 'linear' | 'exp'
 
 const RETRY_STRATEGIES: readonly RetryStrategy[] = ['fixed', 'linear', 'exp']
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const ERROR_POLICIES: readonly GraphErrorPolicy[] = ['fail-run', 'skip-item', 'dead-letter']
 
 const hostAdapter = useHost()
@@ -165,15 +164,12 @@ let observer: ResizeObserver | undefined
 /** Plain map so a click payload finds its node without scanning lanes. */
 let nodeIndex = new Map<string, PipelineGraphNode>()
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const hasGraph = computed(() => graph.value !== null && graph.value.nodes.length > 0)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const nodeCountLabel = computed(() => {
   // Group boxes and lane labels are chrome, not pipeline steps.
   const count = nodes.value.filter((node) => node.type !== 'group' && node.type !== 'lane').length
   return count === 1 ? '1 node' : `${count} nodes`
 })
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const isEmpty = computed(() => graph.value !== null && graph.value.nodes.length === 0)
 /** Edges animate while at least one step is live. */
 const flowActive = computed(() =>
@@ -208,13 +204,9 @@ function decorateRunNode(node: Node): Node {
     },
   } as Node
 }
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const hasDeclared = computed(() => Boolean(props.declared))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const selector = computed(() => pipelineSelector(graphs.value))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const isAggregate = computed(() => selectedName.value === ALL_PIPELINES)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedBadge = computed(() =>
   selectedNode.value ? KIND_BADGE[selectedNode.value.kind] : '',
 )
@@ -230,7 +222,6 @@ const selectedBranch = computed(() => {
   return { name: node.branch, pipelineId: node.pipelineId ?? node.branch }
 })
 /** Pipeline named in the details panel: the branch pipeline id wins over the lane pipeline. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedPipelineName = computed(
   () =>
     selectedBranch.value?.pipelineId ??
@@ -239,20 +230,17 @@ const selectedPipelineName = computed(
     null,
 )
 /** Summary line for a selected fork: how many parallel lanes it fans out into. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedForkBranches = computed(() => {
   const node = selectedNode.value
   if (!node || !isForkWithBranches(node)) return []
   return (node.branches ?? []).map((branch) => branch.name)
 })
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const retryLabel = computed(() => {
   const retry = selectedNode.value?.retry
   if (!retry) return ''
   const cap = retry.maxBackoffMs !== undefined ? ` · cap ${retry.maxBackoffMs}ms` : ''
   return `${retry.strategy} · max ${retry.max} · backoff ${retry.backoffMs}ms${cap}`
 })
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const flagsLabel = computed(() => {
   const node = selectedNode.value
   if (!node) return ''
@@ -261,7 +249,6 @@ const flagsLabel = computed(() => {
   if (node.idempotent) flags.push('idempotent')
   return flags.join(' · ')
 })
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedAnnotations = computed(() => selectedNode.value?.annotations ?? [])
 /**
  * Engine step id the Details button opens. Without a run trace the node has no runtime entry
@@ -273,7 +260,6 @@ const detailsStepId = computed(() => {
   if (!node || !props.steps || props.steps.length === 0) return null
   return stepIdForNode(node.id, props.steps) ?? node.id
 })
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectedContainer = computed(() => {
   const container = selectedNode.value?.container
   if (!container) return null
@@ -302,7 +288,6 @@ const policy = ref({
 const policyOpen = ref(false)
 // Evaluated only while the dialog is open, so a pane that never runs does not resolve the
 // pipeline payload (and stays compatible with minimal graph-api mocks).
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const runPipelineName = computed(() =>
   runDialogOpen.value ? actionPayload().pipelineName : undefined,
 )
@@ -310,7 +295,6 @@ const runPipelineName = computed(() =>
  * Dialog identity (T469). The run drawer resets by being remounted: moving the selection to another
  * node changes this key, which is what the drawer's `node` watcher used to do.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const runDialogKey = computed(() => {
   const node = selectedNode.value
   return [node?.name ?? '', node?.version ?? '', runPipelineName.value ?? ''].join('|')
@@ -323,7 +307,6 @@ const ANNOTATION_BADGE: Readonly<Record<string, string>> = {
   category: 'border-purple-300 bg-purple-100 text-purple-700',
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function annotationClass(kind: string): string {
   return ANNOTATION_BADGE[kind] ?? 'border-gray-300 bg-gray-100 text-gray-600'
 }
@@ -340,7 +323,6 @@ function resetPolicy(node: PipelineGraphNode | null): void {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function emitPolicy(): void {
   const node = selectedNode.value
   if (!node) return
@@ -398,7 +380,6 @@ function selectGraph(value: string, relayout = false): void {
   applyGraph(next, relayout)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onSelectPipeline(event: Event): void {
   if (props.hidePipelineSelector) return
   const value = (event.target as HTMLSelectElement).value
@@ -702,7 +683,6 @@ function requestFit(): void {
   void canvas.value?.fitView({ padding: 0.2 }).catch(() => undefined)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onNodesInitialized(): void {
   nodesReady = true
   if (pendingFit) requestFit()
@@ -771,7 +751,6 @@ async function autoLayout(): Promise<void> {
   requestFit()
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function retry(): void {
   void reload(props.declared ?? null)
 }
@@ -784,7 +763,6 @@ function selectNode(node: PipelineGraphNode, loc?: StepLocation): void {
   if (loc) emit('select-step', loc)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onNodeClick(event: NodeMouseEvent): void {
   const node = nodeIndex.get(event.node.id)
   if (!node) return
@@ -809,7 +787,6 @@ function onPaneKeydown(event: KeyboardEvent): void {
 }
 
 /** Panel Details: run flow opens the per-step inspector for this node. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function openSelectedDetails(): void {
   const node = selectedNode.value
   const stepId = detailsStepId.value
@@ -822,7 +799,6 @@ function openSelectedDetails(): void {
   })
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onNodeDragStop(event: NodeDragEvent): void {
   for (const node of event.nodes) {
     positions.set(node.id, { x: node.position.x, y: node.position.y })
@@ -836,7 +812,6 @@ function actionPayload(): { pipelineName?: string } {
   return { pipelineName: selectedName.value }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function runSelected(): void {
   if (props.readOnly || !selectedNode.value) return
   runDialogOpen.value = true
@@ -861,7 +836,6 @@ function argsToExchangeJson(values: Record<string, string>): string {
   return JSON.stringify(envelope, null, 2)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onRunSubmit(payload: { args?: Record<string, string>; json?: string }): void {
   const node = selectedNode.value
   if (!node) return
@@ -874,7 +848,6 @@ function onRunSubmit(payload: { args?: Record<string, string>; json?: string }):
 }
 
 /** Drawer "Details" on a tool node: reopen the run tab produced by the last successful invoke. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function openToolRun(): void {
   const id = props.toolRunId ?? props.toolResult?.id
   if (id) emit('open-tool-run', id)
@@ -900,7 +873,6 @@ const explainTarget = computed<{ stepIndex: number; pipelineName?: string } | nu
   return pipelineName ? { stepIndex, pipelineName } : { stepIndex }
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function replaySelected(): void {
   const node = selectedNode.value
   if (props.readOnly || !node) return
@@ -920,7 +892,6 @@ function replaySelected(): void {
 }
 
 /** Explain drawer scoped up to the selected step; the parent owns the API call and the panel. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function explainSelected(): void {
   const target = explainTarget.value
   if (props.readOnly || !target) return

@@ -56,11 +56,8 @@ const LOCAL_STATE_ICONS: Readonly<Record<string, readonly string[]>> = {
 
 const FALLBACK_STATE_ICON: readonly string[] = ['M8 3.2a4.8 4.8 0 1 1 0 9.6 4.8 4.8 0 0 1 0-9.6z']
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const stateClass = computed(() => (props.state ? stateColor(props.state) : ''))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const stateText = computed(() => (props.state ? stateLabel(props.state) : ''))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const stateIcon = computed<readonly string[]>(() => {
   if (!props.state) return []
   const shared = STATE_ICONS[props.state]
@@ -69,15 +66,11 @@ const stateIcon = computed<readonly string[]>(() => {
 
 const live = computed<LiveState>(() => props.live ?? idleLiveState())
 const tier = computed<LiveTier>(() => live.value.tier)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const sseGlyph = computed(() => TIER_GLYPH[tier.value])
 const sseLabel = computed(() => TIER_LABEL[tier.value])
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const sseClass = computed(() => TIER_CLASS[tier.value])
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const sseHint = computed(() => `${sseLabel.value}: ${TIER_HINT[tier.value]}`)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function toggleStatus(): void {
   if (statusOpen.value) {
     statusModal.value?.close()
@@ -88,7 +81,6 @@ function toggleStatus(): void {
 }
 
 /** The trigger owns the focus restore; the modal never touches the element that opened it. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onStatusClose(): void {
   statusOpen.value = false
   void nextTick(() => trigger.value?.focus())

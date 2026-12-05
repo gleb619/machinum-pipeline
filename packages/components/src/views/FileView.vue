@@ -13,7 +13,6 @@ const props = defineProps<{
   path: string
 }>()
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const FileCodeViewer = defineAsyncComponent(() => import('../panes/FileCodeViewer.vue'))
 
 const text = ref<string | null>(null)
@@ -42,7 +41,6 @@ const EXTENSION_LANGUAGES: Readonly<Record<string, string>> = {
   vue: 'html',
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const language = computed(() => {
   const base = props.path.slice(props.path.lastIndexOf('/') + 1)
   const dot = base.lastIndexOf('.')

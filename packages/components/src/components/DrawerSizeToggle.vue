@@ -17,7 +17,6 @@ const emit = defineEmits<{
   'update:size': [size: DrawerSize]
 }>()
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function cycle(): void {
   emit('update:size', nextDrawerSize(props.size))
 }

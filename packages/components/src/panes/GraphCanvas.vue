@@ -26,7 +26,6 @@ defineProps<{
   edges: Edge[]
 }>()
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const emit = defineEmits<{
   'nodes-initialized': []
   'node-click': [event: NodeMouseEvent]

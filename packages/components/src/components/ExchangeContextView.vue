@@ -63,7 +63,6 @@ function partOf(value: unknown, part: ExchangePart): unknown {
   return part === 'item' ? value : undefined
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const parts = computed(() =>
   EXCHANGE_PARTS.map((part) => {
     const before = partOf(props.compareWith, part)
@@ -72,7 +71,6 @@ const parts = computed(() =>
   }),
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function rawJson(value: unknown): string {
   if (value === undefined) return 'undefined'
   try {
@@ -82,7 +80,6 @@ function rawJson(value: unknown): string {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function fieldClass(part: ExchangePart): string[] {
   return [
     'overflow-auto rounded border border-amber-200 bg-white/70 p-1.5 font-mono text-gray-700',
@@ -90,7 +87,6 @@ function fieldClass(part: ExchangePart): string[] {
   ]
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function rowClass(kind: DiffKind): string {
   switch (kind) {
     case 'added':
@@ -104,7 +100,6 @@ function rowClass(kind: DiffKind): string {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function marker(kind: DiffKind): string {
   switch (kind) {
     case 'added':

@@ -24,9 +24,7 @@ const severity = computed<NotificationSeverity>(() => {
   return /error|fail|invalid/i.test(props.message ?? '') ? 'error' : 'success'
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const severityClasses = computed(() => SEVERITY_CLASSES[severity.value])
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const role = computed(() =>
   severity.value === 'error' || severity.value === 'warning' ? 'alert' : 'status',
 )
@@ -34,7 +32,6 @@ const role = computed(() =>
 const copied = ref(false)
 let copiedTimer: ReturnType<typeof setTimeout> | null = null
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function copy(): Promise<void> {
   if (!props.message) return
   const ok = await copyText(props.message)
@@ -75,14 +72,12 @@ function restart(): void {
   arm(props.ttlMs)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function pause(): void {
   if (timer === null) return
   clearTimer()
   remainingMs.value = Math.max(0, deadline - Date.now())
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function resume(): void {
   if (props.message === null || props.ttlMs <= 0) return
   if (remainingMs.value > 0) arm(remainingMs.value)

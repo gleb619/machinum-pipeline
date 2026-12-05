@@ -48,14 +48,12 @@ const POLICY_DEFAULTS: RunPolicy = {
   concurrency: 1,
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const MODE_LABELS: Readonly<Record<UiMode, string>> = {
   editor: 'Editor',
   split: 'Split',
   flow: 'Flow',
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const THEME_OPTIONS: readonly { value: Theme; label: string; description: string }[] = [
   { value: 'light', label: 'Light', description: 'Warm paper background (default).' },
   { value: 'dark', label: 'Dark', description: 'Deep ink background for low-light sessions.' },
@@ -64,39 +62,27 @@ const THEME_OPTIONS: readonly { value: Theme; label: string; description: string
 /** Theme is a document attribute, not `settings.ui`: it is applied before paint and kept locally. */
 const theme = ref<Theme>(readTheme())
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const adminUrl = typeof window === 'undefined' ? '' : window.location.origin
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onThemeChange(next: Theme): void {
   theme.value = next
   applyTheme(next)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const PANEL_OPTIONS = VIEW_NAMES
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const AUTOSAVE_OPTIONS = AUTOSAVE_MODES
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const mode = computed(() => props.settings.mode)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const split = computed(() => props.settings.split)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const autosave = computed(() => props.settings.editor.autosave)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const sidebarPanel = computed(() => props.settings.sidebar.panel)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const sidebarCollapsed = computed(() => props.settings.sidebar.collapsed)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const memory = computed(() => props.settings.memory ?? MEMORY_DEFAULTS)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const SELECT_CLASS =
   'h-7 rounded border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-400'
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const NUMBER_CLASS =
   'h-7 w-20 rounded border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-400'
 
@@ -144,13 +130,11 @@ function isViewName(value: string): value is ViewName {
   return (VIEW_NAMES as readonly string[]).includes(value)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onModeChange(event: Event): void {
   const value = event.target instanceof HTMLSelectElement ? event.target.value : ''
   if (isUiMode(value)) emit('change', { mode: value })
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onSplitChange(event: Event): void {
   if (!(event.target instanceof HTMLInputElement)) return
   const value = event.target.valueAsNumber
@@ -158,13 +142,11 @@ function onSplitChange(event: Event): void {
   emit('change', { split: value })
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onAutosaveChange(event: Event): void {
   const value = event.target instanceof HTMLSelectElement ? event.target.value : ''
   if (isAutosaveMode(value)) emit('change', { editor: { autosave: value } })
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onPanelChange(event: Event): void {
   const value = event.target instanceof HTMLSelectElement ? event.target.value : ''
   if (value === '') {
@@ -174,28 +156,24 @@ function onPanelChange(event: Event): void {
   if (isViewName(value)) emit('change', { sidebar: { panel: value } })
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onCollapsedChange(event: Event): void {
   if (!(event.target instanceof HTMLInputElement)) return
   emit('change', { sidebar: { collapsed: event.target.checked } })
 }
 
 /** Memory policy: every field is clamped here and again by the store/server normalizer. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onKeepAliveChange(event: Event): void {
   const value = numberFrom(event)
   if (value === null) return
   emit('change', { memory: { keepAliveTabs: clampKeepAliveTabs(value) } })
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onMaxTabsChange(event: Event): void {
   const value = numberFrom(event)
   if (value === null) return
   emit('change', { memory: { maxOpenTabs: clampMaxOpenTabs(value) } })
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onPauseBackgroundChange(event: Event): void {
   if (!(event.target instanceof HTMLInputElement)) return
   emit('change', { memory: { pauseBackground: event.target.checked } })
@@ -231,31 +209,26 @@ function numberFrom(event: Event): number | null {
   return Number.isFinite(value) ? Math.floor(value) : null
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onPolicyStrategyChange(event: Event): void {
   const value = event.target instanceof HTMLSelectElement ? event.target.value : ''
   if (isRetryStrategy(value)) emitPolicy({ strategy: value })
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onPolicyRetryMaxChange(event: Event): void {
   const value = numberFrom(event)
   if (value !== null) emitPolicy({ max: Math.max(0, value) })
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onPolicyBackoffChange(event: Event): void {
   const value = numberFrom(event)
   if (value !== null) emitPolicy({ backoffMs: Math.max(0, value) })
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onPolicyOnErrorChange(event: Event): void {
   const value = event.target instanceof HTMLSelectElement ? event.target.value : ''
   if (isErrorPolicy(value)) emitPolicy({ onError: value })
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onPolicyConcurrencyChange(event: Event): void {
   const value = numberFrom(event)
   if (value !== null) emitPolicy({ concurrency: Math.max(1, value) })

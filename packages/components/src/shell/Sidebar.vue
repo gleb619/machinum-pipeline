@@ -46,12 +46,9 @@ const props = defineProps<{
  * Shared document-row contract: Pipelines and Runs rows must read as one list family, so both
  * use these exact tokens (24 px tall, 12 px mono, 2 px left accent) and differ only in content.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const DOC_ROW_CLASS =
   'flex h-6 w-full items-center border-l-2 pr-3 pl-[10px] text-left font-mono text-xs hover:bg-gray-100'
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const DOC_ROW_ACTIVE = 'border-blue-400 bg-blue-50/70 font-medium text-blue-700'
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const DOC_ROW_IDLE = 'border-transparent text-gray-700'
 
 /** Compact state dot: keeps the run state visible without adding a second text line. */
@@ -62,13 +59,11 @@ const RUN_STATE_DOT: Readonly<Record<string, string>> = {
   failed: 'bg-red-400',
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function runDotClass(state: string): string {
   return RUN_STATE_DOT[state] ?? 'bg-gray-400'
 }
 
 /** Rail marker: owning screen of a doc tab wins, then the active view screen. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const railActive = computed<ViewName | null>(
   () => props.activeRoute ?? props.activeView ?? (props.activeDoc ? 'pipelines' : null),
 )
@@ -77,7 +72,6 @@ const railActive = computed<ViewName | null>(
  * The panel body always follows the rail's active screen (T467). The persisted `panel` is a boot
  * default only: it fills the body while the route has no screen (tool tabs, stale doc ids).
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const panelBody = computed<ViewName | null>(() => railActive.value ?? props.panel)
 
 const emit = defineEmits<{
@@ -92,7 +86,6 @@ const emit = defineEmits<{
   'open-script-run': [id: string]
 }>()
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const RAIL_SCREENS: ViewName[] = [
   'explorer',
   'info',
@@ -112,7 +105,6 @@ const RAIL_SCREENS: ViewName[] = [
 ]
 
 /** Stable hooks for tests; only the info screen and the registry stubs carry ids. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const RAIL_TEST_IDS: Readonly<Partial<Record<ViewName, string>>> = {
   explorer: 'sidebar-explorer',
   info: 'sidebar-info',
@@ -131,7 +123,6 @@ function isRegistry(value: ViewName): value is RegistryName {
   return Object.prototype.hasOwnProperty.call(REGISTRY_STUBS, value)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const registryPanel = computed(() => {
   const name = panelBody.value
   if (!name || !isRegistry(name)) return null
@@ -160,7 +151,6 @@ const filteredPipelines = computed(() => {
   })
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const pipelineCountLabel = computed(() => {
   const total = props.pipelines.length
   const shown = filteredPipelines.value.length
@@ -177,7 +167,6 @@ type RunSort = 'newest' | 'oldest' | 'state'
 /** Round-robin order of the compact sort button in the Runs header. */
 const RUN_SORT_CYCLE: readonly RunSort[] = ['newest', 'oldest', 'state']
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const RUN_SORT_ICONS: Readonly<Record<RunSort, readonly string[]>> = {
   newest: ['M8 2v10', 'M4 8l4 4 4-4'],
   oldest: ['M8 14V4', 'M4 8l4-4 4 4'],
@@ -186,7 +175,6 @@ const RUN_SORT_ICONS: Readonly<Record<RunSort, readonly string[]>> = {
 
 const runSort = ref<RunSort>('newest')
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const runSortLabel = computed(() => `Sort: ${runSort.value}`)
 
 /**
@@ -265,13 +253,11 @@ function readScrollTop(event: Event): number {
   return el instanceof HTMLElement ? el.scrollTop : 0
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onPipelineScroll(event: Event): void {
   pipelineScrollTop.value = readScrollTop(event)
   pipelineViewport.value = measuredViewport(pipelineListEl.value)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onRunScroll(event: Event): void {
   runScrollTop.value = readScrollTop(event)
   runViewport.value = measuredViewport(runListEl.value)
@@ -295,7 +281,6 @@ const pipelineWindow = computed(() =>
   }),
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const visiblePipelines = computed(() =>
   filteredPipelines.value.slice(pipelineWindow.value.start, pipelineWindow.value.end),
 )
@@ -310,24 +295,20 @@ const runWindow = computed(() =>
   }),
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const visibleRuns = computed(() =>
   sortedRuns.value.slice(runWindow.value.start, runWindow.value.end),
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const pipelineListStyle = computed(() => ({
   paddingTop: `${pipelineWindow.value.topPad}px`,
   paddingBottom: `${pipelineWindow.value.bottomPad + 8}px`,
 }))
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const runListStyle = computed(() => ({
   paddingTop: `${runWindow.value.topPad}px`,
   paddingBottom: `${runWindow.value.bottomPad + 8}px`,
 }))
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const runCountLabel = computed(() => {
   const total = props.runs.length
   const shown = filteredRuns.value.length
@@ -347,17 +328,14 @@ const LAB_TOOLS = [
 
 const labFilter = ref('')
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const filteredLabTools = computed(() => {
   const query = labFilter.value.trim().toLowerCase()
   if (!query) return LAB_TOOLS
   return LAB_TOOLS.filter((tool) => tool.includes(query))
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const panelTitle = computed(() => (panelBody.value ? VIEW_TITLES[panelBody.value] : 'Documents'))
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const asideClass = computed(() => {
   if (narrow.value) {
     return drawerOpen.value ? 'fixed inset-y-0 left-0 z-30 w-72 shadow-md' : 'hidden'
@@ -376,7 +354,6 @@ function toggle(): void {
  * The selection is still emitted so the shell can persist it as the boot default; the visible body
  * follows the route (`panelBody`), not the persisted value.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onRailClick(name: ViewName): void {
   emit('open-screen', name)
   emit('select-panel', name)
@@ -400,39 +377,33 @@ function openRun(runId: string): void {
 }
 
 /** Chip click: clear the active family scope, or restore it when already cleared. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function toggleRunFamily(): void {
   const family = activeFamily.value
   if (family === null) return
   clearedFamily.value = familyActive.value ? family : null
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function clearPipelineFilter(): void {
   pipelineFilter.value = ''
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function clearRunFilter(): void {
   runFilter.value = ''
 }
 
 /** newest → oldest → state → newest. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function cycleRunSort(): void {
   const index = RUN_SORT_CYCLE.indexOf(runSort.value)
   runSort.value = RUN_SORT_CYCLE[(index + 1) % RUN_SORT_CYCLE.length] ?? 'newest'
 }
 
 /** Enter in the runs filter opens the first visible row; Escape clears the query. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onRunFilterEnter(): void {
   const first = filteredRuns.value[0]
   if (first) openRun(first.id)
 }
 
 /** Enter in the filter opens the first visible row; Escape clears the query. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onPipelineFilterEnter(): void {
   const first = filteredPipelines.value[0]
   if (first) openPipeline(first.declared)

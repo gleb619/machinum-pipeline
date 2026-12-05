@@ -35,14 +35,11 @@ const scroller = ref<HTMLDivElement | null>(null)
 
 const activeIndex = computed(() => props.tabs.findIndex((tab) => tab.id === props.activeId))
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canActivatePrevious = computed(() => activeIndex.value > 0)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canActivateNext = computed(
   () => activeIndex.value >= 0 && activeIndex.value < props.tabs.length - 1,
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const MENU_ACTIONS: ReadonlyArray<{ action: TabMenuAction; label: string }> = [
   { action: 'close-others', label: 'Close others' },
   { action: 'close-left', label: 'Close to the left' },
@@ -61,12 +58,10 @@ const badges = computed<Record<string, string>>(() => {
 })
 
 /** Stable `data-testid` fragment: `view:pipelines` → `view-pipelines`. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function testId(id: string): string {
   return id.replace(/[^a-zA-Z0-9_-]+/g, '-')
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function iconOf(tab: TabRef): IconName {
   if (tab.id.startsWith('pipeline:')) return 'document'
   if (tab.id.startsWith('run:')) return 'run'
@@ -82,7 +77,6 @@ function isDirty(tab: TabRef): boolean {
   return props.dirtyIds?.includes(tab.id) ?? false
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function activateNeighbor(offset: number): void {
   const target = props.tabs[activeIndex.value + offset]
   if (target) emit('activate', target.id)
@@ -100,13 +94,11 @@ watch(
   { flush: 'post' },
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function badgeState(tab: TabRef): string {
   return badges.value[tab.id] ?? ''
 }
 
 /** The close `×` shows on hover, except on the active tab where it is always visible. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function closeClass(tab: TabRef): string {
   if (isActive(tab)) return 'opacity-100'
   if (isDirty(tab)) return 'hidden opacity-0 group-hover:block group-hover:opacity-100'
@@ -114,25 +106,21 @@ function closeClass(tab: TabRef): string {
 }
 
 /** Inactive dirty tabs show the dot instead of the close glyph until hover. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function dirtyDotClass(tab: TabRef): string {
   return isActive(tab) ? '' : 'group-hover:hidden'
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function activateFromMenu(id: string): void {
   menuOpen.value = false
   emit('activate', id)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function chooseMenuAction(action: TabMenuAction): void {
   menuOpen.value = false
   emit('menu-action', action)
 }
 
 /** Drop moves the dragged tab to the target's original index. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function dropOn(targetId: string): void {
   const sourceId = draggingId.value
   draggingId.value = null

@@ -138,11 +138,8 @@ const pauseBackground = computed(() => uiSettings?.settings.memory.pauseBackgrou
 /** True only when this instance actually paused, so activation never re-arms a live timer. */
 let backgroundPaused = false
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const checkpoint = computed(() => flattenCheckpoint(doc.value?.checkpoint))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const checkpointStats = computed(() => checkpointSummary(doc.value?.checkpoint))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const timings = computed(() => stepTimings(doc.value))
 /**
  * Steps grid rows: the checkpoint pre-order (root + nested depths stay visible) enriched with the
@@ -150,7 +147,6 @@ const timings = computed(() => stepTimings(doc.value))
  * without timing fields. Steps the trace never recorded keep the checkpoint row, so they still
  * render `—` instead of disappearing.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const stepGrid = computed<RunStepTiming[]>(() =>
   timings.value.map((timing) => {
     const row = traceRowFor(doc.value, timing.stepId)
@@ -170,7 +166,6 @@ const stepGrid = computed<RunStepTiming[]>(() =>
  * Step id → kind (`type` from the runtime trace). §10.10 prints it on every timeline row; a step the
  * trace never recorded has no kind and renders `—`.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const stepKinds = computed<Record<string, string>>(() => {
   const map: Record<string, string> = {}
   for (const row of doc.value?.trace ?? []) map[row.stepId] = row.type
@@ -180,26 +175,21 @@ const stepKinds = computed<Record<string, string>>(() => {
  * Step id → compact duration, reusing the steps-grid rows (checkpoint pre-order enriched from
  * the trace). Every step list prints the same value on its right edge.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const stepDurations = computed<Record<string, string>>(() => {
   const map: Record<string, string> = {}
   for (const step of stepGrid.value) map[step.stepId] = formatStepDuration(step)
   return map
 })
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const runStates = computed<Record<string, RunNodeState>>(() => runStateMap(doc.value))
 const hasFlow = computed(() => Boolean(doc.value?.pipelineFile))
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const pipelineHref = computed(() => {
   const file = doc.value?.pipelineFile
   return file ? tabToHash(pipelineTab(file)) : null
 })
 
 const debug = computed(() => doc.value?.debug ?? null)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const sides = computed(() => (debug.value ? debugSides(debug.value) : {}))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const debugDuration = computed(() =>
   debug.value?.durationMs === undefined ? '—' : formatMillis(debug.value.durationMs),
 )
@@ -239,7 +229,6 @@ function debugStepLabel(step: unknown): string {
 }
 
 /** Full replay-snapshot context line; the block wraps instead of truncating. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const debugStepText = computed(() => {
   const snapshot = debug.value
   if (!snapshot) return ''
@@ -251,11 +240,8 @@ const debugStepText = computed(() => {
 })
 
 const filteredLog = computed(() => filterLogLines(doc.value?.logTail ?? [], logFilter.value))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const logContents = computed(() => logFileContents(doc.value))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const mergedLog = computed(() => mergedLogText(doc.value, logFilter.value))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const mergedLogEmpty = computed(
   () => mergedLog.value.trim().length === 0 && logContents.value.length > 0,
 )
@@ -324,7 +310,6 @@ function logWindow(viewport: number, scrollTop: number, total: number): ListWind
 const mergedLogLines = computed(() =>
   mergedLog.value.length > 0 ? mergedLog.value.split('\n') : [],
 )
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const mergedLogSlice = computed(() => {
   const window = logWindow(
     mergedLogViewport.value,
@@ -336,7 +321,6 @@ const mergedLogSlice = computed(() => {
     text: mergedLogLines.value.slice(window.start, window.end).join('\n'),
   }
 })
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const fileLogSlice = computed(() => {
   const window = logWindow(fileLogViewport.value, fileLogScrollTop.value, filteredLog.value.length)
   return {
@@ -346,7 +330,6 @@ const fileLogSlice = computed(() => {
 })
 
 /** Collapsed-header summary: total log lines, file count and the active filter. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const logSummary = computed(() => {
   const files = logFiles.value.length
   // `mergedLogText` joins files with `---` dividers; they are not log lines.
@@ -372,19 +355,15 @@ function measureLogWindows(): void {
 }
 
 /** Trace rows used when the checkpoint tree only carries its root (older runs). */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const traceRows = computed(() => traceStepRows(doc.value))
 /**
  * Engine step id → graph index: the flow graph names nodes `<pipeline>#<index>` while the run
  * states are engine ids (`source-source-1`); the pane bridges them through this list.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const stepIndexRefs = computed(() =>
   (doc.value?.trace ?? []).map((row) => ({ id: row.stepId, index: row.index })),
 )
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const usesTraceSteps = computed(() => checkpoint.value.length <= 1 && traceRows.value.length > 0)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const stepSummary = computed(() => {
   if (!usesTraceSteps.value) return checkpointStats.value
   const rows = traceRows.value
@@ -395,9 +374,7 @@ const stepSummary = computed(() => {
   }
 })
 /** Run (or process export) the step belongs to — the panel's context line. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const stepRunName = computed(() => doc.value?.pipelineName ?? doc.value?.pipelineId ?? '—')
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const stepTimingLabel = computed(() => {
   const row = stepTrace.value
   if (!row) return '—'
@@ -412,7 +389,6 @@ const stepTrace = computed<RunStepTrace | null>(() => {
   const stepId = selectedStepId.value
   return stepId ? (traceRowFor(doc.value, stepId) ?? null) : null
 })
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const stepSides = computed<{ before?: DebugExchange; after?: DebugExchange }>(() => {
   const row = stepTrace.value
   if (!row) return {}
@@ -431,11 +407,9 @@ const stepSides = computed<{ before?: DebugExchange; after?: DebugExchange }>(()
       : {}),
   }
 })
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const logEmpty = computed(
   () => (doc.value?.logTail.length ?? 0) > 0 && filteredLog.value.length === 0,
 )
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const logFiles = computed(() => logFileNames(doc.value))
 
 /**
@@ -448,30 +422,23 @@ const logFiles = computed(() => logFileNames(doc.value))
  */
 const runState = computed(() => streamState.value ?? doc.value?.state ?? '')
 const liveRun = computed(() => runState.value === 'running' || runState.value === 'pending')
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canPause = computed(() => liveRun.value)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canResume = computed(() => runState.value === 'paused')
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const canStop = computed(() => liveRun.value || runState.value === 'paused')
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const pipelineLabel = computed(() => {
   const name = doc.value?.pipelineName
   return name && name !== 'default' ? name : null
 })
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const startedCompact = computed(() => {
   const started = doc.value?.startedAt
   return started ? started.slice(0, 16).replace('T', ' ') : null
 })
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const duration = computed(() => {
   const current = doc.value
   if (!current?.startedAt) return '—'
   const end = liveRun.value || !current.updatedAt ? now.value : Date.parse(current.updatedAt)
   return formatElapsed(current.startedAt, Number.isFinite(end) ? end : now.value)
 })
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const durationTitle = computed(() => {
   const current = doc.value
   if (!current?.startedAt) return ''
@@ -486,12 +453,10 @@ const STEP_DOTS: Readonly<Record<string, string>> = {
   pending: 'bg-gray-300',
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function stepDot(state: string): string {
   return STEP_DOTS[state] ?? 'bg-gray-300'
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function setMode(next: RunMode): void {
   // Only the flow-backed modes need `pipelineFile`; §10.10's events layout works without it.
   if (next !== 'info' && next !== 'events' && !hasFlow.value) return
@@ -499,7 +464,6 @@ function setMode(next: RunMode): void {
   modePinned.value = true
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function focusStep(stepId: string): void {
   focusStepId.value = focusStepId.value === stepId ? null : stepId
 }
@@ -510,7 +474,6 @@ function stepSuffix(stepId: string): number {
 }
 
 /** Info-pane step selection: highlight the flow node and open the per-step inspector. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function selectStep(stepId: string): void {
   focusStepId.value = stepId
   openStep(stepId)
@@ -521,34 +484,28 @@ function openStep(stepId: string): void {
   stepOpen.value = true
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function closeStep(): void {
   stepOpen.value = false
 }
 
 /** Flow node click: highlight the node only; the details panel's button opens the inspector. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onFlowSelect(payload: { nodeId: string }): void {
   focusStepId.value = payload.nodeId
 }
 
 /** Details button in the flow panel: exactly a timing-row click (focus + step inspector). */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onFlowDetails(payload: { stepId: string }): void {
   selectStep(payload.stepId)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function toggleLogsAll(): void {
   logsAll.value = !logsAll.value
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function useLogFile(file: string): void {
   logFilter.value = logFilter.value === file ? '' : file
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function logFileActive(file: string): boolean {
   return logFilter.value.trim() === file
 }
@@ -572,7 +529,6 @@ function armRefresh(): void {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 /** Apply a refresh cadence; `manual` (and deactivation/unmount) leaves no timer behind. */
 function chooseRefresh(mode: RefreshMode): void {
   refreshMode.value = mode
@@ -580,14 +536,12 @@ function chooseRefresh(mode: RefreshMode): void {
   armRefresh()
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 /** Menu row "Refresh now": one fetch without changing the cadence. */
 function refreshNow(): void {
   refreshMenuOpen.value = false
   void load()
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 /** Header pipeline button: open the editor tab in-app (no document reload). */
 function openPipeline(): void {
   const file = doc.value?.pipelineFile
@@ -601,7 +555,6 @@ function onRefreshPointerDown(event: Event): void {
   refreshMenuOpen.value = false
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function durationOf(stepId: string): string {
   return stepDurations.value[stepId] ?? '—'
 }
@@ -623,7 +576,6 @@ function syncTick(): void {
  * The tab's stream reported a run state. `streamState` overlays the inspect snapshot until the next
  * successful load, which is read later and is therefore authoritative.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onStreamState(state: string): void {
   if (streamState.value === state) return
   streamState.value = state
@@ -632,13 +584,11 @@ function onStreamState(state: string): void {
 }
 
 /** §10.10: a `step-done`/`failed` event patches its row in place; rows are never reordered. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onStepPatch(patch: { stepId: string; state: string }): void {
   stepPatches.value = { ...stepPatches.value, [patch.stepId]: patch.state }
 }
 
 /** Kept for the item inspector: the tab shares the one stream instead of opening a second. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onEventLine(line: RunEventLine): void {
   eventLines.value = trimEventLines([...eventLines.value, line])
 }
@@ -650,7 +600,6 @@ function onEventLine(line: RunEventLine): void {
  * take the tab down. On success the optimistic state keeps the badge honest while the stream and
  * the reload catch up.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function act(
   request: (runId: string) => Promise<void>,
   label: string,
@@ -671,7 +620,6 @@ async function act(
 }
 
 /** Same button-title convention as the shell toolbar (`Toolbar.hint`). */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function hint(label: string, shortcut: string): string {
   return `${label} (${shortcut})`
 }
@@ -716,7 +664,6 @@ function onLiveRuns(next: LiveRun[]): void {
   void load(true)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function copyRunId(): Promise<void> {
   if (!doc.value) return
   try {

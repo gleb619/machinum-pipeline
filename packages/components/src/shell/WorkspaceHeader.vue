@@ -34,7 +34,6 @@ const props = withDefaults(
   { canExplain: true, editor: null, showHints: true },
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const emit = defineEmits<{
   'select-mode': [mode: UiMode]
   explain: []
@@ -42,24 +41,20 @@ const emit = defineEmits<{
   'toggle-hints': []
 }>()
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onSave(): void {
   void props.editor?.save()
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onAction(action: 'format' | 'find' | 'problems' | 'revert'): void {
   props.editor?.[action]()
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const MODES: ReadonlyArray<{ id: UiMode; label: string }> = [
   { id: 'editor', label: 'Editor' },
   { id: 'split', label: 'Split' },
   { id: 'flow', label: 'Flow' },
 ]
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function isActive(mode: UiMode): boolean {
   return props.mode === mode
 }

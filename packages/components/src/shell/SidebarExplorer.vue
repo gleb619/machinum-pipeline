@@ -99,7 +99,6 @@ const filterRows = computed<TreeRow[]>(() => {
 const rows = computed<TreeRow[]>(() => (filter.value.trim() ? filterRows.value : treeRows.value))
 
 /** Loaded file counts for the footer: visible (filter-matching) vs total. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const countLabel = computed(() => {
   let total = 0
   const walk = (dir: string): void => {
@@ -141,7 +140,6 @@ function openEntry(entry: FsTreeEntry): void {
 /** Keyboard cursor over the visible rows (roving index; the list itself keeps focus). */
 const focusIndex = ref(-1)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function rowClass(row: TreeRow, index: number): string {
   if (row.entry.path === props.activeFile) return 'border-blue-400 bg-blue-50/70 text-blue-700'
   if (index === focusIndex.value) return 'border-blue-200 bg-gray-100 text-gray-900'
@@ -159,7 +157,6 @@ function parentOf(path: string): string {
   return index === -1 ? ROOT : path.slice(0, index)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onTreeKeydown(event: KeyboardEvent): void {
   const row = rows.value[focusIndex.value]
   if (event.key === 'ArrowDown') {
@@ -199,7 +196,6 @@ function onTreeKeydown(event: KeyboardEvent): void {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function clearFilter(): void {
   filter.value = ''
 }

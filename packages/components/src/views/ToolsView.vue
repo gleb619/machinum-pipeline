@@ -27,12 +27,10 @@ const PAGE_SIZE = 50
 const visibleLimit = ref(PAGE_SIZE)
 
 /** Test-id-safe fragment, same rule as the tab strip (`TabStrip.vue`). */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function slug(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]+/g, '-')
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const categories = computed(() => {
   const names = new Set<string>()
   for (const tool of tools.value) for (const name of tool.categories) names.add(name)
@@ -54,18 +52,14 @@ const filtered = computed(() => {
   })
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const visibleTools = computed(() => filtered.value.slice(0, visibleLimit.value))
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const hiddenToolCount = computed(() =>
   Math.max(0, filtered.value.length - visibleTools.value.length),
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const hasFilters = computed(() => query.value.trim() !== '' || activeCategory.value !== null)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const countLabel = computed(() => {
   const total = tools.value.length
   const noun = `tool${total === 1 ? '' : 's'}`
@@ -74,31 +68,25 @@ const countLabel = computed(() => {
 })
 
 /** The detail pane reads the full catalogue: a filter never closes the selected tool. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const selected = computed<ToolRegistryEntry | null>(
   () => tools.value.find((tool) => tool.name === selectedName.value) ?? null,
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const requiredArgs = computed(() => selected.value?.args.filter((arg) => arg.required) ?? [])
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function selectTool(name: string): void {
   selectedName.value = name
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function toggleCategory(name: string): void {
   activeCategory.value = activeCategory.value === name ? null : name
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function clearFilters(): void {
   query.value = ''
   activeCategory.value = null
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function showMore(): void {
   visibleLimit.value += PAGE_SIZE
 }

@@ -35,7 +35,6 @@ const emit = defineEmits<{
   close: []
 }>()
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const { size, widthClass, setSize } = useDrawerSize('explain')
 
 const explanation = ref<PipelineExplanation | null>(null)
@@ -47,12 +46,10 @@ let loadSeq = 0
  * 1-based step the drawer is scoped to. Prefer the server echo (it clamps out-of-range requests),
  * then the requested target; `null` means the full-pipeline model.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const scopedStep = computed(
   () => explanation.value?.target?.stepIndex ?? props.target?.stepIndex ?? null,
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const summary = computed(() => {
   const value = explanation.value
   if (!value) return null
@@ -68,17 +65,14 @@ const summary = computed(() => {
   }
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function slug(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]+/g, '-')
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function stepName(step: ExplainedStep): string {
   return step.name ?? step.stepIdName
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function policies(step: ExplainedStep): string {
   const parts: string[] = []
   if (step.retry) parts.push(`retry ${step.retry.max}× ${step.retry.strategy}`)
@@ -129,7 +123,6 @@ function flattenPipeline(
 }
 
 /** Rows of every top-level pipeline in the runnable, ready for one `v-for`. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const rows = computed<ExplainRow[]>(() => {
   const value = explanation.value
   if (!value) return []
@@ -140,7 +133,6 @@ const rows = computed<ExplainRow[]>(() => {
   return out
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function indent(depth: number): string {
   return `${8 + depth * 14}px`
 }

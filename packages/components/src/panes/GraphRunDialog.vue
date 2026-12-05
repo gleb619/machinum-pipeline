@@ -37,7 +37,6 @@ const emit = defineEmits<{
   toast: [message: string]
 }>()
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const { size, widthClass, setSize } = useDrawerSize('graph-run')
 
 const args = computed(() => props.node?.args ?? [])
@@ -103,29 +102,24 @@ const shownError = computed<string | null>(() => {
 })
 /** An error replaces the summary rather than stacking below it. */
 const shownResult = computed(() => (shownError.value === null ? incomingResult.value : null))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const phase = computed<Phase>(() => {
   if (shownResult.value !== null || shownError.value !== null) return 'result'
   return runStarted.value ? 'waiting' : 'form'
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const argCountLabel = computed(() => {
   const count = args.value.length
   return count === 1 ? '1 arg' : `${count} args`
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const title = computed(() => {
   const name = props.node?.name ?? 'Pipeline'
   const version = props.node?.version ? ` v${props.node.version}` : ''
   return `Run ${name}${version}`
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const runId = computed(() => shownResult.value?.id ?? props.toolRunId ?? null)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function formatBytes(value: number | undefined): string {
   if (value === undefined) return '\u2014'
   if (value < 1024) return `${value} B`
@@ -209,7 +203,6 @@ function sampleExchange(counter: number): string {
 }
 
 /** Fill the dialog with lorem-ipsum test values (args form) or a sample exchange (JSON). */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function generate(): void {
   genCount.value += 1
   const counter = genCount.value
@@ -245,7 +238,6 @@ function exchangeFromArgs(input: Record<string, string>): Record<string, unknown
  * Phase 1 → phase 2 in place: the drawer stays open while the graph invokes the tool (or the
  * pipeline) and renders the outcome it hands back through `result` / `error`.
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function submit(): void {
   if (args.value.length > 0) {
     dismissPrevious()
@@ -270,7 +262,6 @@ function parseJson(text: string): unknown {
 }
 
 /** Phase 2 → phase 1, keeping the last values so a retry is one edit away. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function again(): void {
   dismissPrevious()
   submittedInput.value = undefined

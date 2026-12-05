@@ -30,7 +30,6 @@ const PAGE_SIZE = 50
 const visibleLimit = ref(PAGE_SIZE)
 
 /** Chip label per origin: the code registry, an alias, or an `mt.json` declaration. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const KIND_LABELS: Record<FilterRegistryEntry['kind'], string> = {
   code: 'code',
   alias: 'alias',
@@ -38,12 +37,10 @@ const KIND_LABELS: Record<FilterRegistryEntry['kind'], string> = {
 }
 
 /** Test-id-safe fragment, same rule as the tab strip (`TabStrip.vue`). */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function slug(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]+/g, '-')
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const kinds = computed(() => {
   const present = new Set<FilterRegistryEntry['kind']>()
   for (const filter of filters.value) present.add(filter.kind)
@@ -66,18 +63,14 @@ const filtered = computed(() => {
   })
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const visibleFilters = computed(() => filtered.value.slice(0, visibleLimit.value))
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const hiddenFilterCount = computed(() =>
   Math.max(0, filtered.value.length - visibleFilters.value.length),
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const hasFilters = computed(() => query.value.trim() !== '' || activeKind.value !== null)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const countLabel = computed(() => {
   const total = filters.value.length
   const noun = `filter${total === 1 ? '' : 's'}`
@@ -86,44 +79,36 @@ const countLabel = computed(() => {
 })
 
 /** The detail pane reads the full catalogue: a filter never closes the selected row. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const selected = computed<FilterRegistryEntry | null>(
   () => filters.value.find((filter) => filter.name === selectedName.value) ?? null,
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const requiredParams = computed(() => selected.value?.params.filter((p) => p.required) ?? [])
 
 /** Bounds column of the parameter table: empty when the parameter declares neither. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function bounds(param: FilterRegistryParam): string {
   if (param.min === null && param.max === null) return '—'
   return `${param.min ?? '-∞'}…${param.max ?? '∞'}`
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function selectFilter(name: string): void {
   selectedName.value = name
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function toggleKind(kind: FilterRegistryEntry['kind']): void {
   activeKind.value = activeKind.value === kind ? null : kind
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function clearFilters(): void {
   query.value = ''
   activeKind.value = null
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function showMore(): void {
   visibleLimit.value += PAGE_SIZE
 }
 
 /** Copy a usage URI; the toast is the only feedback (no layout room for an inline confirmation). */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function copy(text: string): Promise<void> {
   const ok = await copyText(text)
   emit('toast', ok ? 'Copied to clipboard' : 'Clipboard unavailable')

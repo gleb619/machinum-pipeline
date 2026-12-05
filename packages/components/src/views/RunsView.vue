@@ -24,7 +24,6 @@ const IDLE_POLL_MS = 30_000
  * Row contract shared with `PipelinesView` (`pipelines-list`): both lists are one family, so the
  * token string must stay byte-identical across the two files (36 px row, same padding/border/hover).
  */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const ROW_CLASS =
   'flex h-9 items-center justify-between gap-2 rounded-md border border-gray-300 bg-gray-100/70 px-2.5 py-1.5 hover:border-gray-400 transition-colors'
 
@@ -35,7 +34,6 @@ const emit = defineEmits<{
 }>()
 
 // §6 keeps `Pipelines` as a jump link, so the contract sentence is split rather than retyped here.
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const [noRunsLead = '', noRunsTail = ''] = TEXT.noRuns.split('Pipelines')
 
 const runs = ref<RunInfo[]>([])
@@ -48,10 +46,8 @@ const PAGE_SIZE = 50
 const visibleLimit = ref(PAGE_SIZE)
 const visibleRuns = computed(() => runs.value.slice(0, visibleLimit.value))
 const hiddenRunCount = computed(() => Math.max(0, runs.value.length - visibleRuns.value.length))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const nextRunPageSize = computed(() => Math.min(hiddenRunCount.value, PAGE_SIZE))
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function showMoreRuns(): void {
   visibleLimit.value += PAGE_SIZE
 }
@@ -61,7 +57,6 @@ const loaded = ref(false)
 /** ISO time of the cached rows on screen; `null` while the list is live (T401). */
 const staleAt = ref<string | null>(null)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const staleLabel = computed(() =>
   staleAt.value ? new Date(staleAt.value).toLocaleTimeString() : null,
 )
@@ -70,7 +65,6 @@ let unwatchLive: (() => void) | undefined
 let unwatchState: (() => void) | undefined
 
 /** Test-id-safe fragment, same rule as the tab strip (`TabStrip.vue`). */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function slug(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]+/g, '-')
 }
@@ -123,7 +117,6 @@ function applyLive(next: LiveRun[]): void {
   schedule()
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function act(
   runId: string,
   request: (id: string) => Promise<void>,

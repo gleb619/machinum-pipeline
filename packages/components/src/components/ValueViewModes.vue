@@ -57,29 +57,24 @@ const props = withDefaults(
   },
 )
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const MODE_LABELS: Readonly<Record<ViewMode, string>> = {
   pretty: 'Pretty',
   diff: 'Diff',
   raw: 'Raw',
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const PART_LABELS: Readonly<Record<ExchangePart, string>> = {
   item: 'Item',
   meta: 'Meta',
   variables: 'Variables',
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const { mode, setMode } = useViewMode(props.surface, props.defaultMode)
 
 /** Requested mode restricted to the offered set (first offered mode wins). */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const activeMode = computed<ViewMode>(() =>
   props.modes.includes(mode.value) ? mode.value : (props.modes[0] ?? 'pretty'),
 )
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const selectorVisible = computed(() => props.modes.length > 1)
 
 const exchangeLike = computed(() => {
@@ -114,12 +109,9 @@ function visibleRows(part: PartDiff): DiffRow[] {
   return props.showUnchanged ? part.rows : part.rows.filter((row) => row.kind !== 'same')
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const visibleParts = computed(() => diffParts.value.filter((part) => visibleRows(part).length > 0))
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const hasVisibleRows = computed(() => visibleParts.value.length > 0)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function rowClass(kind: DiffKind): string {
   switch (kind) {
     case 'added':
@@ -133,7 +125,6 @@ function rowClass(kind: DiffKind): string {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function marker(kind: DiffKind): string {
   switch (kind) {
     case 'added':
@@ -147,7 +138,6 @@ function marker(kind: DiffKind): string {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const rawText = computed(() => prettyJson(props.value))
 </script>
 

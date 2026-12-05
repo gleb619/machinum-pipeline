@@ -25,7 +25,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: [] }>()
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const { size, widthClass, setSize } = useDrawerSize('run-inspect')
 
 const explanation = ref<PipelineExplanation | null>(null)
@@ -75,7 +74,6 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function copy(): Promise<void> {
   if (!props.doc) return
   try {

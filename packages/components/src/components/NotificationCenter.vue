@@ -10,36 +10,29 @@ import {
 const notifications = useNotifications()
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const unread = computed(() => notifications.unreadCount)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function toggle(): void {
   open.value = !open.value
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function select(entry: NotificationEntry): void {
   notifications.markRead(entry.id)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function markAllRead(): void {
   notifications.markAllRead()
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function clear(): void {
   notifications.clear()
 }
 
 /** `message` carries the error detail; the title alone is rarely enough to paste into a ticket. */
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function copy(entry: NotificationEntry): Promise<void> {
   await copyText(entry.message ? `${entry.title}\n${entry.message}` : entry.title)
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 function formatTime(at: number): string {
   return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }

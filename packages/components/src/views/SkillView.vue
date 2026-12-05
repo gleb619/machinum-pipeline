@@ -18,7 +18,6 @@ const surface = ref<SkillSurface | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const driftLabel = computed(() => {
   switch (surface.value?.drift.status) {
     case 'ok':
@@ -30,7 +29,6 @@ const driftLabel = computed(() => {
   }
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const driftClass = computed(() => {
   switch (surface.value?.drift.status) {
     case 'ok':
@@ -42,10 +40,8 @@ const driftClass = computed(() => {
   }
 })
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const hashLabel = computed(() => surface.value?.hash?.slice(0, 12) ?? '—')
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 const sizeLabel = computed(() => {
   const bytes = surface.value?.bytes ?? 0
   return `${(bytes / 1024).toFixed(1)} KB`
@@ -63,7 +59,6 @@ async function load(): Promise<void> {
   }
 }
 
-// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function copy(value: string, label: string): Promise<void> {
   const ok = await copyText(value)
   emit('toast', ok ? `Copied ${label}` : 'Clipboard unavailable')
