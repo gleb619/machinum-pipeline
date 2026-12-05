@@ -1,5 +1,8 @@
 // Repo-dev-only annotation listing. Requires `pnpm build` first; never shipped in the mt binary.
 // Dynamic imports keep one @mt/core instance when tsx runs this file as CommonJS.
+import { readdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { AnnotationKind, AnnotationRecord } from '../packages/core/dist/index.js'
 
 process.stdout.on('error', (error: NodeJS.ErrnoException) => {
@@ -9,8 +12,8 @@ process.stdout.on('error', (error: NodeJS.ErrnoException) => {
 
 const USAGE = `Usage: pnpm annotations [options]
 
-Lists annotations registered by built @mt/core, @mt/waypoint, @mt/tools and @mt/filters output.
-Run \`pnpm build\` first.
+Lists annotations registered by built @mt/core, @mt/waypoint, @mt/tools, @mt/filters and
+@mt/cli command modules. Run \`pnpm build\` first.
 
 Print a Markdown table (default), or JSON with --json.
 
@@ -19,6 +22,29 @@ Options:
   --json          Print a JSON array instead of Markdown
   -h, --help      Show this help
 `
+
+const CLI_COMMANDS_DIST = join('packages', 'cli', 'dist', 'commands')
+const SKIP_SUFFIXES = ['.test.js', '.d.ts', '.map']
+
+function walkJsModules(dir: string): string[] {
+  const found: string[] = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      found.push(...walkJsModules(path))
+      continue
+    }
+    if (!entry.isFile() || !entry.name.endsWith('.js')) continue
+    if (SKIP_SUFFIXES.some((suffix) => entry.name.endsWith(suffix))) continue
+    found.push(path)
+  }
+  return found.sort()
+}
+
+/** Sorted built command modules; importing one registers its annotate() calls. */
+export function cliCommandModules(root: string): string[] {
+  return walkJsModules(resolve(root, CLI_COMMANDS_DIST))
+}
 
 interface AnnotationRow {
   kind: AnnotationKind
@@ -77,6 +103,11 @@ async function main(): Promise<void> {
   await import('../packages/waypoint/dist/index.js')
   await import('../packages/tools/dist/index.js')
   await import('../packages/filters/dist/index.js')
+  // CLI commands are lazily imported by the entry point, so import them here to register their
+  // module-scope annotate() calls.
+  for (const modulePath of cliCommandModules(process.cwd())) {
+    await import(pathToFileURL(modulePath).href)
+  }
 
   const parseKind = (value: string | undefined): AnnotationKind => {
     if (!value) {
@@ -126,7 +157,10 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error: unknown) => {
-  console.error(error)
-  process.exit(1)
-})
+const invokedAsScript = process.argv[1]?.endsWith('annotations.ts') ?? false
+if (invokedAsScript) {
+  main().catch((error: unknown) => {
+    console.error(error)
+    process.exit(1)
+  })
+}

@@ -126,7 +126,7 @@ name in two projects is isolated by their own `GlobalContext`.
 |---|---|
 | `pnpm filters` | Markdown catalogue of `packages/filters/dist` definition records (one row per builtin: `FT ID`, name, usage, export, `appliesTo`, path params, query params, description, source) plus the alias table. Read-only, needs `pnpm build` first; dev-only, never shipped in the `mt` binary. |
 | `pnpm filters --json` | Same data as `{ filters, aliases }` JSON. |
-| `pnpm annotations --kind filter` | Every `FT###` record from the annotation registry (core, waypoint, tools and filters are imported for side effects). |
+| `pnpm annotations --kind filter` | Every `FT###` record from the annotation registry (core, waypoint, tools, filters and CLI command modules are imported for side effects). |
 
 `scripts/filters.ts` reads annotations off the definition records because registry entries are frozen;
 `scripts/annotations.ts` lists them by kind.
