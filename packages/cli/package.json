@@ -16,7 +16,7 @@
   "types": "./dist/index.d.ts",
   "files": ["dist"],
   "scripts": {
-    "build": "node scripts/gen-skill.mjs && tsc -p tsconfig.build.json",
+    "build": "node scripts/gen-skill.mjs && tsc -p tsconfig.build.json && chmod 755 dist/index.js",
     "gen:skill": "node scripts/gen-skill.mjs",
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit",
