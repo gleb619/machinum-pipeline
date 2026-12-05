@@ -1,5 +1,14 @@
 import { basename } from 'node:path'
-import { defineTool, getVariable, itemOf, setVariable, withItem } from '@mt/core'
+import {
+  defineTool,
+  getVariable,
+  itemArg,
+  itemOf,
+  metaArg,
+  setVariable,
+  variableArg,
+  withItem,
+} from '@mt/core'
 import type { Exchange } from '@mt/core'
 import { appendMdOutput } from '@mt/tools'
 
@@ -15,6 +24,18 @@ export const keepInput = defineTool<string, string>({
   version: '1.0.0',
   description:
     'Copies the item text (or all batched items) into the input variable for the report.',
+  args: [
+    itemArg({
+      type: 'string',
+      description: 'item text, or the batched items, saved for the report',
+    }),
+    variableArg({
+      name: 'input',
+      type: 'string',
+      direction: 'out',
+      description: 'source text the report prints',
+    }),
+  ],
   async invoke(env) {
     const input = (env.items ?? [itemOf(env)]).join('\n\n---\n\n')
     return setVariable(env, 'input', input)
@@ -43,6 +64,25 @@ export function report(spec: ReportSpec) {
     name: `report-${spec.tool}`,
     version: '1.0.0',
     description: 'Renders input + tool output as one markdown report (mdOutputs).',
+    args: [
+      itemArg({ description: 'envelope the report renderer reads the tool output from' }),
+      metaArg({
+        name: 'filePath',
+        type: 'string',
+        description: 'source file path naming the report',
+      }),
+      variableArg({
+        name: 'input',
+        type: 'string',
+        description: 'source text printed in the report input section',
+      }),
+      variableArg({
+        name: 'mdOutputs',
+        type: 'array',
+        direction: 'out',
+        description: 'markdown report output intent',
+      }),
+    ],
     async invoke(env) {
       const source = typeof env.meta.filePath === 'string' ? basename(env.meta.filePath) : undefined
       const filename = spec.filename ?? source ?? `${spec.tool}.md`

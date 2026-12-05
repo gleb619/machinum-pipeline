@@ -1,4 +1,15 @@
-import { category, defineTool, itemOf, setVariable, tool, withItem, withMeta } from '@mt/core'
+import {
+  category,
+  defineTool,
+  itemArg,
+  itemOf,
+  metaArg,
+  setVariable,
+  tool,
+  variableArg,
+  withItem,
+  withMeta,
+} from '@mt/core'
 
 /**
  * Stub translation tool for dry runs.
@@ -9,6 +20,16 @@ export const stubTranslator = defineTool<string, string>({
   name: 'stub-translator',
   version: '1.0.0',
   description: 'Dry-run translation stub that wraps text in language markers',
+  args: [
+    itemArg({ type: 'string', description: 'text wrapped in [ru]...[/ru] language markers' }),
+    metaArg({ name: 'lang', type: 'string', description: 'language tag written to meta.lang' }),
+    variableArg({
+      name: 'translated',
+      type: 'boolean',
+      direction: 'out',
+      description: 'always true: the stub did translate the item',
+    }),
+  ],
   annotations: [
     tool('TL239', {
       name: 'stub-translator',

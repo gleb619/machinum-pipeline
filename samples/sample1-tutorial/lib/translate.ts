@@ -1,6 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createExchange, defineTool, itemOf, setVariable, withItem } from '@mt/core'
+import {
+  createExchange,
+  defineTool,
+  itemArg,
+  itemOf,
+  setVariable,
+  variableArg,
+  withItem,
+} from '@mt/core'
 import type { Exchange, Tool } from '@mt/core'
 import {
   type Glossary,
@@ -64,6 +72,15 @@ export function translateChapter(llm: LlmChoice, mode: TranslateWorkMode): Tool<
     name: `translate-chapter-${mode}`,
     version: '1.0.0',
     description: `Glossary-aware chapter translation, work mode '${mode}'.`,
+    args: [
+      itemArg({ type: 'string', description: 'EN chapter markdown translated to RU' }),
+      variableArg({
+        name: 'translateMode',
+        type: 'string',
+        direction: 'out',
+        description: 'work mode that produced the translation',
+      }),
+    ],
     async invoke(env: Exchange<string>, ctx) {
       const heading = /^#\s+.+$/m.exec(itemOf(env))?.[0] ?? '# Untitled'
       const title = await titleTranslator.invoke(

@@ -1,4 +1,4 @@
-import { category, defineTool, itemOf, tool, withItem } from '@mt/core'
+import { category, defineTool, itemArg, itemOf, tool, withItem } from '@mt/core'
 import type { ParagraphTranslatorState } from '../modification/chapter-translator.js'
 
 /**
@@ -13,6 +13,12 @@ export const stubParagraphTranslateSlot = defineTool<
   name: 'stub-paragraph-translate-slot',
   version: '1.0.0',
   description: 'Dry-run paragraph translation slot that wraps output in mock markers',
+  args: [
+    itemArg({
+      type: 'object',
+      description: 'paragraph translator state; returns it with mock-marked translated paragraphs',
+    }),
+  ],
   annotations: [
     tool('TL236', {
       name: 'stub-paragraph-translate-slot',

@@ -1,4 +1,4 @@
-import { category, defineTool, itemOf, tool, withItem } from '@mt/core'
+import { category, defineTool, itemArg, itemOf, tool, withItem } from '@mt/core'
 import type { TitleTranslatorState } from '../modification/chapter-translator.js'
 
 /**
@@ -10,6 +10,12 @@ export const stubTitleTranslateSlot = defineTool<TitleTranslatorState, TitleTran
   name: 'stub-title-translate-slot',
   version: '1.0.0',
   description: 'Dry-run title translation slot that wraps output in mock markers',
+  args: [
+    itemArg({
+      type: 'object',
+      description: 'title translator state; returns it with a mock-marked translated title',
+    }),
+  ],
   annotations: [
     tool('TL238', {
       name: 'stub-title-translate-slot',
