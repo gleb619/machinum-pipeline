@@ -116,6 +116,16 @@ describe('UC-42,43 - Chrome Extension (architectural)', () => {
     expect(manifest.background.service_worker).toBeDefined()
   })
 
+  it('manifest paths match the flat dist layout', async () => {
+    const raw = await readFile(join(__dirname, '../manifest.json'), 'utf-8')
+    const manifest = JSON.parse(raw)
+
+    // tsc emits with rootDir src, so dist/ mirrors src/ and carries no extra src/ segment.
+    expect(manifest.action.default_popup).toBe('popup/popup.html')
+    expect(manifest.background.service_worker).toBe('background/background.js')
+    expect(manifest.content_scripts[0].js).toEqual(['content/content.js'])
+  })
+
   it('messages.ts exports ScrapeRequest interface', async () => {
     const content = await readFile(join(__dirname, '../src/messages.ts'), 'utf-8')
     expect(content).toContain('export interface ScrapeRequest')
@@ -158,11 +168,15 @@ describe('UC-42,43 - Chrome Extension (module loading contract)', () => {
   })
 
   it('build ships the popup page beside the popup script', async () => {
+    const buildConfig = JSON.parse(
+      await readFile(join(__dirname, '../tsconfig.build.json'), 'utf-8'),
+    )
     const pkg = JSON.parse(await readFile(join(__dirname, '../package.json'), 'utf-8'))
 
-    // dist/ is the unpacked extension Chrome loads, so every file the manifest or the
-    // popup references has to be copied out of src/ by the build.
-    expect(pkg.scripts.build).toContain('cp src/popup/popup.html dist/src/popup/')
+    // dist/ is the unpacked extension Chrome loads, so it mirrors src/ and every file the
+    // manifest or the popup references has to be copied out of src/ by the build.
+    expect(buildConfig.compilerOptions.rootDir).toBe('src')
+    expect(pkg.scripts.build).toContain('cp src/popup/popup.html dist/popup/')
   })
 
   it('browser suite stays out of the default test run', async () => {

@@ -20,7 +20,7 @@ import {
  * `pnpm test:chrome`. Without Chrome, playwright-core or a built extension it skips and
  * prints the reason, never silently.
  *
- * The popup is opened as a tab (`chrome-extension://<id>/src/popup/popup.html`): Playwright
+ * The popup is opened as a tab (`chrome-extension://<id>/popup/popup.html`): Playwright
  * cannot click the toolbar action, and a tab-hosted popup is exactly the case the target-tab
  * resolver exists for — a plain active-tab query would scrape the popup's own DOM.
  */
@@ -61,7 +61,7 @@ describe.skipIf(blockers.length > 0)('UC042/UC043 chrome extension scrape + uplo
     page = await session.context.newPage()
     await page.goto(fixture.pageUrl)
     popup = await session.context.newPage()
-    await popup.goto(`chrome-extension://${session.extensionId}/src/popup/popup.html`)
+    await popup.goto(`chrome-extension://${session.extensionId}/popup/popup.html`)
     await popup.waitForSelector('#scrapeBtn')
   }, 120_000)
 

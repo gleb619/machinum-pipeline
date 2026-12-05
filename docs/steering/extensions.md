@@ -90,10 +90,13 @@ disable extensions) and the harness instead connects over CDP and calls
 
 ### Build
 
-`tsc -p tsconfig.build.json` → `dist/`, then `manifest.json` and `src/popup/popup.html` are copied
-so `dist/` is a complete unpacked extension — that is the directory to load in `chrome://extensions`
-(developer mode) and the one the e2e harness loads. `tsconfig.json` (typecheck) additionally covers
-`tests/` and `tests-e2e/`.
+`tsc -p tsconfig.build.json` emits with `rootDir: src`, so `dist/` mirrors `src/`:
+`dist/background/`, `dist/content/`, `dist/popup/`, `dist/messages.js`, and `dist/tab-target.js`.
+The build then copies `manifest.json` to `dist/manifest.json` and `src/popup/popup.html` to
+`dist/popup/popup.html`. The manifest paths are relative to `dist/` (`popup/popup.html`,
+`background/background.js`, `content/content.js`), so `dist/` is a complete unpacked extension —
+that is the directory to load in `chrome://extensions` (developer mode) and the one the e2e
+harness loads. `tsconfig.json` (typecheck) additionally covers `tests/` and `tests-e2e/`.
 
 ---
 

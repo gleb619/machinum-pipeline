@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && cp manifest.json dist/ && cp src/popup/popup.html dist/src/popup/",
+    "build": "tsc -p tsconfig.build.json && cp manifest.json dist/ && cp src/popup/popup.html dist/popup/",
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
