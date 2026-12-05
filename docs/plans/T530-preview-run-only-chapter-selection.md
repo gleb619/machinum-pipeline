@@ -242,4 +242,4 @@ Reply with one of:
 2. **Approve without ranges** — accept only `--only 1,2,3`, defer `N-M`.
 3. **Approve CLI only** — skip the `run-book` layer.
 
-<!-- provenance: row=8abe21d446f0 -->
+<!-- provenance: row=e9d6aa3fe232 -->
