@@ -28,7 +28,7 @@ describe('git-worktree engine', { timeout: 90_000 }, () => {
 
   afterEach(() => {
     try {
-      rmSync(repoRoot, { recursive: true, force: true })
+      rmSync(repoRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
     } catch {
       /* ignore */
     }

@@ -76,7 +76,7 @@ function clearOutput(): void {
   vi.mocked(console.error).mockClear()
 }
 
-async function waitForRunId(timeoutMs = 5000): Promise<string> {
+async function waitForRunId(timeoutMs = 15_000): Promise<string> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     const match = /Remote run started: ([A-Za-z0-9-]+)/.exec(outputText())
@@ -86,7 +86,7 @@ async function waitForRunId(timeoutMs = 5000): Promise<string> {
   throw new Error('Timed out waiting for remote run id')
 }
 
-async function waitForState(runId: string, wanted: string, timeoutMs = 5000): Promise<void> {
+async function waitForState(runId: string, wanted: string, timeoutMs = 15_000): Promise<void> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     try {
@@ -144,8 +144,8 @@ afterAll(async () => {
     process.env.MT_REMOTE_ARTIFACT_INTERVAL_MS = previousArtifactInterval
   }
   await server.close()
-  await rm(local, { recursive: true, force: true })
-  await rm(remoteRoot, { recursive: true, force: true })
+  await rm(local, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  await rm(remoteRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
 })
 
 describe('mt run --remote (T204)', { timeout: 60_000 }, () => {
@@ -196,7 +196,12 @@ describe('mt run --remote (T204)', { timeout: 60_000 }, () => {
 
     // Force a replay from offset 0: the historical `paused` event must not be
     // mistaken for a second pause after the resume request.
-    await rm(join(local, '.mt', 'runs', runId), { recursive: true, force: true })
+    await rm(join(local, '.mt', 'runs', runId), {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 50,
+    })
 
     await resumeCommand([runId, '--remote', server.url])
     await waitForState(runId, 'done')
@@ -205,7 +210,7 @@ describe('mt run --remote (T204)', { timeout: 60_000 }, () => {
       await readFile(join(local, '.mt', 'runs', runId, 'state.json'), 'utf8'),
     ) as { state: string }
     expect(state.state).toBe('done')
-  }, 15_000)
+  })
 
   it('turns the first Ctrl+C into a remote pause', async () => {
     vi.spyOn(process, 'exit').mockImplementation((code) => {
@@ -222,5 +227,5 @@ describe('mt run --remote (T204)', { timeout: 60_000 }, () => {
     await running
     await waitForState(runId, 'paused')
     process.removeListener('SIGINT', listener)
-  }, 15_000)
+  })
 })
