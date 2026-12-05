@@ -199,10 +199,49 @@ function blockCandidates(reply: string, count: number): Array<string | undefined
   })
 }
 
-/** Lines of a block reply that are present and pass the single-line parity check. */
-function passingBlockLines(block: readonly LineJob[], reply: string): Map<number, string> {
+/**
+ * Ratio of translated to source length when the translation looks truncated, else `undefined`.
+ * Only a source of at least 120 characters can lose content: a short line legitimately shrinks.
+ */
+export function contentLoss(source: string, translated: string): number | undefined {
+  const sourceLength = stripTerms(source).trim().length
+  if (sourceLength < 120) return undefined
+  const ratio = translated.trim().length / sourceLength
+  return ratio < 0.7 ? ratio : undefined
+}
+
+/** A per-line re-ask returned a translation that still lost content. */
+export class ContentLossError extends Error {
+  constructor(
+    readonly chapter: number | undefined,
+    readonly line: number,
+    source: string,
+    translated: string,
+    readonly ratio: number,
+  ) {
+    const sourceChars = stripTerms(source).trim().length
+    const translatedChars = translated.trim().length
+    const where = chapter === undefined ? `line ${line}` : `chapter ${chapter} line ${line}`
+    super(
+      `${where}: content loss after re-ask (source ${sourceChars} chars, translated ${translatedChars} chars, ratio ${ratio.toFixed(2)})`,
+    )
+    this.name = 'ContentLossError'
+  }
+}
+
+interface PassingBlockLines {
+  passed: Map<number, string>
+  lossy: Set<number>
+}
+
+/**
+ * Lines of a block reply that are present and pass the single-line parity check. A line that
+ * passed parity but lost content is reported as `lossy`, never as `passed`.
+ */
+function passingBlockLines(block: readonly LineJob[], reply: string): PassingBlockLines {
   const candidates = blockCandidates(reply, block.length)
   const passed = new Map<number, string>()
+  const lossy = new Set<number>()
   block.forEach((job, i) => {
     const ru = candidates[i]
     if (ru === undefined) return
@@ -210,19 +249,22 @@ function passingBlockLines(block: readonly LineJob[], reply: string): Map<number
       cyrillicSeverity: 'warn',
       untranslatedSeverity: 'error',
     })
-    if (verdict.ok) passed.set(job.index, ru)
+    if (!verdict.ok) return
+    if (contentLoss(job.text, ru) !== undefined) lossy.add(job.index)
+    else passed.set(job.index, ru)
   })
-  return passed
+  return { passed, lossy }
 }
 
 /**
- * Translates one block of consecutive lines in `xml` mode. One retry of the whole block, then a
- * per-line request for every line the block still did not return; lines that passed are kept.
- * A reply whose ids are not exactly `1..block.length` is rejected as a whole
- * ({@link assertCompleteBlockIdSet}): its entries are renumbered and therefore shifted, so none of
- * them may be kept and the whole window goes per-line — `fallbackLines` of the stats line is the
- * visible symptom. A line whose per-line reply also fails parity throws the retryable
- * {@link LineParityError}.
+ * Translates one block of consecutive lines in `xml` mode. One retry of the whole block when it
+ * misses lines or its ids do not fit, then a per-line request for every line the block still did
+ * not return; lines that passed are kept. A line that passed parity but lost content goes straight
+ * to the per-line re-ask. A reply whose ids are not exactly `1..block.length` is rejected as a
+ * whole ({@link assertCompleteBlockIdSet}): its entries are renumbered and therefore shifted, so
+ * none of them may be kept and the whole window goes per-line — `fallbackLines` of the stats line
+ * is the visible symptom. A line whose per-line reply also fails parity throws the retryable
+ * {@link LineParityError}; one that still loses content throws {@link ContentLossError}.
  */
 export async function translateBlock(
   block: readonly LineJob[],
@@ -242,6 +284,7 @@ export async function translateBlock(
     terms: opts.terms,
   })
   const passed = new Map<number, string>()
+  const lossy = new Set<number>()
   const attempt = async () => {
     debugDump(
       opts.chapter,
@@ -289,8 +332,12 @@ export async function translateBlock(
         2,
       ),
     )
-    for (const [index, ru] of passingBlockLines(block, reply)) {
+    const outcome = passingBlockLines(block, reply)
+    for (const [index, ru] of outcome.passed) {
       if (!passed.has(index)) passed.set(index, ru)
+    }
+    for (const index of outcome.lossy) {
+      if (!passed.has(index)) lossy.add(index)
     }
   }
   // A truncated reply throws LlmError, a garbled one yields no ids, a merged one an id set that is
@@ -301,7 +348,7 @@ export async function translateBlock(
   } catch {
     // the retry below decides whether this is recoverable
   }
-  if (passed.size < block.length) {
+  if (passed.size + lossy.size < block.length) {
     try {
       await attempt()
     } catch {
@@ -316,7 +363,12 @@ export async function translateBlock(
   for (const job of block) {
     if (passed.has(job.index)) continue
     stats.fallbackLines += 1
-    passed.set(job.index, await translateLine(job, opts, stats))
+    const ru = await translateLine(job, opts, stats)
+    const ratio = contentLoss(job.text, ru)
+    if (ratio !== undefined) {
+      throw new ContentLossError(opts.chapter, job.index + 1, job.text, ru, ratio)
+    }
+    passed.set(job.index, ru)
   }
   return passed
 }
