@@ -56,7 +56,7 @@ pnpm lint:size:ts                                  # ts size gate only (packages
 pnpm lint:vue-watch                                # no-watch gate (scripts/lint-no-vue-watch.ts): Vue watch calls vs scripts/vue-watch-baseline.json (growth fails, shrink warns)
 pnpm test                                          # workspace + sample IT
 pnpm test --filter=@mt/tools                       # one package
-pnpm --filter=@mt/tools exec vitest run src/chapter-validator.ts   # one file
+pnpm --filter=@mt/tools exec vitest run src/verification/stage-chain.test.ts   # one file
 pnpm annotations [--kind tool|waypoint|useCase|category|filter] [--json]  # needs pnpm build first
 pnpm tools [--json]                               # tool catalogue as a Markdown table (needs pnpm build first)
 pnpm filters [--json]                             # filter catalogue as a Markdown table (needs pnpm build first)

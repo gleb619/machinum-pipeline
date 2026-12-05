@@ -122,7 +122,7 @@ pnpm typecheck:samples  # tsc for every `samples/*` module (pipelines, lib, scri
                         # samples/tsconfig.base.json — strict + noUncheckedIndexedAccess, no emit
 pnpm test               # All tests (Vitest)
 pnpm test --filter=@mt/core          # Single package
-pnpm --filter=@mt/tools exec vitest run src/chapter-validator.ts  # Single file
+pnpm --filter=@mt/tools exec vitest run src/verification/stage-chain.test.ts  # Single file
 pnpm test:gpu         # GPU IT tests (real ollama at MT_OLLAMA_URL), never part of `pnpm test`
 pnpm test:chrome      # Chrome extension e2e (UC042/UC043): builds dist/, drives a real Chrome over
                       #   CDP with Extensions.loadUnpacked; opt-in, loud skip when no browser
