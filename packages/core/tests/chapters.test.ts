@@ -41,7 +41,9 @@ describe('parseChapterSelection', () => {
 
   it('throws on invalid entries when strict', () => {
     for (const value of ['x', '0', '-1', '3.5', '4-2', '1e2', '0x10']) {
-      expect(() => parseChapterSelection(value, { strict: true })).toThrow(/invalid chapter selection/)
+      expect(() => parseChapterSelection(value, { strict: true })).toThrow(
+        /invalid chapter selection/,
+      )
     }
   })
 
