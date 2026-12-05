@@ -18,6 +18,9 @@ const ALLOWED = new Set([
   '@mt/router/standalone',
 ])
 
+/** Generated content embeds docs prose, not imports; its own drift test covers it. */
+const GENERATED_DIR = 'generated'
+
 /** Server packages the CLI reaches through one entry point each. */
 const SERVER_ENTRIES: Record<string, string> = {
   '@mt/webui': '@mt/webui/standalone',
@@ -36,8 +39,11 @@ async function collectFiles(dir: string): Promise<string[]> {
   const files: string[] = []
   for (const entry of entries) {
     const path = join(dir, entry.name)
-    if (entry.isDirectory()) files.push(...(await collectFiles(path)))
-    else if (entry.name.endsWith('.ts')) files.push(path)
+    if (entry.isDirectory()) {
+      if (entry.name !== GENERATED_DIR) files.push(...(await collectFiles(path)))
+    } else if (entry.name.endsWith('.ts')) {
+      files.push(path)
+    }
   }
   return files
 }

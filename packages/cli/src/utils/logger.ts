@@ -1,9 +1,17 @@
 import { appendFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createConsoleLogger, formatJsonLogLine, formatLogLine } from '@mt/core'
-import type { LogFormat, Logger } from '@mt/core'
+import { formatJsonLogLine, formatLogLine } from '@mt/core'
+import type { LogFormat, LogSeverity, Logger } from '@mt/core'
 
 export type { LogFormat }
+
+// constants-allow: structural sink map, not a tunable literal
+const CONSOLE_SINK: Record<LogSeverity, (line: string) => void> = {
+  debug: (line) => console.debug(line),
+  info: (line) => console.log(line),
+  warn: (line) => console.warn(line),
+  error: (line) => console.error(line),
+}
 
 /**
  * Extract `--json`/`--jsonl` flags from a CLI arg list. Both spellings select the
@@ -36,7 +44,6 @@ export function extractLogFormat(args: string[]): { format: LogFormat; args: str
 export class DuplexLogger implements Logger {
   private readonly logDir: string
   private readonly format: LogFormat
-  private readonly consoleLogger: Logger
   private runId: string | null = null
   private buffered: string[] = []
   private pendingWrites: Promise<void> = Promise.resolve()
@@ -44,7 +51,6 @@ export class DuplexLogger implements Logger {
   constructor(logDir: string, format: LogFormat = 'text') {
     this.logDir = logDir
     this.format = format
-    this.consoleLogger = createConsoleLogger({ format })
   }
 
   /**
@@ -67,38 +73,45 @@ export class DuplexLogger implements Logger {
   }
 
   info(message: string, meta?: Record<string, unknown>): void {
-    this.consoleLogger.info(message, meta)
-    this.write('info', message, meta)
+    this.emit('info', message, meta)
   }
 
   warn(message: string, meta?: Record<string, unknown>): void {
-    this.consoleLogger.warn(message, meta)
-    this.write('warn', message, meta)
+    this.emit('warn', message, meta)
   }
 
   error(message: string, meta?: Record<string, unknown>): void {
-    this.consoleLogger.error(message, meta)
-    this.write('error', message, meta)
+    this.emit('error', message, meta)
   }
 
   debug(message: string, meta?: Record<string, unknown>): void {
-    this.consoleLogger.debug(message, meta)
-    this.write('debug', message, meta)
+    this.emit('debug', message, meta)
   }
 
-  private write(level: string, message: string, meta?: Record<string, unknown>): void {
-    const line = `${this.formatLine(level, message, meta)}\n`
+  private emit(level: LogSeverity, message: string, meta?: Record<string, unknown>): void {
+    const line = this.formatLine(level, message, meta, new Date())
+    if (level !== 'debug' || Boolean(process.env.MT_DEBUG)) CONSOLE_SINK[level](line)
+    this.write(line)
+  }
+
+  private write(line: string): void {
+    const entry = `${line}\n`
     if (!this.runId) {
-      this.buffered.push(line)
+      this.buffered.push(entry)
       return
     }
-    this.enqueue(line)
+    this.enqueue(entry)
   }
 
-  private formatLine(level: string, message: string, meta?: Record<string, unknown>): string {
+  private formatLine(
+    level: LogSeverity,
+    message: string,
+    meta: Record<string, unknown> | undefined,
+    timestamp: Date,
+  ): string {
     return this.format === 'json'
-      ? formatJsonLogLine(level, message, meta)
-      : formatLogLine(level, message, meta)
+      ? formatJsonLogLine(level, message, meta, timestamp)
+      : formatLogLine(level, message, meta, timestamp)
   }
 
   private enqueue(line: string): void {
