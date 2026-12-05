@@ -116,6 +116,8 @@ next claim … drained → exit, or with --follow sleep + poll again
 * **Worktree** (`--worktree`): path `<repo>-<id-lowercase>` next to the main checkout, branch `feat/<id>`.
   Existing worktree/branch is reused, so a resumed task continues where it stopped. If creation fails the
   task is marked FAILED (→ Blocked) and not run — never silently composed in the shared checkout.
+  The board rewrite leaves `docs/kanban.md.bak` untracked in the worktree; the repo `.gitignore` covers it
+  until the at bug (feedback `e8ac932d`) is fixed.
 * **Merge** (`--merge`, needs `--worktree`): only after DONE (gate green). Needs the agent to have
   *committed* in the worktree; `DIRTY_WORKTREE` / `REBASE_CONFLICT` / `MERGE_FAIL` / `MAIN_NOT_ON_<base>`
   fail the task run, leave the worktree intact and halt the loop (next task must not build on an

@@ -47,6 +47,8 @@ build
 .codex/
 
 /docs/kanban.md
+# at compose leaves this backup untracked in every task worktree (at feedback e8ac932d)
+/docs/kanban.md.bak
 /docs/superpowers/
 /docs/plans/*
 
