@@ -41,7 +41,7 @@ interface RunOutcome {
 function runPipe(pipelineName?: string): RunOutcome {
   const args = ['run', PIPE]
   if (pipelineName !== undefined) args.push('--pipeline', pipelineName)
-  const result = spawnSync(MT_BIN, args, {
+  const result = spawnSync(process.execPath, [MT_BIN, ...args], {
     cwd: root,
     encoding: 'utf-8',
     // MT_VAULT names a path that never exists: a host-level `~/.mt/vault.json` is unrelated

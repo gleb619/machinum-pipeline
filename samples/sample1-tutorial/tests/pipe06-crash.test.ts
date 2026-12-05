@@ -139,7 +139,7 @@ describe('pipe06 hard crash (SIGKILL)', () => {
   it('resumes from the durable cursor and writes every item exactly once', async () => {
     await reset()
 
-    const child = spawn(MT_BIN, ['run', PIPELINE], {
+    const child = spawn(process.execPath, [MT_BIN, 'run', PIPELINE], {
       cwd: WORK_ROOT,
       stdio: 'pipe',
       env: testEnv(),
@@ -182,7 +182,7 @@ describe('pipe06 hard crash (SIGKILL)', () => {
       await writeFile(join(LATCH_DIR, `${item}.latch`), '')
     }
 
-    const resumeStdout = execFileSync(MT_BIN, ['resume', runId], {
+    const resumeStdout = execFileSync(process.execPath, [MT_BIN, 'resume', runId], {
       cwd: WORK_ROOT,
       stdio: 'pipe',
       env: testEnv(),

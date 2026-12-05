@@ -51,9 +51,9 @@ samples/sampleN/
 7. **Input data** — reuse `books/book1` / `books/book2`, either directly through `md://../../books/book2` (as `sample2-practical` does) or via a `prepare-input.ts` fixture writer (`sample1-tutorial`) / HTTP client script (`simulate-book1.ts`).
    Never commit generated output; commit `.gitkeep` for runtime dirs.
 8. **Integration test** (pattern identical across samples):
-   - `SAMPLE_DIR = resolve(import.meta.dirname, '..')`, `MT_BIN = <SAMPLE_DIR>/node_modules/.bin/mt`
+   - `SAMPLE_DIR = resolve(import.meta.dirname, '..')`, `MT_BIN = <SAMPLE_DIR>/node_modules/@mt/cli/dist/index.js`
    - `beforeAll`: `cleanup()` + write small fixed input
-   - test: `execSync('"MT_BIN" run ./pipelines/x.ts', { cwd: SAMPLE_DIR, env: { ...process.env, NODE_OPTIONS: '--import tsx' }, timeout })`
+   - test: `execFileSync(process.execPath, [MT_BIN, 'run', './pipelines/x.ts'], { cwd: SAMPLE_DIR, env: { ...process.env, NODE_OPTIONS: '--import tsx' }, timeout })` — running the entry point through `node` keeps the test independent of the file mode, which a turbo cache replay restores as `644`
    - assert on output files (content, order, count)
    - `afterAll`: cleanup only if no test failed (keeps artifacts for debugging)
    - Test must be deterministic: no network, no LLM. Stub tools (`defineTool` in-proc) instead.

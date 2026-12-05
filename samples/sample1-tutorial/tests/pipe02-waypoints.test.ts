@@ -64,7 +64,7 @@ afterAll(async () => {
 
 describe('pipe02 waypoints (HTTP source, aliases, custom scheme)', () => {
   it('ingests three posted chapters, writes JSONL, then both language folders', async () => {
-    child = spawn(MT_BIN, ['run', './pipelines/pipe02-waypoints.ts'], {
+    child = spawn(process.execPath, [MT_BIN, 'run', './pipelines/pipe02-waypoints.ts'], {
       cwd: SAMPLE_DIR,
       stdio: 'pipe',
       env: BASE_ENV,

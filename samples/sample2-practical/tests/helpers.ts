@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 
 export const SAMPLE_DIR = resolve(import.meta.dirname, '..')
-export const MT_BIN = join(SAMPLE_DIR, 'node_modules', '.bin', 'mt')
+export const MT_BIN = join(SAMPLE_DIR, 'node_modules', '@mt', 'cli', 'dist', 'index.js')
 export const TSX_BIN = join(SAMPLE_DIR, 'node_modules', '.bin', 'tsx')
 export const CHAPTERS = join(SAMPLE_DIR, 'chapters')
 
@@ -55,7 +55,7 @@ export function run(file: string, options: RunOptions = {}): string {
   const target = isAbsolute(file) ? file : join(SAMPLE_DIR, 'pipelines', file)
   const args = ['run', target]
   if (options.pipeline) args.push('--pipeline', options.pipeline)
-  return execFileSync(MT_BIN, args, {
+  return execFileSync(process.execPath, [MT_BIN, ...args], {
     cwd: options.cwd ?? SAMPLE_DIR,
     encoding: 'utf-8',
     stdio: 'pipe',

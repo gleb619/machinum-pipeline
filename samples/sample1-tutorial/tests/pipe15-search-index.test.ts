@@ -53,7 +53,7 @@ async function project(): Promise<string> {
 
 /** Run the index pipeline against `root`; relative URIs resolve inside it. */
 function buildIndex(root: string): string {
-  return execFileSync(MT_BIN, ['run', PIPELINE], {
+  return execFileSync(process.execPath, [MT_BIN, 'run', PIPELINE], {
     cwd: root,
     encoding: 'utf-8',
     stdio: 'pipe',

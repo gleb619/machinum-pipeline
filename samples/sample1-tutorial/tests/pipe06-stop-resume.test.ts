@@ -98,7 +98,7 @@ describe('pipe06 stop / resume', { timeout: 60_000 }, () => {
     await mkdir(LATCH_DIR, { recursive: true })
     await writeFile(join(LATCH_DIR, '1.latch'), '')
 
-    child = spawn(MT_BIN, ['run', PIPELINE], {
+    child = spawn(process.execPath, [MT_BIN, 'run', PIPELINE], {
       cwd: WORK_ROOT,
       stdio: 'pipe',
       env: BASE_ENV,
@@ -125,7 +125,7 @@ describe('pipe06 stop / resume', { timeout: 60_000 }, () => {
       await writeFile(join(LATCH_DIR, `${item}.latch`), '')
     }
 
-    execFileSync(MT_BIN, ['resume', runId], {
+    execFileSync(process.execPath, [MT_BIN, 'resume', runId], {
       cwd: WORK_ROOT,
       stdio: 'pipe',
       env: BASE_ENV,
@@ -143,11 +143,15 @@ describe('pipe06 stop / resume', { timeout: 60_000 }, () => {
     await mkdir(LATCH_DIR, { recursive: true })
     await writeFile(join(LATCH_DIR, '1.latch'), '')
 
-    child = spawn(MT_BIN, ['run', PIPELINE, '--pipeline', 'stopResumeLifecycleSuite'], {
-      cwd: WORK_ROOT,
-      stdio: 'pipe',
-      env: BASE_ENV,
-    })
+    child = spawn(
+      process.execPath,
+      [MT_BIN, 'run', PIPELINE, '--pipeline', 'stopResumeLifecycleSuite'],
+      {
+        cwd: WORK_ROOT,
+        stdio: 'pipe',
+        env: BASE_ENV,
+      },
+    )
     let stdout = ''
     let stderr = ''
     child.stdout?.on('data', (chunk) => {
@@ -175,7 +179,7 @@ describe('pipe06 stop / resume', { timeout: 60_000 }, () => {
       await writeFile(join(LATCH_DIR, `${item}.latch`), '')
     }
 
-    execFileSync(MT_BIN, ['resume', runId], {
+    execFileSync(process.execPath, [MT_BIN, 'resume', runId], {
       cwd: WORK_ROOT,
       stdio: 'pipe',
       env: BASE_ENV,

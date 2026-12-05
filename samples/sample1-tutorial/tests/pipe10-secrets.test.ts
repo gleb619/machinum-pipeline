@@ -20,8 +20,8 @@ function runDemo(): string {
   // only the store location is private.
   const env = { ...BASE_ENV, MT_SECRETS_PATH: STORE, MT_KEEPASS: 'false', MT_VLT: 'false' }
   execFileSync(
-    MT_BIN,
-    ['vault', 'secrets-add', 'demo-secrets', '--secret', 'sk-demo-FAKE-SECRET-0000'],
+    process.execPath,
+    [MT_BIN, 'vault', 'secrets-add', 'demo-secrets', '--secret', 'sk-demo-FAKE-SECRET-0000'],
     { cwd: SAMPLE_DIR, env, stdio: 'pipe', timeout: 60_000 },
   )
   return run('pipe10-secrets.ts', {

@@ -14,7 +14,7 @@ function git(args: string[]): string {
 }
 
 function runPipe(): string {
-  return execFileSync(MT_BIN, ['run', PIPE], {
+  return execFileSync(process.execPath, [MT_BIN, 'run', PIPE], {
     cwd: root,
     encoding: 'utf-8',
     stdio: 'pipe',

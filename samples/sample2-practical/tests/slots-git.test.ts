@@ -66,8 +66,8 @@ function git(cwd: string, args: string[]): string {
 
 function runPipe(cwd: string, run: PipeRun): string {
   return execFileSync(
-    MT_BIN,
-    ['run', join(SAMPLE_DIR, 'pipelines', run.file), '--pipeline', run.pipeline],
+    process.execPath,
+    [MT_BIN, 'run', join(SAMPLE_DIR, 'pipelines', run.file), '--pipeline', run.pipeline],
     {
       cwd,
       encoding: 'utf-8',

@@ -22,8 +22,8 @@ afterAll(async () => {
 describe('mt init', () => {
   it('scaffolds mt.json, .mt/ and an example pipeline', async () => {
     execFileSync(
-      MT_BIN,
-      ['init', 'sample-project', '--settings', JSON.stringify({ 'sample.test': true })],
+      process.execPath,
+      [MT_BIN, 'init', 'sample-project', '--settings', JSON.stringify({ 'sample.test': true })],
       { cwd: projectDir, env: process.env, stdio: 'pipe', timeout: 15_000 },
     )
 
