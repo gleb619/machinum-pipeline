@@ -46,6 +46,9 @@ export const RECENT_RUNS = 10
 export const SECRET_KEY =
   /(?:^|_)(api_?keys?|tokens?|secrets?|passwords?|passwd|credentials?|private_key|auth|authorization|bearer|access_key|client_secret|(?:[a-z0-9]+_)*keys?)(?:_|$)/i
 
+/** Bound on a forwarded ingest request; a stalled child yields 502 instead of an open socket. */
+export const INGEST_UPSTREAM_TIMEOUT_MS = 10_000
+
 export const MAX_SOURCE_BYTES = 2 * 1024 * 1024
 
 export const MAX_EVENT_BYTES = 5 * 1024 * 1024

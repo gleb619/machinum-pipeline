@@ -1,9 +1,13 @@
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { type Server, createServer } from 'node:http'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type BackendHandle, startBackend } from '../server/standalone.js'
+
+const REQUEST_TIMEOUT_MS = 15_000
+const CHILD_EXIT_TIMEOUT_MS = 15_000
 
 async function until(
   label: string,
@@ -11,9 +15,22 @@ async function until(
   timeoutMs = 45_000,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs
-  while (!(await cond())) {
+  for (;;) {
     if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}`)
+    if (await cond()) return
     await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+}
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Timed out waiting for ${label}`)), timeoutMs)
+  })
+  try {
+    return await Promise.race([promise, deadline])
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -51,6 +68,7 @@ describe('cross-process ingest registration', { timeout: 90_000 }, () => {
           runId: 'run-1',
           targetUrl: `http://127.0.0.1:${targetPort}/forwarded`,
         }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       })
       expect(registered.status).toBe(200)
 
@@ -58,6 +76,7 @@ describe('cross-process ingest registration', { timeout: 90_000 }, () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: 7 }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       })
       expect(forwarded.status).toBe(202)
       expect(forwarded.headers.get('retry-after')).toBe('3')
@@ -68,10 +87,17 @@ describe('cross-process ingest registration', { timeout: 90_000 }, () => {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: '/remote-ingest' }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       })
       expect(await removed.json()).toEqual({ removed: true })
       expect(
-        (await fetch(`${handle.url}/remote-ingest`, { method: 'POST', body: '{}' })).status,
+        (
+          await fetch(`${handle.url}/remote-ingest`, {
+            method: 'POST',
+            body: '{}',
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          })
+        ).status,
       ).toBe(404)
     } finally {
       await new Promise<void>((resolve) => target.close(() => resolve()))
@@ -87,6 +113,7 @@ describe('cross-process ingest registration', { timeout: 90_000 }, () => {
         runId: 'run-2',
         targetUrl: 'http://example.com/ingest',
       }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
     expect(response.status).toBe(400)
   })
@@ -100,6 +127,8 @@ describe('cross-process ingest registration', { timeout: 90_000 }, () => {
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
+    // Attached at spawn: an `exit` listener added after the event fired never runs.
+    const childExited = once(child, 'close')
 
     let stdout = ''
     let stderr = ''
@@ -118,6 +147,7 @@ describe('cross-process ingest registration', { timeout: 90_000 }, () => {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: 42 }),
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         })
         if (response.status === 200) posted = true
         return posted
@@ -126,7 +156,12 @@ describe('cross-process ingest registration', { timeout: 90_000 }, () => {
       await until('the child to print the delivered item', async () => stdout.includes('ITEM'))
       expect(stdout).toContain('ITEM {"id":42}')
       expect(stderr.trim()).toBe('')
-      await new Promise<void>((resolve) => child.once('exit', () => resolve()))
+      await withTimeout(childExited, CHILD_EXIT_TIMEOUT_MS, 'the child process to exit')
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      throw new Error(`${message}\nchild stdout:\n${stdout}\nchild stderr:\n${stderr}`, {
+        cause: error,
+      })
     } finally {
       if (child.exitCode === null) child.kill()
     }

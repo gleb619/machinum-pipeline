@@ -55,6 +55,9 @@ export const RETRY_AFTER_SECONDS = 1
 
 export const DEFAULT_TIMEOUT_MS = 30_000
 
+/** Bound on the register/deregister request a child source sends to its `mt serve` parent. */
+export const PARENT_REQUEST_TIMEOUT_MS = 10_000
+
 /** Default number of retries for network errors, 429 and 5xx. */
 export const DEFAULT_RETRIES = 3
 

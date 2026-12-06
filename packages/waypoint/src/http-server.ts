@@ -14,6 +14,7 @@ import {
   DEFAULT_MAX_BODY_BYTES,
   DEFAULT_MAX_BUFFER,
   MIRRORED_LIFECYCLE_TYPES,
+  PARENT_REQUEST_TIMEOUT_MS,
   RETRY_AFTER_SECONDS,
 } from './constants.js'
 import { parseSizeOption } from './parse-options.js'
@@ -70,11 +71,21 @@ async function registerWithParent(
   payload: { path: string; runId: string; targetUrl: string },
 ): Promise<void> {
   const url = `${parentUrl.replace(/\/+$/, '')}/api/ingest/register`
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
+  let response: Response
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(PARENT_REQUEST_TIMEOUT_MS),
+    })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    throw new Error(
+      `Failed to register hs:// ingest path '${payload.path}' with parent ${parentUrl}: ${message}`,
+      { cause: error },
+    )
+  }
   if (!response.ok) {
     const detail = await response.text().catch(() => '')
     throw new Error(
@@ -89,6 +100,7 @@ async function deregisterFromParent(parentUrl: string, path: string): Promise<vo
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ path }),
+    signal: AbortSignal.timeout(PARENT_REQUEST_TIMEOUT_MS),
   })
 }
 

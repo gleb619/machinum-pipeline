@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { HttpRouteHandler } from '@mt/core'
+import { INGEST_UPSTREAM_TIMEOUT_MS } from '../constants.js'
 
 /** Minimal listener surface needed to mount a forwarding route. */
 export interface IngestMount {
@@ -65,6 +66,7 @@ function forwarder(target: URL): HttpRouteHandler {
           'Content-Type': req.headers['content-type'] ?? 'application/json',
         },
         body: new Uint8Array(body),
+        signal: AbortSignal.timeout(INGEST_UPSTREAM_TIMEOUT_MS),
       })
     } catch {
       res.writeHead(502, { 'Content-Type': 'application/json' })
