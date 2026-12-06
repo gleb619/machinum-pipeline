@@ -36,4 +36,12 @@ describe('turbo build task', () => {
       .map((pkg) => pkg.name)
     expect(missing).toEqual([])
   })
+
+  it('every clean drops the build info so the next tsc cannot no-op', () => {
+    const stale = workspacePackages()
+      .filter((pkg) => pkg.scripts.build !== undefined)
+      .filter((pkg) => !pkg.scripts.clean?.includes('*.tsbuildinfo'))
+      .map((pkg) => pkg.name)
+    expect(stale).toEqual([])
+  })
 })

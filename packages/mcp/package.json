@@ -19,7 +19,7 @@
     "mt-mcp": "./dist/server.js"
   },
   "scripts": {
-    "clean": "rm -rf dist .turbo",
+    "clean": "rm -rf dist .turbo *.tsbuildinfo",
     "dev": "tsx src/server.ts",
     "build": "rm -rf dist *.tsbuildinfo && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",

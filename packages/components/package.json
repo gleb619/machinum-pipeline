@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "clean": "rm -rf dist .turbo",
+    "clean": "rm -rf dist .turbo *.tsbuildinfo",
     "dev": "vite",
     "build": "vite build",
     "build:webview": "vite build --mode webview",

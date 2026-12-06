@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "clean": "rm -rf dist .turbo",
+    "clean": "rm -rf dist .turbo *.tsbuildinfo",
     "dev": "nitro dev",
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "build:nitro": "nitro build",

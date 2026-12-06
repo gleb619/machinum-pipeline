@@ -43,7 +43,7 @@
     "smoke:bin": "bash scripts/smoke-bin.sh",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "clean": "rm -rf dist .turbo"
+    "clean": "rm -rf dist .turbo *.tsbuildinfo"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.133.0",

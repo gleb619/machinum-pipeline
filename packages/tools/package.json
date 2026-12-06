@@ -22,7 +22,7 @@
     "test:gpu": "vitest run --config vitest.gpu.config.ts",
     "eval": "vitest run tests/eval",
     "eval:live": "MT_EVAL_LIVE=1 vitest run tests/eval/live.test.ts",
-    "clean": "rm -rf dist .turbo"
+    "clean": "rm -rf dist .turbo *.tsbuildinfo"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.133.0",
