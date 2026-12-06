@@ -198,9 +198,32 @@ describe('GraphPane run overlay (engine ids → graph ids)', () => {
     await settle()
     expect(scrolledNode()?.getAttribute('data-id')).toBe('practical-extract-en#2')
 
-    await wrapper.setProps({ focusStepId: 'target-target-3' })
+    wrapper.vm.setRunOverlay({
+      focusStepId: 'target-target-3',
+      runStates: { 'source-source-1': 'done', 'tool-word-counter-2': 'done' },
+      steps: STEPS,
+    })
+    wrapper.vm.scrollToStep('target-target-3')
     await settle()
     expect(scrolledNode()?.getAttribute('data-id')).toBe('practical-extract-en#3')
+  })
+
+  it('repaints run states when setRunOverlay replaces the overlay', async () => {
+    const wrapper = mount(GraphPane, { props: { declared: 'pipelines/basic.ts', readOnly: true } })
+    await settle()
+
+    wrapper.vm.setRunOverlay({
+      runStates: { 'source-source-1': 'done', 'tool-word-counter-2': 'running' },
+      steps: STEPS,
+    })
+    await settle()
+
+    expect(wrapper.get('[data-testid="node-practical-extract-en#1"]').classes()).toEqual([
+      'run-state--done',
+    ])
+    expect(wrapper.get('[data-testid="node-practical-extract-en#2"]').classes()).toEqual(
+      expect.arrayContaining(['run-state--running']),
+    )
   })
 
   it('selects a run-flow node without opening the step inspector', async () => {

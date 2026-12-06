@@ -8,7 +8,6 @@ import {
   onMounted,
   onUpdated,
   ref,
-  watch,
 } from 'vue'
 import DrawerSizeToggle from '../components/DrawerSizeToggle.vue'
 import ValueViewModes from '../components/ValueViewModes.vue'
@@ -45,6 +44,7 @@ import type { RunEventLine } from '../lib/run-events'
 import { trimEventLines } from '../lib/run-events'
 import { type LiveRun, subscribeLiveRuns } from '../lib/transport/live-runs'
 import { useUiSettingsStore } from '../lib/ui-settings-context'
+import type { RunFlowPaneHandle } from '../panes/types'
 import { ICONS } from '../shell/icons'
 import { pipelineTab, tabToHash } from '../workspace/routes'
 import RunEventLog from './RunEventLog.vue'
@@ -121,6 +121,8 @@ const stepPatches = ref<Record<string, string>>({})
 /** Run state as this tab's stream reported it; fresher than the inspect snapshot. */
 const streamState = ref<string | null>(null)
 const actionPending = ref(false)
+/** Flow side of the view: the run detail pushes its overlay and focus scrolls imperatively. */
+const runFlowRef = ref<RunFlowPaneHandle | null>(null)
 let loadSeq = 0
 let copyTimer: ReturnType<typeof setTimeout> | undefined
 let tick: ReturnType<typeof setInterval> | undefined
@@ -363,6 +365,17 @@ const traceRows = computed(() => traceStepRows(doc.value))
 const stepIndexRefs = computed(() =>
   (doc.value?.trace ?? []).map((row) => ({ id: row.stepId, index: row.index })),
 )
+/**
+ * Push the current runtime overlay into the flow graph (S8, T471). The graph seeds itself from the
+ * props on mount; this covers later loads and focus changes without the pane watching them.
+ */
+function applyRunOverlay(): void {
+  runFlowRef.value?.setRunOverlay?.({
+    runStates: runStates.value,
+    focusStepId: focusStepId.value,
+    steps: stepIndexRefs.value,
+  })
+}
 const usesTraceSteps = computed(() => checkpoint.value.length <= 1 && traceRows.value.length > 0)
 const stepSummary = computed(() => {
   if (!usesTraceSteps.value) return checkpointStats.value
@@ -470,7 +483,14 @@ function setMode(next: RunMode): void {
 }
 
 function focusStep(stepId: string): void {
-  focusStepId.value = focusStepId.value === stepId ? null : stepId
+  setFocusStep(focusStepId.value === stepId ? null : stepId)
+}
+
+/** Move the graph highlight (and scroll it into view) from a run-detail selection. */
+function setFocusStep(stepId: string | null): void {
+  focusStepId.value = stepId
+  applyRunOverlay()
+  if (stepId) runFlowRef.value?.scrollToStep?.(stepId)
 }
 
 function stepSuffix(stepId: string): number {
@@ -480,7 +500,7 @@ function stepSuffix(stepId: string): number {
 
 /** Info-pane step selection: highlight the flow node and open the per-step inspector. */
 function selectStep(stepId: string): void {
-  focusStepId.value = stepId
+  setFocusStep(stepId)
   openStep(stepId)
 }
 
@@ -495,7 +515,7 @@ function closeStep(): void {
 
 /** Flow node click: highlight the node only; the details panel's button opens the inspector. */
 function onFlowSelect(payload: { nodeId: string }): void {
-  focusStepId.value = payload.nodeId
+  setFocusStep(payload.nodeId)
 }
 
 /** Details button in the flow panel: exactly a timing-row click (focus + step inspector). */
@@ -651,6 +671,7 @@ async function load(quiet = false): Promise<void> {
       modePinned.value = false
     }
     syncTick()
+    applyRunOverlay()
   } catch (err) {
     if (seq !== loadSeq) return
     doc.value = null
@@ -714,33 +735,6 @@ function flashCopy(message: string): void {
   }, 1_500)
 }
 
-watch(
-  () => props.runId,
-  () => {
-    doc.value = null
-    liveRev = null
-    copyMessage.value = ''
-    inspectOpen.value = false
-    checkpointOpen.value = false
-    infoOpen.value = false
-    refreshMenuOpen.value = false
-    refreshMode.value = 'manual'
-    stopRefresh()
-    logFilter.value = ''
-    logsAll.value = true
-    logsOpen.value = false
-    stepOpen.value = false
-    selectedStepId.value = null
-    focusStepId.value = null
-    eventLines.value = []
-    stepPatches.value = {}
-    streamState.value = null
-    modePinned.value = false
-    mode.value = 'info'
-    void load()
-  },
-)
-
 function onKeydown(event: KeyboardEvent): void {
   if (event.key !== 'Escape') return
   if (stepOpen.value) stepOpen.value = false
@@ -776,7 +770,11 @@ function startBackground(): void {
   void load(true)
 }
 
-/** `onActivated` also fires right after the first mount, which already loaded + subscribed. */
+/**
+ * `onActivated` also fires right after the first mount, which already loaded + subscribed.
+ * Each run tab mounts its own view (`App` keys the dynamic view by the tab id, `run:<id>`), so a
+ * different run always remounts with fresh state; this hook is the single load path.
+ */
 let activatedOnce = false
 
 onMounted(() => {
@@ -1500,6 +1498,7 @@ onBeforeUnmount(() => {
           :class="mode === 'split' ? 'min-h-[320px] flex-1' : 'flex-1'"
         >
           <RunFlowPane
+            ref="runFlowRef"
             :pipeline-file="doc.pipelineFile ?? null"
             :pipeline-id="doc.pipelineId"
             :pipeline-name="doc.pipelineName ?? null"

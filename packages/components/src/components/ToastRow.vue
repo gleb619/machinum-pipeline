@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { type NotificationSeverity, copyText } from '../lib/notifications'
 
 /**
  * One transient shell message. Severity drives colour: the prop wins, otherwise the message text
- * is sniffed (legacy call sites), defaulting to a success-green row.
+ * is sniffed (legacy call sites), defaulting to a success-green row. The shell keys the row by
+ * message, so each new message remounts it and starts a fresh countdown.
  */
 const props = withDefaults(
   defineProps<{ message: string | null; severity?: NotificationSeverity; ttlMs?: number }>(),
@@ -65,7 +66,10 @@ function arm(ms: number): void {
   }, ms)
 }
 
-/** Reset the countdown whenever a new message (or TTL) arrives. */
+/**
+ * Arm the countdown once at mount. A new message remounts the row (the shell keys it by message),
+ * so a fresh TTL starts without a watcher.
+ */
 function restart(): void {
   clearTimer()
   if (!props.message || props.ttlMs <= 0) return
@@ -84,7 +88,6 @@ function resume(): void {
 }
 
 onMounted(restart)
-watch(() => [props.message, props.ttlMs], restart)
 onBeforeUnmount(() => {
   clearTimer()
   if (copiedTimer !== null) clearTimeout(copiedTimer)

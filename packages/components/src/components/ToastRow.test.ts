@@ -93,7 +93,7 @@ describe('ToastRow', () => {
     expect(wrapper.get('[data-testid="toast-message"]').text()).toBe('Run started: r-1')
   })
 
-  it('auto-emits dismiss after the TTL and resets for a new message', async () => {
+  it('auto-emits dismiss after the TTL', () => {
     vi.useFakeTimers()
     const wrapper = mount(ToastRow, { props: { message: 'Run started: run-1', ttlMs: 6000 } })
 
@@ -102,12 +102,18 @@ describe('ToastRow', () => {
 
     vi.advanceTimersByTime(1)
     expect(wrapper.emitted('dismiss')).toHaveLength(1)
+  })
 
-    await wrapper.setProps({ message: 'Paused: run-1', ttlMs: 6000 })
-    expect(wrapper.emitted('dismiss')).toHaveLength(1)
-
+  it('starts a fresh countdown when a new message remounts the row', () => {
+    vi.useFakeTimers()
+    const first = mount(ToastRow, { props: { message: 'Run started: run-1', ttlMs: 6000 } })
     vi.advanceTimersByTime(6000)
-    expect(wrapper.emitted('dismiss')).toHaveLength(2)
+    expect(first.emitted('dismiss')).toHaveLength(1)
+
+    // The shell keys the row by message: a new message mounts a fresh instance, not a prop swap.
+    const second = mount(ToastRow, { props: { message: 'Paused: run-1', ttlMs: 6000 } })
+    vi.advanceTimersByTime(6000)
+    expect(second.emitted('dismiss')).toHaveLength(1)
   })
 
   it('pauses the TTL while hovered and resumes on leave', async () => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onUpdated, ref } from 'vue'
 import { stateColor, stateLabel } from '../lib/contract'
 import { type TabRef, viewNameFromId } from '../workspace/routes'
 import { ICONS, type IconName } from './icons'
@@ -88,11 +88,14 @@ function scrollActiveIntoView(): void {
   active?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
 }
 
-watch(
-  () => props.activeId,
-  () => scrollActiveIntoView(),
-  { flush: 'post' },
-)
+/** Active tab seen by the last render: a re-render that keeps it needs no scroll. */
+let lastActiveId: string | null = props.activeId
+
+onUpdated(() => {
+  if (props.activeId === lastActiveId) return
+  lastActiveId = props.activeId
+  scrollActiveIntoView()
+})
 
 function badgeState(tab: TabRef): string {
   return badges.value[tab.id] ?? ''

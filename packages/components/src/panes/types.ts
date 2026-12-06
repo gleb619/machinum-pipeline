@@ -7,6 +7,8 @@
  */
 
 import type { PipelineGraphNode } from '../graph/api'
+import type { RunStepRef } from '../graph/run-overlay'
+import type { RunNodeState } from '../lib/run-detail'
 import type { AutosaveMode } from '../lib/ui-settings'
 import type { EditorCursorStep } from './editor-run-actions'
 
@@ -104,12 +106,37 @@ export interface GraphCanvasHandle {
   fitView(options?: { padding?: number }): Promise<boolean>
 }
 
+/**
+ * Runtime overlay for the run flow graph (S8, T471). The run detail pushes it imperatively after
+ * each inspect load or focus change; the pane never watches its props for overlay updates.
+ */
+export interface GraphRunOverlay {
+  /** Engine step id → checkpoint state. */
+  runStates?: Record<string, RunNodeState>
+  /** Engine step id highlighted in the run Info pane. */
+  focusStepId?: string | null
+  /** Engine step id → graph index (the bridge between engine and graph ids). */
+  steps?: readonly RunStepRef[]
+}
+
 /** Imperative methods exposed by the read-only graph pane. */
 export interface GraphPaneHandle {
   /** Re-run dagre from scratch and fit the view (toolbar Auto-layout / Alt+L). */
   autoLayout(): Promise<void>
   /** Refetch the graph for the current `declared` pipeline. */
   reload(): Promise<void>
+  /** Replace the runtime overlay and repaint the rendered nodes. */
+  setRunOverlay(overlay: GraphRunOverlay): void
+  /** Scroll the graph node for an engine step id into view. */
+  scrollToStep(stepId: string): void
+}
+
+/** Imperative methods forwarded by the run flow pane to its graph pane (S8, T471). */
+export interface RunFlowPaneHandle {
+  /** Replace the graph's runtime overlay. */
+  setRunOverlay(overlay: GraphRunOverlay): void
+  /** Scroll the graph node for an engine step id into view. */
+  scrollToStep(stepId: string): void
 }
 
 /**

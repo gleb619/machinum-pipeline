@@ -18,7 +18,8 @@ vi.mock('../panes/GraphPane.vue', async () => {
         readOnly: { type: Boolean, default: false },
       },
       emits: ['select-node', 'open-details'],
-      setup(props, { emit }) {
+      setup(props, { emit, expose }) {
+        expose({ setRunOverlay: vi.fn(), scrollToStep: vi.fn() })
         return () =>
           h(
             'div',
@@ -105,6 +106,25 @@ describe('RunFlowPane', () => {
     expect(graph.attributes('data-readonly')).toBe('true')
     expect(JSON.parse(graph.attributes('data-states') ?? '{}')).toEqual(STATES)
     expect(wrapper.find('[data-testid="run-flow-summary"]').exists()).toBe(false)
+  })
+
+  it('forwards setRunOverlay and scrollToStep to the graph pane', () => {
+    const wrapper = mount(RunFlowPane, { props: { pipelineFile: 'pipelines/demo.ts' } })
+    const overlay = {
+      runStates: STATES,
+      focusStepId: 'demo#2',
+      steps: [{ id: 'demo#2', index: 2 }],
+    }
+
+    wrapper.vm.setRunOverlay(overlay)
+    wrapper.vm.scrollToStep('demo#2')
+
+    const graph = wrapper.findComponent({ name: 'GraphPaneStub' }).vm as unknown as {
+      setRunOverlay: ReturnType<typeof vi.fn>
+      scrollToStep: ReturnType<typeof vi.fn>
+    }
+    expect(graph.setRunOverlay).toHaveBeenCalledWith(overlay)
+    expect(graph.scrollToStep).toHaveBeenCalledWith('demo#2')
   })
 
   it('explains when the run does not name its pipeline file', () => {

@@ -361,6 +361,7 @@ onDeactivated(() => {
   disposeEditor()
 })
 
+// vue-watch-allow: Monaco is an async side effect; the editor handle may not exist at prop time.
 watch(
   () => [props.value, props.dirty] as const,
   ([next, dirty]) => {
@@ -375,6 +376,7 @@ watch(
   },
 )
 
+// vue-watch-allow: CodeLens rows live in Monaco and depend on the async editor handle.
 watch(
   () => props.lenses,
   (next) => {
@@ -384,6 +386,7 @@ watch(
   },
 )
 
+// vue-watch-allow: the Monaco theme is a global editor side effect, not render state.
 watch(
   () => props.theme,
   (next) => monaco.editor.setTheme(next),

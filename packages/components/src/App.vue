@@ -1731,6 +1731,7 @@ onBeforeUnmount(() => {
 
     <div class="px-2 pt-2" data-testid="toast-row">
       <ToastRow
+        :key="toast ?? ''"
         :message="toast"
         :severity="toastSeverity"
         @dismiss="toast = null"

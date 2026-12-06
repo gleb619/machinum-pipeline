@@ -9,7 +9,6 @@ import {
   onMounted,
   ref,
   shallowRef,
-  watch,
 } from 'vue'
 import {
   ALL_PIPELINES,
@@ -50,7 +49,7 @@ import { TEXT } from '../lib/contract'
 import type { RunNodeState } from '../lib/run-detail'
 import GraphCanvas from './GraphCanvas.vue'
 import GraphRunDialog from './GraphRunDialog.vue'
-import type { GraphCanvasHandle, GraphPaneHandle } from './types'
+import type { GraphCanvasHandle, GraphPaneHandle, GraphRunOverlay } from './types'
 
 /**
  * Read-only Studio graph pane (layout.md §10.5).
@@ -73,9 +72,12 @@ const props = defineProps<{
   toolResult?: ToolRunResult | null
   /** Latest tool-run failure; the drawer shows it in place of a result. */
   toolError?: string | null
-  /** Runtime overlay: graph node id → checkpoint state (run detail view). */
+  /**
+   * Runtime overlay: graph node id → checkpoint state (run detail view). It seeds the overlay on
+   * mount; later updates arrive through {@link GraphPaneHandle.setRunOverlay}.
+   */
   runStates?: Record<string, RunNodeState>
-  /** Runtime overlay: node to highlight (step selected in the run Info pane). */
+  /** Runtime overlay: node to highlight (step selected in the run Info pane); seeds on mount. */
   focusStepId?: string | null
   /**
    * Runtime overlay: engine step id → graph index. Graph ids are `<pipeline>#<index>` while
@@ -164,6 +166,18 @@ let observer: ResizeObserver | undefined
 /** Plain map so a click payload finds its node without scanning lanes. */
 let nodeIndex = new Map<string, PipelineGraphNode>()
 
+/**
+ * Runtime overlay state (S8, T471). Seeded from the props at mount (the run flow only mounts once
+ * the inspect document names a pipeline) and replaced by `setRunOverlay` from then on.
+ */
+const overlay = ref<GraphRunOverlay>({
+  runStates: props.runStates,
+  focusStepId: props.focusStepId,
+  steps: props.steps,
+})
+const runStates = computed(() => overlay.value.runStates ?? {})
+const focusStepId = computed(() => overlay.value.focusStepId ?? null)
+
 const hasGraph = computed(() => graph.value !== null && graph.value.nodes.length > 0)
 const nodeCountLabel = computed(() => {
   // Group boxes and lane labels are chrome, not pipeline steps.
@@ -173,15 +187,15 @@ const nodeCountLabel = computed(() => {
 const isEmpty = computed(() => graph.value !== null && graph.value.nodes.length === 0)
 /** Edges animate while at least one step is live. */
 const flowActive = computed(() =>
-  Object.values(props.runStates ?? {}).some((state) => state === 'running'),
+  Object.values(runStates.value).some((state) => state === 'running'),
 )
 
 /** Engine-id ↔ graph-id bridge for the run overlay (see `graph/run-overlay.ts`). */
 const runOverlay = computed(() =>
   buildRunOverlay({
-    runStates: props.runStates,
-    focusStepId: props.focusStepId,
-    steps: props.steps,
+    runStates: runStates.value,
+    focusStepId: focusStepId.value,
+    steps: overlay.value.steps,
   }),
 )
 
@@ -257,8 +271,9 @@ const selectedAnnotations = computed(() => selectedNode.value?.annotations ?? []
  */
 const detailsStepId = computed(() => {
   const node = selectedNode.value
-  if (!node || !props.steps || props.steps.length === 0) return null
-  return stepIdForNode(node.id, props.steps) ?? node.id
+  const steps = overlay.value.steps
+  if (!node || !steps || steps.length === 0) return null
+  return stepIdForNode(node.id, steps) ?? node.id
 })
 const selectedContainer = computed(() => {
   const container = selectedNode.value?.container
@@ -733,8 +748,8 @@ async function reload(declared: string | null, switching = false): Promise<void>
     void nextTick().then(() => {
       requestFit()
       // Deep-linked run focus (the pane may mount already focused): nudge it into view once the
-      // node set exists; later focus changes go through the `focusStepId` watch below.
-      if (props.focusStepId) scrollToFocused(props.focusStepId)
+      // node set exists; later focus changes go through `scrollToStep`.
+      if (focusStepId.value) scrollToFocused(focusStepId.value)
     })
   } catch (err) {
     if (seq !== loadSeq) return
@@ -905,21 +920,14 @@ function onResize(): void {
   }, 150)
 }
 
-watch(
-  () => props.declared ?? null,
-  (declared) => {
-    void reload(declared, true)
-  },
-  { immediate: true },
-)
-
-watch(
-  () => [props.runStates, props.focusStepId, props.steps] as const,
-  () => {
-    if (graph.value) applyGraph(graph.value, false)
-  },
-  { deep: true },
-)
+/**
+ * Replace the runtime overlay (S8, T471). The run detail pushes the current states, focus and step
+ * bridge after every load or focus change; the pane repaints instead of watching its props.
+ */
+function setRunOverlay(next: GraphRunOverlay): void {
+  overlay.value = next
+  if (graph.value) applyGraph(graph.value, false)
+}
 
 /**
  * Cheap focus scroll used by the run detail: bring the highlighted node into view instead of
@@ -943,14 +951,13 @@ function scrollToFocused(stepId: string): void {
   })
 }
 
-watch(
-  () => props.focusStepId,
-  (stepId) => {
-    if (stepId) scrollToFocused(stepId)
-  },
-)
+/** Scroll the node for an engine step id into view (`scrollToStep` of the pane handle). */
+function scrollToStep(stepId: string): void {
+  scrollToFocused(stepId)
+}
 
 onMounted(() => {
+  void reload(props.declared ?? null, true)
   if (!paneRoot.value || typeof ResizeObserver === 'undefined') return
   observer = new ResizeObserver(onResize)
   observer.observe(paneRoot.value)
@@ -973,7 +980,7 @@ onDeactivated(() => {
 // Tab switched back: remount the canvas; its `nodes-initialized` re-arms the fit.
 onActivated(() => {
   canvasMounted.value = true
-  const focusedStep = props.focusStepId
+  const focusedStep = focusStepId.value
   if (focusedStep) void nextTick(() => scrollToFocused(focusedStep))
 })
 
@@ -983,7 +990,12 @@ onBeforeUnmount(() => {
   if (resizeTimer) clearTimeout(resizeTimer)
 })
 
-defineExpose<GraphPaneHandle>({ autoLayout, reload: () => reload(props.declared ?? null) })
+defineExpose<GraphPaneHandle>({
+  autoLayout,
+  reload: () => reload(props.declared ?? null),
+  setRunOverlay,
+  scrollToStep,
+})
 </script>
 
 <template>

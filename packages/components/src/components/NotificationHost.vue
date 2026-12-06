@@ -1,52 +1,21 @@
 <script setup lang="ts">
-import { onBeforeUnmount, watch } from 'vue'
 import {
   type NotificationEntry,
   type NotificationSeverity,
-  autoDismissDelay,
   severityClass,
   severityDotClass,
   useNotifications,
 } from '../lib/notifications'
 
+/**
+ * Renders the shared notification store (S6, T471). The store owns the dismissal TTL: `push`
+ * arms it and every removal clears it, so this host is a pure view of `notifications`.
+ */
 const notifications = useNotifications()
-const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
 function roleFor(severity: NotificationSeverity): 'status' | 'alert' {
   return severity === 'warning' || severity === 'error' ? 'alert' : 'status'
 }
-
-function clearTimer(id: string): void {
-  const timer = timers.get(id)
-  if (timer === undefined) return
-  clearTimeout(timer)
-  timers.delete(id)
-}
-
-function schedule(entry: NotificationEntry): void {
-  if (timers.has(entry.id)) return
-  const delay = autoDismissDelay(entry)
-  if (delay === null) return
-
-  const remaining = Math.max(0, entry.at + delay - Date.now())
-  timers.set(
-    entry.id,
-    setTimeout(() => {
-      timers.delete(entry.id)
-      notifications.dismiss(entry.id)
-    }, remaining),
-  )
-}
-
-function syncTimers(entries: readonly NotificationEntry[]): void {
-  const live = new Set(entries.map((entry) => entry.id))
-  for (const id of timers.keys()) {
-    if (!live.has(id)) clearTimer(id)
-  }
-  for (const entry of entries) schedule(entry)
-}
-
-watch(() => notifications.notifications.slice(), syncTimers, { immediate: true })
 
 function runAction(entry: NotificationEntry): void {
   if (!entry.action) return
@@ -56,10 +25,6 @@ function runAction(entry: NotificationEntry): void {
     notifications.dismiss(entry.id)
   }
 }
-
-onBeforeUnmount(() => {
-  for (const id of timers.keys()) clearTimer(id)
-})
 </script>
 
 <template>

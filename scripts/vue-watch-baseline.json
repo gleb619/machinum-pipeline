@@ -5,14 +5,6 @@
       "calls": 1,
       "imports": 1
     },
-    "packages/components/src/components/NotificationHost.vue": {
-      "calls": 1,
-      "imports": 1
-    },
-    "packages/components/src/components/ToastRow.vue": {
-      "calls": 1,
-      "imports": 1
-    },
     "packages/components/src/panes/EditorPane.vue": {
       "calls": 1,
       "imports": 1
@@ -21,23 +13,11 @@
       "calls": 2,
       "imports": 1
     },
-    "packages/components/src/panes/GraphPane.vue": {
-      "calls": 3,
-      "imports": 1
-    },
     "packages/components/src/panes/PipelineCodeEditor.vue": {
       "calls": 3,
       "imports": 1
     },
-    "packages/components/src/shell/TabStrip.vue": {
-      "calls": 1,
-      "imports": 1
-    },
     "packages/components/src/views/FileView.vue": {
-      "calls": 1,
-      "imports": 1
-    },
-    "packages/components/src/views/RunDetailView.vue": {
       "calls": 1,
       "imports": 1
     }

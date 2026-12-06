@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import type { RunStepRef } from '../graph/run-overlay'
 import type { RunNodeState } from '../lib/run-detail'
 import GraphPane from '../panes/GraphPane.vue'
+import type { GraphPaneHandle, GraphRunOverlay, RunFlowPaneHandle } from '../panes/types'
 
 /**
  * Flow half of the run detail view (Info / Split / Flow).
@@ -31,12 +33,20 @@ const emit = defineEmits<{
   /** The details panel's Details button: opens the run's per-step inspector. */
   'open-details': [payload: { nodeId: string; stepId: string; pipelineName?: string }]
 }>()
+
+const graphRef = ref<GraphPaneHandle | null>(null)
+
+defineExpose<RunFlowPaneHandle>({
+  setRunOverlay: (overlay: GraphRunOverlay) => graphRef.value?.setRunOverlay(overlay),
+  scrollToStep: (stepId: string) => graphRef.value?.scrollToStep(stepId),
+})
 </script>
 
 <template>
   <div data-testid="run-flow-pane" class="flex h-full min-h-0 w-full flex-col">
     <GraphPane
       v-if="pipelineFile"
+      ref="graphRef"
       :declared="pipelineFile"
       :initial-pipeline="pipelineId ?? null"
       :locked-pipeline="pipelineId ?? null"

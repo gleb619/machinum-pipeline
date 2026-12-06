@@ -32,6 +32,8 @@ if (boot.view === 'graph') {
   const GraphRoot = {
     render: () =>
       h(GraphPane, {
+        // Mounting is loading (S8, T471): another pipeline remounts the pane, which loads on mount.
+        key: declared.value ?? '',
         ref: (value: unknown) => {
           pane.value = value as GraphPaneHandle | null
         },
