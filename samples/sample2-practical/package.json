@@ -9,6 +9,7 @@
     "runner:translation": "NODE_OPTIONS='--import tsx' mt run ./pipelines/04-translation.ts",
     "runner:stats": "NODE_OPTIONS='--import tsx' mt run ./pipelines/01-normalization.ts --pipeline stats",
     "runner:split": "NODE_OPTIONS='--import tsx' mt run ./pipelines/01-normalization.ts --pipeline split",
+    "runner:quality-signals": "NODE_OPTIONS='--import tsx' mt run ./pipelines/01-normalization.ts --pipeline quality",
     "runner:filter-cleanup": "NODE_OPTIONS='--import tsx' mt run ./pipelines/01-normalization.ts --pipeline cleanup",
     "runner:filter-series": "NODE_OPTIONS='--import tsx' mt run ./pipelines/01-normalization.ts --pipeline seriesFilter",
     "runner:quality": "NODE_OPTIONS='--import tsx' mt run ./pipelines/03-preparation.ts --pipeline quality",

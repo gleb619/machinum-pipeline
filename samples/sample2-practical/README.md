@@ -34,6 +34,9 @@ default process.
 | Translation | `pipelines/04-translation.ts` | `translateChunks` → `translateTitles` → `assemble` |
 | Filtering (example) | `pipelines/01-normalization.ts` | `cleanup` → `seriesFilter` (extra exports, not in the default process) |
 
+`pnpm run book` names the phase 01 `quality` pipeline `quality-signals`: it writes the signals the
+phase 03 `quality` gate appends to, so it runs after `split` and before `summary`.
+
 | Stage export | Job |
 |---|---|
 | `01-normalization.ts#stats` | measure every chapter (junk filters inline in the stream) → `chapters/schema/stats.json` |
@@ -176,6 +179,7 @@ pnpm run runner:normalization
 pnpm run runner:preparation
 pnpm run runner:translation
 pnpm run runner:stats             # size artefact the split/filter stages read
+pnpm run runner:quality-signals   # phase 01 quality frontmatter (run-book stage `quality-signals`)
 pnpm run runner:filter-cleanup    # filter:// demo: drop junk chapters
 pnpm run runner:filter-series     # filter://series-filter → split
 pnpm run runner:summary   # or one stage

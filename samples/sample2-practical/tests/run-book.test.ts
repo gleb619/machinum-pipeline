@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  BOOK_STAGES,
   type TimingsRecord,
   parseArgs,
   runBook,
@@ -43,7 +42,29 @@ describe('parseArgs', () => {
 
 describe('selectStages', () => {
   it('defaults to the full canonical chain', () => {
-    expect(selectStages()).toEqual([...BOOK_STAGES])
+    expect(selectStages()).toEqual([
+      'stats',
+      'split',
+      'quality-signals',
+      'summary',
+      'ner',
+      'vocabulary',
+      'glossary',
+      'glossary-index',
+      'quality',
+      'preprocess',
+      'fixate-chunks',
+      'chapters',
+      'titles',
+      'assemble',
+    ])
+  })
+
+  it('runs the quality signals before the preparation quality gate', () => {
+    expect(selectStages({ stages: 'quality,quality-signals' })).toEqual([
+      'quality-signals',
+      'quality',
+    ])
   })
 
   it('keeps canonical order for --stages', () => {

@@ -25,6 +25,7 @@ import { backupRun } from './backup-run.js'
 export const BOOK_STAGES = [
   'stats',
   'split',
+  'quality-signals',
   'summary',
   'ner',
   'vocabulary',

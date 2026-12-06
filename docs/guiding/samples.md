@@ -247,8 +247,9 @@ stays a plain `rm -rf`.
 
 `pnpm run book` runs the whole chain, records wall time per stage in `runs/<label>/timings.json`
 after every stage (so a crash keeps the measurements) and freezes the artefacts with
-`runs/<label>/meta.json` (config, counts, timings). `pnpm run compare` then builds a read-only
-markdown report from two frozen runs.
+`runs/<label>/meta.json` (config, counts, timings). The phase 01 `quality` pipeline runs as the
+`quality-signals` stage, before phase 03's `quality` gate. `pnpm run compare` then builds a
+read-only markdown report from two frozen runs.
 
 ```bash
 pnpm run book -- --label A
