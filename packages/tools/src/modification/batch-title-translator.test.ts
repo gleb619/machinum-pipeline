@@ -1,7 +1,7 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type ToolContext, createExchange, itemOf } from '@mt/core'
+import { type ToolContext, createExchange, itemOf, variable } from '@mt/core'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { SchemaDocLlmCall } from '../normalization/schema/llm.js'
 import { createBatchTitleTranslator } from './batch-title-translator.js'
@@ -369,6 +369,105 @@ describe('createBatchTitleTranslator', () => {
         configCtx({ 'translate.title.maxTokens': 'zero' }),
       ),
     ).rejects.toThrow(/Invalid settings\.translate\.title\.maxTokens/)
+  })
+
+  describe('proper-noun title below the Cyrillic floor (T550)', () => {
+    const batch = [
+      { text: '# Chapter 1: The Road', targetLang: 'ru' },
+      { text: '# Chapter 5: Kestrel Point', targetLang: 'ru' },
+    ]
+    const chapters = ['# Chapter 1: The Road\n\nBody.', '# Chapter 5: Kestrel Point\n\nBody.']
+
+    function titledDir(glossary?: unknown, ruChapter5?: string): string {
+      const dir = titlesDir()
+      if (glossary !== undefined) {
+        writeFileSync(join(dir, 'glossary.json'), JSON.stringify(glossary))
+      }
+      if (ruChapter5 !== undefined) {
+        mkdirSync(join(dir, 'ru'), { recursive: true })
+        writeFileSync(join(dir, 'ru', 'chapter5.md'), ruChapter5)
+      }
+      return dir
+    }
+
+    function batchExchange() {
+      return createExchange(batch[0] as TitleInput, {
+        items: batch,
+        variables: [variable('chapters', chapters)],
+      })
+    }
+
+    it('keeps a passing ru-doc title instead of pasting the Latin proper noun', async () => {
+      const dir = titledDir(undefined, '# Глава 5: Кестрел-Пойнт\n\nТело.')
+      const captures: LogCapture = { infos: [], warns: [] }
+      const tool = createBatchTitleTranslator({
+        chaptersDir: dir,
+        reuseTitles: false,
+        call: stubCall(xmlReply([1, 2], ['Глава 1: Дорога', 'Глава 5: Kestrel Point'])),
+      })
+      const out = await tool.invoke(batchExchange(), captureCtx(captures))
+      expect(itemOf(out)).toEqual([
+        { text: '# Глава 1: Дорога' },
+        { text: '# Глава 5: Кестрел-Пойнт' },
+      ])
+      expect(captures.warns.join('\n')).toContain('title 2 kept from ru doc')
+    })
+
+    it('applies a pinned glossary render when no ru doc exists', async () => {
+      const dir = titledDir({
+        terms: [
+          {
+            id: 'kestrel-point',
+            term: 'Kestrel Point',
+            type: 'place',
+            count: 3,
+            firstChapter: 5,
+            ru: 'Кестрел-Пойнт',
+            aliases: [],
+          },
+        ],
+      })
+      const captures: LogCapture = { infos: [], warns: [] }
+      const tool = createBatchTitleTranslator({
+        chaptersDir: dir,
+        reuseTitles: false,
+        call: stubCall(xmlReply([1, 2], ['Глава 1: Дорога', 'Глава 5: Kestrel Point'])),
+      })
+      const out = await tool.invoke(batchExchange(), captureCtx(captures))
+      expect(itemOf(out)).toEqual([
+        { text: '# Глава 1: Дорога' },
+        { text: '# Глава 5: Кестрел-Пойнт' },
+      ])
+      expect(captures.warns.join('\n')).toContain('title 2 glossary transliteration applied')
+    })
+
+    it('keeps the batch line with a warning when nothing pins the proper noun', async () => {
+      const dir = titledDir()
+      const captures: LogCapture = { infos: [], warns: [] }
+      const tool = createBatchTitleTranslator({
+        chaptersDir: dir,
+        reuseTitles: false,
+        call: stubCall(xmlReply([1, 2], ['Глава 1: Дорога', 'Глава 5: Kestrel Point'])),
+      })
+      const out = await tool.invoke(batchExchange(), captureCtx(captures))
+      expect(itemOf(out)).toEqual([
+        { text: '# Глава 1: Дорога' },
+        { text: '# Глава 5: Kestrel Point' },
+      ])
+      expect(captures.warns.join('\n')).toContain('title 2 accepted below the Cyrillic floor')
+    })
+
+    it('still fails the batch on a non-ratio hard error', async () => {
+      const dir = titledDir()
+      const tool = createBatchTitleTranslator({
+        chaptersDir: dir,
+        reuseTitles: false,
+        call: stubCall(xmlReply([1], ['Глава 5: <term>Kestrel Point</term>'])),
+      })
+      await expect(
+        tool.invoke(createExchange({ text: '# Chapter 5: Kestrel Point', targetLang: 'ru' }), ctx),
+      ).rejects.toMatchObject({ name: 'LineParityError', retryable: true })
+    })
   })
 
   it('translates everything when reuseTitles is false', async () => {

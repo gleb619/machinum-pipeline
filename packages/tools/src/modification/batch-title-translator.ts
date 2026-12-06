@@ -1,17 +1,35 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { annotate, category, defineTool, itemArg, itemOf, tool, withItem } from '@mt/core'
-import type { ToolContext } from '@mt/core'
+import {
+  annotate,
+  category,
+  defineTool,
+  getVariable,
+  itemArg,
+  itemOf,
+  tool,
+  withItem,
+} from '@mt/core'
+import type { Exchange, ToolContext } from '@mt/core'
 import { TITLE_ENV_KEY, TITLE_SETTINGS_KEY } from '../constants.js'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { readCtx } from '../core/llm-config.js'
 import { LlmError } from '../core/llm-errors.js'
 import { resolveProcessLlm } from '../core/llm-install.js'
+import { chapterNumberOf } from '../normalization/glossary-extractor.js'
 import type { SchemaDocLlmCall } from '../normalization/schema/llm.js'
+import { compileTermMatcher } from '../normalization/term-tagger.js'
+import type { Glossary } from '../normalization/term-tagger.js'
 import { buildTranslationPrompt } from '../normalization/translation-prompt.js'
 import { parseTranslationReply } from '../normalization/translation-reply.js'
 import { TITLE_RULES, loadGlossaryOrEmpty } from '../normalization/translation-stage.js'
-import { LineParityError, lintLineParity } from '../verification/line-parity-linter.js'
+import {
+  LineParityError,
+  type LineParityReport,
+  lintLineParity,
+} from '../verification/line-parity-linter.js'
+import { readChapterDoc } from './chapter-doc.js'
 
 export interface BatchTitleTranslatorOptions extends ChaptersDirOptions {
   /**
@@ -116,6 +134,95 @@ interface TitleInput {
   sourceLang?: string
 }
 
+/** A title failed only the Cyrillic floor: proper nouns kept in Latin are not a broken batch. */
+function isCyrillicFloorOnly(report: LineParityReport): boolean {
+  return report.issues
+    .filter((issue) => issue.severity === 'error')
+    .every((issue) => issue.code === 'low-cyrillic')
+}
+
+/**
+ * Chapter number for every title of the batch, read from the `chapters` variable
+ * (`chaptersToTitleInputs` stashes the EN markdown of exactly this batch). Absent variable means
+ * the tool was called outside that chain: then no ru doc can be matched safely.
+ */
+function chapterNumbersOf(env: Exchange<TitleInput>, count: number): number[] | undefined {
+  const chapters = getVariable<string[]>(env, 'chapters')
+  // Exact length: a stale whole-book variable must not shift the batch onto other chapters' docs.
+  if (!Array.isArray(chapters) || chapters.length !== count) return undefined
+  return Array.from({ length: count }, (_, index) =>
+    chapterNumberOf(chapters[index] ?? '', index + 1),
+  )
+}
+
+/** RU title already pasted into `chapters/ru/chapter<N>.md` (frontmatter title, else H1). */
+async function pastedTitleOf(chaptersDir: string, chapterNum: number): Promise<string | undefined> {
+  const path = join(chaptersDir, 'ru', `chapter${chapterNum}.md`)
+  if (!existsSync(path)) return undefined
+  const doc = readChapterDoc(await readFile(path, 'utf-8'))
+  const metaTitle = doc.meta?.title
+  const title =
+    typeof metaTitle === 'string' && metaTitle.trim() !== ''
+      ? metaTitle.trim()
+      : doc.chapter.title.trim()
+  return title === '' ? undefined : title
+}
+
+interface TitleFallback {
+  titleEn: string
+  line: string
+  chaptersDir: string
+  chapterNum?: number
+  glossary: Glossary
+  report: LineParityReport
+}
+
+/**
+ * Per-title recovery for a translation that failed only the Cyrillic floor (T550): keep the RU
+ * title already pasted into the chapter doc, else apply the editor-pinned glossary renders, else
+ * keep the batch line. The batch never fails the whole book for one proper-noun title.
+ */
+async function fallbackTitle(
+  input: TitleFallback,
+  index: number,
+  ctx: ToolContext,
+): Promise<string> {
+  const { titleEn, line, chaptersDir, chapterNum, glossary, report } = input
+  const where = `title ${index + 1}`
+  if (chapterNum !== undefined) {
+    const pasted = await pastedTitleOf(chaptersDir, chapterNum)
+    if (pasted !== undefined && lintLineParity(titleEn, pasted, { cyrillicSeverity: 'error' }).ok) {
+      ctx.run.logger.warn(
+        `[titles] ${where} kept from ru doc: batch Cyrillic ${report.cyrillicRatio} below floor`,
+      )
+      return pasted
+    }
+  }
+  const pinned = applyGlossaryRus(line, glossary)
+  if (pinned !== line && lintLineParity(titleEn, pinned, { cyrillicSeverity: 'error' }).ok) {
+    ctx.run.logger.warn(
+      `[titles] ${where} glossary transliteration applied: batch Cyrillic ${report.cyrillicRatio} below floor`,
+    )
+    return pinned
+  }
+  ctx.run.logger.warn(
+    `[titles] ${where} accepted below the Cyrillic floor (${report.cyrillicRatio}): no ru doc or glossary render`,
+  )
+  return line
+}
+
+/** Replaces every glossary term that carries an editor-pinned RU render (longest surface wins). */
+function applyGlossaryRus(line: string, glossary: Glossary): string {
+  const ruOf = new Map<string, string>()
+  for (const term of glossary.terms) {
+    const ru = typeof term.ru === 'string' ? term.ru.trim() : ''
+    if (ru !== '') ruOf.set(term.id, ru)
+  }
+  const { regex, idOf } = compileTermMatcher(glossary)
+  if (ruOf.size === 0 || regex === null) return line
+  return line.replace(regex, (match) => ruOf.get(idOf.get(match) ?? '') ?? match)
+}
+
 /**
  * Translates the whole title batch of a `batch://?size=5` subflow in ONE `xml` request instead
  * of one request per chapter (~21 title calls per book otherwise). The prompt keeps the title
@@ -143,6 +250,7 @@ export function createBatchTitleTranslator(options: BatchTitleTranslatorOptions)
         // `chaptersToTitleInputs` emits the whole `# heading` line; the translator sees the title
         // without the markdown marker (same as `titleExtract` does for the per-title tool).
         const titles = inputs.map((input) => input.text.replace(/^#\s+/, '').trim())
+        const chapterNumbers = chapterNumbersOf(env, titles.length)
         const titlesFile = join(chaptersDir, options.titlesFile ?? 'titles.json')
         const reused =
           options.reuseTitles === false
@@ -197,12 +305,32 @@ export function createBatchTitleTranslator(options: BatchTitleTranslatorOptions)
               { retryable: true },
             )
           }
-          missing.forEach(({ index, title }, i) => {
-            const line = lines[i] ?? ''
+          for (const [i, { index, title }] of missing.entries()) {
+            const line = (lines[i] ?? '').trim()
             const verdict = lintLineParity(title, line, { cyrillicSeverity: 'error' })
-            if (!verdict.ok) throw new LineParityError(verdict, `title ${index + 1}`)
-            ru[index] = line
-          })
+            if (verdict.ok) {
+              ru[index] = line
+              continue
+            }
+            // A proper noun that stays Latin only lowers the share of Cyrillic letters; the
+            // batch keeps that title instead of failing every chapter in it (T550). Any other
+            // hard error is still a retryable batch failure.
+            if (line === '' || !isCyrillicFloorOnly(verdict)) {
+              throw new LineParityError(verdict, `title ${index + 1}`)
+            }
+            ru[index] = await fallbackTitle(
+              {
+                titleEn: title,
+                line,
+                chaptersDir,
+                chapterNum: chapterNumbers?.[index],
+                glossary,
+                report: verdict,
+              },
+              index,
+              ctx,
+            )
+          }
         }
         const reusedCount = titles.length - missing.length
         if (reusedCount > 0) {
