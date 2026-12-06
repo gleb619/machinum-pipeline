@@ -33,6 +33,10 @@ Estimated: 30m
 
 ## Done when
 
+- Notification, GraphPane and RunDetailView watchers are gone; their state is owned by
+  `lib/notifications.ts`, an imperative overlay API, and `onMounted` respectively.
+- TabStrip scrolls from `onUpdated`; the Monaco and async editor sites carry a
+  `// vue-watch-allow:` pragma.
 - The affected component/view tests are green; baseline counts for these files are lower and only
   allowlisted pragma sites remain.
 <!-- provenance: row=a66e0af6c25b -->
