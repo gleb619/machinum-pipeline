@@ -197,7 +197,7 @@ describe('pipe08 translate (mock LLM, glossary + summary)', () => {
     await clean(PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
     runTranslate({ MT_ONLY_CHAPTERS: '1', MT_MOCK_FLAKY: '1' })
     expect((await readdir(RU_DIR)).filter((file) => file.endsWith('.md'))).toEqual(['chapter1.md'])
-    expect(await prompts()).toHaveLength(5)
+    expect(await prompts()).toHaveLength(6)
   }, 30_000)
 })
 
