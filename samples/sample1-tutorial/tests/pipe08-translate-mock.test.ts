@@ -194,7 +194,7 @@ describe('pipe08 translate (mock LLM, glossary + summary)', () => {
 
   it('MT_ONLY_CHAPTERS limits the run and a bad reply is retried', async () => {
     await cleanRu()
-    await clean(PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
+    await clean(join(CHAPTERS, 'titles.json'), PROMPT_LOG, join(SAMPLE_DIR, '.mt'))
     runTranslate({ MT_ONLY_CHAPTERS: '1', MT_MOCK_FLAKY: '1' })
     expect((await readdir(RU_DIR)).filter((file) => file.endsWith('.md'))).toEqual(['chapter1.md'])
     const recorded = await prompts()
