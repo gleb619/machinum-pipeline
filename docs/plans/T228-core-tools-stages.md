@@ -27,6 +27,7 @@ plain functions.
 ## Time
 
 Planned: 5h
+Estimated: 1h15m
 
 ## Done when
 
