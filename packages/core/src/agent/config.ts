@@ -1,6 +1,6 @@
 import { PROVIDER_DEFAULT_BASE_URL, PROVIDER_DEFAULT_MODEL } from '../constants.js'
 import type { VaultEntry } from '../types/vault.js'
-import { loadVault } from '../vault.js'
+import { assertVaultEntryResolvable, loadVault } from '../vault.js'
 import type { AgentConfigOptions, PiAgentModel, ResolvedAgentConfig } from './types.js'
 
 /** Default vault entry name; `MT_AGENT_VAULT` overrides it. */
@@ -70,6 +70,11 @@ export async function resolveAgentConfig(
   const entry = Object.hasOwn(vault.entries, vaultName) ? vault.entries[vaultName] : undefined
   if (!entry) {
     throw new AgentConfigError(missingEntryMessage(vaultName, Object.keys(vault.entries)))
+  }
+  try {
+    assertVaultEntryResolvable(vault, vaultName)
+  } catch (error) {
+    throw new AgentConfigError(error instanceof Error ? error.message : String(error))
   }
 
   const modelId =

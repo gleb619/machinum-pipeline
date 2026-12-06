@@ -33,8 +33,9 @@
 - **Memory and process scope.** Resolved secrets live in process memory for the run (`GlobalContext.vault`);
   anyone who can read the process or its environment (`MT_SECRETS_PASSWORD`, `/proc`) can read them. Prefer
   `MT_SECRETS_PASSWORD_FILE` with 0600 over an inline env var.
-- **No plaintext fallback, no migration.** Plaintext `apiKey`/`apiKeys[]` are rejected at load and write;
-  put keys in a backend with `mt vault add --api-key` or the `secrets-*` / `keepass-*` / `vlt` commands.
+- **No plaintext fallback, no migration.** A plaintext `apiKey`/`apiKeys[]` entry is kept at load with one
+  warning; using it fails, and writes reject it. Put keys in a backend with `mt vault add --api-key` or the
+  `secrets-*` / `keepass-*` / `vlt` commands.
 - **Backends differ.** `vlt:` and `keepass:` delegate protection to those tools; their strength is theirs,
   not this store's.
 

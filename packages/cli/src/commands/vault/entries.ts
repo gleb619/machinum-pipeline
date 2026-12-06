@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import {
   addEntry,
   annotate,
+  assertNoPlaintextEntries,
   defaultSecretStorePath,
   emptyVault,
   getSecret,
@@ -28,6 +29,7 @@ import { secretsEnv } from './secrets.js'
 
 export async function listCommand(): Promise<void> {
   const vault = await loadVault(process.cwd(), process.env, { resolveRefs: false })
+  assertNoPlaintextEntries(vault)
   const names = Object.keys(vault.entries).sort()
   if (names.length === 0) {
     console.log('Vault is empty. Add an entry with: mt vault add <name> --provider <provider>')
@@ -58,6 +60,7 @@ annotate(listCommand, useCase('UC073'))
 export async function showCommand(options: VaultOptions, name: string): Promise<void> {
   if (!name) fail('Usage: mt vault show <name>')
   const vault = await loadVault(process.cwd(), process.env, { resolveRefs: false })
+  assertNoPlaintextEntries(vault)
   const entry = vault.entries[name]
   if (!entry) fail(unknownEntryMessage(name, vault))
   const shown = options.reveal

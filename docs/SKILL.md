@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (secrets/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.59.0 | 2026-12-04 -->
+<!-- skill-version: 1.59.1 | 2026-12-06 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters, translation-reply), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 
@@ -573,7 +573,8 @@ Hard rules:
 
 1. NEVER put API keys in `mt.json`, pipelines, vault files, `.env` committed to git, logs or chat.
 2. A vault `apiKey` / `apiKeys[]` is a reference only: `secrets:<name>`, `vlt:<name>` or
-   `keepass:<title|uuid>`. Plaintext is rejected at load/save with an error naming the entry.
+   `keepass:<title|uuid>`. Load keeps a plaintext entry and warns once; using it fails, and
+   save rejects it. Every error names the entry.
 3. Never pass passwords or secret values as CLI argument values where a file/stdin/prompt exists.
    Do not print `--reveal` output into transcripts.
 4. Never commit `.mt/`, `vault.json`, `*.vault.json`, `*.kdbx`, `*.secrets.json`, `*.key`. `mt init` and
@@ -805,7 +806,7 @@ const off = subscribeEvent('chapterReady', (event) => log.info('got', event))
 | `filters.<name>.use: unknown filter '…'` | mt.json `builtin` binding naming something that is not a builtin or registered filter | the entry point must import the builtin set (`mt` CLI/umbrella do); check the name via `pnpm filters` / `mt tools`, or register a custom filter in code or via a `kind: "module"` entry |
 | `pipelineId mismatch` on resume | pipeline `id` changed | restore the id, or start a new run |
 | resume says no pipeline file | run predates recorded `pipelineFile` | `mt resume <id> <pipeline.ts>` |
-| `apiKey ... plaintext` rejected | raw key in vault | `mt vault add --api-key` (moves it to `secrets:`) or use a ref |
+| `apiKey ... plaintext` rejected on use | raw key in vault | `mt vault add --api-key` (moves it to `secrets:`) or use a ref; load only warns |
 | `has unresolved secret ref "vlt:…" / "keepass:…"` on use | the process never imported `@mt/plugins`, or `MT_VLT`/`MT_KEEPASS=false` disabled the backend | in a bare `@mt/core` library process add `import '@mt/plugins'` (or `mt/plugins`); the `mt` CLI/serve/mcp/binary register it already |
 | warning about built-in default password | no master key | `mt vault master-key generate --rekey` |
 | cannot decrypt a stored secret | wrong/lost master key or removed `kid` | restore `master.key` / `MT_SECRETS_PASSWORD`; check `mt vault secrets-status` |

@@ -3,6 +3,7 @@ import { getRouterConfig } from './router-config.js'
 import type { UpstreamSpec } from './upstream-spec.js'
 import {
   type VaultEntry,
+  plaintextFieldsOf,
   readVaultEntries,
   readVaultEntriesAsync,
   vaultHasKeepassRefs,
@@ -37,12 +38,21 @@ function entryKeys(entry: VaultEntry): string[] {
     .filter(Boolean)
 }
 
+function plaintextSkipMessage(name: string, fields: string[]): string {
+  return `vault entry "${name}" skipped: plaintext ${fields.join(', ')} is not allowed (value not shown). Use a "secrets:<name>" (or "vlt:<name>" / "keepass:<title>") ref`
+}
+
 export function mapVaultEntries(
   entries: Record<string, VaultEntry>,
   warn: (msg: string) => void = () => {},
 ): VaultUpstreams {
   const result: VaultUpstreams = { openRouterKeys: [], specs: [], names: [] }
   for (const [name, entry] of Object.entries(entries)) {
+    const plaintext = plaintextFieldsOf(entry)
+    if (plaintext.length > 0) {
+      warn(plaintextSkipMessage(name, plaintext))
+      continue
+    }
     const keys = entryKeys(entry)
     switch (entry.provider) {
       case 'openrouter':

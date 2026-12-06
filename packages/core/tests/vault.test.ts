@@ -225,22 +225,66 @@ describe('vault', () => {
   })
 
   describe('plaintext keys', () => {
-    it('rejects plaintext apiKey at load, naming the entry but never the value', async () => {
+    const writeMixed = async (): Promise<void> => {
       const p = join(dir, 'proj', '.mt', 'vault.json')
-      await write(p, { leaky: { provider: 'openai', apiKey: SECRET } })
-      const err = (await loadVault(join(dir, 'proj'), env).catch((e: Error) => e)) as Error
-      expect(err.message).toContain('entry "leaky"')
-      expect(err.message).toContain('plaintext apiKey')
-      expect(err.message).toContain('secrets:<name>')
-      expect(err.message).not.toContain('SUPERSECRET')
+      await write(p, {
+        good: { provider: 'ollama', baseUrl: 'http://good' },
+        leaky: { provider: 'openai', apiKey: SECRET },
+      })
+    }
+
+    it('keeps a plaintext entry at load and throws only when it is resolved', async () => {
+      await writeMixed()
+      const reported: string[] = []
+      const v = await loadVault(join(dir, 'proj'), env, {
+        onResolveError: (name) => reported.push(name),
+      })
+      expect(reported).toEqual(['leaky'])
+      expect(v.entries.good?.baseUrl).toBe('http://good')
+      // The raw value is kept so the entry fails loudly only when a run uses it.
+      expect(v.entries.leaky?.apiKey).toBe(SECRET)
+
+      expect(resolveVaultRef(v, 'vault://good').name).toBe('good')
+      const err = (() => {
+        try {
+          resolveVaultRef(v, 'vault://leaky')
+        } catch (e) {
+          return e as Error
+        }
+        return undefined
+      })()
+      expect(err?.message).toContain('entry "leaky"')
+      expect(err?.message).toContain('plaintext apiKey')
+      expect(err?.message).toContain('secrets:<name>')
+      expect(err?.message).not.toContain('SUPERSECRET')
     })
 
-    it('rejects a plaintext member of apiKeys[]', async () => {
+    it('warns once at load when no resolve-error callback is given', async () => {
+      await writeMixed()
+      const written: string[] = []
+      const spy = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+        written.push(String(chunk))
+        return true
+      })
+
+      try {
+        const v = await loadVault(join(dir, 'proj'), env)
+        expect(v.entries.good?.baseUrl).toBe('http://good')
+        const warnings = written.filter((line) => line.includes('[WARN]'))
+        expect(warnings).toHaveLength(1)
+        expect(warnings[0]).toContain('leaky')
+        expect(warnings[0]).not.toContain('SUPERSECRET')
+      } finally {
+        spy.mockRestore()
+      }
+    })
+
+    it('keeps a plaintext member of apiKeys[] and rejects it on resolve', async () => {
       const p = join(dir, 'proj', '.mt', 'vault.json')
       await write(p, { pool: { provider: 'openai', apiKeys: ['secrets:ok', SECRET] } })
-      const err = (await loadVault(join(dir, 'proj'), env).catch((e: Error) => e)) as Error
-      expect(err.message).toContain('apiKeys[1]')
-      expect(err.message).not.toContain('SUPERSECRET')
+      const v = await loadVault(join(dir, 'proj'), env, { onResolveError: () => {} })
+      expect(() => resolveVaultRef(v, 'vault://pool')).toThrow(/apiKeys\[1\]/)
+      expect(() => resolveVaultRef(v, 'vault://pool')).not.toThrow(SECRET)
     })
 
     it('treats vlt:/keepass:/secrets: values as refs', () => {

@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import { atomicWriteFile } from './atomic.js'
 import { SECRET_REF_PREFIXES } from './constants.js'
 import { readJsonOrThrow } from './json-file.js'
+import { formatLogLine } from './logging.js'
 import { SecretStoreMissingError, isStoreRef, resolveSecretValue } from './secrets.js'
 import type { LoadVaultOptions, ResolvedVaultRef, Vault, VaultEntry, VaultRef } from './types.js'
 
@@ -15,8 +16,10 @@ import type { LoadVaultOptions, ResolvedVaultRef, Vault, VaultEntry, VaultRef } 
  *
  * `apiKey` / `apiKeys[]` values must be secret references, never plaintext:
  * `vlt:<name>` (vlt CLI), `keepass:<title|uuid>` (KeePass database) or `secrets:<name>`
- * (encrypted secrets store, the default backend). Plaintext values are rejected at load
- * and at save. Refs are resolved in memory at load time; the file on disk keeps the refs.
+ * (encrypted secrets store, the default backend). A plaintext entry is kept at load and
+ * reported once, so a stale entry cannot block a run that never uses it; resolving that
+ * entry throws, and save rejects it. Refs are resolved in memory at load time; the file
+ * on disk keeps the refs.
  *
  * Ref resolution: `secrets:` is built in (see `secrets.ts`). `vlt:` / `keepass:` are
  * resolved through {@link registerSecretResolver} — provided by `@mt/plugins`, which
@@ -124,6 +127,44 @@ function plaintextMessage(name: string, fields: string[]): string {
   return `entry "${name}": plaintext ${fields.join(', ')} is not allowed (value not shown). Store the key in the secrets store and reference it as "secrets:<name>" (or "vlt:<name>" / "keepass:<title>"), e.g. via \`mt vault add ${name} --api-key <key>\`.`
 }
 
+/** Plaintext fields per loaded vault, by entry name; lost on copies (a copy is edited, not resolved). */
+const plaintextFieldsByVault = new WeakMap<Vault, Map<string, string[]>>()
+
+function recordPlaintextEntry(vault: Vault, name: string, fields: string[]): void {
+  let recorded = plaintextFieldsByVault.get(vault)
+  if (recorded === undefined) {
+    recorded = new Map()
+    plaintextFieldsByVault.set(vault, recorded)
+  }
+  recorded.set(name, fields)
+}
+
+function warnUnresolvedEntry(name: string, error: Error): void {
+  const line = formatLogLine('warn', `Vault entry ${name} is not resolved: ${error.message}`)
+  process.stderr.write(`${line}\n`)
+}
+
+/**
+ * Throw when a loaded entry held plaintext keys. Resolved values look plaintext too, so the
+ * load-time record is authoritative: this names the entry and the fix, never the value.
+ */
+export function assertVaultEntryResolvable(vault: Vault, name: string): void {
+  const fields = plaintextFieldsByVault.get(vault)?.get(name) ?? []
+  if (fields.length === 0) return
+  const searched = vaultSearchedPaths(vault)
+  throw new Error(
+    `${plaintextMessage(name, fields)}${searched.length ? ` Searched: ${searched.join(', ')}.` : ''}`,
+  )
+}
+
+/** Throw for the first plaintext entry of a raw (unresolved) vault, e.g. `mt vault list`. */
+export function assertNoPlaintextEntries(vault: Vault): void {
+  for (const [name, entry] of Object.entries(vault.entries)) {
+    const fields = findPlaintextKeys(entry)
+    if (fields.length > 0) throw new Error(plaintextMessage(name, fields))
+  }
+}
+
 /** Paths `loadVault` searched, kept beside the vault (not serialized, lost on copies). */
 const searchedVaultPaths = new WeakMap<Vault, string[]>()
 
@@ -164,6 +205,10 @@ export async function loadVault(
  * Strict by default: the first failing entry throws. With `onResolveError`, a failure is
  * reported to the callback and that entry keeps its raw `apiKey`/`apiKeys` refs, so an
  * unused broken entry cannot block every run.
+ *
+ * A plaintext entry is never resolved and never blocks the load: it is recorded, reported
+ * once through `onResolveError` (or one WARN without a callback), and fails only when a
+ * caller resolves it.
  */
 async function resolveSecretRefs(
   vault: Vault,
@@ -173,6 +218,18 @@ async function resolveSecretRefs(
 ): Promise<void> {
   const selected = only === undefined ? undefined : new Set(only)
   for (const [name, entry] of Object.entries(vault.entries)) {
+    const plaintext = findPlaintextKeys(entry)
+    if (plaintext.length > 0) {
+      // Record every plaintext entry so any later resolve fails; report only the selected
+      // ones, so `only` callers stay quiet about an unrelated stale entry.
+      recordPlaintextEntry(vault, name, plaintext)
+      if (selected === undefined || selected.has(name)) {
+        const error = new Error(plaintextMessage(name, plaintext))
+        if (onResolveError !== undefined) onResolveError(name, error)
+        else warnUnresolvedEntry(name, error)
+      }
+      continue
+    }
     if (selected !== undefined && !selected.has(name)) continue
     try {
       // Resolve into locals first: a partial failure leaves both fields untouched.
@@ -225,10 +282,7 @@ function validateVault(data: unknown, path: string): Vault {
   if (!isRecord(data.entries)) throw new Error(`Invalid vault ${path}: "entries" must be an object`)
   const entries: Record<string, VaultEntry> = {}
   for (const [name, value] of Object.entries(data.entries)) {
-    const entry = validateEntry(name, value, path)
-    const plain = findPlaintextKeys(entry)
-    if (plain.length > 0) throw new Error(`Invalid vault ${path}: ${plaintextMessage(name, plain)}`)
-    entries[name] = entry
+    entries[name] = validateEntry(name, value, path)
   }
   return { version: 1, entries }
 }
@@ -372,6 +426,8 @@ export function resolveVaultRef(vault: Vault, ref: string): ResolvedVaultRef {
       }.${searched.length ? ` Searched: ${searched.join(', ')}.` : ''}`,
     )
   }
+  // A plaintext entry is kept at load so it cannot block unrelated runs; using it must fail.
+  assertVaultEntryResolvable(vault, parsed.entry)
   // Lenient loading keeps a raw ref when its store was absent. Using such an entry must fail
   // loudly instead of sending the literal `secrets:...` string as an API key.
   const unresolved = [found.apiKey, ...(found.apiKeys ?? [])].filter(

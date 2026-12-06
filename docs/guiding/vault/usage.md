@@ -9,8 +9,8 @@ See [vault.example.json](../../vault.example.json) (fake values). `{ "version": 
 `apiKey`, `apiKeys[]`, `headers{}`, `models[]`, `defaultModel`, `notes`. Entry names contain no `/`.
 
 **No plaintext keys.** `apiKey` / `apiKeys[]` must be refs (`secrets:<name>`, `vlt:<name>`, `keepass:<title>`).
-A plaintext value is rejected at load, at `saveVault`/`addEntry` and by the router reader, with an error naming
-the entry (never the value).
+A run's load keeps a plaintext entry and reports one warning. Using that entry fails; `mt vault list/show`
+and `saveVault`/`addEntry` reject it. Every error names the entry and never the value.
 
 ## CLI (`mt vault`)
 

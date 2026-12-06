@@ -101,4 +101,14 @@ describe('resolveAgentConfig', () => {
     await expect(resolveAgentConfig({ cwd: dir, env })).rejects.toThrow(AgentConfigError)
     await expect(resolveAgentConfig({ cwd: dir, env })).rejects.toThrow(/mt vault secrets-add/)
   })
+
+  it('rejects the agent entry when its key is plaintext', async () => {
+    await writeVault({ agent: { ...OLLAMA, apiKey: 'sk-live-plaintext' } })
+    const err = (await resolveAgentConfig({ cwd: dir, env: { MT_VAULT: vaultPath } }).catch(
+      (error: Error) => error,
+    )) as Error
+    expect(err).toBeInstanceOf(AgentConfigError)
+    expect(err.message).toContain('plaintext apiKey')
+    expect(err.message).not.toContain('sk-live-plaintext')
+  })
 })

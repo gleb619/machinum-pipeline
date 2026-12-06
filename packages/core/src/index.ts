@@ -56,6 +56,8 @@ export type { ErrorPolicy, RetryStrategy } from './contexts.js'
 export type { VaultProvider } from './vault.js'
 export {
   addEntry,
+  assertNoPlaintextEntries,
+  assertVaultEntryResolvable,
   emptyVault,
   isValidEntryName,
   findPlaintextKeys,

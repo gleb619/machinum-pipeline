@@ -4,9 +4,9 @@
 
 ## Secret backends
 
-`apiKey` / `apiKeys[]` values must be secret references (plaintext is rejected). Resolution happens
-**in memory only** — the vault file keeps the original refs and `saveVault` never persists resolved
-values. The secrets store is the default backend; `mt init` generates its master key (see
+`apiKey` / `apiKeys[]` values must be secret references. Load keeps a plaintext entry with one warning;
+using that entry fails. Resolution happens **in memory only** — the vault file keeps the original refs and
+`saveVault` never persists resolved values. The secrets store is the default backend; `mt init` generates its master key (see
 [Master key](../installation/setup.md#master-key-every-new-installation)).
 
 | Ref | Backend | Code | Config |

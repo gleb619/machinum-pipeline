@@ -58,9 +58,24 @@ export function vaultSignature(paths: string[]): string {
     .join('|')}|kp:${keepassSignature()}|emb:${secretsSignature()}`
 }
 
-/** Key values must be secret refs; plaintext is rejected (same rule as core). */
+/** Key values must be secret refs; plaintext is rejected at map time (same rule as core). */
 function isSecretRef(value: string): boolean {
   return SECRET_REF_PREFIXES.some((prefix) => value.startsWith(prefix))
+}
+
+/** Plaintext fields found at parse time; the entry stays in the vault but never becomes usable. */
+// constants-allow: module-private marker key, not runtime configuration
+const PLAINTEXT_FIELDS: unique symbol = Symbol('mt.router.vault.plaintext')
+
+type MarkedEntry = VaultEntry & { [PLAINTEXT_FIELDS]?: string[] }
+
+/** Fields of a vault entry whose key was plaintext; empty for refs and resolved values. */
+export function plaintextFieldsOf(entry: VaultEntry): string[] {
+  return (entry as MarkedEntry)[PLAINTEXT_FIELDS] ?? []
+}
+
+function markPlaintext(entry: VaultEntry, fields: string[]): void {
+  Object.defineProperty(entry, PLAINTEXT_FIELDS, { value: fields, enumerable: false })
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -127,11 +142,7 @@ function parseEntry(name: string, value: unknown, path: string): VaultEntry {
   entry.apiKeys?.forEach((key, i) => {
     if (!isSecretRef(key)) plain.push(`apiKeys[${i}]`)
   })
-  if (plain.length > 0) {
-    fail(
-      `plaintext ${plain.join(', ')} is not allowed (value not shown). Use "secrets:<name>" (or "vlt:<name>" / "keepass:<title>") refs`,
-    )
-  }
+  if (plain.length > 0) markPlaintext(entry, plain)
   const models = list('models')
   if (models !== undefined) entry.models = models
   const defaultModel = str('defaultModel')

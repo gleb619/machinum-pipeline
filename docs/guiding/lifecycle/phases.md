@@ -166,7 +166,8 @@ flowchart TD
   F3 --> M["Object.assign entries:<br/>project overrides user by entry name"]
   M --> C{"plaintext apiKey / apiKeys?"}
   F1 --> C
-  C -- yes --> ERR["throw: names entry + field, never the value<br/>(use secrets: / vlt: / keepass:)"]
+  C -- yes --> W["keep the raw entry, warn once<br/>(resolve that entry to fail loudly)"]
+  W --> R
   C -- no --> R[resolveSecretRefs: for each entry apiKey / apiKeys]
   R --> V{value prefix?}
   V -- "vlt:name" --> V1[vlt CLI - MT_VLT]
@@ -175,8 +176,9 @@ flowchart TD
   V1 & V2 & V3 --> OUT[in-memory Vault, resolved secrets never written back]
 ```
 
-- **Plaintext keys are rejected**, not passed through: any `apiKey`/`apiKeys[i]` without a `vlt:`,
-  `keepass:` or `secrets:` prefix fails the load (and `mt vault add` / `saveVault`).
+- **Plaintext keys are not passed through.** Any `apiKey`/`apiKeys[i]` without a `vlt:`, `keepass:` or
+  `secrets:` prefix stays in the vault, and load reports one warning. Resolving that entry throws, and
+  `mt vault add` / `saveVault` reject it. Errors name the entry and never the value.
 - `secrets:` is the zero-config default: with no `MT_SECRETS_PASSWORD(_FILE)` the built-in public
   password is used and a one-time warning says the store is only obfuscated (fix: `mt vault secrets-rekey`).
   Each secret is AES-256-GCM encrypted under its own encryption key (`kid`) from the store's keyring.

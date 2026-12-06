@@ -53,22 +53,27 @@ describe('vault-reader', () => {
     expect(Object.keys(merged)).toEqual(['x', 'y'])
   })
 
-  it('rejects plaintext keys without echoing them', async () => {
+  it('keeps plaintext entries for resolve-time rejection without echoing them', async () => {
     const f = join(dir, 'plain.json')
     await writeFile(
       f,
-      JSON.stringify({ version: 1, entries: { leaky: { provider: 'openai', apiKey: SECRET } } }),
+      JSON.stringify({
+        version: 1,
+        entries: {
+          ok: { provider: 'ollama', baseUrl: 'http://ok' },
+          leaky: { provider: 'openai', apiKey: SECRET },
+        },
+      }),
     )
-    let message = ''
-    try {
-      readVaultEntries([f])
-    } catch (e) {
-      message = String(e)
-    }
-    expect(message).toContain('entry "leaky"')
-    expect(message).toContain('plaintext apiKey')
-    expect(message).toContain('secrets:<name>')
-    expect(message).not.toContain(SECRET)
+    const merged = readVaultEntries([f])
+    const warnings: string[] = []
+    const mapped = mapVaultEntries(merged, (message) => warnings.push(message))
+    // Unrelated entries still serve; only the stale entry is skipped, with a fix hint.
+    expect(mapped.names).toEqual(['ok'])
+    expect(warnings.join('\n')).toContain('entry "leaky"')
+    expect(warnings.join('\n')).toContain('plaintext apiKey')
+    expect(warnings.join('\n')).toContain('secrets:<name>')
+    expect(warnings.join('\n')).not.toContain(SECRET)
   })
 
   it('bad JSON error never contains content', async () => {

@@ -129,8 +129,9 @@ Endpoints and API keys live in a **vault** — a gitignored JSON file (`.mt/vaul
 not read files: they resolve a vault ref (`vault://entry/model`, `@vault/entry/model`) against that
 in-memory vault.
 
-`apiKey`/`apiKeys[]` values are **never plaintext**: they must be secret refs, resolved at load time
-(plaintext is rejected at load and on write, naming the entry; there is no migration command):
+`apiKey`/`apiKeys[]` values are **never plaintext**: they must be secret refs, resolved at load time.
+Load keeps a plaintext entry with one warning; using that entry fails, and writes reject it. Every error
+names the entry, and there is no migration command:
 `secrets:<name>` (encrypted AES-256-GCM store, pure `node:crypto`; the zero-config default), `vlt:<name>`
 (vlt CLI) or `keepass:<title|uuid>` (KeePass `.kdbx`, pure JS/WASM). The vault file keeps the refs;
 resolved values stay in memory. `mt vault add --api-key …` stores the key in the secrets store and writes
