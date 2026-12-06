@@ -1,5 +1,9 @@
 # T228 — Refactor core multi-step tools to defineStage/wrap stage chains
 
+## Keywords
+
+Keywords: defineStage, wrap, stageMetricsInterceptor, packages/tools/src/core, translate-text.ts, ollama-tool.ts, openrouter-tool.ts, chunk-processor.ts
+
 ## Goal
 
 Multi-step tools in `packages/tools/src/core/` use `wrap()`/`defineStage()` where a
@@ -18,11 +22,11 @@ plain functions.
 
 ## Steps
 
-1. Refactor `translate-text.ts` as the reference; interception test asserting
-   stage timing on the LLM call stage.
-2. Roll to `ollama-tool.ts` / `openrouter-tool.ts` / `chunk-processor.ts`.
-3. Gates: `pnpm --filter=@mt/tools test`, typecheck, lint; sample IT.
-4. Note in docs/steering/tools.md.
+- [ ] Refactor `translate-text.ts` as the reference; interception test asserting
+      stage timing on the LLM call stage.
+- [ ] Roll to `ollama-tool.ts` / `openrouter-tool.ts` / `chunk-processor.ts`.
+- [ ] Gates: `pnpm --filter=@mt/tools test`, typecheck, lint; sample IT.
+- [ ] Note in docs/steering/tools.md.
 
 ## Time
 
@@ -31,8 +35,10 @@ Estimated: 1h15m
 
 ## Done when
 
-- LLM-call tools expose prompt/call/parse stages with per-stage metrics; infra
-  helpers untouched; tests green.
+- LLM-call tools expose prompt/call/parse stages with per-stage metrics.
+- Infra helpers (`llm-pool.ts`, `lru-cache.ts`, `limiter.ts`) stay plain functions.
+- `pnpm --filter=@mt/tools test`, typecheck, lint and the sample IT pass;
+  `docs/steering/tools.md` notes the stage API.
 
 <!-- provenance: row=T228 -->
 <!-- provenance: row=410b3c768e2e layout=347ba342e2da -->
