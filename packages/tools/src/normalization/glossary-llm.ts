@@ -5,9 +5,9 @@ import {
   type ChunkModeOptions,
   type ChunkRecord,
   resolvePromptBudget,
-  runChunkedText,
   toChunkRecord,
 } from '../core/chunk-processor.js'
+import { runChunkedText } from '../core/chunked-run.js'
 import { extractJson } from '../core/llm-gate.js'
 import { renderTemplate } from '../core/llm-prompts.js'
 import {

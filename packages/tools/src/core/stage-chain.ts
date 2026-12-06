@@ -1,12 +1,12 @@
 import { StageError, stageMetricsInterceptor, wrap } from '@mt/core'
-import type { MetricsRecorder, Stage, WrappedChain } from '@mt/core'
+import type { MetricsRecorder, Stage, StageInterceptor, WrappedChain } from '@mt/core'
 
 /**
  * The run/step fields a stage chain needs to label its metrics. Satisfied by `ToolContext`,
  * by a splitter's `SplitterContext` (no step) and by `undefined`, so every caller threads its
  * own context through the chain without casting.
  */
-interface StageRunView {
+export interface StageRunView {
   run?: { runId?: string; pipelineId?: string; metrics?: MetricsRecorder }
   step?: { stepId?: string }
 }
@@ -31,16 +31,56 @@ export function toolStageChain<I, O, C>(
   const chain = wrap<I, O, C>(chainName, ...stages)
   const run = ctx?.run
   const metrics = run?.metrics
-  if (!run || !metrics) return chain
-  return chain.intercept(
-    stageMetricsInterceptor((event) => metrics.record(event), {
-      runId: run.runId ?? '',
-      pipelineId: run.pipelineId ?? '',
-      stepName: ctx?.step?.stepId ?? '',
-      toolName: chainName,
-      exchangeId,
-    }),
+  if (run && metrics) {
+    chain.intercept(
+      stageMetricsInterceptor((event) => metrics.record(event), {
+        runId: run.runId ?? '',
+        pipelineId: run.pipelineId ?? '',
+        stepName: ctx?.step?.stepId ?? '',
+        toolName: chainName,
+        exchangeId,
+      }),
+    )
+  }
+  return preserveDomainErrors(chain)
+}
+
+/**
+ * True for errors the caller already handles by type: `retryable` / `feedback` / `status` carry
+ * retry and correction data that the engine and the LLM gate read. `StageError` must not replace
+ * them. Plain errors keep their stage attribution.
+ */
+function isDomainError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const candidate = error as { retryable?: unknown; feedback?: unknown; status?: unknown }
+  return (
+    typeof candidate.retryable === 'boolean' ||
+    typeof candidate.feedback === 'string' ||
+    typeof candidate.status === 'number'
   )
+}
+
+/** Rethrow a failing stage's domain error unchanged; keep `StageError` for everything else. */
+function preserveDomainErrors<I, O, C>(chain: WrappedChain<I, O, C>): WrappedChain<I, O, C> {
+  const guarded = Object.assign(
+    async (input: I, ctx: C): Promise<O> => {
+      try {
+        return await chain(input, ctx)
+      } catch (error) {
+        if (error instanceof StageError && isDomainError(error.cause)) throw error.cause
+        throw error
+      }
+    },
+    {
+      stages: chain.stages,
+      intercept(interceptor: StageInterceptor): WrappedChain<I, O, C> {
+        chain.intercept(interceptor)
+        return guarded
+      },
+    },
+  )
+  Object.defineProperty(guarded, 'name', { value: chain.name, configurable: true })
+  return guarded as WrappedChain<I, O, C>
 }
 
 /**

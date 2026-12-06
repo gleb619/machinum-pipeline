@@ -2,9 +2,9 @@ import { defineTool, itemArg, itemOf, setVariable, variableArg, withItem } from 
 import {
   type ChunkModeOptions,
   resolvePromptBudget,
-  runChunkedText,
   toChunkRecord,
 } from '../core/chunk-processor.js'
+import { runChunkedText } from '../core/chunked-run.js'
 import type { SchemaDocLlmCall } from './schema/llm.js'
 
 /** Variable telling whether the LLM reply was applied. */

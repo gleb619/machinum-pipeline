@@ -267,7 +267,6 @@ export {
   resolveChunkBudget,
   shouldChunkText,
   withTextChunks,
-  runChunkedText,
   resolvePromptBudget,
   toChunkRecord,
   estimateReasoningReserve,
@@ -284,9 +283,8 @@ export {
   type ChunkMode,
   type ChunkModeOptions,
   type ChunkRecord,
-  type ChunkedRunArgs,
-  type ChunkedRunResult,
 } from '../core/chunk-processor.js'
+export { runChunkedText, type ChunkedRunArgs, type ChunkedRunResult } from '../core/chunked-run.js'
 export {
   fetchWithRetry,
   isRetryableStatus,

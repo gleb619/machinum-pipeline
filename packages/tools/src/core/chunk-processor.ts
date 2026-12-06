@@ -2,7 +2,6 @@ import { itemOf, mapConcurrent, setVariable, withItem } from '@mt/core'
 import type { Exchange, Tool, ToolContext } from '@mt/core'
 import {
   CHUNK_SAFETY_RESERVE_TOKENS,
-  DEFAULT_CHUNK_CONCURRENCY,
   DEFAULT_OUTPUT_RESERVE,
   PROMPT_OVERHEAD_SLACK_TOKENS,
   REASONING_RESERVE_HIGH_TOKENS,
@@ -514,54 +513,6 @@ export interface ChunkRecord {
 
 export function toChunkRecord(budget: ChunkBudget, chunks: number): ChunkRecord {
   return { chunks, limit: budget.limit, inputBudget: budget.inputBudget, model: budget.model }
-}
-
-export interface ChunkedRunArgs<T> {
-  mode: ChunkMode | undefined
-  text: string
-  /** Lazy: only evaluated for `chunk`/`auto`. */
-  budget: () => ChunkBudget | null
-  /** One call over the whole text (shrink path, and auto when the text fits). */
-  single: () => Promise<T>
-  /** One call over a chunk of the text. */
-  chunk: (chunkText: string, index: number) => Promise<T>
-  merge: (outputs: readonly T[]) => T
-  splitUnit?: SemanticUnit
-  /** Chunk concurrency; a thunk is resolved only when the chunked path runs. */
-  concurrency?: number | (() => number | undefined)
-}
-
-export interface ChunkedRunResult<T> {
-  value: T
-  /** Number of chunks processed; 0 when the single-call path ran. */
-  chunks: number
-  budget?: ChunkBudget
-}
-
-/**
- * Mode dispatcher on top of {@link processChunks}: decides single call vs split -> process ->
- * merge, so every tool states only its prompts (`single` / `chunk`) and a `merge`.
- */
-export async function runChunkedText<T>(args: ChunkedRunArgs<T>): Promise<ChunkedRunResult<T>> {
-  if (args.mode === undefined || args.mode === 'shrink') {
-    return { value: await args.single(), chunks: 0 }
-  }
-  const budget = args.budget()
-  if (!budget || (args.mode === 'auto' && !shouldChunkText(args.text, budget))) {
-    return { value: await args.single(), chunks: 0 }
-  }
-  const chunks = adaptiveSemanticChunks(args.text, budget, {
-    unit: args.splitUnit ?? 'paragraph',
-    count: countTextTokens,
-  })
-  const concurrency = typeof args.concurrency === 'function' ? args.concurrency() : args.concurrency
-  const value = await processChunks({
-    chunks,
-    process: args.chunk,
-    merge: args.merge,
-    concurrency: concurrency ?? DEFAULT_CHUNK_CONCURRENCY,
-  })
-  return { value, chunks: chunks.length, budget }
 }
 
 /**

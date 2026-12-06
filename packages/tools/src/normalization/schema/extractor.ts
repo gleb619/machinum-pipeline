@@ -5,9 +5,9 @@ import {
   type ChunkModeOptions,
   type ChunkRecord,
   resolvePromptBudget,
-  runChunkedText,
   toChunkRecord,
 } from '../../core/chunk-processor.js'
+import { runChunkedText } from '../../core/chunked-run.js'
 import { chapterVars, readChapter, renderPrompt } from './doc.js'
 import type { ChapterSource } from './doc.js'
 import { attemptMeta, resolveLlmOptions, runPromptWithRetry } from './llm.js'

@@ -1,7 +1,7 @@
 import { getVariable, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { runChunkedText } from '../src/core/chunk-processor.js'
+import { runChunkedText } from '../src/core/chunked-run.js'
 import { mockLlmCall } from '../src/core/llm-gate.js'
 import { createLlmTranslate } from '../src/core/llm-translate.js'
 import { createTranslateText } from '../src/core/translate-text.js'

@@ -29,12 +29,10 @@ import {
   type ChunkBudget,
   DEFAULT_OUTPUT_RESERVE,
   type SemanticUnit,
-  adaptiveSemanticChunks,
-  estimateOverhead,
-  processChunks,
   resolveChunkBudget,
-  shouldChunkText,
+  toChunkRecord,
 } from './chunk-processor.js'
+import { runChunkedText } from './chunked-run.js'
 import type { LlmConfigLayer } from './llm-config.js'
 import { VAR_CONTEXT, VAR_LLM, VAR_PROMPTS, readCtx } from './llm-config.js'
 import {
@@ -322,6 +320,17 @@ function addToUsage(target: GateUsage, source: Partial<GateUsage>): void {
   }
 }
 
+/** Join per-chunk translations; the model of the first reporting chunk and summed tokens. */
+function mergeTranslations(parts: readonly TranslateOutput[]): TranslateOutput {
+  const model = parts.find((part) => part.model)?.model
+  const tokens = parts.reduce((sum, part) => sum + (part.tokens ?? 0), 0)
+  return {
+    translatedText: parts.map((part) => part.translatedText).join('\n\n'),
+    ...(model ? { model } : {}),
+    ...(tokens > 0 ? { tokens } : {}),
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Chunked translate wrapper
 // ---------------------------------------------------------------------------
@@ -381,56 +390,39 @@ export function createChunkedTranslateText(
     async invoke(env, ctx) {
       const inputs = env.items ?? [itemOf(env)]
       const outputs: TranslateOutput[] = []
-      const records: Array<{ chunks: number; limit: number; inputBudget: number; model: string }> =
-        []
+      const records: ReturnType<typeof toChunkRecord>[] = []
       const allUsage = zeroUsage()
 
+      const collectUsage = (out: Exchange<TranslateOutput>): void => {
+        const usage = getVariable(out, 'llmUsage')
+        if (isUsage(usage)) addToUsage(allUsage, usage)
+      }
+
       for (const input of inputs) {
-        const budget = translateBudget(input, options, env, ctx)
-        if (!budget || (mode === 'auto' && !shouldChunkText(input.text, budget))) {
-          const single = await gate.invoke(withItem(env, input), ctx)
-          outputs.push(itemOf(single))
-          const usage = getVariable(single, 'llmUsage')
-          if (isUsage(usage)) addToUsage(allUsage, usage)
-          continue
+        const translateOne = async (text: string): Promise<TranslateOutput> => {
+          const out = await gate.invoke(withItem(env, { ...input, text }), ctx)
+          collectUsage(out)
+          return itemOf(out)
         }
-
-        const chunks = adaptiveSemanticChunks(input.text, budget, {
-          unit: options.splitUnit ?? 'paragraph',
-          count: countTextTokens,
-        })
-
-        let chunkTokens = 0
-        let chunkModel = ''
-        const mergedText = await processChunks({
-          chunks,
-          process: async (chunk) => {
-            const chunkInput: TranslateInput = { ...input, text: chunk }
-            const out = await gate.invoke(withItem(env, chunkInput), ctx)
-            const usage = getVariable(out, 'llmUsage')
-            if (isUsage(usage)) addToUsage(allUsage, usage)
-            const result = itemOf(out) as TranslateOutput
-            chunkTokens += result.tokens ?? 0
-            if (!chunkModel && result.model) chunkModel = result.model
-            return result.translatedText
-          },
-          merge: (parts) => parts.join('\n\n'),
-          concurrency:
+        const run = await runChunkedText<TranslateOutput>({
+          mode,
+          text: input.text,
+          budget: () => translateBudget(input, options, env, ctx),
+          single: () => translateOne(input.text),
+          chunk: (chunk) => translateOne(chunk),
+          merge: mergeTranslations,
+          splitUnit: options.splitUnit,
+          concurrency: () =>
             options.chunkConcurrency ??
             resolveTunedNum('DEFAULT_CHUNK_CONCURRENCY', DEFAULT_CHUNK_CONCURRENCY, env, ctx),
+          ctx,
+          exchangeId: env.id,
+          chainName: 'translate-text:chunks',
         })
-
-        outputs.push({
-          translatedText: mergedText,
-          model: chunkModel || budget.model,
-          ...(chunkTokens > 0 ? { tokens: chunkTokens } : {}),
-        })
-        records.push({
-          chunks: chunks.length,
-          limit: budget.limit,
-          inputBudget: budget.inputBudget,
-          model: budget.model,
-        })
+        outputs.push(
+          run.budget && !run.value.model ? { ...run.value, model: run.budget.model } : run.value,
+        )
+        if (run.budget) records.push(toChunkRecord(run.budget, run.chunks))
       }
 
       let next = withItem(env, (env.items ? outputs : outputs[0]) as TranslateOutput)

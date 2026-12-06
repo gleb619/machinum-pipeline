@@ -36,13 +36,22 @@ per stage instead of only between tools. Custom/user tools stay on plain `define
   `(payload, ctx)` and returns the next payload. No early exit — a gate sets a flag that later stages
   pass through (`series-split`: `plan` denies, `partition` yields nothing).
 - A failing stage throws `StageError` (`chain`, `stage`, `index`, `path`, original as `cause`); the
-  runner's retry duck-typing reads `retryable`/`retryAfterMs` through it. Tools that record a failure
-  into a variable unwrap with `stageErrorMessage()` so their output is unchanged.
+  runner's retry duck-typing reads `retryable`/`retryAfterMs` through it. A stage error that carries
+  `retryable`, `feedback` or `status` keeps its identity: `toolStageChain()` rethrows the original
+  error after it records the stage event. Tools that record a failure into a variable unwrap with
+  `stageErrorMessage()` so their output is unchanged.
 - Staged: `token-splitter`, `series-split` (`normalization/text-splitter.ts`), `chunk-split`,
   `chunk-clean` (`normalization/token-splitter.ts`), `split-chapter`, `write-split-outputs`,
   `chapter-part-splitter` (`normalization/chapter-split.ts`), `md-formatter` (`modification/md-formatter.ts`).
+- LLM gates (`core/llm-gate/factory.ts`) run their slots as stages `prepare` (prompt assembly) ->
+  `fit` (context build) -> `call` -> `parse` (parse/validate) -> `emit`. This covers `llm-gate`,
+  `chat-completion`, `run-prompt`, `ollama` and `translate-text`. A `.with()` slot swap stays staged.
+- The chunked runner `runChunkedText()` (`core/chunk-processor.ts`) runs `budget` -> `split` ->
+  `process` (the per-chunk loop) -> `result`. It records stage events when the caller passes `ctx`,
+  `exchangeId` and `chainName`.
 - Tests: `src/core/stage-chain.test.ts`, `src/normalization/text-splitter.stages.test.ts`,
-  `tests/md-formatter.test.ts`. Core API: [core/wrap.md](core/wrap.md).
+  `tests/md-formatter.test.ts`, `tests/llm-gate-stages.test.ts`,
+  `tests/chunk-processor-stages.test.ts`. Core API: [core/wrap.md](core/wrap.md).
 **Stage chains.** A tool whose work is a sequence of named checks runs them through core `wrap()` /
 `defineStage()` (`verification/stage-chain.ts` → `runToolStages`): each check gets its own
 `stepType: 'stage'` metric row and a failure names the stage in `StageError`, while declared domain

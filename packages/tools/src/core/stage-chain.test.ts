@@ -92,6 +92,22 @@ describe('toolStageChain', () => {
     const chain = toolStageChain<number, string, ToolContext>('partial', partial, 'ex-1', ...stages)
     expect(await chain(1, partial)).toBe('v=2')
   })
+
+  it('rethrows a stage failure carrying retry data unchanged, after recording it', async () => {
+    const { ctx, events } = metricsHarness()
+    class DomainError extends Error {
+      readonly retryable = true
+    }
+    const boom = defineStage('boom', () => {
+      throw new DomainError('retry me')
+    })
+    const chain = toolStageChain<number, string, ToolContext>('dom', ctx, 'ex-1', boom)
+
+    await expect(chain(1, ctx)).rejects.toBeInstanceOf(DomainError)
+    expect(events).toHaveLength(1)
+    expect(events[0]?.stagePath).toEqual(['dom', 'boom'])
+    expect(events[0]?.outcome).toBe('error')
+  })
 })
 
 describe('stageErrorMessage', () => {
