@@ -16,8 +16,8 @@ Estimated: 2m30s
 
 ## Steps
 
-- [ ] In `docs/kanban-loop.md` PREPARE, add `git add -f <plan file>` right after the plan is written, and a note that a compose branch must carry the plan file.
-- [ ] Mention the same step in REVIEW for a task whose plan was created outside the loop.
+- [x] In `docs/kanban-loop.md` PREPARE, add `git add -f <plan file>` right after the plan is written, and a note that a compose branch must carry the plan file.
+- [x] Mention the same step in REVIEW for a task whose plan was created outside the loop.
 
 ## Done when
 

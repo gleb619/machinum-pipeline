@@ -102,7 +102,11 @@ A task needs a plan file with `## Keywords` and a `## Time` section (`Planned`) 
 Check `at kanban show <ID> --with-plan`. Missing → `at kanban add --id <ID> --keywords "<symbols, paths>"`,
 then as the planner agent fill the whole plan: `Goal` (from the task description, expanded with repo
 context), `Steps` (one action per checkbox, smallest shippable slice), `Done when` (a command and its
-expected output), `Planned: <duration>` (>= 2m per step), then `at kanban estimate <ID>`. Then → **RUN**.
+expected output), `Planned: <duration>` (>= 2m per step), then `at kanban estimate <ID>`.
+`docs/plans/` is gitignored, so force-add the plan file and commit it on `main` before RUN:
+`git add -f docs/plans/<ID>*.md && git commit -m "chore(kanban): track <ID> plan"`. The T525 guard
+(`scripts/kanban-plan-files-tracked.test.ts`) fails when a board-referenced plan is untracked, and a
+compose branch inherits the plan only from a committed `main`. Then → **RUN**.
 
 ### State: RUN
 
@@ -150,6 +154,10 @@ Entered on a tick where `at compose jobs` shows `loop` exited. `at kanban list`:
   failure → **HEAL**: file `at feedback add -k bug "<ID> broke main: <output tail>"`, queue a High-priority
   repair task on the board with the output tail, print `LOOP: MAIN BROKEN (repair queued)` and continue the loop.
   Never revert the merge, never stop.
+- Plan file created outside the loop (manual row, hand-written plan) and still untracked: force-add and
+  commit it before the merge gate — `git add -f docs/plans/<ID>*.md && git commit -m "chore(kanban): track
+  <ID> plan"` in the worktree, or on `main` when the worktree is gone. A compose job whose branch lacks the
+  plan file makes the T525 guard red on `main` after the merge.
 
 Then → **REPORT**.
 
