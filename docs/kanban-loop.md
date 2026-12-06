@@ -106,7 +106,8 @@ expected output), `Planned: <duration>` (>= 2m per step), then `at kanban estima
 `docs/plans/` is gitignored, so force-add the plan file and commit it on `main` before RUN:
 `git add -f docs/plans/<ID>*.md && git commit -m "chore(kanban): track <ID> plan"`. The T525 guard
 (`scripts/kanban-plan-files-tracked.test.ts`) fails when a board-referenced plan is untracked, and a
-compose branch inherits the plan only from a committed `main`. Then → **RUN**.
+compose branch inherits the plan only from a committed `main`. A staged plan without the commit counts
+as a tracked change on `main`, so the next merge exits `MAIN_DIRTY`. Then → **RUN**.
 
 ### State: RUN
 
