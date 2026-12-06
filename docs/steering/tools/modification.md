@@ -176,9 +176,9 @@ Building blocks of the `sample2-practical` / `pipe08` translate stage (EN->RU, l
   sets it: **off** in block mode, **on** per line (T263). One INFO line per tool instance:
   `[translate] block=6 conc=3 terms=off`.
   `priorTerms: true` reads `chaptersDir/glossary-index.json` lazily once per tool instance (gated by
-  `MT_PRIOR_TERMS=0`); a function renders the block itself. The sample only declares
-  `createChapterBodyTranslator({ chaptersDir, priorTerms: true })` and sets `translate.body.blockLines: 6`,
-  `translate.body.concurrency: 3` in `mt.json`.
+  `MT_PRIOR_TERMS=0`); a function renders the block itself. The sample leaves the slot off: it added
+  233 prompt tok/call, and the same-session A/B measured the chapters stage 21 % faster without it
+  (T558). The sample sets `translate.body.blockLines: 6`, `translate.body.concurrency: 3` in `mt.json`.
 - `lintLineParity(en, ru, opts)` (pure) / `lineParityLinter` / `createLineParityLinter({ throwOnError, minCyrillicRatio,
   cyrillicSeverity })` — `{ en, ru }` item in/out, `parity` variable = `{ ok, enLines, ruLines, errors, warnings,
   cyrillicRatio, issues[] }`. Hard errors: `line-count`, `empty-line-position`, `bracket-line-position`,

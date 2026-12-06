@@ -41,6 +41,8 @@ interface Run {
   fake: string
 }
 
+const SEED_SCRIPT_ENV_VARS = ['MT_OLLAMA_URL', 'MT_OLLAMA_MODEL', 'MT_AGENT_VAULT', 'MT_AGENT_WEB']
+
 /** Runs a driver script against the seed script with a fake `mt` command. */
 function runScript(
   script: string,
@@ -55,8 +57,10 @@ function runScript(
   writeFileSync(driver, script, { mode: 0o755 })
   let stdout = ''
   let stderr = ''
+  const inherited = { ...process.env }
+  for (const name of SEED_SCRIPT_ENV_VARS) delete inherited[name]
   const result = spawnSync('sh', [driver, seedScript, ...cli(fake)], {
-    env: { ...process.env, MT_FAKE_LOG: log, ...env },
+    env: { ...inherited, MT_FAKE_LOG: log, ...env },
     encoding: 'utf8',
   })
   stdout = result.stdout ?? ''

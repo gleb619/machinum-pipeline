@@ -46,7 +46,7 @@ export const translateTitles = definePipeline({ id: 'practical-translate-titles'
  * chapter, translate part by part, lint parity, assemble the parts and write `chapters/ru/`.
  */
 const bodyTranslator = annotate(
-  createChapterBodyTranslator({ chaptersUri: '@chapters', priorTerms: true }),
+  createChapterBodyTranslator({ chaptersUri: '@chapters' }),
   useCase('UC012', { name: 'Process items in parallel' }),
 )
 
