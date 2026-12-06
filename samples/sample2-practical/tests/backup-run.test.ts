@@ -39,11 +39,22 @@ describe('backupRun', () => {
     await expect(stat(join(dir, 'chapters/normalized/chapter1.md'))).resolves.toBeTruthy()
   })
 
-  it('replaces an existing backup cleanly', async () => {
+  it('refuses an existing label without force and keeps its files', async () => {
+    const root = await makeTree()
+    const first = await backupRun({ label: 'keep', root })
+    await writeFile(join(first.dir, 'timings.json'), '{}\n')
+
+    await expect(backupRun({ label: 'keep', root })).rejects.toThrow(/keep.*--force/)
+
+    await expect(readFile(join(first.dir, 'timings.json'), 'utf-8')).resolves.toBe('{}\n')
+    expect((await readMeta(first.dir)).label).toBe('keep')
+  })
+
+  it('replaces an existing backup cleanly with force', async () => {
     const root = await makeTree()
     const first = await backupRun({ label: 'repeat', root })
     await writeFile(join(first.dir, 'stale.txt'), 'gone\n')
-    const second = await backupRun({ label: 'repeat', root })
+    const second = await backupRun({ label: 'repeat', root, force: true })
 
     expect(second.dir).toBe(first.dir)
     await expect(stat(join(second.dir, 'stale.txt'))).rejects.toThrow()

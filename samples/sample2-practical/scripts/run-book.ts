@@ -271,7 +271,7 @@ export async function runBook(options: RunBookOptions): Promise<RunBookResult> {
     await writeTimings(dir, record)
 
     if (!options.noBackup) {
-      const { meta } = await backupRun({ label, root })
+      const { meta } = await backupRun({ label, root, force: true })
       // `backupRun` replaces the directory, so restore the timings and merge them into the meta.
       await writeTimings(dir, record)
       await writeJsonAtomic(join(dir, 'meta.json'), { ...meta, timings: record })

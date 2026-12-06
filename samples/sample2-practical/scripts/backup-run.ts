@@ -2,6 +2,7 @@
  * Freeze one run under `runs/<label>/` so two runs can be compared after the fact.
  *
  *   pnpm run backup -- --label baseline
+ *   pnpm run backup -- --label baseline --force   # replace an existing backup
  *
  * The run artefacts (`chapters/ru`, `chapters/book`, the JSON/schema side tables) are
  * git-ignored and overwritten by every run, so a copy plus the configuration that produced it
@@ -67,6 +68,7 @@ export interface BackupMeta {
 export interface BackupOptions {
   label: string
   root?: string
+  force?: boolean
 }
 
 export interface BackupResult {
@@ -156,7 +158,8 @@ async function countBook(root: string): Promise<BackupCounts['book']> {
 /**
  * Copy the current run's artefacts to `runs/<label>/` and record the configuration that made
  * them. Missing inputs are not an error (a backup may run before the first chapter exists);
- * they are listed in `meta.json` under `missing`. An existing backup dir is replaced cleanly.
+ * they are listed in `meta.json` under `missing`. An existing backup dir is only replaced when
+ * `force` is set; otherwise it could silently drop files the new run does not have.
  */
 export async function backupRun(options: BackupOptions): Promise<BackupResult> {
   const root = options.root ?? ROOT
@@ -164,6 +167,9 @@ export async function backupRun(options: BackupOptions): Promise<BackupResult> {
   assertLabel(label)
 
   const dir = resolve(root, 'runs', label)
+  if (!options.force && (await pathExists(dir))) {
+    throw new Error(`backup '${label}' already exists; pass --force to replace it`)
+  }
   await rm(dir, { recursive: true, force: true })
   await mkdir(dir, { recursive: true })
 
@@ -238,7 +244,10 @@ function parseLabel(argv: string[]): string {
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
   try {
-    const result = await backupRun({ label: parseLabel(process.argv.slice(2)) })
+    const result = await backupRun({
+      label: parseLabel(process.argv.slice(2)),
+      force: process.argv.includes('--force'),
+    })
     console.log(`backup: wrote ${result.dir}`)
   } catch (err) {
     console.error(`backup: ${err instanceof Error ? err.message : String(err)}`)
