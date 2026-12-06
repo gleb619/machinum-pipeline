@@ -32,10 +32,10 @@ export interface TranslateContextSlotSpec {
 }
 
 /**
- * The five default slots, in {@link TRANSLATE_SLOTS} order. `glossary` is special: the prompt
- * builder injects the parsed glossary itself (only the terms a unit uses), so its loader
- * renders the `term = ru` accounting lines of the whole glossary — a realistic upper bound of
- * what the prompt can inject, unlike the raw artefact JSON which would blow the slot budget.
+ * The five default slots, in {@link TRANSLATE_SLOTS} order. `glossary` is accounting only: the
+ * prompt builder injects the parsed glossary itself (only the terms a unit uses), so its loaded
+ * text never reaches the prompt — {@link promptContextSlots} drops the spec before the prompt
+ * budget is resolved. Its loader keeps the `term = ru` rendering for callers that account for it.
  */
 export const DEFAULT_CONTEXT_SLOTS: readonly TranslateContextSlotSpec[] = [
   {
@@ -71,6 +71,17 @@ export const DEFAULT_CONTEXT_SLOTS: readonly TranslateContextSlotSpec[] = [
     maxTokens: 256,
   },
 ]
+
+/**
+ * Descriptors whose rendered text reaches the prompt. The `glossary` slot is accounting only:
+ * the prompt builder injects the pinned terms a unit uses, so rendering the whole glossary into
+ * the slot list would spend the prompt budget on a block that is never read.
+ */
+export function promptContextSlots(
+  specs: readonly TranslateContextSlotSpec[],
+): TranslateContextSlotSpec[] {
+  return specs.filter((spec) => spec.name !== 'glossary')
+}
 
 /** Prior-terms block from `glossary-index.json`; `''` when the index is absent. */
 async function loadPriorTerms(chaptersDir: string, chapter: number): Promise<string> {

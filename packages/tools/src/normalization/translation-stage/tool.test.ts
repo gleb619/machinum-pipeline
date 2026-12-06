@@ -6,6 +6,7 @@ import type { ToolContext } from '@mt/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ChatCompletionInput, ChatCompletionOutput } from '../../core/openrouter-tool.js'
 import { PRIOR_TERMS_HEADER } from '../glossary-index.js'
+import type { TranslateSlot } from './slots.js'
 import { createChapterBodyTranslator } from './tool.js'
 
 const tempDirs: string[] = []
@@ -44,19 +45,65 @@ function fixture(): string {
   return dir
 }
 
-function ctxFor(chaptersDir: string, env: Record<string, string>): ToolContext {
+/** Chapter dir pinning one glossary term and no glossary index: only the pin can render it. */
+function glossaryOnlyFixture(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'mt-glossary-slot-'))
+  tempDirs.push(dir)
+  writeFileSync(
+    join(dir, 'glossary.json'),
+    JSON.stringify({
+      terms: [
+        {
+          id: 'fiona-doyle',
+          term: 'Fiona Doyle',
+          type: 'character',
+          count: 3,
+          firstChapter: 1,
+          ru: 'Файона Доул',
+          aliases: [],
+        },
+      ],
+    }),
+  )
+  return dir
+}
+
+function ctxFor(
+  chaptersDir: string,
+  env: Record<string, string>,
+  logs: string[] = [],
+): ToolContext {
   return {
     run: {
       global: { env, settings: {}, project: { name: 'test', root: chaptersDir } },
-      logger: { info: () => {}, debug: () => {}, warn: () => {}, error: () => {} },
+      logger: {
+        info: (message: string) => logs.push(message),
+        debug: () => {},
+        warn: () => {},
+        error: () => {},
+      },
     },
   } as unknown as ToolContext
 }
 
-/** The system prompt one chapter-body request actually sends through its `call` slot. */
-async function capturedSystemPrompt(env: Record<string, string>): Promise<string> {
-  const chaptersDir = fixture()
+interface CapturedChapter {
+  /** System prompt of every request the tool sent, in request order. */
+  prompts: string[]
+  /** `[translate] …` log lines of the run. */
+  logs: string[]
+}
+
+async function captureChapter(options: {
+  chaptersDir: string
+  env: Record<string, string>
+  slots: TranslateSlot[]
+  text: string
+  chapterNum?: number
+  log?: boolean
+}): Promise<CapturedChapter> {
+  const chapterNum = options.chapterNum ?? 10
   const prompts: string[] = []
+  const logs: string[] = []
   const call = async (input: ChatCompletionInput): Promise<ChatCompletionOutput> => {
     prompts.push(input.systemPrompt ?? '')
     return {
@@ -68,20 +115,31 @@ async function capturedSystemPrompt(env: Record<string, string>): Promise<string
     }
   }
   const tool = createChapterBodyTranslator({
-    chaptersDir,
+    chaptersDir: options.chaptersDir,
     call,
     priorTerms: true,
-    slots: ['priorTerms'],
+    slots: options.slots,
     blockLines: 1,
     concurrency: 1,
     maxTokens: 512,
-    log: false,
+    log: options.log ?? false,
   })
   const exchange = createExchange<{ text: string }>(
-    { text: '# Chapter 10\n\nNadia walked in.' },
-    { meta: { chapterNum: 10 } },
+    { text: options.text },
+    { meta: { chapterNum } },
   )
-  await tool.invoke(exchange, ctxFor(chaptersDir, env))
+  await tool.invoke(exchange, ctxFor(options.chaptersDir, options.env, logs))
+  return { prompts, logs }
+}
+
+/** The system prompt one chapter-body request actually sends through its `call` slot. */
+async function capturedSystemPrompt(env: Record<string, string>): Promise<string> {
+  const { prompts } = await captureChapter({
+    chaptersDir: fixture(),
+    env,
+    slots: ['priorTerms'],
+    text: '# Chapter 10\n\nNadia walked in.',
+  })
   expect(prompts).toHaveLength(1)
   return prompts[0] as string
 }
@@ -102,5 +160,21 @@ describe('chapter-body-translator priorTerms switch', () => {
     const off = await capturedSystemPrompt({ MT_PRIOR_TERMS: '0' })
     expect(off).not.toContain(PRIOR_TERMS_HEADER)
     expect(off.length).toBeLessThan(on.length)
+  })
+})
+
+describe('chapter-body-translator glossary pin', () => {
+  it('pins a glossary term when only the priorTerms slot is selected', async () => {
+    const { prompts, logs } = await captureChapter({
+      chaptersDir: glossaryOnlyFixture(),
+      env: {},
+      slots: ['priorTerms'],
+      text: '# Chapter 1\n\nFiona Doyle walked in.',
+      chapterNum: 1,
+      log: true,
+    })
+    expect(prompts[0]).toContain('Fiona Doyle = Файона Доул')
+    expect(logs).toContain('[translate] chapter=1 terms=1')
+    expect(logs).toContain('[translate] chapter=1 slots=none')
   })
 })

@@ -24,6 +24,7 @@ import {
   scoredEnabled,
 } from '../scored-stage.js'
 import { stripTerms } from '../term-tagger.js'
+import type { Glossary } from '../term-tagger.js'
 import { dedupeReportedTerms } from '../translation-prompt.js'
 import type { TranslateWorkMode } from '../translation-prompt.js'
 import { ask, askRawContent } from './ask.js'
@@ -33,7 +34,7 @@ import {
   resolveTranslateBodyConfig,
   translateBlockLinesWarning,
 } from './config.js'
-import { DEFAULT_CONTEXT_SLOTS, resolveContextSlots } from './context-slots.js'
+import { DEFAULT_CONTEXT_SLOTS, promptContextSlots, resolveContextSlots } from './context-slots.js'
 import type { ResolvedContextSlot, TranslateContextSlotSpec } from './context-slots.js'
 import { TRANSLATE_SLOTS, loadGlossaryOrEmpty, translateSlots } from './slots.js'
 import type { TranslateSlot } from './slots.js'
@@ -128,6 +129,7 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
   let derivedGlossaryIndex: GlossaryIndex | undefined
   let derivedGlossaryIndexLoaded = false
   let derivedGlossaryIndexDir: string | undefined
+  let glossaryCache: { chaptersDir: string; glossary: Glossary } | undefined
 
   const priorTermsFromIndex = (chapter: number, chaptersDir: string): string => {
     if (!derivedGlossaryIndexLoaded || derivedGlossaryIndexDir !== chaptersDir) {
@@ -243,7 +245,7 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
           : options.priorTerms === true && priorTermsEnabled(runEnv)
             ? (chapter: number) => priorTermsFromIndex(chapter, chaptersDir)
             : undefined
-      const specs = specsFor(priorTerms)
+      const specs = promptContextSlots(specsFor(priorTerms))
       const slotsBudget = resolveSlotsTokenBudget(ctx)
       /** Renders (LRU-cached) the resolved slot blocks of one chapter and logs them once. */
       const slotsFor = async (n: number): Promise<ResolvedContextSlot[]> => {
@@ -267,10 +269,13 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
       }
       const blockOf = (resolved: ResolvedContextSlot[], name: TranslateSlot): string =>
         resolved.find((block) => block.name === name)?.text ?? ''
-      const glossaryOf = async (resolved: ResolvedContextSlot[]) =>
-        resolved.some((block) => block.name === 'glossary')
-          ? loadGlossaryOrEmpty(chaptersDir)
-          : { terms: [] }
+      /** The pinned glossary of `chaptersDir`, parsed once per directory like the slot blocks. */
+      const glossaryFor = async (dir: string): Promise<Glossary> => {
+        if (glossaryCache?.chaptersDir !== dir) {
+          glossaryCache = { chaptersDir: dir, glossary: await loadGlossaryOrEmpty(dir) }
+        }
+        return glossaryCache.glossary
+      }
       let scoredStage: ReturnType<typeof createScoredLlmStage> | undefined
       if (scoredOn) {
         if (blockLines <= 1) {
@@ -337,7 +342,7 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
       for (const job of jobs) {
         const n = job.n
         const resolved = await slotsFor(n)
-        const glossary = await glossaryOf(resolved)
+        const glossary = await glossaryFor(chaptersDir)
         if (options.log !== false) {
           ctx.run.logger.info(`[translate] chapter=${n} terms=${pinnedTerms(glossary).length}`)
         }
