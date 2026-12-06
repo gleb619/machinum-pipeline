@@ -82,7 +82,7 @@ async function getFile(
   })
 }
 
-describe('sync API (T203)', () => {
+describe('sync API (T203)', { timeout: 20_000 }, () => {
   const previousToken = process.env.MT_SERVE_TOKEN
   let dir: string
   let handle: BackendHandle

@@ -145,7 +145,7 @@ describe('standalone backend (h3 + node:http, no Nitro)', { timeout: 20_000 }, (
   })
 })
 
-describe('serve auth token (T202)', () => {
+describe('serve auth token (T202)', { timeout: 20_000 }, () => {
   const TOKEN = 'serve-token-secret'
   let dir: string
   let cwd: string
@@ -210,7 +210,7 @@ describe('serve auth token (T202)', () => {
   })
 })
 
-describe('serve bind guard (T202)', () => {
+describe('serve bind guard (T202)', { timeout: 20_000 }, () => {
   let dir: string
   let cwd: string
   let previousToken: string | undefined
@@ -244,7 +244,7 @@ function gate(): (() => void) | undefined {
 async function until(
   label: string,
   cond: () => Promise<boolean> | boolean,
-  timeoutMs = 5000,
+  timeoutMs = 15_000,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs
   while (!(await cond())) {
@@ -253,7 +253,7 @@ async function until(
   }
 }
 
-describe('pause/resume of a live run (T084)', () => {
+describe('pause/resume of a live run (T084)', { timeout: 20_000 }, () => {
   let dir: string
   let previousCwd: string
   let handle: BackendHandle

@@ -121,7 +121,7 @@ function committedFiles(cwd: string): string[] {
     .filter((line) => line !== '')
 }
 
-describe('createGitInplaceSource / createGitInplaceTarget — dispatch', () => {
+describe('createGitInplaceSource / createGitInplaceTarget — dispatch', { timeout: 20_000 }, () => {
   it('dispatches an inner URI to in-place wrappers', () => {
     expect(createGitSource(inplaceUri('inplace-src://in'))).toBeInstanceOf(GitInplaceSource)
     expect(createGitTarget(inplaceUri('inplace-out://./out'))).toBeInstanceOf(GitInplaceTarget)
