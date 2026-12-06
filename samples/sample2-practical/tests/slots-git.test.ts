@@ -183,18 +183,19 @@ describe('mt.json slots.git binding', () => {
     expect(git(root, ['log', '--format=%H', '--', 'notes.txt']).trim()).toBe('')
   }, 240_000)
 
-  it('chains reads: quality reads the md frontmatter written by the earlier pipes', async () => {
+  it('chains reads: quality reads the sidecar written by the earlier pipes', async () => {
     const root = await buildProject()
     await initRepo(root)
     runPipe(root, STATS)
     const stats = join(root, 'chapters', 'schema', 'stats.json')
     expect(await readFile(stats, 'utf-8')).toContain('"book"')
-    // Phase 01 writes the canonical book; its quality pass then stores the CPU signals there.
+    // Phase 01 writes the canonical book; its quality pass then stores the CPU signals in the
+    // schema sidecar, so the chapters themselves stay untouched.
     runPipe(root, SPLIT)
     runPipe(root, SIGNALS)
 
-    // Phase 03 reads those chapter fields, never stats.json: deleting the stats artefact must
-    // not change the result.
+    // Phase 03 reads those rows, never stats.json: deleting the stats artefact must not change
+    // the result.
     await rm(stats)
     runPipe(root, QUALITY)
     expect(await readFile(join(root, 'chapters', 'schema', 'quality.json'), 'utf-8')).toContain(

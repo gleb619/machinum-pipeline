@@ -3,15 +3,14 @@ import '@mt/filters'
 import '@mt/waypoint'
 import {
   applyPreprocessRow,
-  collectChapterQuality,
   createChapterPartSplitter,
+  createCollectChapterQuality,
   createGlossaryIndexTool,
   createPreprocessChapterTool,
   createWritePreprocessReport,
   glossaryExtractor,
   statFreq,
   summaryWriter,
-  writeChapterQualityFrontmatter,
   writeEntities,
   writeGlossary,
   writeQuality,
@@ -79,20 +78,21 @@ export const glossaryIndex = definePipeline({ id: 'practical-glossary-index' })
   .subflow('batch://', glossaryIndexChild)
 
 /**
- * Proper-noun-aware pass over phase 01's `quality:` frontmatter: the collector corrects the
- * typo signal, the writer merges the row back, and the aggregate reads every signal from there.
+ * Proper-noun-aware pass over phase 01's `schema/quality-signals.json` sidecar: the collector
+ * corrects the typo signal and merges the sidecar's length fields, the aggregate writes
+ * `schema/quality.json`. Normalized chapters are read, never rewritten.
  */
-const qualityChild = definePipeline({ id: 'practical-quality-child' })
-  .use(collectChapterQuality)
-  .use(writeChapterQualityFrontmatter)
+const qualityChild = definePipeline({ id: 'practical-quality-child' }).use(
+  createCollectChapterQuality({ previous: { signalsUri: '@schema' } }),
+)
 
 const qualityAggregateChild = definePipeline({ id: 'practical-quality-aggregate' }).use(
   writeQuality,
 )
 
 /**
- * Quality gate (CPU only): appends the proper-noun signal to chapter frontmatter, then
- * aggregates those md fields into `schema/quality.json`.
+ * Quality gate (CPU only): adds the proper-noun signal to the phase-01 rows, then aggregates
+ * them into `schema/quality.json`.
  */
 export const quality = annotate(
   definePipeline({ id: 'practical-quality' })

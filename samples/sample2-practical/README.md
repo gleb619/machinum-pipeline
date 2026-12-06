@@ -41,7 +41,7 @@ phase 03 `quality` gate appends to, so it runs after `split` and before `summary
 |---|---|
 | `01-normalization.ts#stats` | measure every chapter (junk filters inline in the stream) → `chapters/schema/stats.json` |
 | `01-normalization.ts#split` | split chapters over the stats threshold and renumber the whole book → `chapters/normalized/chapter<N>.md` (`@normalized`); an identity copy when nothing is oversized |
-| `01-normalization.ts#quality` | CPU-only signals (length, ratio to the stats mean, offline checks) → each `@normalized` chapter's `quality:` frontmatter |
+| `01-normalization.ts#quality` | CPU-only signals (length, ratio to the stats mean, offline checks) → `chapters/schema/quality-signals.json`; `chapters/normalized/` stays byte-identical |
 | `01-normalization.ts#cleanup` | drop blank/whitespace-only/stub chapters → `chapters/filtered/cleanup/` |
 | `01-normalization.ts#seriesFilter` | keep chapters over 1.5x the average → `chapters/filtered/series/` |
 | `03-preparation.ts#summary` | per-chapter summary → `chapters/schema/chapter<N>.summary.md` (prompt context only) |
@@ -49,7 +49,7 @@ phase 03 `quality` gate appends to, so it runs after `split` and before `summary
 | `03-preparation.ts#vocabulary` | statistical n-grams → `chapters/schema/vocabulary.json` |
 | `03-preparation.ts#glossary` | cross-chapter term extraction → `chapters/glossary.json` |
 | `03-preparation.ts#glossaryIndex` | project the glossary onto the chapters where it occurs |
-| `03-preparation.ts#quality` | appends the proper-noun typo signal to the same `@normalized` frontmatter → `chapters/schema/quality.json` |
+| `03-preparation.ts#quality` | adds the proper-noun typo signal to the phase-01 rows → `chapters/schema/quality.json`; no chapter is rewritten |
 | `03-preparation.ts#seedPrepared` | copy `@normalized` byte-identically into `chapters/prepared/` (`@prepared`) through the pruning `@prepared-out` alias, so the working copy always holds the whole book |
 | `03-preparation.ts#preprocess` | conditional typo/proofread/gender pass that repairs the failed chapters in `@prepared` (copy-on-write; `@normalized` stays untouched) plus `schema/preprocess-report.json`; the whole stage is a `filter://gate/preprocess` no-op on a `translate` verdict |
 | `03-preparation.ts#fixate` | fixate every prepared chapter into budget-sized `---`-separated chunks (`translate.budget.*`) in one pass over `@prepared`; existing separators are reused |
@@ -71,8 +71,7 @@ The body flow keeps its plan in the chapter markdown itself. `seedPrepared` firs
 there in place, and the single `fixate` pass splits every prepared chapter into budget-sized
 parts (`translate.budget.maxChars` − reserves in mt.json; `MT_TRANSLATE_BUDGET_*` env
 overrides), writing the body back with `---` separator lines. There is no JSONL sidecar and no
-second source of truth; apart from the quality frontmatter writes, `@normalized` is never
-modified. `translateChunks` reads
+second source of truth; `@normalized` is read-only after phase 01. `translateChunks` reads
 `@prepared-chunks` (`chapter://./chapters/prepared?split=chunks`), so each envelope is one
 fixated part; it translates the parts and reassembles each chapter with a blank line between
 them. Translation never splits or preprocesses the book: run `runner:fixate-chunks` (seed +
@@ -106,12 +105,14 @@ waypoint paths anchor at the project root (the directory where `mt run` starts),
 works only inside this repository. A copy of the sample elsewhere needs its own book data; see
 [Waypoint paths](../../docs/guiding/adding-a-sample.md#waypoint-paths).
 
-`quality` closes phase 01: for every normalized chapter it drops any leading frontmatter,
-measures the CPU-only signals (`words`, `bodyChars`, `ratioToMean` from the stats artefact under
-`@schema`, and the offline `forbidden`/`structure`/`leaks`/`foreign`/`quotes`/`tokens` checks) and
-rewrites the `quality:` block in that chapter's frontmatter. It never checks spelling against
-names. Phase 03's `quality` stage appends the proper-noun-aware `per1kTypos` value to the same block and
-derives `chapters/schema/quality.json` from those md fields; it no longer reads `stats.json`.
+`quality` closes phase 01: for every normalized chapter it measures the CPU-only signals
+(`words`, `bodyChars`, `ratioToMean` from the stats artefact under `@schema`, and the offline
+`forbidden`/`structure`/`leaks`/`foreign`/`quotes`/`tokens` checks) and writes them to the
+`chapters/schema/quality-signals.json` sidecar. It never checks spelling against names and never
+rewrites a chapter, so `chapters/normalized/` stays a byte-stable copy of the renumbered source.
+Phase 03's `quality` stage adds the proper-noun-aware `per1kTypos` value and derives
+`chapters/schema/quality.json` from the collected rows; it no longer reads `stats.json` or the
+chapter markdown frontmatter.
 
 ## Filtering example (`filter://`)
 
@@ -179,7 +180,7 @@ pnpm run runner:normalization
 pnpm run runner:preparation
 pnpm run runner:translation
 pnpm run runner:stats             # size artefact the split/filter stages read
-pnpm run runner:quality-signals   # phase 01 quality frontmatter (run-book stage `quality-signals`)
+pnpm run runner:quality-signals   # phase 01 quality sidecar (run-book stage `quality-signals`)
 pnpm run runner:filter-cleanup    # filter:// demo: drop junk chapters
 pnpm run runner:filter-series     # filter://series-filter → split
 pnpm run runner:summary   # or one stage

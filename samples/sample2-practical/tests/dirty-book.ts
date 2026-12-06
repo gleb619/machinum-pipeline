@@ -3,14 +3,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   type ChapterMeasure,
+  type ChapterQualityRow,
   type Glossary,
   type QualityReason,
   analyzeChapter,
   bodyCharsOf,
+  buildQualitySignals,
   buildStats,
   chapterBodyOf,
   serializeGlossary,
-  writeChapterQualityFields,
+  serializeQualitySignals,
 } from '@mt/tools'
 import { CHAPTERS, SAMPLE_DIR, writeFileAt } from './helpers.js'
 
@@ -169,28 +171,32 @@ export async function buildDirtyBook(
     ...extra.map((chapter) => chapter.text),
   ]
   const mean = buildStats(texts.map((text, index) => measure(index + 1, text))).book.mean
+  const rows: ChapterQualityRow[] = []
   for (const [index, text] of texts.entries()) {
     await writeFileAt(join(book, `chapter${index + 1}.en.md`), text)
-    // Phase 01's output layout: flat `chapter<N>.md` with the CPU quality signals already in
-    // the frontmatter, which is what `@normalized` and every later stage read.
+    // Phase 01's output layout: flat, plain `chapter<N>.md` chapters plus the CPU quality rows
+    // in the `schema/quality-signals.json` sidecar that phase 03 reads.
+    await writeFileAt(join(normalized, `chapter${index + 1}.md`), text)
     const signals = await analyzeChapter(text)
     const bodyChars = bodyCharsOf(text)
-    await writeFileAt(
-      join(normalized, `chapter${index + 1}.md`),
-      writeChapterQualityFields(text, {
-        words: chapterBodyOf(text).split(/\s+/).filter(Boolean).length,
-        bodyChars,
-        ratioToMean: mean > 0 ? Math.round((bodyChars / mean) * 10_000) / 10_000 : 0,
-        per1kTypos: signals.per1kTypos,
-        forbidden: signals.forbidden,
-        structure: signals.structure,
-        leaks: signals.leaks,
-        foreignPct: signals.foreignPct,
-        quotePct: signals.quotePct,
-        tokPerWord: signals.tokPerWord,
-      }),
-    )
+    rows.push({
+      n: index + 1,
+      words: chapterBodyOf(text).split(/\s+/).filter(Boolean).length,
+      bodyChars,
+      ratioToMean: mean > 0 ? Math.round((bodyChars / mean) * 10_000) / 10_000 : 0,
+      per1kTypos: signals.per1kTypos,
+      forbidden: signals.forbidden,
+      structure: signals.structure,
+      leaks: signals.leaks,
+      foreignPct: signals.foreignPct,
+      quotePct: signals.quotePct,
+      tokPerWord: signals.tokPerWord,
+    })
   }
+  await writeFileAt(
+    join(schema, 'quality-signals.json'),
+    serializeQualitySignals(buildQualitySignals(rows, `chapter://${normalized}`)),
+  )
   // The gate reads its proper-noun corpus from `@chapters`; the real book's names are editorial
   // input, so the fixture carries them along or every name would count as a typo.
   await writeFileAt(join(out, 'names.json'), await readFile(join(CHAPTERS, 'names.json'), 'utf-8'))

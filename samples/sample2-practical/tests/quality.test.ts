@@ -1,12 +1,18 @@
 import { readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { type QualityArtifact, THRESHOLDS, readChapterQualityFields } from '@mt/tools'
+import {
+  type QualityArtifact,
+  type QualitySignalsArtifact,
+  THRESHOLDS,
+  readChapterQualityFields,
+} from '@mt/tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { BAD_FIXTURES, buildDirtyBook } from './dirty-book.js'
 import { CHAPTERS, NORMALIZED_DIR, SAMPLE_DIR, clean, run } from './helpers.js'
 
 const SCHEMA_DIR = join(CHAPTERS, 'schema')
 const QUALITY_FILE = join(SCHEMA_DIR, 'quality.json')
+const SIGNALS_FILE = join(SCHEMA_DIR, 'quality-signals.json')
 const STATS_FILE = join(SCHEMA_DIR, 'stats.json')
 const CHAPTER_COUNT = 21
 
@@ -26,6 +32,7 @@ let cleanRun = ''
 let normalizedFirst = ''
 let normalizedAfter = ''
 let artifact: QualityArtifact
+let signals: QualitySignalsArtifact
 
 function parse(text: string): QualityArtifact {
   return JSON.parse(text) as QualityArtifact
@@ -41,6 +48,7 @@ beforeAll(async () => {
   run('01-normalization.ts', { pipeline: 'split', timeout: 120_000 })
   run('01-normalization.ts', { pipeline: 'quality', timeout: 120_000 })
   normalizedFirst = await readFile(join(NORMALIZED_DIR, 'chapter1.md'), 'utf-8')
+  signals = JSON.parse(await readFile(SIGNALS_FILE, 'utf-8')) as QualitySignalsArtifact
   run('03-preparation.ts', { pipeline: 'quality', timeout: 120_000 })
   normalizedAfter = await readFile(join(NORMALIZED_DIR, 'chapter1.md'), 'utf-8')
   cleanRun = await readFile(QUALITY_FILE, 'utf-8')
@@ -101,28 +109,38 @@ describe('quality gate', () => {
     expect(await readFile(QUALITY_FILE, 'utf-8')).toBe(cleanRun)
   })
 
-  it('stores the CPU-only signals and the stats ratio in the normalized frontmatter', () => {
-    const fields = readChapterQualityFields(normalizedFirst)
-    expect(fields?.words).toBeGreaterThan(0)
-    expect(fields?.bodyChars).toBeGreaterThan(0)
-    expect(fields?.ratioToMean).toBeGreaterThan(0)
-    expect(fields?.forbidden).toBe(0)
-    expect(fields?.structure).toBe(0)
-    expect(fields?.leaks).toBe(0)
-    expect(fields?.foreignPct).toBe(0)
-    expect(fields?.quotePct).toBe(0)
-    expect(fields?.tokPerWord).toBeGreaterThan(0)
-    // The proper-noun typo signal belongs to phase 03, not to the phase 01 pass.
-    expect(fields?.per1kTypos).toBeUndefined()
+  it('keeps chapters/normalized byte-identical through both quality stages', () => {
+    expect(normalizedFirst).toBe(normalizedAfter)
+    expect(readChapterQualityFields(normalizedFirst)).toBeUndefined()
+    expect(normalizedFirst.startsWith('---')).toBe(false)
   })
 
-  it('appends the proper-noun typo signal to the same frontmatter block', () => {
-    const before = readChapterQualityFields(normalizedFirst)
-    const after = readChapterQualityFields(normalizedAfter)
-    expect(after?.per1kTypos).toBeGreaterThanOrEqual(0)
+  it('stores the CPU-only signals and the stats ratio in the schema sidecar', () => {
+    expect(signals.chapters).toHaveLength(CHAPTER_COUNT)
+    expect(signals.chapters.map((row) => row.n)).toEqual(
+      Array.from({ length: CHAPTER_COUNT }, (_, index) => index + 1),
+    )
+    const first = signals.chapters[0]
+    expect(first?.words).toBeGreaterThan(0)
+    expect(first?.bodyChars).toBeGreaterThan(0)
+    expect(first?.ratioToMean).toBeGreaterThan(0)
+    expect(first?.forbidden).toBe(0)
+    expect(first?.structure).toBe(0)
+    expect(first?.leaks).toBe(0)
+    expect(first?.foreignPct).toBe(0)
+    expect(first?.quotePct).toBe(0)
+    expect(first?.tokPerWord).toBeGreaterThan(0)
+    // The proper-noun typo signal belongs to phase 03, not to the phase 01 pass.
+    expect(first?.per1kTypos).toBeUndefined()
+  })
+
+  it('adds the proper-noun typo signal to quality.json, not to the chapter', () => {
+    const first = artifact.chapters[0]
     for (const key of ['words', 'bodyChars', 'ratioToMean', 'tokPerWord'] as const) {
-      expect(after?.[key], key).toBe(before?.[key])
+      expect(signals.chapters[0]?.[key], key).toBeGreaterThan(0)
     }
+    expect(first?.per1kTypos).toBeGreaterThanOrEqual(0)
+    expect(readChapterQualityFields(normalizedAfter)).toBeUndefined()
   })
 
   it('writes quality.json without reading stats.json', async () => {
@@ -181,6 +199,6 @@ describe('quality gate', () => {
     expect(bad[2]?.structure, 'duplicate paragraph').toBeGreaterThan(0)
 
     const schemaFiles = (await readdir(join(fixture.out, 'schema'))).sort()
-    expect(schemaFiles).toEqual(['quality.json'])
+    expect(schemaFiles).toEqual(['quality-signals.json', 'quality.json'])
   })
 })

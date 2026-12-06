@@ -1,8 +1,8 @@
-import { readdir } from 'node:fs/promises'
+import { readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isProcess } from '@mt/core'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { SAMPLE_DIR } from './helpers.js'
+import { SAMPLE_DIR, privateSampleRoot, run, writeFileAt } from './helpers.js'
 
 let normalizationModule: typeof import('../pipelines/01-normalization.js')
 let normalization: unknown
@@ -70,6 +70,35 @@ describe('pipeline phases', () => {
     for (const phase of [normalization, preparation, translation]) {
       if (!isProcess(phase)) throw new Error('expected a process')
       expect(phase.mode).toBe('sync')
+    }
+  })
+
+  it('keeps chapters/normalized byte-identical when the quality-signals stage runs', async () => {
+    const root = await privateSampleRoot('quality-signals')
+    try {
+      const normalized = join(root, 'chapters', 'normalized')
+      const schema = join(root, 'chapters', 'schema')
+      const chapters: Array<[string, string]> = [
+        ['chapter1.md', '# Chapter 1\n\nOne two three four five.\n'],
+        ['chapter2.md', '# Chapter 2\n\nSix seven eight nine ten.\n'],
+      ]
+      for (const [name, text] of chapters) await writeFileAt(join(normalized, name), text)
+      await writeFileAt(
+        join(schema, 'stats.json'),
+        `${JSON.stringify({ book: { mean: 20, threshold: 30 } })}\n`,
+      )
+
+      run('01-normalization.ts', { pipeline: 'quality', cwd: root, timeout: 120_000 })
+
+      for (const [name, text] of chapters) {
+        expect(await readFile(join(normalized, name), 'utf-8'), name).toBe(text)
+      }
+      const sidecar = JSON.parse(await readFile(join(schema, 'quality-signals.json'), 'utf-8')) as {
+        chapters: Array<{ n: number }>
+      }
+      expect(sidecar.chapters.map((row) => row.n)).toEqual([1, 2])
+    } finally {
+      await rm(root, { recursive: true, force: true })
     }
   })
 })

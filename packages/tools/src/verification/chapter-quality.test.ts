@@ -18,6 +18,7 @@ import {
   VAR_CHAPTER_QUALITY,
   analyzeChapter,
   buildQuality,
+  buildQualitySignals,
   createCollectChapterQuality,
   createWriteQualityTool,
   flawedQuoteParagraph,
@@ -26,7 +27,9 @@ import {
   leakLines,
   quotePct,
   readChapterQualityFields,
+  readQualitySignals,
   serializeQuality,
+  serializeQualitySignals,
   writeChapterQualityFields,
 } from './chapter-quality.js'
 
@@ -245,12 +248,50 @@ describe('collectChapterQuality chapter-directory names', () => {
   })
 })
 
+describe('collectChapterQuality previous sidecar', () => {
+  it('merges the phase-01 length fields into the measured row', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mt-quality-previous-'))
+    tempDirs.push(root)
+    mkdirSync(join(root, 'schema'), { recursive: true })
+    writeFileSync(
+      join(root, 'schema', 'quality-signals.json'),
+      serializeQualitySignals(
+        buildQualitySignals([{ n: 2, bodyChars: 123, words: 45, ratioToMean: 1.25 }], 'md://book'),
+      ),
+    )
+    const tool = createCollectChapterQuality({
+      typos: false,
+      previous: { signalsUri: '@schema' },
+    })
+    const out = await tool.invoke(
+      createExchange('# Chapter\n\nOne two three.', { meta: { chapterNum: 2 } }),
+      qualityContext(root),
+    )
+
+    expect(getVariable<ChapterQuality>(out, VAR_CHAPTER_QUALITY)).toMatchObject({
+      n: 2,
+      bodyChars: 123,
+      words: 45,
+      ratioToMean: 1.25,
+    })
+  })
+})
+
+function measuredMember(n: number, fields: ChapterQualityFields = FIELDS) {
+  return setVariable(
+    createExchange('# Chapter\n\nBody.', { meta: { chapterNum: n } }),
+    VAR_CHAPTER_QUALITY,
+    {
+      n,
+      ...fields,
+    },
+  )
+}
+
 describe('writeQuality source option', () => {
   it('expands a URI alias string at invoke time', async () => {
-    const markdown = writeChapterQualityFields('# Chapter 1\n\nBody.', FIELDS)
-    const member = createExchange(markdown, { meta: { chapterNum: 1 } })
     const batch = setVariable(createExchange<unknown[]>([]), BATCH_MEMBERS_VARIABLE, {
-      members: [member],
+      members: [measuredMember(1)],
       base: [],
     })
     const root = mkdtempSync(join(tmpdir(), 'mt-quality-source-'))
@@ -267,11 +308,9 @@ describe('writeQuality source option', () => {
 })
 
 describe('writeQuality defaults', () => {
-  it('uses @normalized as the source and normalized as the chapter subdir', async () => {
-    const markdown = writeChapterQualityFields('# Chapter 1\n\nBody.', FIELDS)
-    const member = createExchange(markdown, { meta: { chapterNum: 1 } })
+  it('uses @normalized as the source and never rewrites a chapter', async () => {
     const batch = setVariable(createExchange<unknown[]>([]), BATCH_MEMBERS_VARIABLE, {
-      members: [member],
+      members: [measuredMember(1)],
       base: [],
     })
     const root = mkdtempSync(join(tmpdir(), 'mt-quality-default-'))
@@ -279,17 +318,14 @@ describe('writeQuality defaults', () => {
     const out = await createWriteQualityTool().invoke(batch, qualityContext(root))
     const outputs = getVariable<MdOutputEntry[]>(out, MD_OUTPUTS_VARIABLE) ?? []
     const quality = outputs.find((entry) => entry.filename === 'quality.json')
-    const chapter = outputs.find((entry) => entry.filename === 'chapter1.md')
 
     expect(JSON.parse(quality?.content ?? '{}').source).toBe('md://./chapters/normalized')
-    expect(chapter).toMatchObject({ subdir: 'normalized', content: markdown })
+    expect(outputs.map((entry) => entry.filename)).toEqual(['quality.json'])
   })
 
   it('lets settings.constants.QUALITY_SOURCE_URI override the default source', async () => {
-    const markdown = writeChapterQualityFields('# Chapter 1\n\nBody.', FIELDS)
-    const member = createExchange(markdown, { meta: { chapterNum: 1 } })
     const batch = setVariable(createExchange<unknown[]>([]), BATCH_MEMBERS_VARIABLE, {
-      members: [member],
+      members: [measuredMember(1)],
       base: [],
     })
     const root = mkdtempSync(join(tmpdir(), 'mt-quality-constant-'))
@@ -425,31 +461,26 @@ describe('quality frontmatter', () => {
   })
 })
 
-describe('writeQuality from chapter frontmatter', () => {
-  it('aggregates the md fields and re-emits the updated normalized chapters', async () => {
-    const markdown = writeChapterQualityFields('# Chapter 1\n\nBody.', FIELDS)
-    const member = createExchange(markdown, { meta: { chapterNum: 1 } })
+describe('writeQuality from collected rows', () => {
+  it('aggregates the chapterQuality rows and never rewrites a chapter', async () => {
     const batch = setVariable(createExchange<unknown[]>([]), BATCH_MEMBERS_VARIABLE, {
-      members: [member],
+      members: [measuredMember(2), measuredMember(1)],
       base: [],
     })
-    const tool = createWriteQualityTool({
-      source: () => 'chapter://./chapters/normalized',
-      chaptersSubdir: 'normalized',
-    })
+    const tool = createWriteQualityTool({ source: () => 'chapter://./chapters/normalized' })
 
     const out = await tool.invoke(batch, CTX)
     const outputs = getVariable<MdOutputEntry[]>(out, MD_OUTPUTS_VARIABLE) ?? []
     const quality = outputs.find((entry) => entry.filename === 'quality.json')
-    const chapter = outputs.find((entry) => entry.filename === 'chapter1.md')
 
     expect(JSON.parse(quality?.content ?? '{}').chapters).toEqual([
       expect.objectContaining({ n: 1, pass: true, reasons: [] }),
+      expect.objectContaining({ n: 2, pass: true, reasons: [] }),
     ])
-    expect(chapter).toMatchObject({ subdir: 'normalized', content: markdown })
+    expect(outputs.map((entry) => entry.filename)).toEqual(['quality.json'])
   })
 
-  it('fails when the normalization quality stage did not run', async () => {
+  it('fails when the collect stage did not run', async () => {
     const member = createExchange('# Chapter 1\n\nBody.', { meta: { chapterNum: 1 } })
     const batch = setVariable(createExchange<unknown[]>([]), BATCH_MEMBERS_VARIABLE, {
       members: [member],
@@ -457,6 +488,55 @@ describe('writeQuality from chapter frontmatter', () => {
     })
     const tool = createWriteQualityTool({ source: () => 'md://book' })
 
-    await expect(tool.invoke(batch, CTX)).rejects.toThrow(/quality.*frontmatter/i)
+    await expect(tool.invoke(batch, CTX)).rejects.toThrow(/collect-chapter-quality/)
+  })
+
+  it('fails when the sidecar supplied no length fields', async () => {
+    const batch = setVariable(createExchange<unknown[]>([]), BATCH_MEMBERS_VARIABLE, {
+      members: [measuredMember(1, { per1kTypos: 0, tokPerWord: 1.5 })],
+      base: [],
+    })
+
+    await expect(createWriteQualityTool().invoke(batch, CTX)).rejects.toThrow(
+      /missing bodyChars\/ratioToMean/,
+    )
+  })
+})
+
+describe('quality signals sidecar', () => {
+  it('serializes the rows deterministically, sorted by chapter number', () => {
+    const artifact = buildQualitySignals(
+      [
+        { n: 2, ...FIELDS },
+        { n: 1, ...FIELDS },
+      ],
+      'md://book',
+    )
+
+    expect(artifact.chapters.map((row) => row.n)).toEqual([1, 2])
+    expect(serializeQualitySignals(artifact)).toBe(serializeQualitySignals(artifact))
+    expect(serializeQualitySignals(artifact).endsWith('\n')).toBe(true)
+  })
+
+  it('reads a sidecar back, keyed by chapter number', () => {
+    const root = mkdtempSync(join(tmpdir(), 'mt-quality-signals-'))
+    tempDirs.push(root)
+    const file = join(root, 'quality-signals.json')
+    writeFileSync(
+      file,
+      serializeQualitySignals(
+        buildQualitySignals(
+          [
+            { n: 1, ...FIELDS },
+            { n: 2, ...FIELDS, per1kTypos: 4 },
+          ],
+          'md://book',
+        ),
+      ),
+    )
+
+    const rows = readQualitySignals(file)
+    expect(rows.get(1)?.bodyChars).toBe(100)
+    expect(rows.get(2)?.per1kTypos).toBe(4)
   })
 })

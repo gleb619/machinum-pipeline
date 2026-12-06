@@ -6,7 +6,7 @@ import {
   createSplitChapterTool,
   tokenCounterBatchCached,
   wordCounter,
-  writeChapterQualityFrontmatter,
+  writeChapterQualitySignals,
   writeSplitOutputs,
   writeStats,
 } from '@mt/tools'
@@ -15,7 +15,7 @@ import '@mt/waypoint'
 /**
  * Phase 1 — normalization: raw book → one canonical, renumbered md book. CPU only, no LLM.
  *
- *   books/book2 → stats → split/renumber → chapters/normalized/ (+ `quality:` frontmatter)
+ *   books/book2 → stats → split/renumber → chapters/normalized/ → quality signals sidecar
  *
  * Every stage reads `@book2` through the same junk filters (`non-empty`, `chapter-min-length`),
  * so no separate cleaning pass is needed. The length threshold resolves declaratively
@@ -68,20 +68,27 @@ export const split = annotate(
  * from the stats artefact under `@schema`, and the offline signals of
  * `createCollectChapterQuality` (without names — phase 03 later corrects the typo signal
  * against the NER/glossary corpus). The ratio source resolves through mt.json `uris` at the
- * first chapter and caches the mean per run context. The result is stored in each
- * normalized chapter's `quality:` frontmatter.
+ * first chapter and caches the mean per run context. The rows go to the
+ * `schema/quality-signals.json` sidecar; `chapters/normalized/` stays a byte-stable copy of the
+ * renumbered source.
  */
+const qualitySignalsChild = definePipeline({ id: 'practical-quality-signals-child' }).use(
+  createCollectChapterQuality({
+    length: true,
+    typos: false,
+    ratioToMean: { statsUri: '@schema' },
+  }),
+)
+
+const qualitySignalsAggregateChild = definePipeline({
+  id: 'practical-quality-signals-aggregate',
+}).use(writeChapterQualitySignals)
+
 export const quality = definePipeline({ id: 'practical-quality-signals' })
   .from('@normalized')
-  .use(
-    createCollectChapterQuality({
-      length: true,
-      typos: false,
-      ratioToMean: { statsUri: '@schema' },
-    }),
-  )
-  .use(writeChapterQualityFrontmatter)
-  .to('@normalized')
+  .subflow('batch://members', qualitySignalsChild)
+  .subflow('batch://', qualitySignalsAggregateChild)
+  .to('@schema')
 
 /**
  * Filtering examples — the keep/drop side of the engine on the same book. Deterministic and

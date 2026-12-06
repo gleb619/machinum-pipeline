@@ -50,6 +50,34 @@ function resolveStatsUri(
   return withStatsFile(resolve(projectRoot, target), statsFile)
 }
 
+/** Directory URI plus file name of any JSON side artefact. */
+export interface JsonArtifactPathOptions {
+  /** Explicit artefact path or lazy thunk; highest precedence. */
+  artifactPath?: string | (() => string)
+  /** Directory URI holding the artefact. */
+  artifactUri: string
+  /** File name appended inside the resolved directory. */
+  artifactFile: string
+}
+
+/**
+ * Resolve a JSON side artefact path: `artifactPath` wins; otherwise `artifactUri` expands
+ * through the project's `uris` table, anchors at `project.root`, and gets `artifactFile`
+ * appended unless the path already names it or a `.json` file.
+ */
+export function resolveJsonArtifactPath(
+  options: JsonArtifactPathOptions,
+  ctx: ToolContext,
+  owner = 'artifact',
+): string {
+  if (options.artifactPath !== undefined) {
+    return typeof options.artifactPath === 'function'
+      ? options.artifactPath()
+      : options.artifactPath
+  }
+  return resolveStatsUri(options.artifactUri, options.artifactFile, ctx, owner)
+}
+
 /**
  * Resolve the stats artefact path: `statsPath` wins; otherwise `statsUri` (default `@schema`)
  * expands through the project's `uris` table, anchors at `project.root`, and gets `statsFile`
@@ -60,12 +88,12 @@ export function resolveStatsPath(
   ctx: ToolContext,
   owner = 'stats',
 ): string {
-  if (options.statsPath !== undefined) {
-    return typeof options.statsPath === 'function' ? options.statsPath() : options.statsPath
-  }
-  return resolveStatsUri(
-    options.statsUri ?? DEFAULT_STATS_URI,
-    options.statsFile ?? DEFAULT_STATS_FILE,
+  return resolveJsonArtifactPath(
+    {
+      ...(options.statsPath === undefined ? {} : { artifactPath: options.statsPath }),
+      artifactUri: options.statsUri ?? DEFAULT_STATS_URI,
+      artifactFile: options.statsFile ?? DEFAULT_STATS_FILE,
+    },
     ctx,
     owner,
   )

@@ -133,8 +133,10 @@ path/branch/LLM policy lives in `samples/sample2-practical/lib/`. No separate pa
 | TL284 | `createPasteChapterTitle` | `paste-chapter-title` | — | `modification/paste-chapter-title.ts` |
 | TL285 | `titlesToPasteInputs` | `titles-to-paste-inputs` | UC059 | `modification/translate-title-inputs.ts` |
 | TL286 | `createRuTitleFromChapterDoc` | `ru-title-from-chapter-doc` | UC060 | `modification/ru-title-from-chapter-doc.ts` |
+| TL289 | `writeChapterQualityFrontmatter` | `write-chapter-quality-frontmatter` | UC057 | `verification/chapter-quality-frontmatter.ts` |
 | TL290 | `applyPreprocessRow` | `apply-preprocess-row` | UC058 | `modification/preprocess.ts` |
 | TL291 | `createSummaryWriter`, `summaryWriter` | `summary-writer` | — | `modification/book-outputs.ts` |
+| TL292 | `writeChapterQualitySignals` | `write-chapter-quality-signals` | UC057 | `verification/chapter-quality.ts` |
 
 ### `createBatchTitleTranslator` titles reuse
 
