@@ -40,5 +40,4 @@ Estimated: 1h15m
 - `pnpm --filter=@mt/tools test`, typecheck, lint and the sample IT pass;
   `docs/steering/tools.md` notes the stage API.
 
-<!-- provenance: row=T228 -->
-<!-- provenance: row=410b3c768e2e layout=347ba342e2da -->
+<!-- provenance: row=c44bffffd8f5 -->
