@@ -1,4 +1,5 @@
 import type { ReportedTerm } from '@mt/core'
+import { LlmError } from '../../core/llm-errors.js'
 import { LineParityError, lintLineParity } from '../../verification/line-parity-linter.js'
 import { stripTerms } from '../term-tagger.js'
 import type { Glossary } from '../term-tagger.js'
@@ -9,7 +10,12 @@ import {
   parseReportedTerms,
 } from '../translation-prompt.js'
 import type { TranslateWorkMode } from '../translation-prompt.js'
-import { assertCompleteBlockIdSet, blockReplyEntries, parseReply } from '../translation-reply.js'
+import {
+  BlockIdSetError,
+  assertCompleteBlockIdSet,
+  blockReplyEntries,
+  parseReply,
+} from '../translation-reply.js'
 import { DEFAULT_TRANSLATE_MAX_TOKENS } from './config.js'
 import { debugDump } from './debug.js'
 
@@ -28,6 +34,17 @@ export interface TranslateChapterStats {
   /** Lines recovered with a per-line request after their block failed. */
   fallbackLines: number
 }
+
+/**
+ * What a failed block attempt leads to. A `skip:` reason goes straight to the per-line requests;
+ * a `retry:` reason re-sends the block once. Reported through
+ * {@link TranslateLinesOptions.onBlockRetry}.
+ */
+export type TranslateBlockRetryReason =
+  | 'retry:llm-error'
+  | 'retry:partial'
+  | 'retry:unknown'
+  | 'skip:block-id-set'
 
 export interface TranslateLinesOptions {
   glossary: Glossary
@@ -78,12 +95,15 @@ export interface TranslateLinesOptions {
   mode?: TranslateWorkMode
   /**
    * Consecutive body lines per LLM request in `xml` mode. Default `1` = one request per line
-   * (historical behaviour). A failed block is retried once; its still-failing lines then fall
-   * back to per-line requests, so a chapter keeps its 1:1 line mapping either way.
+   * (historical behaviour). A truncated, empty or partial block reply is retried once; one whose
+   * ids do not fit is not, because the retry repeats the same structural failure. Lines the block
+   * still misses fall back to per-line requests, so a chapter keeps its 1:1 line mapping either way.
    */
   blockLines?: number
   /** Output budget of every request. Default 2048; raise it for thinking models. */
   maxTokens?: number
+  /** Called for every block attempt that does not deliver the whole block, with its retry decision. */
+  onBlockRetry?: (reason: TranslateBlockRetryReason) => void
   /** Called once per chapter, also when a line fails (the engine then retries the step). */
   onStats?: (stats: TranslateChapterStats) => void
 }
@@ -257,14 +277,16 @@ function passingBlockLines(block: readonly LineJob[], reply: string): PassingBlo
 }
 
 /**
- * Translates one block of consecutive lines in `xml` mode. One retry of the whole block when it
- * misses lines or its ids do not fit, then a per-line request for every line the block still did
- * not return; lines that passed are kept. A line that passed parity but lost content goes straight
- * to the per-line re-ask. A reply whose ids are not exactly `1..block.length` is rejected as a
- * whole ({@link assertCompleteBlockIdSet}): its entries are renumbered and therefore shifted, so
- * none of them may be kept and the whole window goes per-line — `fallbackLines` of the stats line
- * is the visible symptom. A line whose per-line reply also fails parity throws the retryable
- * {@link LineParityError}; one that still loses content throws {@link ContentLossError}.
+ * Translates one block of consecutive lines in `xml` mode. A truncated or empty reply
+ * ({@link LlmError}), an unknown failure or a partial reply gets one whole-block retry; a reply
+ * whose ids do not fit does not, because the retry repeats the same structural failure. A
+ * per-line request recovers every line the block still did not return; lines that passed are
+ * kept. A line that passed parity but lost content goes straight to the per-line re-ask. An
+ * id-set rejection throws {@link BlockIdSetError} from {@link assertCompleteBlockIdSet}: its
+ * entries are renumbered and therefore shifted, so none of them may be kept and the whole window
+ * goes per-line — `fallbackLines` of the stats line is the visible symptom. A line whose per-line
+ * reply also fails parity throws the retryable {@link LineParityError}; one that still loses
+ * content throws {@link ContentLossError}.
  */
 export async function translateBlock(
   block: readonly LineJob[],
@@ -340,20 +362,23 @@ export async function translateBlock(
       if (!passed.has(index)) lossy.add(index)
     }
   }
-  // A truncated reply throws LlmError, a garbled one yields no ids, a merged one an id set that is
-  // not 1..N (BlockIdSetError): retry the block once before paying for per-line requests. A second
-  // rejection leaves `passed` empty, so the whole window falls back to per-line requests.
-  try {
-    await attempt()
-  } catch {
-    // the retry below decides whether this is recoverable
-  }
-  if (passed.size + lossy.size < block.length) {
+  const attemptOrError = async (): Promise<unknown> => {
     try {
       await attempt()
-    } catch {
-      // still failing: per-line fallback below recovers the lines one by one
+      return undefined
+    } catch (err) {
+      return err
     }
+  }
+  const failure = await attemptOrError()
+  if (failure instanceof BlockIdSetError) {
+    opts.onBlockRetry?.('skip:block-id-set')
+  } else if (failure !== undefined) {
+    opts.onBlockRetry?.(failure instanceof LlmError ? 'retry:llm-error' : 'retry:unknown')
+    await attemptOrError()
+  } else if (passed.size + lossy.size < block.length) {
+    opts.onBlockRetry?.('retry:partial')
+    await attemptOrError()
   }
   // Memoise block results under the ordinary per-line key, so a resumed run re-sends nothing.
   for (const job of block) {

@@ -1,12 +1,17 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createExchange, variable } from '@mt/core'
+import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
+import { LlmError } from '../src/core/llm-errors.js'
 import {
   createChapterBodyTranslator,
   translateTaggedChapter,
 } from '../src/normalization/translation-stage.js'
 import type { TranslateChapterStats } from '../src/normalization/translation-stage.js'
-import { chaptersDir, ctx, originCount, xmlReply } from './chapter-stage-helpers.js'
+import { chaptersDir, ctx, noop, originCount, xmlReply } from './chapter-stage-helpers.js'
 
 describe('block translation', () => {
   const glossary = { terms: [] }
@@ -53,9 +58,10 @@ describe('block translation', () => {
     ])
   })
 
-  it('rejects a block with a missing id outright: whole window retried, then per line', async () => {
+  it('rejects a block with a missing id outright: skips the retry and goes straight per line', async () => {
     const blockCalls: string[] = []
     const lineCalls: string[] = []
+    const decisions: string[] = []
     let stats: TranslateChapterStats | undefined
     const ru = await translateTaggedChapter(['# Chapter 1', '', ...SIX_LINES].join('\n'), {
       glossary,
@@ -69,8 +75,8 @@ describe('block translation', () => {
       },
       askRaw: async (_s, user) => {
         blockCalls.push(user)
-        // the first block keeps dropping id 2 on both attempts: ids 1..3 with a hole cannot be
-        // told from a merged source line that renumbered itself, so no entry of it is trusted
+        // ids 1..3 with a hole cannot be told from a merged source line that renumbered itself,
+        // so no entry of this reply is trusted and a retry would repeat the same failure
         if (user.includes('First line of the chapter.')) {
           return [1, 3]
             .map((id) => `<result><id>${id}</id><translated>Блок ${id}</translated></result>`)
@@ -78,16 +84,20 @@ describe('block translation', () => {
         }
         return xmlReply(['Блок 1', 'Блок 2', 'Блок 3'])
       },
+      onBlockRetry: (reason) => {
+        decisions.push(reason)
+      },
       onStats: (s) => {
         stats = s
       },
     })
-    expect(blockCalls).toHaveLength(3) // block 1, its retry, block 2
+    expect(blockCalls).toHaveLength(2) // block 1 (no retry), block 2
+    expect(decisions).toEqual(['skip:block-id-set'])
     expect(lineCalls).toHaveLength(3)
     expect(lineCalls[0]).toContain('First line of the chapter.')
     expect(lineCalls[2]).toContain('Third line of the chapter.')
     expect(lineCalls[0]).not.toContain('<context>')
-    expect(stats).toEqual({ lines: 6, calls: 6, fallbackLines: 3 })
+    expect(stats).toEqual({ lines: 6, calls: 5, fallbackLines: 3 })
     expect(ru.split('\n').slice(2, 5)).toEqual([
       'Отдельный перевод',
       'Отдельный перевод',
@@ -128,8 +138,9 @@ describe('block translation', () => {
     expect(ru).toContain('12')
   })
 
-  it('rejects a reply with a duplicated id: the whole window goes per line', async () => {
+  it('rejects a reply with a duplicated id: one block call, then per line', async () => {
     const lineCalls: string[] = []
+    const decisions: string[] = []
     let blocks = 0
     const ru = await translateTaggedChapter(
       ['# Chapter 1', '', ...SIX_LINES.slice(0, 3)].join('\n'),
@@ -152,17 +163,58 @@ describe('block translation', () => {
             '<result><id>3</id><translated>Третий</translated></result>',
           ].join('\n')
         },
+        onBlockRetry: (reason) => {
+          decisions.push(reason)
+        },
       },
     )
     // a duplicated id means the entry count no longer matches the lines, so which line is which
-    // is unknown: the retry gets the same reply and every line is re-requested on its own
-    expect(blocks).toBe(2)
+    // is unknown; a retry would repeat the same reply, so every line is re-requested on its own
+    expect(blocks).toBe(1)
+    expect(decisions).toEqual(['skip:block-id-set'])
     expect(lineCalls).toHaveLength(3)
     expect(ru).toBe('# Глава 1\n\nОтдельный перевод\nОтдельный перевод\nОтдельный перевод')
   })
 
+  it('retries a block once when the reply is truncated', async () => {
+    const decisions: string[] = []
+    let blocks = 0
+    let stats: TranslateChapterStats | undefined
+    const ru = await translateTaggedChapter(
+      ['# Chapter 1', '', ...SIX_LINES.slice(0, 3)].join('\n'),
+      {
+        glossary,
+        summary: '',
+        titleRu: 'Глава 1',
+        concurrency: 1,
+        blockLines: 3,
+        ask: async () => {
+          throw new Error('unexpected per-line request')
+        },
+        askRaw: async () => {
+          blocks += 1
+          if (blocks === 1) {
+            throw new LlmError('translation reply truncated at maxTokens', { retryable: true })
+          }
+          return xmlReply(['Первый', 'Второй', 'Третий'])
+        },
+        onBlockRetry: (reason) => {
+          decisions.push(reason)
+        },
+        onStats: (s) => {
+          stats = s
+        },
+      },
+    )
+    expect(blocks).toBe(2)
+    expect(decisions).toEqual(['retry:llm-error'])
+    expect(stats).toEqual({ lines: 3, calls: 2, fallbackLines: 0 })
+    expect(ru).toBe('# Глава 1\n\nПервый\nВторой\nТретий')
+  })
+
   it('rejects a candidate with an inline newline and recovers it per line', async () => {
     const lineCalls: string[] = []
+    const decisions: string[] = []
     const ru = await translateTaggedChapter(
       '# Chapter 1\n\nFirst line of the chapter.\nSecond line of the chapter.\nThird line of the chapter.',
       {
@@ -181,8 +233,12 @@ describe('block translation', () => {
             '<result><id>2</id><translated>Второй</translated></result>',
             '<result><id>3</id><translated>Третий</translated></result>',
           ].join('\n'),
+        onBlockRetry: (reason) => {
+          decisions.push(reason)
+        },
       },
     )
+    expect(decisions).toEqual(['retry:partial'])
     expect(lineCalls).toHaveLength(1)
     expect(lineCalls[0]).toContain('First line of the chapter.')
     // the merged entry must not add a chapter line nor swallow its neighbours
@@ -279,5 +335,62 @@ describe('block translation', () => {
       ctx,
     )
     expect(seen).toEqual([4096])
+  })
+
+  it('logs every retry decision and the chapter retry count', async () => {
+    const logs: string[] = []
+    const toolCtx = {
+      run: {
+        runId: 'run-t562',
+        pipelineId: 'pipeline-t562',
+        global: {
+          project: { root: mkdtempSync(join(tmpdir(), 'mt-retry-')) },
+          settings: {},
+          env: {},
+        },
+        logger: {
+          info: (message: string) => logs.push(message),
+          warn: noop,
+          error: noop,
+          debug: noop,
+        },
+      },
+      step: { stepId: 'step-1' },
+    } as unknown as ToolContext
+    const replyMeta = { model: 'm', tokens: 0, promptTokens: 0, completionTokens: 0 }
+    const call = (async (input: { messages: Array<{ content: string }> }) => {
+      const user = input.messages[0]?.content ?? ''
+      if (!user.includes('<origin>')) return { content: 'Отдельный перевод', ...replyMeta }
+      if (user.includes('First line of the chapter.')) {
+        return {
+          content: [1, 3]
+            .map((id) => `<result><id>${id}</id><translated>Блок ${id}</translated></result>`)
+            .join('\n'),
+          ...replyMeta,
+        }
+      }
+      return { content: xmlReply(['Блок 1', 'Блок 2', 'Блок 3']), ...replyMeta }
+    }) as never
+    const body = createChapterBodyTranslator({
+      call,
+      chaptersDir: chaptersDir(),
+      blockLines: 3,
+    })
+    await body.invoke(
+      {
+        ...createExchange(
+          { text: '# Глава 1' },
+          {
+            variables: [
+              variable('chapters', [`# Chapter 1\n\n${SIX_LINES.slice(0, 3).join('\n')}`]),
+            ],
+          },
+        ),
+        items: [{ text: '# Глава 1' }],
+      },
+      toolCtx,
+    )
+    expect(logs).toContain('[translate] chapter=1 retry=skip:block-id-set')
+    expect(logs).toContain('[translate] chapter=1 lines=3 calls=4 fallbackLines=3 retries=0')
   })
 })

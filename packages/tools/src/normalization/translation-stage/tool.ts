@@ -351,6 +351,7 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
         const reportTerms = (terms: readonly ReportedTerm[]): void => {
           for (const term of terms) reported.push(term)
         }
+        let retries = 0
         const ru = await translateTaggedChapter(job.tagged, {
           glossary,
           summary: blockOf(resolved, 'summary'),
@@ -366,6 +367,12 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
           blockLines,
           maxTokens: cfg.maxTokens,
           onTerms: reportTerms,
+          onBlockRetry: (reason) => {
+            if (reason.startsWith('retry:')) retries += 1
+            if (options.log !== false) {
+              ctx.run.logger.info(`[translate] chapter=${n} retry=${reason}`)
+            }
+          },
           ask: (system, user) =>
             ask(call, system, user, ctx, options.mode, cfg.maxTokens, reportTerms),
           askRaw: (system, user) => askRawContent(call, system, user, ctx, cfg.maxTokens),
@@ -386,7 +393,7 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
           onStats: (stats) => {
             if (options.log === false) return
             ctx.run.logger.info(
-              `[translate] chapter=${n} lines=${stats.lines} calls=${stats.calls} fallbackLines=${stats.fallbackLines}`,
+              `[translate] chapter=${n} lines=${stats.lines} calls=${stats.calls} fallbackLines=${stats.fallbackLines} retries=${retries}`,
             )
           },
         })

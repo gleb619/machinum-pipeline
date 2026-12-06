@@ -135,8 +135,9 @@ describe('block reply with a missing </result> (gemma-4-12B, 2026-12-04)', () =>
 })
 
 describe('block stage on a rejected reply', () => {
-  it('re-requests the block once, then translates every line of the window per line', async () => {
+  it('does not re-request the block, and translates every line of the window per line', async () => {
     const linePrompts: string[] = []
+    const decisions: string[] = []
     let blocks = 0
     let stats: TranslateChapterStats | undefined
     const ru = await translateTaggedChapter(
@@ -151,14 +152,18 @@ describe('block stage on a rejected reply', () => {
           blocks += 1
           return shortIdsReply
         },
+        onBlockRetry: (reason) => {
+          decisions.push(reason)
+        },
         onStats: (s) => {
           stats = s
         },
       }),
     )
-    expect(blocks).toBe(2)
+    expect(blocks).toBe(1)
+    expect(decisions).toEqual(['skip:block-id-set'])
     expect(linePrompts).toHaveLength(15)
-    expect(stats).toEqual({ lines: 15, calls: 17, fallbackLines: 15 })
+    expect(stats).toEqual({ lines: 15, calls: 16, fallbackLines: 15 })
     expect(ru.split('\n')).toEqual([
       '# Глава 11',
       '',
@@ -172,6 +177,7 @@ describe('block stage on a rejected reply', () => {
 
   it('keeps every line of a complete-id reply and sends no per-line request', async () => {
     let lines = 0
+    const decisions: string[] = []
     const ru = await translateTaggedChapter(
       CHAPTER,
       blockOptions({
@@ -180,10 +186,48 @@ describe('block stage on a rejected reply', () => {
           return 'Не должен вызываться'
         },
         askRaw: async () => completeIdsReply,
+        onBlockRetry: (reason) => {
+          decisions.push(reason)
+        },
       }),
     )
     expect(lines).toBe(0)
+    expect(decisions).toEqual([])
     expect(ru.split('\n')).toHaveLength(17)
+    expect(ru).not.toContain('<result>')
+  })
+
+  it('ch7 shape: 16 lines at block 4 with one id-set rejection cost 8 calls, not 9', async () => {
+    const body = Array.from({ length: 16 }, (_, i) => `Body line ${i + 1}.`)
+    const decisions: string[] = []
+    let stats: TranslateChapterStats | undefined
+    let blocks = 0
+    const ru = await translateTaggedChapter(['# Chapter 7', '', ...body].join('\n'), {
+      glossary: { terms: [] },
+      summary: '',
+      titleRu: 'Глава 7',
+      concurrency: 1,
+      blockLines: 4,
+      ask: async (_system, user) => {
+        const at = body.findIndex((line) => user.includes(line))
+        return `Перевод ${at + 1}.`
+      },
+      askRaw: async () => {
+        blocks += 1
+        // the second block of the chapter loses id 2; a whole-block retry would repeat the reply
+        return blocks === 2 ? replyWithIds([1, 3, 4]) : replyWithIds([1, 2, 3, 4])
+      },
+      onBlockRetry: (reason) => {
+        decisions.push(reason)
+      },
+      onStats: (s) => {
+        stats = s
+      },
+    })
+    expect(blocks).toBe(4)
+    expect(decisions).toEqual(['skip:block-id-set'])
+    expect(stats).toEqual({ lines: 16, calls: 8, fallbackLines: 4 })
+    expect(ru.split('\n')).toHaveLength(18)
     expect(ru).not.toContain('<result>')
   })
 })
