@@ -119,9 +119,10 @@ next claim … drained → exit, or with --follow sleep + poll again
   The board rewrite leaves `docs/kanban.md.bak` untracked in the worktree; the repo `.gitignore` covers it
   until the at bug (feedback `e8ac932d`) is fixed.
 * **Merge** (`--merge`, needs `--worktree`): only after DONE (gate green). Needs the agent to have
-  *committed* in the worktree; `DIRTY_WORKTREE` / `REBASE_CONFLICT` / `MERGE_FAIL` / `MAIN_NOT_ON_<base>`
-  fail the task run, leave the worktree intact and halt the loop (next task must not build on an
-  unmerged base). The row is settled `Done` only after the branch is confirmed in the base — a DONE
+  *committed* in the worktree; `DIRTY_WORKTREE` / `REBASE_CONFLICT` / `MERGE_FAIL` / `MERGE_RACE` /
+  `MAIN_NOT_ON_<base>` fail the task run, leave the worktree intact and halt the loop (next task must not
+  build on an unmerged base). When a concurrent merge advances the base during the guardrails, the gate
+  prints `MERGE_RETRY`, rebases onto the moved base and re-gates (at most twice) before it gives up. The row is settled `Done` only after the branch is confirmed in the base — a DONE
   report from the agent round never flips it on its own, so a failed merge leaves the row `Blocked`.
   A saved `DONE` whose branch is not in the base (the previous process died between the test gate and
   the merge) re-runs just the merge gate on resume instead of blocking or trusting the old report.

@@ -284,4 +284,53 @@ describe('merge-worktree.sh', () => {
     expect(r.stdout).not.toContain('known RPC flake')
     expect(r.stdout).toContain('GUARDRAIL_FAIL')
   })
+
+  it('rebases and re-runs guardrails when the base advances during the gate, then merges (T557)', () => {
+    const { repo, wt } = setup()
+    const scratch = mkdtempSync(join(tmpdir(), 'mw-race-'))
+    roots.push(scratch)
+    const marker = join(scratch, 'raced')
+    const fake = join(scratch, 'advance-once.sh')
+    // First guardrail run lands a concurrent merge on main; later runs stay quiet.
+    writeFileSync(
+      fake,
+      `#!/usr/bin/env bash\nif [ ! -f "${marker}" ]; then\n  touch "${marker}"\n  git -C "${repo}" commit -q --allow-empty -m concurrent-merge\nfi\nexit 0\n`,
+    )
+    chmodSync(fake, 0o755)
+    const env = { ...GIT_ENV, AT_MERGE_GUARDRAILS: fake }
+    const out = execFileSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env,
+      encoding: 'utf8',
+    })
+    expect(out).toContain('MERGE_RETRY')
+    expect(out).toContain('MERGED')
+    expect(existsSync(wt)).toBe(false)
+    expect(sh('git log --oneline', repo)).toContain('concurrent-merge')
+    expect(sh('git log --oneline', repo)).toContain('feature')
+  })
+
+  it('emits MERGE_RACE and keeps the worktree when the base keeps advancing (T557)', () => {
+    const { repo, wt } = setup()
+    const scratch = mkdtempSync(join(tmpdir(), 'mw-race-loop-'))
+    roots.push(scratch)
+    const fake = join(scratch, 'advance-always.sh')
+    writeFileSync(
+      fake,
+      `#!/usr/bin/env bash\ngit -C "${repo}" commit -q --allow-empty -m race-advance\nexit 0\n`,
+    )
+    chmodSync(fake, 0o755)
+    const env = { ...GIT_ENV, AT_MERGE_GUARDRAILS: fake }
+    const r = spawnSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env,
+      encoding: 'utf8',
+    })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('MERGE_RETRY')
+    expect(r.stdout).toContain('MERGE_RACE')
+    expect(existsSync(wt)).toBe(true)
+    expect(sh('git branch', repo)).toContain('feature')
+    expect(sh('git log --oneline', repo)).not.toContain('feature')
+  })
 })
