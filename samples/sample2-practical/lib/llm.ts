@@ -214,3 +214,13 @@ export function usesMockBackend(): boolean {
 export function pickFor(tool: string, mockSource?: PickLlmToolOptions['mockSource']) {
   return picker.pickFor(tool, mockSource)
 }
+
+/**
+ * Effective `llm.cache` flag. A boolean mt.json setting wins over `MT_LLM_CACHE`, matching the
+ * layer order of `resolveLlmConfig` (settings above env).
+ */
+export function llmCacheEnabled(env = process.env, root = process.cwd()): boolean {
+  const flag = readMtConfigSync(root).settings?.['llm.cache']
+  if (typeof flag === 'boolean') return flag
+  return /^(1|true|yes|on)$/i.test(env.MT_LLM_CACHE ?? '')
+}

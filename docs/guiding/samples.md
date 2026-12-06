@@ -129,6 +129,8 @@ Environment knobs:
   empty; raise this or lower `llm.reasoningEffort` — the tool then fails loudly naming the budget.
 - `MT_ONLY_CHAPTERS=1,2` or `MT_ONLY_CHAPTERS=1-3` — narrow every stage to the listed chapters.
 - `MT_FORCE_BRANCH=translate|preprocess` — override the quality verdict.
+- `MT_FORCE_CHAPTERS=1` — clear `.mt/cache` before the run, so `llm.cache: true` cannot serve
+  an unchanged chapters pass from cached replies. Use it for an A/B measurement.
 
 Measured on `books/book2` with `particle-ai/particle-1:free` (T263):
 

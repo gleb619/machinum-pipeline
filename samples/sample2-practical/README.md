@@ -197,6 +197,11 @@ MT_ONLY_CHAPTERS=1,2 pnpm run runner:chapters
 MT_TRANSLATE_PROMPT_LOG=$PWD/.mt-translate-prompts.jsonl pnpm run runner:chapters
 ```
 
+`llm.cache: true` serves a second identical `runner:chapters` from `.mt/cache`: the run
+completes with no provider call. Export `MT_FORCE_CHAPTERS=1` to clear that response cache
+first and measure a fresh chapters pass (an A/B); the run logs the clear. This is sample-local,
+no CLI flag.
+
 ### Real model
 
 ```bash

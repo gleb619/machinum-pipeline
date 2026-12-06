@@ -1,14 +1,20 @@
 import { appendFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { Cache } from '@mt/core'
 import type { ProcessInstall } from '@mt/core'
 import {
   type InstalledLlmProvider,
   type LlmRequest,
-  type MockLlmOptions,
+  type MockSource,
   type RuGender,
-  mockLlm,
+  type SchemaDocLlmCall,
+  installLlmProvider,
+  mockLlmChoice,
+  mockLlmClient,
   summarizeHeuristic,
+  withCache,
 } from '@mt/tools'
-import { assertRealBackend, usesMockBackend } from './llm.js'
+import { assertRealBackend, llmCacheEnabled, usesMockBackend } from './llm.js'
 import { MOCK_NER_ANSWER } from './mock-ner.js'
 
 /**
@@ -24,11 +30,46 @@ export function installSampleMock(): ProcessInstall {
     install() {
       if (!usesMockBackend()) return
       assertRealBackend('sample2', 'mock')
-      const options: MockLlmOptions = { source: sampleMockAnswer }
-      const provider: InstalledLlmProvider = mockLlm(options)
-      provider.install()
+      mockProvider(sampleMockAnswer).install()
     },
   }
+}
+
+/**
+ * The mock already mirrors a real backend through the same `llm.cache` switch, so an offline
+ * rerun shows the same cache hits (and the same `MT_FORCE_CHAPTERS` escape) as a paid one.
+ */
+function mockProvider(source: MockSource): InstalledLlmProvider {
+  const choice = mockLlmChoice(source, 'mock')
+  if (!llmCacheEnabled()) {
+    return { ...choice, install: () => installLlmProvider(choice) }
+  }
+  const client = withCache(mockLlmClient(source), new Cache(join(process.cwd(), '.mt')), {
+    namespace: 'mock',
+    backend: { provider: 'mock' },
+  })
+  const schemaCall: SchemaDocLlmCall = async (input) => {
+    const messages = input.systemPrompt
+      ? [{ role: 'system' as const, content: input.systemPrompt }, ...input.messages]
+      : input.messages
+    const response = await client.chatCompletion({
+      messages,
+      model: input.model ?? choice.model,
+      ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
+      ...(input.maxTokens !== undefined ? { maxTokens: input.maxTokens } : {}),
+      ...(input.responseFormat !== undefined ? { responseFormat: input.responseFormat } : {}),
+    })
+    return {
+      content: response.content,
+      model: response.model,
+      tokens: response.usage.totalTokens,
+      promptTokens: response.usage.promptTokens,
+      completionTokens: response.usage.completionTokens,
+      ...(response.finishReason !== undefined ? { finishReason: response.finishReason } : {}),
+    }
+  }
+  const provider = { ...choice, schemaCall }
+  return { ...provider, install: () => installLlmProvider(provider) }
 }
 
 let xmlCalls = 0

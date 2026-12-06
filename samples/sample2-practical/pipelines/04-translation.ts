@@ -1,4 +1,14 @@
-import { annotate, definePipeline, defineProcess, itemOf, useCase, withItem } from '@mt/core'
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  annotate,
+  createConsoleLogger,
+  definePipeline,
+  defineProcess,
+  itemOf,
+  useCase,
+  withItem,
+} from '@mt/core'
 import {
   bookCompiler,
   chapterPairsLinter,
@@ -13,7 +23,28 @@ import {
   titlesToPasteInputs,
 } from '@mt/tools'
 import '@mt/waypoint'
+import { llmCacheEnabled } from '../lib/llm.js'
 import { installSampleMock } from '../lib/mock-llm.js'
+
+/**
+ * `llm.cache: true` makes an unchanged rerun reuse every translated reply: the provider is
+ * wrapped by `withCache`, so the chapters stage finishes with no provider call. The escape
+ * clears that response cache before the run; `MT_LLM_CACHE` cannot do it because a boolean
+ * mt.json setting outranks the env layer. Sample-local on purpose: no public CLI flag.
+ */
+const FORCED_CHAPTERS = /^(1|true|yes|on)$/i.test(process.env.MT_FORCE_CHAPTERS ?? '')
+const chapterLogger = createConsoleLogger()
+if (FORCED_CHAPTERS) {
+  const cacheDir = join(process.cwd(), '.mt', 'cache')
+  rmSync(cacheDir, { recursive: true, force: true })
+  chapterLogger.info(
+    `[chapters] MT_FORCE_CHAPTERS=1: cleared the LLM response cache at ${cacheDir}`,
+  )
+} else if (llmCacheEnabled()) {
+  chapterLogger.info(
+    '[chapters] LLM response cache on: unchanged prompts reuse cached replies; set MT_FORCE_CHAPTERS=1 for a fresh A/B',
+  )
+}
 
 /**
  * Phase 4 — translation, fixated-chunk flow (docs/plans/translation-slots-chunks.md).
@@ -27,7 +58,9 @@ import { installSampleMock } from '../lib/mock-llm.js'
  * splits or otherwise preprocesses the book. Titles: a separate `batch://?size=5` pipe
  * translates the chapter titles and pastes them into the ru chapter files (frontmatter/heading)
  * — no `titles.json` anymore. Backends are process-level (`.install(mockLlm(...))` in
- * `lib/mock-llm.ts`); nothing here knows about mocks.
+ * `lib/mock-llm.ts`); nothing here knows about mocks. `llm.cache: true` replays an unchanged
+ * chapter from `.mt/cache` with no provider call; export `MT_FORCE_CHAPTERS=1` to clear that
+ * cache and measure a fresh chapters pass (an A/B).
  */
 
 /** Titles: canonical chapters → one xml batch request per five chapters → paste into the ru docs. */
