@@ -1,0 +1,1 @@
+T561 added 'git add -f <plan>' to loop PREPARE. Staged-but-uncommitted plan files count as tracked changes for merge-worktree.sh main_dirty(), so the next merge exits MAIN_DIRTY. Observed 2026-12-06: T562 merge on f905e9b0. Fix the PREPARE step to commit the plan file (or the loop to keep docs/plans exempt in main_dirty).
