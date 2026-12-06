@@ -31,7 +31,7 @@ plain functions.
 ## Time
 
 Planned: 5h
-Estimated: 1h15m
+Estimated: 5h
 
 ## Done when
 
