@@ -1,0 +1,1 @@
+T576 fixed the mistyped </related> reply that caused ch4/ch6 retry:partial, and 2 of 2 cold ch6 replays ran at retries=0. The 21-chapter stage wall on the fixed tree was never measured: run two cold 21-chapter arms and record stage ms, calls and retries per chapter. Pass = no retry:partial on ch4/ch6 and a stage wall inside the 1.7 % clean-arm spread from the T569 arms.
