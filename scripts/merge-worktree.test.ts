@@ -179,6 +179,47 @@ describe('merge-worktree.sh', () => {
     expect(sh('git show :file.txt', repo)).toBe('feature+board\n')
   })
 
+  it('merges while main holds an uncommitted plan-file edit, leaving that edit uncommitted (T570)', () => {
+    const { repo, wt } = setup()
+    // docs/plans/ is gitignored yet its files are force-added, so the edit is a tracked change.
+    mkdirSync(join(repo, 'docs', 'plans'), { recursive: true })
+    writeFileSync(join(repo, 'docs', 'plans', 'T570.md'), '# plan\n')
+    writeFileSync(join(repo, '.gitignore'), 'docs/plans/\n')
+    sh('git add .gitignore && git add -f docs/plans/T570.md && git commit -qm plan', repo)
+    writeFileSync(join(repo, 'docs', 'plans', 'T570.md'), '# plan (uncommitted result)\n')
+
+    const out = execFileSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env: GIT_ENV,
+      encoding: 'utf8',
+    })
+    expect(out).toContain('MERGED')
+    expect(existsSync(wt)).toBe(false)
+    expect(sh('git status --porcelain', repo)).toContain('docs/plans/T570.md')
+    expect(sh('git log -1 --name-only', repo)).not.toContain('docs/plans')
+    expect(readFileSync(join(repo, 'docs', 'plans', 'T570.md'), 'utf8')).toBe(
+      '# plan (uncommitted result)\n',
+    )
+  })
+
+  it('keeps MAIN_DIRTY when main holds an uncommitted source-file edit (T570)', () => {
+    const { repo, wt } = setup()
+    mkdirSync(join(repo, 'src'), { recursive: true })
+    writeFileSync(join(repo, 'src', 'app.ts'), 'export const value = 1\n')
+    sh('git add . && git commit -qm source', repo)
+    writeFileSync(join(repo, 'src', 'app.ts'), 'export const value = 2\n')
+
+    const r = spawnSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env: GIT_ENV,
+      encoding: 'utf8',
+    })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('MAIN_DIRTY')
+    expect(existsSync(wt)).toBe(true)
+    expect(sh('git branch', repo)).toContain('feature')
+  })
+
   it('supports AT_BASE_BRANCH override for non-main base branches', () => {
     const { repo, wt } = setup('trunk')
     const env = { ...GIT_ENV, AT_BASE_BRANCH: 'trunk' }

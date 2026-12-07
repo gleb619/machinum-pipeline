@@ -142,9 +142,11 @@ rebase_onto_base() {
 
 # Untracked files never block a fast-forward merge; only tracked modifications do.
 # The board is exempt: the branch's copy is reset to the base version in the loop below,
-# so the merge never touches it and main-side row flips survive.
+# so the merge never touches it and main-side row flips survive. Plan files are exempt:
+# each holds one row's goal and verdict, and an uncommitted note must not stall every
+# other row's merge.
 main_dirty() {
-  [[ -n "$(git -C "$MAIN_ROOT" status --porcelain --untracked-files=no -- ':!docs/kanban.md')" ]]
+  [[ -n "$(git -C "$MAIN_ROOT" status --porcelain --untracked-files=no -- ':!docs/kanban.md' ':!docs/plans/**')" ]]
 }
 
 # Run one guardrail command, capturing output; on failure, tail the last 40 lines.
