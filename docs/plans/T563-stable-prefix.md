@@ -47,4 +47,31 @@ Estimated: 22m30s
 - `pnpm vitest:heavy packages/tools/tests/translation-prompt.test.ts` passes.
 - `pnpm typecheck` and `pnpm lint` pass.
 - `git diff --stat` shows only the template, the generated prompts, `translation-prompt.ts`, the slot comment, the two test files and the sample script.
+
+## Result — end-to-end A/B on the box (2026-12-07, graded 08:28)
+
+Two full book runs, `samples/sample2-practical/runs/t563a` (control, git `e1bbbb9c`, pre-T563) and
+`runs/t563b` (T563, git `4aef4f10`), same knobs: `gemma-4-12B-it` on `gemma-vllm`, block 4, conc 12,
+`MT_LLM_CACHE=false`. Inputs are byte-identical (`md5sum` of all 21 `normalized/chapter*.md`).
+
+| arm | chapters stage | calls | fallbackLines | retries |
+| --- | --- | --- | --- | --- |
+| A control | 161.93 s | 85 | 1 (ch18) | 0 |
+| B T563 | 176.81 s | 91 | 4 (ch13) | 2 |
+
+Stage wall **+9.2 %**, calls **+7.1 %**: the delta is work, not prompt order. B's ch13 ran
+`calls=10 fallbackLines=4 retries=2` (a `retry:partial` storm), ch18 `calls=5 retries=1`.
+
+At equal work (19 chapters with `calls=4` and `fallbackLines=0` in both arms) B is faster in 18 of
+19: median **-2.53 s** (-9.1 %), mean -2.12 s, one outlier (ch20, +13.0 s, queue contention).
+
+Quality gates, both arms: `audit_translation.py --src normalized --dst ru` -> parity 0 failures,
+metadata 0, foreign 0, 21 trailing-newline `empty line` flags (the known artefact); every
+per-chapter length ratio inside 0.95-1.06; ch12 fog sentence present; ch18 Emeka present
+(5/7 and 6/7 source mentions).
+
+Verdict: the pre-registered stopping number (stage wall >= 5 % down) is **not met**. The reorder
+does cut per-chapter wall at equal calls, but the stage is dominated by retry-call variance, so
+adoption is not claimed on one pair. Repeat with retry-free arms: row T569.
 <!-- provenance: row=910f32307740 -->
+
