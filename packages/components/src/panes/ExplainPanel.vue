@@ -4,11 +4,11 @@ import DrawerSizeToggle from '../components/DrawerSizeToggle.vue'
 import { useDrawerSize } from '../lib/drawer-size'
 import {
   type ExplainTargetRequest,
-  type ExplainedPipeline,
   type ExplainedStep,
   type PipelineExplanation,
   fetchExplanation,
 } from '../lib/explain-api'
+import { flattenExplanation } from '../lib/explain-rows'
 
 /**
  * Explain drawer (layout.md §10.3 / plan follow-up).
@@ -81,56 +81,10 @@ function policies(step: ExplainedStep): string {
   return parts.join(' · ')
 }
 
-/** One flattened row: a nested-pipeline header or one step, indented by nesting depth. */
-interface ExplainRow {
-  kind: 'pipeline' | 'step'
-  key: string
-  depth: number
-  /** `<parent>/<pipeline>` for a nested pipeline; the pipeline id at the top level. */
-  path: string
-  pipeline?: ExplainedPipeline
-  step?: ExplainedStep
-}
-
-/**
- * Flatten `step.nested` into rows so a subflow/fork/batch shows the child pipeline's own steps
- * inline (a ladder nests three levels deep). A shared pipeline instance can appear under two
- * parents; the row key keeps each occurrence distinct while the test ids stay readable.
- */
-function flattenPipeline(
-  pipeline: ExplainedPipeline,
-  depth = 0,
-  path = pipeline.id,
-  keyPrefix = pipeline.id,
-): ExplainRow[] {
-  const rows: ExplainRow[] = [
-    { kind: 'pipeline', key: `${keyPrefix}:pipeline`, depth, path, pipeline },
-  ]
-  for (const step of pipeline.steps) {
-    const stepPath = `${path}/${step.index}`
-    rows.push({
-      kind: 'step',
-      key: `${keyPrefix}:step:${step.index}`,
-      depth,
-      path,
-      step,
-    })
-    for (const child of step.nested ?? []) {
-      rows.push(...flattenPipeline(child, depth + 1, `${stepPath}/${child.id}`, `${stepPath}`))
-    }
-  }
-  return rows
-}
-
 /** Rows of every top-level pipeline in the runnable, ready for one `v-for`. */
-const rows = computed<ExplainRow[]>(() => {
+const rows = computed(() => {
   const value = explanation.value
-  if (!value) return []
-  const out: ExplainRow[] = []
-  for (const pipeline of value.runnable.pipelines) {
-    out.push(...flattenPipeline(pipeline))
-  }
-  return out
+  return value ? flattenExplanation(value) : []
 })
 
 function indent(depth: number): string {

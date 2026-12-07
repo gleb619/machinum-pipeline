@@ -2,11 +2,23 @@
 import { computed, onMounted, ref } from 'vue'
 import { type ToolRegistryEntry, listTools } from '../lib/api'
 import { TEXT } from '../lib/contract'
-import { type ExplainedStep, fetchExplanation } from '../lib/explain-api'
+import { type PipelineExplanation, fetchExplanation } from '../lib/explain-api'
+import {
+  type ExplainRow,
+  findToolSteps,
+  flattenExplanation,
+  pipelineRows,
+} from '../lib/explain-rows'
 
 type LabViewMode = 'structure' | 'flow'
 
 const props = defineProps<{ selectedTool?: string | null }>()
+
+/** One pipeline of the explained file that runs the selected tool. */
+interface FlowPipelineChoice {
+  path: string
+  matchCount: number
+}
 
 const tools = ref<ToolRegistryEntry[]>([])
 const warnings = ref<string[]>([])
@@ -15,14 +27,19 @@ const error = ref<string | null>(null)
 const query = ref('')
 const selectedName = ref<string | null>(null)
 const viewMode = ref<LabViewMode>('structure')
-const flowSteps = ref<ExplainedStep[]>([])
-const flowPipeline = ref<string | null>(null)
+const flowExplanation = ref<PipelineExplanation | null>(null)
+const flowFile = ref<string | null>(null)
+const flowPipelinePath = ref<string | null>(null)
 const flowLoading = ref(false)
 const flowError = ref<string | null>(null)
 let flowRequest = 0
 
 function slug(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]+/g, '-')
+}
+
+function indent(depth: number): string {
+  return `${8 + depth * 14}px`
 }
 
 const filteredTools = computed(() => {
@@ -41,21 +58,84 @@ const selected = computed<ToolRegistryEntry | null>(
   () => tools.value.find((tool) => tool.name === selectedName.value) ?? null,
 )
 
+const flowFiles = computed<string[]>(() => selected.value?.usedBy ?? [])
+
+const flowMatches = computed<ExplainRow[]>(() => {
+  const tool = selected.value
+  const explanation = flowExplanation.value
+  return tool && explanation ? findToolSteps(explanation, tool.name) : []
+})
+
+const flowPipelines = computed<FlowPipelineChoice[]>(() => {
+  const byPath = new Map<string, FlowPipelineChoice>()
+  for (const match of flowMatches.value) {
+    const existing = byPath.get(match.path)
+    if (existing) existing.matchCount += 1
+    else
+      byPath.set(match.path, {
+        path: match.path,
+        matchCount: 1,
+      })
+  }
+  return [...byPath.values()]
+})
+
+const flowActivePipeline = computed<FlowPipelineChoice | null>(() => {
+  const options = flowPipelines.value
+  return options.find((option) => option.path === flowPipelinePath.value) ?? options[0] ?? null
+})
+
+const flowRows = computed<ExplainRow[]>(() => {
+  const explanation = flowExplanation.value
+  const active = flowActivePipeline.value
+  if (!explanation || !active) return []
+  return pipelineRows(flattenExplanation(explanation), active.path)
+})
+
+const flowMatchKeys = computed(() => new Set(flowMatches.value.map((row) => row.key)))
+
+const flowSummary = computed(() => {
+  const explanation = flowExplanation.value
+  if (!explanation) return null
+  const runnable = explanation.runnable
+  const count = runnable.pipelineCount
+  return {
+    kind: runnable.kind,
+    id: runnable.id,
+    pipelineLabel: `${count} pipeline${count === 1 ? '' : 's'}`,
+    stepCount: runnable.pipelines.reduce((total, pipeline) => total + pipeline.stepCount, 0),
+    mode: runnable.kind === 'process' ? (runnable.mode ?? 'sync') : null,
+  }
+})
+
+function defaultFlowFile(tool: ToolRegistryEntry | null): string | null {
+  if (!tool) return null
+  return tool.usedBy.includes(tool.source) ? tool.source : (tool.usedBy[0] ?? null)
+}
+
 async function loadFlow(): Promise<void> {
-  const declared = selected.value?.usedBy[0]
+  const tool = selected.value
   const request = ++flowRequest
-  flowSteps.value = []
-  flowPipeline.value = declared ?? null
+  flowExplanation.value = null
+  flowPipelinePath.value = null
   flowError.value = null
-  if (!declared) {
+
+  const file =
+    flowFile.value !== null && tool?.usedBy.includes(flowFile.value)
+      ? flowFile.value
+      : defaultFlowFile(tool)
+  flowFile.value = file
+  if (!tool || !file) {
     flowLoading.value = false
     return
   }
+
   flowLoading.value = true
   try {
-    const response = await fetchExplanation(declared)
+    const response = await fetchExplanation(file)
     if (request !== flowRequest) return
-    flowSteps.value = response.explanation.runnable.pipelines[0]?.steps ?? []
+    flowExplanation.value = response.explanation
+    flowPipelinePath.value = findToolSteps(response.explanation, tool.name)[0]?.path ?? null
   } catch (err) {
     if (request !== flowRequest) return
     flowError.value = err instanceof Error ? err.message : 'Failed to explain pipeline'
@@ -66,6 +146,7 @@ async function loadFlow(): Promise<void> {
 
 function selectTool(name: string): void {
   selectedName.value = name
+  flowFile.value = null
   if (viewMode.value === 'flow') void loadFlow()
 }
 
@@ -86,6 +167,7 @@ async function fetchTools(): Promise<void> {
       preferred !== null && registry.tools.some((tool) => tool.name === preferred)
         ? preferred
         : (registry.tools[0]?.name ?? null)
+    flowFile.value = null
     if (viewMode.value === 'flow') void loadFlow()
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Failed to load tools'
@@ -314,8 +396,19 @@ onMounted(fetchTools)
           class="mt-2 rounded-md border border-gray-300 bg-white p-2.5 text-xs text-gray-700"
         >
           <p data-testid="lab-flow-pipeline" class="font-mono text-[11px] text-gray-600">
-            {{ flowPipeline ?? 'No pipeline' }}
+            {{ flowFile ?? 'No pipeline' }}
           </p>
+          <label v-if="flowFiles.length > 1" class="mt-2 block text-[10px] text-gray-500">
+            File
+            <select
+              v-model="flowFile"
+              data-testid="lab-flow-file-select"
+              class="ml-1 rounded border border-gray-300 bg-white px-1 py-0.5 font-mono text-[11px] text-gray-700"
+              @change="loadFlow"
+            >
+              <option v-for="file in flowFiles" :key="file" :value="file">{{ file }}</option>
+            </select>
+          </label>
           <p v-if="flowLoading" data-testid="lab-flow-loading" class="mt-2 animate-pulse text-gray-500">
             Loading flow…
           </p>
@@ -334,46 +427,105 @@ onMounted(fetchTools)
               Retry
             </button>
           </div>
-          <p v-else-if="!flowPipeline" data-testid="lab-flow-empty" class="mt-2 text-gray-500">
+          <p v-else-if="!flowFile" data-testid="lab-flow-empty" class="mt-2 text-gray-500">
             No pipeline uses this tool.
           </p>
           <template v-else>
-            <ol data-testid="lab-flow-list" class="mt-2 space-y-1">
-              <li
-                v-for="step in flowSteps"
-                :key="step.index"
-                :data-testid="`lab-flow-step-${step.index}`"
-                class="rounded border border-gray-300 bg-gray-50 px-2 py-1"
+            <p v-if="flowSummary" data-testid="lab-flow-summary" class="mt-1 text-[11px] text-gray-500">
+              {{ flowSummary.kind }} · {{ flowSummary.id }} · {{ flowSummary.pipelineLabel }} ·
+              {{ flowSummary.stepCount }} steps<template v-if="flowSummary.mode">
+                · {{ flowSummary.mode }} mode</template
               >
-                <div class="flex items-baseline justify-between gap-2">
-                  <span class="truncate font-mono text-[11px] text-gray-800">
-                    {{ step.index }}. {{ step.type
-                    }}<template v-if="step.name"> · {{ step.name }}</template>
-                  </span>
-                  <span
-                    :data-testid="`lab-flow-step-cardinality-${step.index}`"
-                    class="shrink-0 text-[10px] text-gray-500"
-                    >{{ step.cardinality }}</span
-                  >
-                </div>
-                <p
-                  v-if="step.retry || step.onError"
-                  :data-testid="`lab-flow-step-policy-${step.index}`"
-                  class="mt-0.5 text-[10px] text-gray-500"
-                >
-                  <template v-if="step.retry">
-                    {{ step.retry.strategy }} retry ×{{ step.retry.max }} ({{
-                      step.retry.backoffMs
-                    }}
-                    ms)
-                  </template>
-                  <template v-if="step.retry && step.onError"> · </template>
-                  <template v-if="step.onError">onError: {{ step.onError }}</template>
-                </p>
-              </li>
-            </ol>
+            </p>
+
+            <label v-if="flowPipelines.length > 1" class="mt-2 block text-[10px] text-gray-500">
+              Pipeline
+              <select
+                v-model="flowPipelinePath"
+                data-testid="lab-flow-pipeline-select"
+                class="ml-1 rounded border border-gray-300 bg-white px-1 py-0.5 font-mono text-[11px] text-gray-700"
+              >
+                <option v-for="pipeline in flowPipelines" :key="pipeline.path" :value="pipeline.path">
+                  {{ pipeline.path }} · {{ pipeline.matchCount }} step{{
+                    pipeline.matchCount === 1 ? '' : 's'
+                  }}
+                </option>
+              </select>
+            </label>
+
             <p
-              v-if="flowSteps.length === 0"
+              v-if="flowMatches.length === 0"
+              data-testid="lab-flow-tool-missing"
+              class="mt-2 text-gray-500"
+            >
+              No step in this pipeline runs {{ selected.name }}.
+            </p>
+            <div v-else data-testid="lab-flow-list" class="mt-2 space-y-1">
+              <template v-for="row in flowRows" :key="row.key">
+                <div
+                  v-if="row.kind === 'pipeline'"
+                  :data-testid="`lab-flow-pipeline-row-${slug(row.path)}`"
+                  class="flex items-baseline gap-2 border-t border-gray-200 pb-0.5 pt-1 text-[11px] text-gray-600"
+                  :style="{ paddingLeft: indent(row.depth) }"
+                >
+                  <span
+                    v-if="row.depth > 0"
+                    :data-testid="`lab-flow-nested-${slug(row.path)}`"
+                    class="rounded bg-gray-200 px-1 font-mono text-[9px] uppercase text-gray-500"
+                    >nested</span
+                  >
+                  <code class="truncate font-mono">{{ row.pipeline.id }}</code>
+                  <span class="shrink-0 text-[10px] text-gray-400">
+                    {{ row.pipeline.stepCount }} steps
+                  </span>
+                </div>
+                <div
+                  v-else-if="row.step"
+                  :data-testid="`lab-flow-step-${slug(row.path)}-${row.step.index}`"
+                  class="rounded border px-2 py-1"
+                  :class="
+                    flowMatchKeys.has(row.key)
+                      ? 'border-blue-400 bg-blue-50/70'
+                      : 'border-gray-300 bg-gray-50'
+                  "
+                  :style="{ marginLeft: `${row.depth * 14}px` }"
+                >
+                  <div class="flex items-baseline justify-between gap-2">
+                    <span class="truncate font-mono text-[11px] text-gray-800">
+                      {{ row.step.index }}. {{ row.step.type
+                      }}<template v-if="row.step.name"> · {{ row.step.name }}</template>
+                    </span>
+                    <span
+                      v-if="flowMatchKeys.has(row.key)"
+                      :data-testid="`lab-flow-match-${slug(row.path)}-${row.step.index}`"
+                      class="shrink-0 rounded bg-blue-100 px-1 font-mono text-[9px] uppercase text-blue-700"
+                      >selected tool</span
+                    >
+                    <span
+                      :data-testid="`lab-flow-step-cardinality-${slug(row.path)}-${row.step.index}`"
+                      class="shrink-0 text-[10px] text-gray-500"
+                      >{{ row.step.cardinality }}</span
+                    >
+                  </div>
+                  <p
+                    v-if="row.step.retry || row.step.onError"
+                    :data-testid="`lab-flow-step-policy-${slug(row.path)}-${row.step.index}`"
+                    class="mt-0.5 text-[10px] text-gray-500"
+                  >
+                    <template v-if="row.step.retry">
+                      {{ row.step.retry.strategy }} retry ×{{ row.step.retry.max }} ({{
+                        row.step.retry.backoffMs
+                      }}
+                      ms)
+                    </template>
+                    <template v-if="row.step.retry && row.step.onError"> · </template>
+                    <template v-if="row.step.onError">onError: {{ row.step.onError }}</template>
+                  </p>
+                </div>
+              </template>
+            </div>
+            <p
+              v-if="flowMatches.length > 0 && flowRows.every((row) => row.kind === 'pipeline')"
               data-testid="lab-flow-no-steps"
               class="mt-2 text-[11px] text-gray-500"
             >
