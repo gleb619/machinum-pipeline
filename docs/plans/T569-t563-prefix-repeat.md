@@ -24,16 +24,20 @@ Estimated: 10m27s
 
 ## Steps
 
-- [ ] Lane (revised 2026-12-07 08:52): the `:4001` gemma-vllm lane is down — connection refused on
-  the local box and on `borispc3.ai`. Use the remote ollama on `http://borispc3.ai:7869/v1` with
-  `igorls/gemma-4-12B-it-heretic-GGUF:latest` (same gemma-4-12B base as the T563 arms) for every
-  arm, so A and B stay comparable. Export before the runs:
+- [ ] Lane (revised 2026-12-07 09:12): the `:4001` gemma-vllm lane stays down. Serve both arms from the
+  box ollama (`http://borispc3.ai:7869/v1`) with `igorls/gemma-4-12B-it-heretic-GGUF:latest`
+  (7.4 GB Q4_K_M on disk; the T563 arms' `gemma-4-12B-it` id is not a tag on that server).
+  `vllm-coder` holds 13 730 MiB per card and starved the model into a 15 % CPU / 85 % GPU split
+  (probe 2026-12-07 09:05: 60 tokens in 10.0 s), so the lane goes down for the window and comes back
+  in *Done when*: `ssh boris@borispc3.ai 'docker stop vllm-coder'`, then after the runs
+  `ssh boris@borispc3.ai 'docker start vllm-coder'`. Export before the runs, and write the same
+  values into any `mt.local.json` the sample imports (settings outrank env):
   `MT_LLM_PROVIDER=ollama MT_LLM_BASE_URL=http://borispc3.ai:7869/v1
   MT_LLM_MODEL=igorls/gemma-4-12B-it-heretic-GGUF:latest MT_LLM_CACHE=false
-  MT_TRANSLATE_BLOCK_LINES=4`.
-- [ ] Check the box: the lane answers `/v1/models`, no other model holds the cards
-  (`ssh boris@borispc3.ai 'curl -s http://localhost:7869/api/ps'` is empty and `nvidia-smi` shows
-  free VRAM), and `pgrep -fa 'pipelines/(chapters|translate-chapters)'` is empty.
+  MT_LLM_REASONING_EFFORT=none MT_TRANSLATE_BLOCK_LINES=4`.
+- [ ] Check the box: the ollama lane answers `/v1/models`, `ssh boris@borispc3.ai 'curl -s
+  http://localhost:7869/api/ps'` shows the gemma tag at ~100 % GPU after one warm 4-line request,
+  and `pgrep -fa 'pipelines/(chapters|translate-chapters)'` is empty.
 - [ ] Warm the lane with one 4-line block prompt and discard that timing. Run 0 after an engine start
   compiles Triton kernels and reads as a 2x regression.
 - [ ] Arm A: scratch worktree on `e1bbbb9c`, `pnpm --filter @mt/tools build`, then
@@ -60,3 +64,6 @@ Anything less is falsified: revert the template move from `4aef4f10` to glossary
 - The verdict is written into `docs/plans/T563-stable-prefix.md` and the board row is closed.
 - On a win the number is quoted with its pair count; on a loss the revert exists as a gated commit.
 - No commit from the experiment run; the controller gates and commits.
+- `vllm-coder` is up again: `ssh boris@borispc3.ai 'docker start vllm-coder'`, then `/v1/models` answers,
+  one real completion (`-H 'Content-Type: application/json'`) returns text, and `nvidia-smi` shows
+  13.7 GiB per card again.
