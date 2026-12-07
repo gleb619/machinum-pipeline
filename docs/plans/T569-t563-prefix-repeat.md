@@ -23,8 +23,16 @@ Planned: 40m
 
 ## Steps
 
-- Check the box: `gemma-vllm` on `:4001` answers `/v1/models`, no other model holds the cards, and
-  `pgrep -fa 'pipelines/(chapters|translate-chapters)'` is empty.
+- Lane (revised 2026-12-07 08:52): the `:4001` gemma-vllm lane is down — connection refused on
+  the local box and on `borispc3.ai`. Use the remote ollama on `http://borispc3.ai:7869/v1` with
+  `igorls/gemma-4-12B-it-heretic-GGUF:latest` (same gemma-4-12B base as the T563 arms) for every
+  arm, so A and B stay comparable. Export before the runs:
+  `MT_LLM_PROVIDER=ollama MT_LLM_BASE_URL=http://borispc3.ai:7869/v1
+  MT_LLM_MODEL=igorls/gemma-4-12B-it-heretic-GGUF:latest MT_LLM_CACHE=false
+  MT_TRANSLATE_BLOCK_LINES=4`.
+- Check the box: the lane answers `/v1/models`, no other model holds the cards
+  (`ssh boris@borispc3.ai 'curl -s http://localhost:7869/api/ps'` is empty and `nvidia-smi` shows
+  free VRAM), and `pgrep -fa 'pipelines/(chapters|translate-chapters)'` is empty.
 - Warm the lane with one 4-line block prompt and discard that timing. Run 0 after an engine start
   compiles Triton kernels and reads as a 2x regression.
 - Arm A: scratch worktree on `e1bbbb9c`, `pnpm --filter @mt/tools build`, then
