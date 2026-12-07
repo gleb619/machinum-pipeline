@@ -83,3 +83,48 @@ Anything less is falsified: revert the template move from `4aef4f10` to glossary
 - `vllm-coder` is up again: `ssh boris@borispc3.ai 'docker start vllm-coder'`, then `/v1/models` answers,
   one real completion (`-H 'Content-Type: application/json'`) returns text, and `nvidia-smi` shows
   13.7 GiB per card again.
+
+## Result
+
+Graded 2026-12-07 11:52 by the controller from the four arm logs in `/tmp/t569-logs/` and each
+`runs/<label>/timings.json`; every number below was recomputed from those files, not copied from
+the peer report.
+
+| arm | tree | stage s | calls | max ch calls | fallbackLines |
+| --- | --- | --- | --- | --- | --- |
+| t569d1 control | e1bbbb9c | 1173.38 | 97 | 8 (ch10, ch11) | 11 |
+| t569d3 control | e1bbbb9c | 1153.68 | 90 | 6 (ch19) | 3 |
+| t569d2 T563 | 4aef4f10 | 1128.32 | 89 | 6 (ch19) | 3 |
+| t569d4 T563 | 4aef4f10 | 1172.12 | 96 | 8 (ch13) | 10 |
+
+**No stage figure is admissible.** Pair 1 differs by 8 calls with a `calls=8` chapter (A1 ch10,
+ch11) and pair 2 by 6 with B2 ch13 at `calls=8 fallbackLines=4`, so both pairs fail the
+pre-registered comparability rule. The two-arm means (control 1163.53 s / 93.5 calls, T563
+1150.22 s / 92.5 calls, -1.14 %) pair one retry-storm arm with one clean arm per branch and may
+not be quoted.
+
+**Primary number, subset of chapters at `calls=4 fallbackLines=0` in both arms, paired:**
+
+- pair 1 (`t569d1` vs `t569d2`): n=14, median **-0.93 %**, T563 faster 10/14.
+- pair 2 (`t569d3` vs `t569d4`): n=15, median **-0.39 %**, T563 faster 10/15.
+- pooled, chapters clean in all four arms: n=12, median **-0.62 %**, T563 faster 9/12.
+
+Per call (chapter call-duration sum / calls): 44.76 vs 43.16 s in pair 1 and 41.91 vs 41.21 s in
+pair 2, so T563 is 1.7-3.6 % faster per call - the same direction as the subset, a tenth of the
+gate.
+
+**Quality gates pass on all four arms:** parity 21/21, 0 metadata leaks, 0 foreign characters,
+ch12 fog and ch18 Emeka present in the on-disk B output. Ratios 0.977-1.063 (A1 ch17 1.063,
+control side), 0.984-1.056 (A2), 0.983-1.054 (B2), 0.986-1.066 (B3 ch7 1.066).
+
+**Verdict: stopping number NOT met, claim withdrawn, code kept.** The reorder buys no measurable
+chapters-stage win on this lane: the -5 % / 4-of-5 gate misses by about 5x in both pairs and in
+the pool. A revert was NOT committed - the reorder is not harmful and the offline prefix ratio
+0.802-0.805 is real, so a revert would spend a full product gate to change nothing measurable.
+Reopen only on an engine where prefill is a material share of call wall; numeric trigger: per-call
+prompt-eval share >= 20 % over one 21-chapter run.
+
+**Peer flag checked and dismissed:** at main `a32706f2` the fallback `buildHandBuiltSystemPrompt`
+already places entities, vocabulary, prior terms, the terms rule, summary and glossary in T563
+order; `grep -c "glossary above" packages/tools/src` is 0 and `"glossary below"` is 2. The peer's
+`c260626d` was its own arm-B build commit, so nothing needs reconciling before merge.

@@ -73,5 +73,18 @@ per-chapter length ratio inside 0.95-1.06; ch12 fog sentence present; ch18 Emeka
 Verdict: the pre-registered stopping number (stage wall >= 5 % down) is **not met**. The reorder
 does cut per-chapter wall at equal calls, but the stage is dominated by retry-call variance, so
 adoption is not claimed on one pair. Repeat with retry-free arms: row T569.
+
+## Result
+
+Repeated 2026-12-07 on four arms (`T569`, `docs/plans/T569-t563-prefix-repeat.md`): the reorder
+gives no measurable chapters-stage win on the box ollama lane (gemma-4-12B-it-heretic Q4, block 4,
+cache off). Subset median -0.93 % (n=14) and -0.39 % (n=15), pooled -0.62 % (n=12); the
+pre-registered -5 % gate misses in every cut. Per call 1.7-3.6 % faster in the same direction.
+Quality unchanged: parity 21/21, 0 leaks, 0 foreign in all four arms.
+
+Code stays, claim withdrawn. The offline stable-prefix ratio 0.802-0.805 is real, so this is a free
+ordering change, not a proven speed-up; no revert was committed. Reopen when the chapters stage
+runs on an engine whose prefix cache drives wall time - numeric trigger: per-call prompt-eval share
+>= 20 % over one 21-chapter run.
 <!-- provenance: row=910f32307740 -->
 
