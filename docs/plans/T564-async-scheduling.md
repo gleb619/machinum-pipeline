@@ -56,3 +56,18 @@ Estimated: 15m
 
 Chapters stage <= 120.25 s (5 % under 126.58 s) with parity 21/21, audit 0 parity / 0 metadata / 0
 foreign, every ratio in 0.95-1.06. Anything else: falsified, keep the flags as they are.
+
+## Result (2026-12-06, graded 2026-12-07)
+
+Falsified. Arm A (control) chapters 166.49 / 162.12 s; arm B (`--async-scheduling`) 169.45 /
+162.69 s: B is 1.07 % slower on the median and 0.35 % slower best-vs-best, inside the 4.4-6.8 s
+within-arm spread. Engine decode did rise 4.5 % (216.0 -> 226.2 gen tok/s, 55.6 -> 53.1 ms/step),
+so decode rate is not the wall. Quality: parity 21/21 both arms, audit 0 parity / 0 metadata / 0
+foreign, all ratios in 0.95-1.06, chapter 12 fog and chapter 18 Emeka present in both.
+
+The pre-registered 126.58 s bound was the morning arm with `terms=0`; the same-code reference on
+the T541 tree is 162-186 s, so the absolute bound was unreachable regardless of the flag. The A/B
+is the valid test and it is negative. Evidence: `out/weekend/T564/RESULT.md` (machinum-sft),
+run trees `samples/sample2-practical/runs/t564{a,b}-r{1,2}/`. Reproduced by the controller
+2026-12-07: chapters ms from `timings.json`, `pnpm run lint:parity` 21/21 OK, audit 0/0/0.
+
