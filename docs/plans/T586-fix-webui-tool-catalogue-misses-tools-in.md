@@ -18,7 +18,7 @@ children, and must flatten process exports.
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 1h30m
-Estimated: -
+Estimated: 23m30s
 
 ## Steps
 
