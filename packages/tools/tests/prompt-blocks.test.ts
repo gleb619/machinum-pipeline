@@ -69,11 +69,14 @@ describe('composePromptBlocks', () => {
       summaryBlock: '',
       extraRules: '',
       termsBlock: '',
+      lineCount: '2',
+      idRange: '1..2',
       mode: 'xml',
     })
     expect(xml.complete).toBe(true)
     expect(xml.systemPrompt).toContain('Input format (xml mode)')
     expect(xml.systemPrompt).toContain('Output contract (xml mode)')
+    expect(xml.systemPrompt).toContain('2 input line(s), with ids 1..2')
     expect(xml.userPrompt).toBe(
       '<context>\n<result><id>1</id><origin>a</origin></result>\n' +
         '<result><id>2</id><origin>b</origin></result>\n</context>',

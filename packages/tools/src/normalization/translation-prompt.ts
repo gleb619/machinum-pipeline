@@ -191,6 +191,8 @@ export const TRANSLATE_TEMPLATE_VARS = [
   'summaryBlock',
   'extraRules',
   'termsBlock',
+  'lineCount',
+  'idRange',
 ] as const
 
 /** `{{var}}` names accepted by the translate.* templates: the builder vars plus `{{mode}}`. */
@@ -212,6 +214,8 @@ function translateTemplateVars(
     sourceLang: from,
     targetLang: to,
     text: input.text,
+    lineCount: String(input.text.split('\n').length),
+    idRange: `1..${input.text.split('\n').length}`,
     glossaryBlock,
     entityBlock: input.entities?.trim() ?? '',
     vocabBlock: input.vocabulary?.trim() ?? '',

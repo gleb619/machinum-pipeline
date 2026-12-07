@@ -228,6 +228,34 @@ describe('buildTranslationPrompt with chapter resolution', () => {
   })
 })
 
+describe('the xml prompt names the block size', () => {
+  const xmlSystemPrompt = (text: string) =>
+    buildTranslationPrompt({ text, glossary: { terms: [] }, mode: 'xml' }).systemPrompt
+
+  it('names the line count and the id range of a four-line unit', () => {
+    const prompt = xmlSystemPrompt('One.\nTwo.\nThree.\nFour.')
+    expect(prompt).toContain('4 input line(s)')
+    expect(prompt).toContain('ids 1..4')
+  })
+
+  it('names the count and the id range of a two-line unit', () => {
+    const prompt = xmlSystemPrompt('One.\nTwo.')
+    expect(prompt).toContain('2 input line(s)')
+    expect(prompt).toContain('ids 1..2')
+  })
+
+  it('leaves the plain-mode prompt unchanged', () => {
+    const one = buildTranslationPrompt({ text: 'One.', glossary: { terms: [] } })
+    const four = buildTranslationPrompt({
+      text: 'One.\nTwo.\nThree.\nFour.',
+      glossary: { terms: [] },
+    })
+    expect(four.systemPrompt).toBe(one.systemPrompt)
+    expect(one.systemPrompt).not.toContain('input line(s)')
+    expect(one.systemPrompt).not.toMatch(/ids 1\.\.\d/)
+  })
+})
+
 describe('cleanTranslation', () => {
   it('removes think blocks and term tags', () => {
     expect(cleanTranslation('<think>hm\nhm</think>\n<term id="a">Арин</term> пришёл. ')).toBe(
