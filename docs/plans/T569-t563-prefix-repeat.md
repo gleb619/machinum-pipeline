@@ -20,6 +20,7 @@ storm (`calls=10 fallbackLines=4 retries=2`) and carried six of the six extra ca
 ## Time
 
 Planned: 40m
+Estimated: 10m27s
 
 ## Steps
 
