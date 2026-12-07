@@ -53,4 +53,4 @@ The plan-file case merges, and the source-file case still exits `MAIN_DIRTY`.
 - `pnpm exec biome ci .` reports no new error.
 - A branch merges into the main checkout while the main checkout holds an uncommitted plan edit.
 
-<!-- provenance: row=8ad4b0e2a2b6 -->
+<!-- provenance: row=6a37c65ef5b0 -->
