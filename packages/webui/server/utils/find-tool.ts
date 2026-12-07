@@ -31,14 +31,53 @@ function isTool(value: unknown): value is Tool<unknown, unknown> {
   return typeof candidate.name === 'string' && typeof candidate.invoke === 'function'
 }
 
-/** Tool instances used by the tool steps of one pipeline, in declaration order. */
+/** Child pipelines nested in one step: subflow/split/batch carry one, fork carries one or many. */
+function childPipelines(step: PipelineStep): Pipeline[] {
+  if (
+    step.type !== 'subflow' &&
+    step.type !== 'split' &&
+    step.type !== 'batch' &&
+    step.type !== 'fork'
+  ) {
+    return []
+  }
+  const config = step.config as { pipeline?: unknown; pipelines?: unknown }
+  const children: Pipeline[] = []
+  if (isPipeline(config.pipeline)) children.push(config.pipeline)
+  if (Array.isArray(config.pipelines)) {
+    for (const candidate of config.pipelines) {
+      if (isPipeline(candidate)) children.push(candidate)
+    }
+  }
+  return children
+}
+
+function collectTools(
+  pipeline: Pipeline,
+  tools: Tool<unknown, unknown>[],
+  visited: Set<Pipeline>,
+): void {
+  if (visited.has(pipeline)) return
+  visited.add(pipeline)
+  for (const step of pipeline.steps as PipelineStep[]) {
+    if (step.type === 'tool') {
+      const tool = (step.config as { tool?: unknown }).tool
+      if (isTool(tool)) tools.push(tool)
+      continue
+    }
+    for (const child of childPipelines(step)) collectTools(child, tools, visited)
+  }
+}
+
+/**
+ * Tool instances used anywhere in one pipeline, in declaration order.
+ *
+ * Walks nested subflows, split/batch children and fork branches. A `Set` of visited pipelines
+ * stops a self-referencing cycle from recursing forever.
+ */
 export function toolsOf(pipeline: Pipeline): Tool<unknown, unknown>[] {
   const tools: Tool<unknown, unknown>[] = []
-  for (const step of pipeline.steps as PipelineStep[]) {
-    if (step.type !== 'tool') continue
-    const tool = (step.config as { tool?: unknown }).tool
-    if (isTool(tool)) tools.push(tool)
-  }
+  collectTools(pipeline, tools, new Set())
   return tools
 }
 

@@ -15,8 +15,10 @@ row links straight to the editor (`open-pipeline`) and to `GET /api/pipelines/gr
 
 `server/utils/tool-catalogue.ts` builds it with `@mt/core` only: `discoverPipelines()` →
 `importPipelineModule()` per entry → `toolsOf()` per exported pipeline, each import wrapped in
-`withProjectRootEnv(projectRoot, …)`. Steps that carry a tool inline (no `config.tool`) are skipped,
-and a tool used by two modules merges into one row that lists both. The `tool(TL###)` annotation
+`withProjectRootEnv(projectRoot, …)`. `toolsOf()` walks nested subflow/split/batch children and
+fork branches (a visited-set stops a self-referencing cycle), and `exportedPipelines()` also
+flattens every `defineProcess([...])` export. Steps that carry a tool inline (no `config.tool`) are
+skipped, and a tool used by two modules merges into one row that lists both. The `tool(TL###)` annotation
 description wins over `Tool.description`; annotations are read with `annotationsOf()`.
 
 This is the same merge as `mt tools list --json` **minus** the `@mt/tools` built-in barrel: the

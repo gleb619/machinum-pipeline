@@ -1,4 +1,4 @@
-import { annotationsOf, discoverPipelines, importPipelineModule } from '@mt/core'
+import { annotationsOf, discoverPipelines, importPipelineModule, isProcess } from '@mt/core'
 import type { CategoryAnnotation, Pipeline, Tool, ToolArg } from '@mt/core'
 import { isPipeline, toolsOf } from './find-tool.js'
 import { withProjectRootEnv } from './project-root-env.js'
@@ -102,8 +102,20 @@ function addTool(
   })
 }
 
+/** Every pipeline a module exports directly or through a `defineProcess([...])` export. */
 function exportedPipelines(module: Record<string, unknown>): Pipeline[] {
-  return Object.values(module).filter(isPipeline)
+  const pipelines: Pipeline[] = []
+  const seen = new Set<Pipeline>()
+  const push = (pipeline: Pipeline): void => {
+    if (seen.has(pipeline)) return
+    seen.add(pipeline)
+    pipelines.push(pipeline)
+  }
+  for (const value of Object.values(module)) {
+    if (isPipeline(value)) push(value)
+    else if (isProcess(value)) for (const pipeline of value.pipelines) push(pipeline)
+  }
+  return pipelines
 }
 
 function messageOf(error: unknown): string {

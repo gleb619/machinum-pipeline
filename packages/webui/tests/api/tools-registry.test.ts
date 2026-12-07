@@ -3,12 +3,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type BackendHandle, startBackend } from '../../server/standalone.js'
+import { buildToolRegistry } from '../../server/utils/tool-catalogue.js'
 
 /**
  * `GET /api/tools` (T376) against the `tools-project` fixture: annotated and plain tools, one
  * tool reused by two modules, and a module that fails to import.
  */
 const PROJECT = join(import.meta.dirname, '..', 'fixtures', 'tools-project')
+const NESTED_PROJECT = join(import.meta.dirname, '..', 'fixtures', 'tools-nested-project')
+const SAMPLE2_PROJECT = join(
+  import.meta.dirname,
+  '..',
+  '..',
+  '..',
+  '..',
+  'samples',
+  'sample2-practical',
+)
 
 interface RegistryArg {
   name: string
@@ -135,5 +146,55 @@ describe('GET /api/tools', () => {
     } finally {
       await rm(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe('GET /api/tools nested pipelines and process exports', () => {
+  let handle: BackendHandle
+
+  beforeAll(async () => {
+    handle = await startBackend({ port: 0, host: '127.0.0.1', projectRoot: NESTED_PROJECT })
+  })
+
+  afterAll(async () => {
+    await handle.close()
+  })
+
+  it('walks subflow, split, batch, fork and process exports, and survives a cycle', async () => {
+    const response = await fetch(`${handle.url}/api/tools`)
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as RegistryBody
+
+    expect(body.warnings).toEqual([])
+    expect(body.tools.map((tool) => tool.name)).toEqual([
+      'batch-child-tool',
+      'cycle-tool',
+      'fork-left-tool',
+      'fork-right-tool',
+      'process-only-tool',
+      'shared-tool',
+      'split-child-tool',
+      'subflow-child-tool',
+    ])
+  })
+
+  it('keeps one row and one usedBy entry for a tool used top-level and nested', async () => {
+    const body = (await (await fetch(`${handle.url}/api/tools`)).json()) as RegistryBody
+    const shared = body.tools.find((tool) => tool.name === 'shared-tool')
+    expect(shared?.usedBy).toEqual(['pipelines/nested.ts'])
+  })
+
+  it('finds the sample2 tools nested in batch children and process exports', async () => {
+    const body = await buildToolRegistry(SAMPLE2_PROJECT)
+    const names = body.tools.map((tool) => tool.name)
+    expect(body.warnings).toEqual([])
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'word-counter',
+        'sort-chapters',
+        'summary-writer',
+        'glossary-extractor',
+      ]),
+    )
   })
 })
