@@ -52,9 +52,25 @@ Estimated: 10m27s
 
 ## Stopping number
 
-Two retry-free pairs, chapters stage wall down >= 5 % in both pairs with call counts equal within
-2. Quality gates unchanged: parity 21/21, 0 metadata leaks, 0 foreign characters, every per-chapter
-length ratio in 0.95-1.06, ch12 fog sentence and ch18 Emeka present.
+**Revised 2026-12-07 10:50, pre-registered before the `t569d1`/`t569d2` pair closed.** The original
+gate ("two retry-free pairs") is unreachable by construction. Evidence from every arm log in
+`/tmp/t569-logs/`: six real 21-chapter attempts, six `retry=` events, on chapters 4 and 6 only —
+control arm `t569a1` ch6, `t569c1` ch6, `t569c1` (second) ch4, `t569d1` ch6 + ch19; T563 arm
+`t569c2` ch6, `t569d2` ch6. The single retry-free log (`t569c2` B1, 4.3 s) is a cache replay, not a
+run. So a retry is a property of this GGUF lane at block 4, not of the prompt order, and requiring a
+retry-free arm rejects both arms equally.
+
+Grading rule that replaces it:
+
+- **Stage wall is comparable only when both arms' total calls differ by <= 2 and no chapter has
+  `calls > 6`.** Otherwise the stage delta is work-confounded and only the subset number is quoted.
+- **Primary number: per-chapter wall on chapters that ran `calls=4 fallbackLines=0` in *both* arms,
+  paired by chapter.** Pass = median delta <= -5 % (T563 arm faster) with the T563 arm faster in at
+  least 4 of 5 pairs. T563's own pair measured 19 such chapters, median -2.53 s (-9.1 %).
+- Quality gates unchanged: parity 21/21 both arms, 0 metadata leaks, 0 foreign characters, every
+  per-chapter length ratio in 0.95-1.06, ch12 fog sentence and ch18 Emeka present.
+- A clean subset win beside a confounded stage wall is recorded as "per-chapter win, stage not
+  measurable"; it licenses adoption only when the same direction repeats in a second pair.
 
 Anything less is falsified: revert the template move from `4aef4f10` to glossary-first and gate it.
 
