@@ -60,4 +60,33 @@ two stage walls differ by at most 2 %.
 - `vllm-coder` is up again with 13.7 GiB per card.
 - No commit from the experiment run; the controller gates and commits.
 
+## Result
+
+Graded 2026-12-07 14:40 by the controller. Arm A only; arm B was never run (the run closed at its
+70-minute cap). Both attempts are the same tree `0ec144a0`, 21 chapters, block 4, cache off,
+`igorls/gemma-4-12B-it-heretic-GGUF:latest`.
+
+- `t577a1`: chapters `1128155` ms, rc 0, **dirty** — one `retry=skip:block-id-set` on ch13
+  (ch13 `calls=8 fallbackLines=4`).
+- `t577a2`: chapters `1103245` ms, rc 0, `grep -c 'retry='` = **0**, 85 calls (20 x 4 + 1 x 5), one
+  fallback line (ch12 `lines=15 calls=5 fallbackLines=1`). Re-read with
+  `jq -r '.stages.chapters.ms' runs/t577a2/timings.json`.
+- Same-tree repeat spread **2.26 %** (1128155 vs 1103245), which is above the 2 % band this plan
+  pre-registered. The retry class T576 fixed (partial reply) is gone from both attempts;
+  `block-id-set` survives once in two attempts.
+- Against the T569 controls (1173.38 / 1153.68 s, tree `e1bbbb9c`): -70.1 s (**-5.98 %**) and
+  -50.4 s (**-4.37 %**), i.e. it straddles the 5 % gate. Per call 12.98 s here against 12.10 s
+  there, so the wall fell with the call count while the lane itself got slower.
+- Verdict: the retry volume is no longer the dominant wall term, and the wall difference is **not
+  measurable** on this lane — the repeat spread alone (2.26 %) is half the claimed delta, and the
+  control arms come from another tree and session. The row is closed with that number; arm B would
+  spend a second 25-minute lane outage to test a 2 % band that two same-tree attempts already
+  exceed.
+
+  Reopen trigger: a lane whose two same-flag repeats of the 21-chapter stage agree within 1 %, or a
+  change that removes >= 12 calls and is checked against an arm of the same tree and session.
+
+- `vllm-coder` restored: `/v1/models` 200, `nvidia-smi` 13 770 / 13 738 MiB per card, `ollama ps`
+  empty, no translate process alive.
+
 <!-- provenance: row=98790b56eb6a -->
