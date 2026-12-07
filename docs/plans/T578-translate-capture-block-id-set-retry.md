@@ -26,14 +26,17 @@ Planned: 25m
   answers (`curl -s http://borispc3.ai:7869/v1/models`) and `docker exec ollama ollama ps` shows the
   gemma tag at ~100 % GPU after one warm request. Check `pgrep -fa 'pipelines/(chapters|translate-chapters)'`
   is empty first.
-- [ ] Replay chapter 13 alone, block 4, cache off, prompt log on:
-  `MT_TRANSLATE_PROMPT_LOG=/tmp/t578-prompts.jsonl MT_LLM_CACHE=false MT_TRANSLATE_BLOCK_LINES=4
-  MT_ONLY_CHAPTERS=13 MT_LLM_MODEL=igorls/gemma-4-12B-it-heretic-GGUF:latest
-  MT_LLM_REASONING_EFFORT=none pnpm run runner:chapters` in `samples/sample2-practical`.
+- [ ] Replay chapter 13 alone, block 4, cache off, debug dump on:
+  `MT_TRANSLATE_DEBUG=1 MT_LLM_CACHE=false MT_TRANSLATE_BLOCK_LINES=4
+  MT_LLM_MODEL=igorls/gemma-4-12B-it-heretic-GGUF:latest MT_LLM_REASONING_EFFORT=none
+  pnpm run book -- --label t578c13 --stages chapters --only 13` in `samples/sample2-practical`.
+  `run-book` canonicalizes `--only 13` into `MT_ONLY_CHAPTERS=13`; the debug dump lands in
+  `/tmp/mt-translate-debug/13/` as the block prompt, the raw reply and the parsed candidates.
+  There is no `MT_TRANSLATE_PROMPT_LOG` knob in the translate stage.
   Repeat up to 4 times; the retry fired on 1 of 2 full-book attempts, so one replay proves nothing.
-- [ ] For every replay that logs `retry=skip:block-id-set`, save the offending reply verbatim
-  (`/tmp/t578-prompts.jsonl` plus the reply, or the `MT_LLM_CACHE=1` entry) and print the `<id>`
-  sequence the model emitted beside the ids the block requested.
+- [ ] For every replay that logs `retry=skip:block-id-set`, save the offending reply verbatim from
+  the debug dump under `/tmp/mt-translate-debug/13/` and print the `<id>` sequence the model
+  emitted beside the ids the block requested.
 - [ ] Classify the failure from that reply: repeated id, omitted id, merged entry, or an entry that
   carries a newline. Name which.
 - [ ] `ssh boris@borispc3.ai 'docker start vllm-coder'`; then `/v1/models` 200, one real completion
