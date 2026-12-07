@@ -17,6 +17,9 @@ const DEFAULT_ROOT: FsTreeEntry[] = [
 function stubFetch(rootEntries: FsTreeEntry[] = DEFAULT_ROOT): void {
   vi.stubGlobal('fetch', async (input: string) => {
     const url = new URL(input, 'http://localhost')
+    if (url.pathname === '/api/scripts') {
+      return { ok: true, status: 200, json: async () => ({ scripts: [] }) }
+    }
     const path = url.searchParams.get('path') ?? ''
     if (path === '') {
       return {
@@ -163,6 +166,17 @@ describe('Sidebar', () => {
     expect(pipelines.classes()).not.toContain('text-blue-600')
   })
 
+  it('keeps Scripts lit and its body mounted for a script document route', () => {
+    const wrapper = mountSidebar({ panel: 'pipelines', activeView: null, activeRoute: 'scripts' })
+    const scripts = wrapper.get('button[aria-label="Scripts"]')
+    expect(scripts.classes()).toEqual(
+      expect.arrayContaining(['text-blue-600', 'border-blue-400', 'bg-blue-50/60']),
+    )
+    expect(scripts.attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('[data-testid="sidebar-scripts-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="sidebar-pipelines"]').exists()).toBe(false)
+  })
+
   it('prefers activeRoute over activeView for the rail marker', () => {
     const wrapper = mountSidebar({ activeView: 'pipelines', activeRoute: 'runs' })
     expect(wrapper.get('button[aria-label="Runs"]').classes()).toContain('text-blue-600')
@@ -239,6 +253,24 @@ describe('Sidebar', () => {
     const wrapper = mountSidebar({ panel: 'runs', activeView: 'pipelines' })
     expect(wrapper.find('[data-testid="sidebar-pipelines"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="sidebar-runs"]').exists()).toBe(false)
+  })
+
+  it('mounts the Scripts body from the route while the persisted panel is Explorer', () => {
+    const wrapper = mountSidebar({ panel: 'explorer', activeView: 'scripts' })
+    expect(wrapper.find('[data-testid="sidebar-scripts-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="sidebar-explorer-panel"]').exists()).toBe(false)
+    expect(wrapper.get('#mt-sidebar-panel').classes()).toEqual(
+      expect.arrayContaining(['flex', 'flex-col', 'overflow-hidden']),
+    )
+  })
+
+  it('mounts the Explorer body from the route while the persisted panel is Runs', () => {
+    const wrapper = mountSidebar({ panel: 'runs', activeView: 'explorer' })
+    expect(wrapper.find('[data-testid="sidebar-explorer-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="sidebar-runs"]').exists()).toBe(false)
+    expect(wrapper.get('#mt-sidebar-panel').classes()).toEqual(
+      expect.arrayContaining(['flex', 'flex-col', 'overflow-hidden']),
+    )
   })
 
   it('falls back to the persisted panel when the route has no screen', () => {

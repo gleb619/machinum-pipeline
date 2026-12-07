@@ -78,6 +78,12 @@ vi.mock('./lib/transport/live-runs', async (importOriginal) => ({
   retryLiveTransport: vi.fn(),
 }))
 
+vi.mock('./lib/scripts-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./lib/scripts-api')>()),
+  listScripts: vi.fn().mockResolvedValue([]),
+  startScript: vi.fn(),
+}))
+
 // jsdom has no ResizeObserver; Vue Flow creates one as soon as a graph pane mounts.
 if (typeof globalThis.ResizeObserver === 'undefined') {
   globalThis.ResizeObserver = class {
@@ -144,6 +150,33 @@ describe('App sidebar route', () => {
     expect(wrapper.find('[data-testid="sidebar-pipelines"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="sidebar-runs"]').exists()).toBe(false)
     wrapper.unmount()
+  })
+
+  it('renders the Scripts body on a cold #/scripts load with a persisted Explorer panel', async () => {
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = vi.fn((input: string | URL | Request): Promise<Response> => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url === '/api/ui/settings') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ ui: { sidebar: { collapsed: false, panel: 'explorer' } } }),
+        } as Response)
+      }
+      return Promise.reject(new Error(`unexpected fetch: ${url}`))
+    }) as unknown as typeof fetch
+
+    try {
+      window.history.replaceState(null, '', '/#/scripts')
+      const wrapper = mount(App)
+      await flushPromises()
+
+      expect(activeTitle(wrapper)).toBe('Scripts')
+      expect(wrapper.find('[data-testid="sidebar-scripts-panel"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="sidebar-explorer-panel"]').exists()).toBe(false)
+      wrapper.unmount()
+    } finally {
+      globalThis.fetch = originalFetch
+    }
   })
 
   it('renders the registry panel of the active registry screen', async () => {

@@ -508,7 +508,10 @@ onBeforeUnmount(() => {
       data-testid="sidebar-panel"
       class="w-60 shrink-0 border-r border-gray-300 bg-gray-50"
       :class="
-        panelBody === 'pipelines' || panelBody === 'runs' || panel === 'explorer' || panel === 'scripts'
+        panelBody === 'pipelines' ||
+        panelBody === 'runs' ||
+        panelBody === 'explorer' ||
+        panelBody === 'scripts'
           ? 'flex flex-col overflow-hidden'
           : 'overflow-y-auto'
       "
@@ -531,7 +534,7 @@ onBeforeUnmount(() => {
       </section>
 
       <section
-        v-else-if="panel === 'explorer'"
+        v-else-if="panelBody === 'explorer'"
         data-testid="sidebar-explorer-panel"
         class="flex min-h-0 flex-1 flex-col"
       >
@@ -689,7 +692,7 @@ onBeforeUnmount(() => {
       </section>
 
       <section
-        v-else-if="panel === 'scripts'"
+        v-else-if="panelBody === 'scripts'"
         data-testid="sidebar-scripts-panel"
         class="flex min-h-0 flex-1 flex-col px-3 py-2"
       >

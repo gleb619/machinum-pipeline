@@ -44,12 +44,34 @@ export interface ScriptRunRef {
   status: ScriptRunStatus
 }
 
+export const SCRIPT_LIST_TIMEOUT_MS = 10_000
+export const SCRIPT_LIST_TIMEOUT_MESSAGE = 'Scripts did not answer within 10 s'
+
+/** The list timeout aborts the fetch with a `TimeoutError` DOMException. */
+export function isScriptListTimeout(error: unknown): boolean {
+  return error instanceof Error && error.name === 'TimeoutError'
+}
+
 /** Declared scripts of the served project, in `package.json` order. */
-export async function listScripts(): Promise<ScriptSummary[]> {
-  const res = await fetch('/api/scripts')
-  if (!res.ok) throw new Error(await httpError(res))
-  const body = (await res.json()) as { scripts: ScriptSummary[] }
-  return body.scripts
+export async function listScripts(signal?: AbortSignal): Promise<ScriptSummary[]> {
+  // `AbortSignal.timeout` ignores fake timers; the manual timer keeps the 10 s bound testable.
+  const controller = new AbortController()
+  const forwardAbort = (): void => controller.abort(signal?.reason)
+  if (signal?.aborted) forwardAbort()
+  else signal?.addEventListener('abort', forwardAbort, { once: true })
+  const timer = setTimeout(
+    () => controller.abort(new DOMException('The operation timed out.', 'TimeoutError')),
+    SCRIPT_LIST_TIMEOUT_MS,
+  )
+  try {
+    const res = await fetch('/api/scripts', { signal: controller.signal })
+    if (!res.ok) throw new Error(await httpError(res))
+    const body = (await res.json()) as { scripts: ScriptSummary[] }
+    return body.scripts
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', forwardAbort)
+  }
 }
 
 /** Start `<pm> run <name>`; 409 when that script is already running. */

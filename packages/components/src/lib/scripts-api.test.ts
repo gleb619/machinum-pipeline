@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  SCRIPT_LIST_TIMEOUT_MS,
   type ScriptRunSnapshot,
+  isScriptListTimeout,
   listScripts,
   readScriptRun,
   startScript,
@@ -31,9 +33,22 @@ function stubFetch(...responses: MockResponse[]) {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
+
+/** A fetch that never answers on its own and fails with the signal's reason on abort. */
+function hangingFetch(): void {
+  vi.stubGlobal(
+    'fetch',
+    (_input: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        const signal = init?.signal
+        signal?.addEventListener('abort', () => reject(signal.reason))
+      }),
+  )
+}
 
 describe('listScripts', () => {
   it('unwraps the scripts array', async () => {
@@ -44,13 +59,32 @@ describe('listScripts', () => {
     const fetchMock = stubFetch(response({ scripts }))
 
     await expect(listScripts()).resolves.toEqual(scripts)
-    expect(fetchMock).toHaveBeenCalledWith('/api/scripts')
+    expect(fetchMock).toHaveBeenCalledWith('/api/scripts', { signal: expect.any(AbortSignal) })
   })
 
   it('throws the HTTP status for a failed response', async () => {
     stubFetch(response(null, { ok: false, status: 500 }))
 
     await expect(listScripts()).rejects.toThrow('HTTP 500')
+  })
+
+  it('gives up after ten seconds with a timeout error', async () => {
+    hangingFetch()
+    vi.useFakeTimers()
+
+    const rejected = expect(listScripts()).rejects.toSatisfy(isScriptListTimeout)
+    await vi.advanceTimersByTimeAsync(SCRIPT_LIST_TIMEOUT_MS)
+    await rejected
+  })
+
+  it('forwards a caller abort to the request', async () => {
+    hangingFetch()
+    const controller = new AbortController()
+
+    const pending = listScripts(controller.signal)
+    controller.abort()
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
   })
 })
 

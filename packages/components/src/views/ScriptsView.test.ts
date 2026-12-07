@@ -1,9 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { type ScriptSummary, listScripts } from '../lib/scripts-api'
+import { SCRIPT_LIST_TIMEOUT_MESSAGE, type ScriptSummary, listScripts } from '../lib/scripts-api'
 import ScriptsView from './ScriptsView.vue'
 
-vi.mock('../lib/scripts-api', () => ({ listScripts: vi.fn() }))
+vi.mock('../lib/scripts-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/scripts-api')>()),
+  listScripts: vi.fn(),
+}))
 
 const listScriptsMock = vi.mocked(listScripts)
 
@@ -48,8 +51,53 @@ describe('ScriptsView', () => {
 
     await filter.setValue('nothing-here')
     expect(wrapper.find('[data-testid="scripts-list"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="scripts-empty"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="scripts-empty"]').text()).toBe('No scripts match.')
     wrapper.unmount()
+  })
+
+  it('names the project package.json when it declares no scripts', async () => {
+    const wrapper = mount(ScriptsView)
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="scripts-purpose"]').text()).toContain('package.json')
+    expect(wrapper.get('[data-testid="scripts-empty"]').text()).toBe(
+      "This project's package.json declares no scripts.",
+    )
+    wrapper.unmount()
+  })
+
+  it('reports a stalled request and retries it', async () => {
+    listScriptsMock.mockRejectedValueOnce(
+      new DOMException('The operation timed out.', 'TimeoutError'),
+    )
+    const wrapper = mount(ScriptsView)
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="scripts-error"]').text()).toContain(
+      SCRIPT_LIST_TIMEOUT_MESSAGE,
+    )
+
+    listScriptsMock.mockResolvedValueOnce([script('build', 'tsc -p .')])
+    await wrapper.get('[data-testid="scripts-retry"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="scripts-error"]').exists()).toBe(false)
+    expect(wrapper.findAll('li')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('aborts the in-flight request on unmount', async () => {
+    let signal: AbortSignal | undefined
+    listScriptsMock.mockImplementationOnce((received?: AbortSignal) => {
+      signal = received
+      return new Promise<ScriptSummary[]>(() => {})
+    })
+    const wrapper = mount(ScriptsView)
+    await flushPromises()
+
+    expect(signal?.aborted).toBe(false)
+    wrapper.unmount()
+    expect(signal?.aborted).toBe(true)
   })
 
   it('emits run-script with the script name', async () => {

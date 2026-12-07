@@ -1,6 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { type ScriptRunRef, type ScriptSummary, listScripts } from '../lib/scripts-api'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import {
+  SCRIPT_LIST_TIMEOUT_MESSAGE,
+  type ScriptRunRef,
+  type ScriptSummary,
+  isScriptListTimeout,
+  listScripts,
+} from '../lib/scripts-api'
 
 /**
  * Scripts sidebar/panel: the served project's `package.json` scripts, filtered client-side.
@@ -26,6 +32,7 @@ const scripts = ref<ScriptSummary[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
 const filter = ref('')
+let controller: AbortController | undefined
 
 const visibleScripts = computed<ScriptSummary[]>(() => {
   const needle = filter.value.trim().toLowerCase()
@@ -36,23 +43,41 @@ const visibleScripts = computed<ScriptSummary[]>(() => {
   )
 })
 
+const emptyMessage = computed(() =>
+  filter.value.trim() === ''
+    ? "This project's package.json declares no scripts."
+    : 'No scripts match.',
+)
+
 async function load(): Promise<void> {
+  controller?.abort()
+  controller = new AbortController()
+  const { signal } = controller
   loading.value = true
   error.value = null
   try {
-    scripts.value = await listScripts()
+    scripts.value = await listScripts(signal)
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to load scripts'
+    if (signal.aborted) return
+    error.value = isScriptListTimeout(err)
+      ? SCRIPT_LIST_TIMEOUT_MESSAGE
+      : err instanceof Error
+        ? err.message
+        : 'Failed to load scripts'
   } finally {
-    loading.value = false
+    if (!signal.aborted) loading.value = false
   }
 }
 
 onMounted(load)
+onBeforeUnmount(() => controller?.abort())
 </script>
 
 <template>
   <div class="flex h-full flex-col gap-2" data-testid="scripts-view">
+    <p class="text-[11px] leading-tight text-gray-500" data-testid="scripts-purpose">
+      Run this project's package.json scripts from the sidebar.
+    </p>
     <div class="flex items-center gap-1">
       <input
         v-model="filter"
@@ -91,14 +116,22 @@ onMounted(load)
 
     <div
       v-else-if="error"
-      class="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-400"
+      class="flex flex-col gap-2 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-400"
       data-testid="scripts-error"
     >
-      {{ error }}
+      <span>{{ error }}</span>
+      <button
+        type="button"
+        data-testid="scripts-retry"
+        class="h-6 self-start rounded border border-red-300 bg-white px-2 text-xs text-red-500 hover:bg-red-100"
+        @click="load"
+      >
+        Retry
+      </button>
     </div>
 
     <div v-else-if="visibleScripts.length === 0" class="text-sm text-gray-600" data-testid="scripts-empty">
-      No scripts match.
+      {{ emptyMessage }}
     </div>
 
     <ul v-else class="space-y-1" data-testid="scripts-list">

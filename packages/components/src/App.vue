@@ -340,6 +340,7 @@ const activeRoute = computed<ViewName | null>(() => {
   const tab = activeTab.value
   if (!tab || tab.kind !== 'doc') return activeView.value
   if (activePipeline.value) return 'pipelines'
+  if (tab.id.startsWith('script:')) return 'scripts'
   if (tab.id.startsWith('file:')) return 'explorer'
   return tab.id.startsWith('run:') ? 'runs' : null
 })
