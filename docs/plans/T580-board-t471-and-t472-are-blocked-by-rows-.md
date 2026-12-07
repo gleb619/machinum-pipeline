@@ -29,17 +29,17 @@ Estimated: 2m37s
 
 ## Steps
 
-- [ ] Confirm the premise before touching the board: `at kanban show T466` errors with "Task T466
+- [x] Confirm the premise before touching the board: `at kanban show T466` errors with "Task T466
   not found", `grep -E "T46[0-9]|T47[0-9]" docs/kanban.md` shows no such rows, and the five
   commits above are ancestors of `main`. Read `isUnblocked` in the `at` dist
   (`kanban/select.js`): an unknown blocker ID is skipped, so no row is frozen by the stale cells.
-- [ ] Clear the dead reference on T471 with `at kanban add --id T471 --blocked-by "-"`. The `-` is
+- [x] Clear the dead reference on T471 with `at kanban add --id T471 --blocked-by "-"`. The `-` is
   the documented sentinel for "no blocker" and it clears the cell. The command never touches
   Status, so T471 stays Blocked and its peer branch keeps its claim.
-- [ ] Keep the live dependency on T472 and drop the dead ones with
+- [x] Keep the live dependency on T472 and drop the dead ones with
   `at kanban add --id T472 --blocked-by T471`. The command rewrites the whole cell and updates the
   reciprocal `Blocks` cell of T471, which already names T472.
-- [ ] Verify the board: `at kanban lint` stays green, `at kanban show T471` shows
+- [x] Verify the board: `at kanban lint` stays green, `at kanban show T471` shows
   `Blocked By: -` and `at kanban show T472` shows `Blocked By: T471`, and `at kanban next` still
   offers the same row as before the change.
 
@@ -53,4 +53,29 @@ holds.
 - The two cells are cleared and the board change is on `main`.
 - `at kanban lint` is green and `at kanban next` is unchanged by the edit.
 - The peer worktree `machinum-pipeline-t471` and the branch `feat/t471` are untouched.
+
+## Result
+
+The two stale cells are cleared. The board no longer points at rows it does not hold.
+
+### Premise
+
+| check | result |
+|---|---|
+| `at kanban show T466` | `[at] error: Task T466 not found` |
+| rows in the `T46x`/`T47x` range | `T460`, `T462`, `T465`, `T471`, `T472` |
+| `bbda930e`, `8a211e60`, `bee34e5a`, `274f5a4d`, `0565094f` | every one an ancestor of `main` |
+| `isUnblocked` in `dist/kanban/select.js` | an unknown blocker ID is skipped (`if (!dep) continue`), so no row was frozen |
+
+### The edit
+
+| row | before | after | status |
+|---|---|---|---|
+| T471 | `Blocked By: T466` | `Blocked By: -` | `Blocked`, unchanged |
+| T472 | `Blocked By: T466, T467, T468, T469, T470, T471` | `Blocked By: T471` | `Backlog`, unchanged |
+
+`at kanban next` offered `T581` before the edit and offers `T581` after it. `at kanban lint` reports
+62 rows and zero violations. The peer worktree `machinum-pipeline-t471` and the branch `feat/t471`
+are untouched.
+
 <!-- provenance: row=24c09fe17275 -->

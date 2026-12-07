@@ -39,4 +39,4 @@ Estimated: 30m
   `// vue-watch-allow:` pragma.
 - The affected component/view tests are green; baseline counts for these files are lower and only
   allowlisted pragma sites remain.
-<!-- provenance: row=a66e0af6c25b -->
+<!-- provenance: row=f80a3158410b -->

@@ -29,4 +29,4 @@ Estimated: -
 
 - `pnpm lint:vue-watch` exits 0 on `main`; adding a `watch(` in a scratch fixture exits 1; no
   baseline entries without a pragma remain.
-<!-- provenance: row=4c50f93532e1 -->
+<!-- provenance: row=db47f3047377 -->

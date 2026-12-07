@@ -1,0 +1,1 @@
+T579 replays: the reply carried ids 1,2,3,4,4 for a 4-line block, so the id-set check threw 'duplicate id 4', the block was dropped and 4 per-line fallback calls paid for it. The count sentence killed the out-of-range id; the duplicate id is the remaining mode.
