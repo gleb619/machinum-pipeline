@@ -231,7 +231,7 @@ function translateTemplateVars(
 export function translateTermsInstruction(sourceLang: string): string {
   return [
     'After the translated lines, append exactly one <terms>[...]</terms> block: a JSON array of',
-    `{"term","ru","type"} objects for ${sourceLang} names or terms in the source that are NOT in the glossary below`,
+    `{"term","ru","type"} objects for ${sourceLang} names or terms in the source that are NOT in the glossary above`,
     '("type" one of character|place|item|skill|term; "ru" = your translation, null when unsure); use [] when there is',
     'nothing to report.',
   ].join('\n')
@@ -407,23 +407,6 @@ function buildHandBuiltSystemPrompt(
     '- Output only the translation: no notes, no quotes around it, no explanations, no <think> blocks.',
     ...(input.extraRules ?? []).map((r) => `- ${r}`),
   ]
-  if (input.entities?.trim()) parts.push(input.entities.trim())
-  if (input.vocabulary?.trim()) parts.push(input.vocabulary.trim())
-  if (input.priorTerms?.trim()) parts.push(input.priorTerms.trim())
-  if (termsEnabled) {
-    parts.push(
-      'After the translated lines, append exactly one <terms>[...]</terms> block: a JSON array of ' +
-        `{"term","ru","type"} objects for English names or terms in the source that are NOT in the ` +
-        `glossary below ("type" one of character|place|item|skill|term; "ru" = your translation, ` +
-        'null when unsure); use [] when there is nothing to report.',
-    )
-  }
-  if (input.summary?.trim()) {
-    parts.push(
-      'Chapter summary (context only, do not translate or repeat it):',
-      input.summary.trim(),
-    )
-  }
   if (known.length > 0 || lockedKnown.length > 0) {
     parts.push(
       'Glossary (translate these terms exactly as given, never alter them):',
@@ -441,6 +424,23 @@ function buildHandBuiltSystemPrompt(
   const flipNotes = flipNoteLines([...known, ...lockedKnown], flips)
   if (flipNotes.length > 0) {
     parts.push('Gender notes for this chapter:', ...flipNotes)
+  }
+  if (input.entities?.trim()) parts.push(input.entities.trim())
+  if (input.vocabulary?.trim()) parts.push(input.vocabulary.trim())
+  if (input.priorTerms?.trim()) parts.push(input.priorTerms.trim())
+  if (termsEnabled) {
+    parts.push(
+      'After the translated lines, append exactly one <terms>[...]</terms> block: a JSON array of ' +
+        `{"term","ru","type"} objects for English names or terms in the source that are NOT in the ` +
+        `glossary above ("type" one of character|place|item|skill|term; "ru" = your translation, ` +
+        'null when unsure); use [] when there is nothing to report.',
+    )
+  }
+  if (input.summary?.trim()) {
+    parts.push(
+      'Chapter summary (context only, do not translate or repeat it):',
+      input.summary.trim(),
+    )
   }
   return parts.join('\n')
 }
