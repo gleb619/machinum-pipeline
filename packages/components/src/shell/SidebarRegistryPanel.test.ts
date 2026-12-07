@@ -225,4 +225,73 @@ describe('SidebarRegistryPanel', () => {
     expect(list).toContain('present')
     wrapper.unmount()
   })
+
+  it('renders registry warnings instead of dropping them', async () => {
+    listToolsMock.mockResolvedValue({
+      schemaVersion: 1,
+      tools: [tool()],
+      warnings: ['pipelines/broken.ts: Cannot find module'],
+    })
+    const wrapper = mountPanel('tools')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="sidebar-tools-panel-warnings"]').text()).toContain(
+      'pipelines/broken.ts: Cannot find module',
+    )
+    wrapper.unmount()
+  })
+
+  it('names the likely cause when the endpoint returns no rows', async () => {
+    listWaypointsMock.mockResolvedValue([])
+    const waypoints = mountPanel('waypoints')
+    await flushPromises()
+    expect(waypoints.get('[data-testid="sidebar-waypoints-panel-empty"]').text()).toContain(
+      '@mt/waypoint',
+    )
+
+    listFiltersMock.mockResolvedValue({ schemaVersion: 1, filters: [], warnings: [] })
+    const filters = mountPanel('filters')
+    await flushPromises()
+    expect(filters.get('[data-testid="sidebar-filters-panel-empty"]').text()).toContain(
+      '@mt/filters',
+    )
+    waypoints.unmount()
+    filters.unmount()
+  })
+
+  it('shows tool version and argument count, waypoint example and filter example', async () => {
+    const tools = mountPanel('tools')
+    await flushPromises()
+    const toolRow = tools.get('[data-testid="sidebar-tools-panel-row-tool:chapter-validator"]')
+    expect(toolRow.text()).toContain('v2.1.0')
+    expect(toolRow.text()).toContain('0 args')
+
+    const waypoints = mountPanel('waypoints')
+    await flushPromises()
+    const waypointRow = waypoints.get('[data-testid="sidebar-waypoints-panel-row-waypoint:jsonl"]')
+    expect(waypointRow.text()).toContain('jsonl://./input/*.jsonl')
+    expect(waypointRow.attributes('title')).toContain('JSONL file source and target.')
+
+    listFiltersMock.mockResolvedValue({
+      schemaVersion: 1,
+      filters: [filter({ examples: ['filter://long-enough/20'] })],
+      warnings: [],
+    })
+    const filters = mountPanel('filters')
+    await flushPromises()
+    expect(
+      filters.get('[data-testid="sidebar-filters-panel-row-filter:long-enough"]').text(),
+    ).toContain('filter://long-enough/20')
+    tools.unmount()
+    waypoints.unmount()
+    filters.unmount()
+  })
+
+  it('hands the selected tool name to the Lab screen from a row click', async () => {
+    const wrapper = mountPanel('tools', 'sidebar-lab-panel')
+    await wrapper.setProps({ screen: 'lab' })
+    await flushPromises()
+    await wrapper.get('[data-testid="sidebar-lab-panel-row-tool:word-counter"]').trigger('click')
+    expect(wrapper.emitted('open-screen')).toEqual([['lab', 'word-counter']])
+    wrapper.unmount()
+  })
 })

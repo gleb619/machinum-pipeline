@@ -264,6 +264,8 @@ const toolRuns = ref<Record<string, ToolRunEntry>>({})
 const lastToolRunId = ref<string | null>(null)
 const lastToolResult = ref<ToolRunResult | null>(null)
 const lastToolError = ref<string | null>(null)
+/** Tool name handed off from the Lab sidebar; the Lab screen preselects it. */
+const labSelectedTool = ref<string | null>(null)
 
 const activeComponent = computed<Component>(() => {
   const tab = activeTab.value
@@ -274,6 +276,12 @@ const activeComponent = computed<Component>(() => {
   if (tab.id.startsWith('script:')) return ScriptsRunView
   if (tab.id.startsWith('file:')) return FileView
   return PlaceholderPane
+})
+
+/** Remount the Lab screen when a sidebar row hands off a different tool. */
+const activeTabKey = computed(() => {
+  const id = activeTab.value?.id ?? 'view:pipelines'
+  return id === 'view:lab' && labSelectedTool.value ? `${id}:${labSelectedTool.value}` : id
 })
 
 const activeProps = computed<Record<string, unknown>>(() => {
@@ -308,6 +316,7 @@ const activeProps = computed<Record<string, unknown>>(() => {
       name === 'mcp'
     )
       return {}
+    if (name === 'lab') return { selectedTool: labSelectedTool.value }
     if (name && name in REGISTRY_STUBS) {
       const stub = REGISTRY_STUBS[name as RegistryName]
       return { title: VIEW_TITLES[name], ...stub }
@@ -1292,7 +1301,8 @@ function onOpenPipelines(): void {
   workspace.openTab(viewTab('pipelines'))
 }
 
-function onOpenScreen(name: ViewName): void {
+function onOpenScreen(name: ViewName, toolName?: string): void {
+  if (name === 'lab' && toolName !== undefined) labSelectedTool.value = toolName
   workspace.openTab(viewTab(name))
 }
 
@@ -1745,7 +1755,7 @@ onBeforeUnmount(() => {
                   <KeepAlive v-else :max="keepAliveMax">
                     <component
                       :is="activeComponent"
-                      :key="activeTab?.id ?? 'view:pipelines'"
+                      :key="activeTabKey"
                       v-bind="activeProps"
                       @toast="onToast"
                       @open-pipeline="onOpenPipeline"

@@ -267,6 +267,26 @@ describe('Sidebar registry panels', () => {
     expect(panel.text()).toContain('code')
   })
 
+  it('loads fresh rows after switching registry kinds on one mounted Sidebar', async () => {
+    const wrapper = mountSidebar({ panel: 'tools' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="sidebar-tools-panel-list"]').text()).toContain(
+      'chapter-validator',
+    )
+
+    await wrapper.setProps({ panel: 'waypoints', activeView: 'waypoints' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="sidebar-waypoints-panel-list"]').text()).toContain('jsonl:')
+    expect(wrapper.find('[data-testid="sidebar-tools-panel-list"]').exists()).toBe(false)
+
+    await wrapper.setProps({ panel: 'filters', activeView: 'filters' })
+    await flushPromises()
+    const filterList = wrapper.get('[data-testid="sidebar-filters-panel-list"]').text()
+    expect(filterList).toContain('filter://long-enough')
+    expect(filterList).not.toContain('jsonl:')
+    expect(wrapper.find('[data-testid="sidebar-waypoints-panel-list"]').exists()).toBe(false)
+  })
+
   it('renders live secret backends and key names in the vault panel', async () => {
     const wrapper = mountSidebar({ panel: 'vault' })
     await flushPromises()

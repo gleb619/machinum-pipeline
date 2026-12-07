@@ -78,7 +78,8 @@ const railActive = computed<ViewName | null>(
 const panelBody = computed<ViewName | null>(() => railActive.value ?? props.panel)
 
 const emit = defineEmits<{
-  'open-screen': [name: ViewName]
+  /** `toolName` accompanies a Lab handoff so the full screen preselects that tool. */
+  'open-screen': [name: ViewName, toolName?: string]
   'open-doc': [ref: TabRef]
   'select-panel': [name: ViewName]
   'update:explorerExpanded': [paths: string[]]
@@ -128,6 +129,25 @@ const registryPanel = computed(() => {
   const kind = SIDEBAR_REGISTRY_KINDS[name]
   return kind ? { name, kind } : null
 })
+
+/**
+ * Registry and Lab panels own their scroll: a fixed header keeps the search in place while the
+ * list body scrolls. Other panels stay in the single outer scroller.
+ */
+const panelOwnsScroll = computed(
+  () =>
+    panelBody.value === 'pipelines' ||
+    panelBody.value === 'runs' ||
+    panelBody.value === 'explorer' ||
+    panelBody.value === 'scripts' ||
+    panelBody.value === 'lab' ||
+    registryPanel.value !== null,
+)
+
+function forwardOpenScreen(name: ViewName, toolName?: string): void {
+  if (toolName === undefined) emit('open-screen', name)
+  else emit('open-screen', name, toolName)
+}
 
 const NARROW_QUERY = '(max-width: 767px)'
 
@@ -507,14 +527,7 @@ onBeforeUnmount(() => {
       id="mt-sidebar-panel"
       data-testid="sidebar-panel"
       class="w-60 shrink-0 border-r border-gray-300 bg-gray-50"
-      :class="
-        panelBody === 'pipelines' ||
-        panelBody === 'runs' ||
-        panelBody === 'explorer' ||
-        panelBody === 'scripts'
-          ? 'flex flex-col overflow-hidden'
-          : 'overflow-y-auto'
-      "
+      :class="panelOwnsScroll ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'"
     >
       <div class="shrink-0 px-3 py-2 text-xs font-medium uppercase tracking-wide text-gray-500">
         {{ panelTitle }}
@@ -713,15 +726,16 @@ onBeforeUnmount(() => {
         search-placeholder="Find a tool…"
         search-test-id="sidebar-lab-tool-search"
         list-test-id="sidebar-lab-tool-list"
-        @open-screen="(name) => emit('open-screen', name)"
+        @open-screen="(name, toolName) => forwardOpenScreen(name, toolName)"
       />
 
       <SidebarRegistryPanel
         v-else-if="registryPanel"
+        :key="registryPanel.kind"
         :kind="registryPanel.kind"
         :test-id="`sidebar-${registryPanel.name}-panel`"
         :screen="registryPanel.name"
-        @open-screen="(name) => emit('open-screen', name)"
+        @open-screen="(name, toolName) => forwardOpenScreen(name, toolName)"
       />
 
       <SidebarSkillPanel

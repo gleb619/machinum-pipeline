@@ -47,6 +47,57 @@ vi.mock('./lib/api', () => ({
     output: { item: null, meta: {}, variables: [] },
   }),
   fetchRouterCost: vi.fn().mockResolvedValue(null),
+  listTools: vi.fn().mockResolvedValue({
+    schemaVersion: 1,
+    tools: [
+      {
+        name: 'chapter-validator',
+        source: 'samples/demo.ts',
+        version: '2.1.0',
+        categories: ['validator'],
+        description: 'Validates a chapter against the ladder.',
+        cacheable: true,
+        idempotent: true,
+        args: [],
+        usedBy: ['samples/demo.ts'],
+      },
+    ],
+    warnings: [],
+  }),
+  listWaypoints: vi.fn().mockResolvedValue([
+    {
+      scheme: 'jsonl',
+      id: 'WT001',
+      category: 'storage',
+      lifestyle: 'resumable',
+      source: true,
+      target: true,
+      description: 'JSONL file source and target.',
+      example: 'jsonl://./input/*.jsonl',
+      docs: [],
+      samples: [],
+    },
+  ]),
+  listFilters: vi.fn().mockResolvedValue({
+    schemaVersion: 1,
+    filters: [
+      {
+        name: 'long-enough',
+        uri: 'filter://long-enough',
+        usage: 'filter://long-enough/<n>',
+        kind: 'code',
+        binding: null,
+        target: null,
+        description: 'Keeps strings at least <n> characters long',
+        appliesTo: 'string',
+        stateful: false,
+        params: [],
+        examples: ['filter://long-enough/20'],
+        usedBy: [],
+      },
+    ],
+    warnings: [],
+  }),
   fetchRouterPanel: vi.fn().mockResolvedValue({
     dashboard: {
       today: { calls: 0, totalCost: 0 },
@@ -82,6 +133,10 @@ vi.mock('./lib/scripts-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./lib/scripts-api')>()),
   listScripts: vi.fn().mockResolvedValue([]),
   startScript: vi.fn(),
+}))
+
+vi.mock('./lib/secrets-api', () => ({
+  fetchSecrets: vi.fn().mockResolvedValue({ schemaVersion: 1, backends: [], warnings: [] }),
 }))
 
 // jsdom has no ResizeObserver; Vue Flow creates one as soon as a graph pane mounts.
@@ -189,7 +244,21 @@ describe('App sidebar route', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-testid="sidebar-tools-panel"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="sidebar-tools-panel-list"]').text()).toContain(
+      'chapter-validator',
+    )
     expect(wrapper.find('[data-testid="sidebar-runs"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('renders live waypoint rows in the App sidebar, not just the panel shell', async () => {
+    window.history.replaceState(null, '', '/#/waypoints')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    const panel = wrapper.get('[data-testid="sidebar-waypoints-panel"]')
+    expect(panel.text()).toContain('jsonl:')
+    expect(panel.text()).toContain('WT001')
     wrapper.unmount()
   })
 

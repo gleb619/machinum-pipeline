@@ -17,6 +17,7 @@ interface RegistryRow {
   label: string
   meta: string
   detail: string | null
+  hint: string | null
 }
 
 const props = defineProps<{
@@ -30,10 +31,14 @@ const props = defineProps<{
   listTestId?: string
 }>()
 
-const emit = defineEmits<{ 'open-screen': [name: ViewName] }>()
+const emit = defineEmits<{
+  /** `toolName` only travels from the Lab panel so the full screen preselects the row's tool. */
+  'open-screen': [name: ViewName, toolName?: string]
+}>()
 
 const copy = computed(() => SIDEBAR_REGISTRY_COPY[props.kind])
 const rows = ref<RegistryRow[]>([])
+const warnings = ref<string[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
 const query = ref('')
@@ -58,14 +63,20 @@ function needleEmpty(): boolean {
   return query.value.trim() === ''
 }
 
+const emptyExplanation = computed(() =>
+  [copy.value.emptyText, copy.value.emptyHint].filter((part) => part.length > 0).join(' '),
+)
+
 function toolRow(tool: ToolRegistryEntry, prefix = ''): RegistryRow {
   const pipelines = `${tool.usedBy.length} pipeline${tool.usedBy.length === 1 ? '' : 's'}`
   const categories = tool.categories.length > 0 ? tool.categories.join(', ') : 'uncategorised'
+  const args = `${tool.args.length} arg${tool.args.length === 1 ? '' : 's'}`
   return {
     key: `${prefix}tool:${tool.name}`,
     label: tool.name,
-    meta: `${categories} · ${pipelines}`,
+    meta: [categories, `v${tool.version}`, args, pipelines].join(' · '),
     detail: tool.description,
+    hint: null,
   }
 }
 
@@ -78,6 +89,7 @@ function waypointRow(waypoint: WaypointInfo, prefix = ''): RegistryRow {
     label: `${waypoint.scheme}:`,
     meta: [waypoint.id, waypoint.category, waypoint.lifestyle ?? capabilities].join(' · '),
     detail: waypoint.description,
+    hint: waypoint.example,
   }
 }
 
@@ -89,6 +101,7 @@ function filterRow(filter: FilterRegistryEntry, prefix = ''): RegistryRow {
       .filter((value): value is string => value !== null)
       .join(' · '),
     detail: filter.description ?? filter.appliesTo,
+    hint: filter.examples[0] ?? filter.usage,
   }
 }
 
@@ -109,6 +122,7 @@ function secretRows(inventory: SecretsInventory): RegistryRow[] {
         `${backend.keys.length} key${backend.keys.length === 1 ? '' : 's'}`,
       ].join(' · '),
       detail: backend.warning ?? backend.description,
+      hint: null,
     })
     for (const key of backend.keys) {
       rows.push({
@@ -119,6 +133,7 @@ function secretRows(inventory: SecretsInventory): RegistryRow[] {
           key.references.length > 0
             ? key.references.map((ref) => `${ref.file} · ${ref.path}`).join(' · ')
             : null,
+        hint: null,
       })
     }
   }
@@ -128,10 +143,12 @@ function secretRows(inventory: SecretsInventory): RegistryRow[] {
 async function load(): Promise<void> {
   loading.value = true
   error.value = null
+  warnings.value = []
   try {
     switch (props.kind) {
       case 'tools': {
         const registry = await listTools()
+        warnings.value = registry.warnings
         rows.value = registry.tools.map((tool) => toolRow(tool))
         break
       }
@@ -142,6 +159,7 @@ async function load(): Promise<void> {
       }
       case 'filters': {
         const registry = await listFilters()
+        warnings.value = registry.warnings
         rows.value = registry.filters.map((filter) => filterRow(filter))
         break
       }
@@ -151,6 +169,7 @@ async function load(): Promise<void> {
           listWaypoints(),
           listFilters(),
         ])
+        warnings.value = [...tools.warnings, ...filters.warnings]
         rows.value = [
           ...tools.tools.map((tool) => toolRow(tool, 'annotation:')),
           ...waypoints.map((waypoint) => waypointRow(waypoint, 'annotation:')),
@@ -159,7 +178,9 @@ async function load(): Promise<void> {
         break
       }
       case 'vault': {
-        rows.value = secretRows(await fetchSecrets())
+        const inventory = await fetchSecrets()
+        warnings.value = inventory.warnings
+        rows.value = secretRows(inventory)
         break
       }
     }
@@ -170,6 +191,17 @@ async function load(): Promise<void> {
   }
 }
 
+function rowTitle(row: RegistryRow): string {
+  return [row.label, row.meta, row.detail ?? '', row.hint ?? '']
+    .filter((part) => part.length > 0)
+    .join(' · ')
+}
+
+function openRow(row: RegistryRow): void {
+  if (props.screen === 'lab') emit('open-screen', props.screen, row.label)
+  else emit('open-screen', props.screen)
+}
+
 function openTestId(): string {
   return `${props.testId.replace(/-panel$/, '')}-open`
 }
@@ -178,91 +210,108 @@ onMounted(load)
 </script>
 
 <template>
-  <section :data-testid="testId" class="space-y-2 px-3 py-2">
-    <p class="text-xs text-gray-500">{{ summary ?? copy.summary }}</p>
+  <section :data-testid="testId" class="flex min-h-0 flex-1 flex-col">
+    <div class="shrink-0 space-y-2 px-3 pt-2">
+      <p class="text-xs text-gray-500">{{ summary ?? copy.summary }}</p>
 
-    <input
-      v-model="query"
-      type="search"
-      :placeholder="searchPlaceholder ?? copy.searchPlaceholder"
-      :aria-label="searchLabel ?? copy.searchLabel"
-      :data-testid="searchTestId ?? `${testId}-search`"
-      class="h-7 w-full rounded border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-400"
-    />
-
-    <p
-      v-if="loading"
-      :data-testid="`${testId}-loading`"
-      class="animate-pulse px-0 py-1 text-xs text-gray-500"
-    >
-      {{ copy.loadingText }}
-    </p>
-
-    <div
-      v-else-if="error"
-      :data-testid="`${testId}-error`"
-      class="rounded border border-red-300 bg-red-50 px-2 py-1 text-[11px] text-red-600"
-    >
-      {{ error }}
-      <button
-        type="button"
-        :data-testid="`${testId}-retry`"
-        class="ml-2 underline hover:opacity-80"
-        @click="load"
-      >
-        Retry
-      </button>
+      <input
+        v-model="query"
+        type="search"
+        :placeholder="searchPlaceholder ?? copy.searchPlaceholder"
+        :aria-label="searchLabel ?? copy.searchLabel"
+        :data-testid="searchTestId ?? `${testId}-search`"
+        class="h-7 w-full rounded border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-400"
+      />
     </div>
 
-    <p
-      v-else-if="rows.length === 0"
-      :data-testid="`${testId}-empty`"
-      class="py-1 text-xs text-gray-500"
-    >
-      {{ copy.emptyText }}
-    </p>
-
-    <template v-else>
+    <div class="min-h-0 flex-1 overflow-y-auto px-3 py-2">
       <ul
-        :data-testid="listTestId ?? `${testId}-list`"
-        class="max-h-80 space-y-1 overflow-y-auto"
+        v-if="!loading && warnings.length > 0"
+        :data-testid="`${testId}-warnings`"
+        class="mb-2 space-y-1"
       >
         <li
-          v-for="row in filteredRows"
-          :key="row.key"
-          class="rounded border border-gray-200 bg-white px-2 py-1"
+          v-for="(warning, index) in warnings"
+          :key="index"
+          class="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] text-amber-700"
         >
-          <p class="truncate font-mono text-[11px] text-gray-800" :title="row.label">
-            {{ row.label }}
-          </p>
-          <p class="truncate text-[10px] text-gray-500" :title="row.meta">{{ row.meta }}</p>
-          <p
-            v-if="row.detail"
-            class="truncate text-[10px] text-gray-500"
-            :title="row.detail"
-          >
-            {{ row.detail }}
-          </p>
-        </li>
-        <li
-          v-if="filteredRows.length === 0"
-          :data-testid="`${testId}-no-match`"
-          class="py-1 text-xs text-gray-500"
-        >
-          No matching entries.
+          {{ warning }}
         </li>
       </ul>
 
-      <p class="text-[10px] text-gray-400">{{ countLabel }}</p>
-    </template>
+      <p
+        v-if="loading"
+        :data-testid="`${testId}-loading`"
+        class="animate-pulse px-0 py-1 text-xs text-gray-500"
+      >
+        {{ copy.loadingText }}
+      </p>
 
-    <button
-      type="button"
-      :data-testid="openTestId()"
-      class="rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"
-      @click="emit('open-screen', screen)"
-    >
-      Open {{ VIEW_TITLES[screen] }}
-    </button>
+      <div
+        v-else-if="error"
+        :data-testid="`${testId}-error`"
+        class="rounded border border-red-300 bg-red-50 px-2 py-1 text-[11px] text-red-600"
+      >
+        {{ error }}
+        <button
+          type="button"
+          :data-testid="`${testId}-retry`"
+          class="ml-2 underline hover:opacity-80"
+          @click="load"
+        >
+          Retry
+        </button>
+      </div>
+
+      <p
+        v-else-if="rows.length === 0"
+        :data-testid="`${testId}-empty`"
+        class="py-1 text-xs text-gray-500"
+      >
+        {{ emptyExplanation }}
+      </p>
+
+      <template v-else>
+        <ul :data-testid="listTestId ?? `${testId}-list`" class="space-y-1">
+          <li v-for="row in filteredRows" :key="row.key">
+            <button
+              type="button"
+              :data-testid="`${testId}-row-${row.key}`"
+              :title="rowTitle(row)"
+              :aria-label="rowTitle(row)"
+              class="block w-full rounded border border-gray-200 bg-white px-2 py-1 text-left hover:border-blue-300 hover:bg-blue-50/40"
+              @click="openRow(row)"
+            >
+              <p class="truncate font-mono text-[11px] text-gray-800">{{ row.label }}</p>
+              <p class="truncate text-[10px] text-gray-500">{{ row.meta }}</p>
+              <p v-if="row.detail" class="truncate text-[10px] text-gray-500">{{ row.detail }}</p>
+              <p v-if="row.hint" class="truncate font-mono text-[10px] text-gray-400">
+                {{ row.hint }}
+              </p>
+            </button>
+          </li>
+          <li
+            v-if="filteredRows.length === 0"
+            :data-testid="`${testId}-no-match`"
+            class="py-1 text-xs text-gray-500"
+          >
+            No matching entries.
+          </li>
+        </ul>
+
+        <p class="text-[10px] text-gray-400">{{ countLabel }}</p>
+      </template>
+    </div>
+
+    <div class="shrink-0 border-t border-gray-200 px-3 py-2">
+      <button
+        type="button"
+        :data-testid="openTestId()"
+        class="w-full rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"
+        @click="emit('open-screen', screen)"
+      >
+        Open {{ VIEW_TITLES[screen] }}
+      </button>
+    </div>
   </section>
 </template>

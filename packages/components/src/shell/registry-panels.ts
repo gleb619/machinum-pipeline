@@ -9,6 +9,8 @@ export interface SidebarRegistryCopy {
   searchPlaceholder: string
   loadingText: string
   emptyText: string
+  /** Cause-specific hint appended to `emptyText` so an empty panel names the failing input. */
+  emptyHint: string
 }
 
 export const SIDEBAR_REGISTRY_COPY: Record<SidebarRegistryKind, SidebarRegistryCopy> = {
@@ -18,6 +20,8 @@ export const SIDEBAR_REGISTRY_COPY: Record<SidebarRegistryKind, SidebarRegistryC
     searchPlaceholder: 'Search tools…',
     loadingText: TEXT.loadingTools,
     emptyText: TEXT.noTools,
+    emptyHint:
+      'No mt.json project, no declared pipelines, or none of the declared pipelines use a tool.',
   },
   waypoints: {
     summary:
@@ -26,6 +30,7 @@ export const SIDEBAR_REGISTRY_COPY: Record<SidebarRegistryKind, SidebarRegistryC
     searchPlaceholder: 'Search waypoints…',
     loadingText: TEXT.loadingWaypoints,
     emptyText: TEXT.noWaypoints,
+    emptyHint: 'The waypoint table is empty; import @mt/waypoint in the served process.',
   },
   filters: {
     summary: 'Catalogue of filter:// names with parameters and examples.',
@@ -33,6 +38,7 @@ export const SIDEBAR_REGISTRY_COPY: Record<SidebarRegistryKind, SidebarRegistryC
     searchPlaceholder: 'Search filters…',
     loadingText: TEXT.loadingFilters,
     emptyText: TEXT.noFilters,
+    emptyHint: '@mt/filters is not loaded, or no declared pipeline uses a filter.',
   },
   annotations: {
     summary: 'Combined registry: annotated tools, waypoints and filters from the live endpoints.',
@@ -40,6 +46,7 @@ export const SIDEBAR_REGISTRY_COPY: Record<SidebarRegistryKind, SidebarRegistryC
     searchPlaceholder: 'Search annotations…',
     loadingText: 'Loading annotations...',
     emptyText: 'No annotations found.',
+    emptyHint: '',
   },
   vault: {
     summary: 'Read-only secret inventory: backends, key names and presence.',
@@ -47,6 +54,7 @@ export const SIDEBAR_REGISTRY_COPY: Record<SidebarRegistryKind, SidebarRegistryC
     searchPlaceholder: 'Search vault…',
     loadingText: TEXT.loadingVault,
     emptyText: 'No secret backends registered.',
+    emptyHint: '',
   },
 }
 

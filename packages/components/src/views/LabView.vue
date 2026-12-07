@@ -6,6 +6,8 @@ import { type ExplainedStep, fetchExplanation } from '../lib/explain-api'
 
 type LabViewMode = 'structure' | 'flow'
 
+const props = defineProps<{ selectedTool?: string | null }>()
+
 const tools = ref<ToolRegistryEntry[]>([])
 const warnings = ref<string[]>([])
 const loading = ref(true)
@@ -79,7 +81,11 @@ async function fetchTools(): Promise<void> {
     const registry = await listTools()
     tools.value = registry.tools
     warnings.value = registry.warnings
-    selectedName.value = registry.tools[0]?.name ?? null
+    const preferred = props.selectedTool ?? null
+    selectedName.value =
+      preferred !== null && registry.tools.some((tool) => tool.name === preferred)
+        ? preferred
+        : (registry.tools[0]?.name ?? null)
     if (viewMode.value === 'flow') void loadFlow()
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Failed to load tools'
