@@ -96,8 +96,9 @@ export interface TranslateLinesOptions {
   /**
    * Consecutive body lines per LLM request in `xml` mode. Default `1` = one request per line
    * (historical behaviour). A truncated, empty or partial block reply is retried once; one whose
-   * ids do not fit is not, because the retry repeats the same structural failure. Lines the block
-   * still misses fall back to per-line requests, so a chapter keeps its 1:1 line mapping either way.
+   * ids do not fit, or whose only undelivered line carries a repeated id, is not, because the
+   * retry repeats the same structural failure. Lines the block still misses fall back to per-line
+   * requests, so a chapter keeps its 1:1 line mapping either way.
    */
   blockLines?: number
   /** Output budget of every request. Default 2048; raise it for thinking models. */
@@ -219,6 +220,17 @@ function blockCandidates(reply: string, count: number): Array<string | undefined
   })
 }
 
+/** Ids a block reply carries more than once: `blockCandidates` leaves their lines to the fallback. */
+function repeatedBlockIds(reply: string): Set<number> {
+  const seen = new Set<number>()
+  const repeated = new Set<number>()
+  for (const { key } of blockReplyEntries(reply)) {
+    if (seen.has(key)) repeated.add(key)
+    else seen.add(key)
+  }
+  return repeated
+}
+
 /**
  * Ratio of translated to source length when the translation looks truncated, else `undefined`.
  * Only a source of at least 120 characters can lose content: a short line legitimately shrinks.
@@ -277,16 +289,36 @@ function passingBlockLines(block: readonly LineJob[], reply: string): PassingBlo
 }
 
 /**
+ * True when every line the block reply did not deliver carries a repeated id. Such a line has a
+ * second translation the reply cannot disambiguate, so a whole-block retry repeats the same
+ * defect; the per-line re-ask settles it at one extra call.
+ */
+function repeatedOnlyShortfall(
+  block: readonly LineJob[],
+  reply: string,
+  passed: ReadonlyMap<number, string>,
+  lossy: ReadonlySet<number>,
+): boolean {
+  const repeated = repeatedBlockIds(reply)
+  const undelivered = block
+    .map((job, i) => ({ job, id: i + 1 }))
+    .filter(({ job }) => !passed.has(job.index) && !lossy.has(job.index))
+  return undelivered.length > 0 && undelivered.every(({ id }) => repeated.has(id))
+}
+
+/**
  * Translates one block of consecutive lines in `xml` mode. A truncated or empty reply
  * ({@link LlmError}), an unknown failure or a partial reply gets one whole-block retry; a reply
- * whose ids do not fit does not, because the retry repeats the same structural failure. A
- * per-line request recovers every line the block still did not return; lines that passed are
- * kept. A line that passed parity but lost content goes straight to the per-line re-ask. An
- * id-set rejection throws {@link BlockIdSetError} from {@link assertCompleteBlockIdSet}: its
- * entries are renumbered and therefore shifted, so none of them may be kept and the whole window
- * goes per-line — `fallbackLines` of the stats line is the visible symptom. A line whose per-line
- * reply also fails parity throws the retryable {@link LineParityError}; one that still loses
- * content throws {@link ContentLossError}.
+ * whose ids do not fit does not, because the retry repeats the same structural failure. A reply
+ * whose only undelivered line carries a repeated id also does not retry: the extra entry is a
+ * second translation, not a truncation, so the retry repeats the same defect and the line costs
+ * the per-line re-ask alone. A per-line request recovers every line the block still did not
+ * return; lines that passed are kept. A line that passed parity but lost content goes straight
+ * to the per-line re-ask. An id-set rejection throws {@link BlockIdSetError} from
+ * {@link assertCompleteBlockIdSet}: its entries are renumbered and therefore shifted, so none of
+ * them may be kept and the whole window goes per-line — `fallbackLines` of the stats line is the
+ * visible symptom. A line whose per-line reply also fails parity throws the retryable
+ * {@link LineParityError}; one that still loses content throws {@link ContentLossError}.
  */
 export async function translateBlock(
   block: readonly LineJob[],
@@ -307,6 +339,7 @@ export async function translateBlock(
   })
   const passed = new Map<number, string>()
   const lossy = new Set<number>()
+  let lastReply = ''
   const attempt = async () => {
     debugDump(
       opts.chapter,
@@ -332,6 +365,7 @@ export async function translateBlock(
       reply = await send(prompt.systemPrompt, prompt.userPrompt)
     }
     debugDump(opts.chapter, 'block-reply', reply)
+    lastReply = reply
     // The block reply is raw here (blockCandidates needs it to recover partial replies), so the
     // report is read straight from it — a retry repeats the report, the caller dedupes.
     opts.onTerms?.(parseReportedTerms(reply))
@@ -376,7 +410,10 @@ export async function translateBlock(
   } else if (failure !== undefined) {
     opts.onBlockRetry?.(failure instanceof LlmError ? 'retry:llm-error' : 'retry:unknown')
     await attemptOrError()
-  } else if (passed.size + lossy.size < block.length) {
+  } else if (
+    passed.size + lossy.size < block.length &&
+    !repeatedOnlyShortfall(block, lastReply, passed, lossy)
+  ) {
     opts.onBlockRetry?.('retry:partial')
     await attemptOrError()
   }

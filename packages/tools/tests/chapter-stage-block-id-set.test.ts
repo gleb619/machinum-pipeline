@@ -27,6 +27,15 @@ const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), 'fixtures/bloc
 const shortIdsReply = readFileSync(resolve(fixtures, 'ch11-on-arm-ids-1-14.txt'), 'utf-8')
 const completeIdsReply = readFileSync(resolve(fixtures, 'ch11-off-arm-ids-1-15.txt'), 'utf-8')
 
+/**
+ * The ch13 block 4 reply of the 2026-12 T579 run (`/tmp/t579-replay/attempt4/debug`): five
+ * `<result>` entries for four lines, the last id repeated, two entries mistyped `</related>`.
+ * The block stage paired it with four real source lines; the ID mapping, not the text, is under
+ * test, so short stand-in sources keep the parity and content-loss checks quiet.
+ */
+const repeatIdReply = readFileSync(resolve(fixtures, 'ch13-t579-repeat-id-reply.txt'), 'utf-8')
+const REPEAT_ID_SOURCES = Array.from({ length: 4 }, (_, i) => `Source line ${i + 1}.`)
+
 /** One `<result>` entry per given id. */
 const replyWithIds = (ids: readonly number[]): string =>
   ids.map((id) => `<result><id>${id}</id><translated>Текст ${id}</translated></result>`).join('\n')
@@ -70,15 +79,26 @@ describe('block reply id set', () => {
     expect(() => assertCompleteBlockIdSet(completeIdsReply, 15)).not.toThrow()
   })
 
-  it('rejects a duplicated id, a gap in the middle, and ids that are not 1-based', () => {
-    expect(() => assertCompleteBlockIdSet(replyWithIds([1, 2, 2, 3]), 3)).toThrow(/duplicate id 2/)
+  it('accepts a repeated id when the distinct ids still cover 1..count', () => {
+    expect(() => assertCompleteBlockIdSet(replyWithIds([1, 2, 2, 3]), 3)).not.toThrow()
+    expect(() => assertCompleteBlockIdSet(replyWithIds([1, 2, 3, 4, 4]), 4)).not.toThrow()
+  })
+
+  it('rejects a gap in the middle, a missing id, and ids that are not 1-based', () => {
     expect(() => assertCompleteBlockIdSet(replyWithIds([1, 2, 4, 5]), 5)).toThrow(
       /missing id\(s\) 3/,
     )
+    expect(() => assertCompleteBlockIdSet(replyWithIds([1, 2, 3]), 4)).toThrow(/missing id\(s\) 4/)
     expect(() => assertCompleteBlockIdSet(replyWithIds([0, 1, 2]), 3)).toThrow(
       /id 0 outside 1\.\.3/,
     )
     expect(() => assertCompleteBlockIdSet(replyWithIds([1, 2, 3, 4]), 3)).toThrow(
+      /id 4 outside 1\.\.3/,
+    )
+    expect(() => assertCompleteBlockIdSet(replyWithIds([1, 2, 3, 5]), 4)).toThrow(
+      /id 5 outside 1\.\.4/,
+    )
+    expect(() => assertCompleteBlockIdSet(replyWithIds([2, 3, 4]), 3)).toThrow(
       /id 4 outside 1\.\.3/,
     )
   })
@@ -182,6 +202,101 @@ describe('block reply closed with a mistyped </related> (gemma-4-12B, 2026-12-07
     expect(decisions).toEqual([])
     expect(stats).toEqual({ lines: 4, calls: 1, fallbackLines: 0 })
     expect(ru.split('\n')).toHaveLength(6)
+  })
+})
+
+/**
+ * Runs one body through the block stage with a fixed block reply. The per-line `ask` answers
+ * `Перевод N.` for the source line it finds in the prompt.
+ */
+async function runBlockStage(body: readonly string[], blockReply: string) {
+  const decisions: string[] = []
+  const linePrompts: string[] = []
+  let stats: TranslateChapterStats | undefined
+  const ru = await translateTaggedChapter(['# Chapter 13', '', ...body].join('\n'), {
+    glossary: { terms: [] },
+    summary: '',
+    titleRu: 'Глава 13',
+    concurrency: 1,
+    blockLines: body.length,
+    ask: async (_system, user) => {
+      linePrompts.push(user)
+      const at = body.findIndex((line) => user.includes(line))
+      return `Перевод ${at + 1}.`
+    },
+    askRaw: async () => blockReply,
+    onBlockRetry: (reason) => {
+      decisions.push(reason)
+    },
+    onStats: (s) => {
+      stats = s
+    },
+  })
+  return { ru, decisions, linePrompts, stats }
+}
+
+describe('block stage when the reply repeats an id', () => {
+  it('keeps every line of a complete reply: ids 1,2,3,4 cost no fallback', async () => {
+    const body = Array.from({ length: 4 }, (_, i) => `Body line ${i + 1}.`)
+    const { decisions, linePrompts, stats, ru } = await runBlockStage(
+      body,
+      replyWithIds([1, 2, 3, 4]),
+    )
+    expect(decisions).toEqual([])
+    expect(linePrompts).toEqual([])
+    expect(stats).toEqual({ lines: 4, calls: 1, fallbackLines: 0 })
+    expect(ru.split('\n')).toEqual(['# Глава 13', '', 'Текст 1', 'Текст 2', 'Текст 3', 'Текст 4'])
+  })
+
+  it('keeps lines 1 and 3 and re-asks only line 2 for the ids 1,2,2,3', async () => {
+    const body = Array.from({ length: 3 }, (_, i) => `Body line ${i + 1}.`)
+    const { decisions, linePrompts, stats, ru } = await runBlockStage(
+      body,
+      replyWithIds([1, 2, 2, 3]),
+    )
+    expect(decisions).toEqual([])
+    expect(linePrompts).toHaveLength(1)
+    expect(linePrompts[0]).toContain('Body line 2.')
+    expect(stats).toEqual({ lines: 3, calls: 2, fallbackLines: 1 })
+    expect(ru.split('\n')).toEqual(['# Глава 13', '', 'Текст 1', 'Перевод 2.', 'Текст 3'])
+  })
+
+  it('keeps three lines and re-asks only line 4 for the ids 1,2,3,4,4', async () => {
+    const body = Array.from({ length: 4 }, (_, i) => `Body line ${i + 1}.`)
+    const { decisions, linePrompts, stats, ru } = await runBlockStage(
+      body,
+      replyWithIds([1, 2, 3, 4, 4]),
+    )
+    expect(decisions).toEqual([])
+    expect(linePrompts).toHaveLength(1)
+    expect(linePrompts[0]).toContain('Body line 4.')
+    expect(stats).toEqual({ lines: 4, calls: 2, fallbackLines: 1 })
+    expect(ru.split('\n')).toEqual([
+      '# Глава 13',
+      '',
+      'Текст 1',
+      'Текст 2',
+      'Текст 3',
+      'Перевод 4.',
+    ])
+  })
+
+  it('re-asks one line, not four, for the captured ch13 reply', async () => {
+    const entries = blockReplyEntries(repeatIdReply)
+    expect(entries.map((e) => e.key)).toEqual([1, 2, 3, 4, 4])
+    const { decisions, linePrompts, stats, ru } = await runBlockStage(
+      REPEAT_ID_SOURCES,
+      repeatIdReply,
+    )
+    expect(decisions).toEqual([])
+    expect(linePrompts).toHaveLength(1)
+    expect(stats).toEqual({ lines: 4, calls: 2, fallbackLines: 1 })
+    const lines = ru.split('\n')
+    expect(lines[0]).toBe('# Глава 13')
+    expect(lines[2]).toBe(entries[0]?.value.trim())
+    expect(lines[3]).toBe(entries[1]?.value.trim())
+    expect(lines[4]).toBe(entries[2]?.value.trim())
+    expect(lines[5]).toBe('Перевод 4.')
   })
 })
 

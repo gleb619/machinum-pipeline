@@ -138,7 +138,7 @@ describe('block translation', () => {
     expect(ru).toContain('12')
   })
 
-  it('rejects a reply with a duplicated id: one block call, then per line', async () => {
+  it('re-asks only the repeated line: one block call, one per-line call', async () => {
     const lineCalls: string[] = []
     const decisions: string[] = []
     let blocks = 0
@@ -168,12 +168,13 @@ describe('block translation', () => {
         },
       },
     )
-    // a duplicated id means the entry count no longer matches the lines, so which line is which
-    // is unknown; a retry would repeat the same reply, so every line is re-requested on its own
+    // a repeated id leaves only its own line ambiguous; the other lines are kept and the line is
+    // re-asked once per line — a whole-block retry would repeat the same reply
     expect(blocks).toBe(1)
-    expect(decisions).toEqual(['skip:block-id-set'])
-    expect(lineCalls).toHaveLength(3)
-    expect(ru).toBe('# Глава 1\n\nОтдельный перевод\nОтдельный перевод\nОтдельный перевод')
+    expect(decisions).toEqual([])
+    expect(lineCalls).toHaveLength(1)
+    expect(lineCalls[0]).toContain(SIX_LINES[1])
+    expect(ru).toBe('# Глава 1\n\nПервый\nОтдельный перевод\nТретий')
   })
 
   it('retries a block once when the reply is truncated', async () => {

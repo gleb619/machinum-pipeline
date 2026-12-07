@@ -117,8 +117,8 @@ export function blockReplyEntries(reply: string): StructuredReplyEntry[] {
 }
 
 /**
- * Rejects a block reply whose `<id>`s are not exactly the set `1..count` (`count` = the number of
- * source lines in the block): a missing, duplicated or out-of-range id throws a retryable
+ * Rejects a block reply whose distinct `<id>`s do not cover the set `1..count` (`count` = the
+ * number of source lines in the block): a missing or out-of-range id throws a retryable
  * {@link BlockIdSetError}, so none of that reply's entries may be used.
  *
  * Why the whole reply, not just the lines with no id: the model merges two source lines into one
@@ -127,6 +127,12 @@ export function blockReplyEntries(reply: string): StructuredReplyEntry[] {
  * carrying source line 8. Keying by the reply's own id only protects against reordering; the
  * shift survives into the finished chapter while its line count stays correct, so no count-parity
  * or per-line linter downstream can see it.
+ *
+ * A repeated id is not that defect: the model returns a second translation for a line it already
+ * covered, and the distinct ids still name the truth, so the extra entry does not reject the
+ * block. `blockCandidates` drops the repeated id's line to the per-line re-ask and keeps the
+ * other lines of the block; a merged entry whose `<translated>` spans several source lines still
+ * fails the multi-line value check there.
  *
  * A reply with no `<id>` at all stays silent: it makes no id claim, so its document order is the
  * caller's to interpret.
@@ -139,11 +145,6 @@ export function assertCompleteBlockIdSet(reply: string, count: number): void {
     if (key < 1 || key > count) {
       throw new BlockIdSetError(
         `id ${key} outside 1..${count} (${entries.length} entries for ${count} lines)`,
-      )
-    }
-    if (seen.has(key)) {
-      throw new BlockIdSetError(
-        `duplicate id ${key} (${entries.length} entries for ${count} lines)`,
       )
     }
     seen.add(key)
