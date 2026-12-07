@@ -134,6 +134,57 @@ describe('block reply with a missing </result> (gemma-4-12B, 2026-12-04)', () =>
   })
 })
 
+/** The 2026-12-07 ch6 block 2 reply: the last entry closes `</related>`, not `</result>`. */
+const mistypedCloserReply = [
+  '<context>',
+  '<result><id>1</id><translated>«Это щедро», — сказала Надя, и она действительно так считала, и замолчала в ожидании.</translated></result>',
+  '<result><id>2</id><translated>Была, как он сказал, одна небольшая хозяйственная деталь.</translated></result>',
+  '<result><id>3</id><translated>«Эти записи общедоступны», — сказала Надя.</translated></result>',
+  '<result><id>4</id><translated>Раск улыбнулся. Это была хорошая улыбка, хорошо выстроенная.</related>',
+  '</context>',
+].join('\n')
+
+describe('block reply closed with a mistyped </related> (gemma-4-12B, 2026-12-07 ch6)', () => {
+  it('keeps the last entry: its value ends at the wrong closer, not at the reply tail', () => {
+    const entries = blockReplyEntries(mistypedCloserReply)
+    expect(entries.map((e) => e.key)).toEqual([1, 2, 3, 4])
+    expect(entries[3]?.value).toBe('Раск улыбнулся. Это была хорошая улыбка, хорошо выстроенная.')
+    expect(entries[3]?.value).not.toContain('\n')
+    expect(() => assertCompleteBlockIdSet(mistypedCloserReply, 4)).not.toThrow()
+  })
+
+  it('needs no retry and no per-line fallback', async () => {
+    const body = Array.from({ length: 4 }, (_, i) => `Body line ${i + 1}.`)
+    const decisions: string[] = []
+    let stats: TranslateChapterStats | undefined
+    let blocks = 0
+    const ru = await translateTaggedChapter(['# Chapter 6', '', ...body].join('\n'), {
+      glossary: { terms: [] },
+      summary: '',
+      titleRu: 'Глава 6',
+      concurrency: 1,
+      blockLines: 4,
+      ask: async () => {
+        throw new Error('the complete block must not fall back to per-line requests')
+      },
+      askRaw: async () => {
+        blocks += 1
+        return mistypedCloserReply
+      },
+      onBlockRetry: (reason) => {
+        decisions.push(reason)
+      },
+      onStats: (s) => {
+        stats = s
+      },
+    })
+    expect(blocks).toBe(1)
+    expect(decisions).toEqual([])
+    expect(stats).toEqual({ lines: 4, calls: 1, fallbackLines: 0 })
+    expect(ru.split('\n')).toHaveLength(6)
+  })
+})
+
 describe('block stage on a rejected reply', () => {
   it('does not re-request the block, and translates every line of the window per line', async () => {
     const linePrompts: string[] = []

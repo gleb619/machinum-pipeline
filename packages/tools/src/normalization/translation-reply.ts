@@ -91,9 +91,11 @@ export class BlockIdSetError extends Error {
  *
  * An entry is delimited by the next opener, so a reply that opens `<result>` on every line and
  * closes only the last — gemma-4-12B did this on 2 of 9 measured block prompts, and again with
- * `</translated>` missing on some entries — still yields one entry per id. A segment without an
- * `<id>` or a `<translated>` child is dropped, so a merged entry (two ids in one `<result>`) still
- * fails the set check: the id set is what guards against a shift, never the tags.
+ * `</translated>` missing on some entries — still yields one entry per id. The value ends at any
+ * closing tag, because the model also mistyped the wrapper as `</related>` (2026-12-07 ch6) and
+ * the tail then ran to the end of the reply with its `</context>`. A segment without an `<id>` or a
+ * `<translated>` child is dropped, so a merged entry (two ids in one `<result>`) still fails the
+ * set check: the id set is what guards against a shift, never the tags.
  */
 export function blockReplyEntries(reply: string): StructuredReplyEntry[] {
   const content = cleanTranslation(reply)
@@ -107,7 +109,7 @@ export function blockReplyEntries(reply: string): StructuredReplyEntry[] {
     const end = next ? (next.index ?? content.length) : content.length
     const segment = content.slice(start, end)
     const id = /<id>\s*(\d+)\s*<\/id>/.exec(segment)
-    const value = /<translated>([\s\S]*?)(?:<\/translated>|<\/result>|$)/.exec(segment)
+    const value = /<translated>([\s\S]*?)(?:<\/[a-z][\w-]*>|$)/i.exec(segment)
     if (!id || !value) continue
     out.push({ key: Number(id[1] ?? ''), value: (value[1] ?? '').trimEnd() })
   }
