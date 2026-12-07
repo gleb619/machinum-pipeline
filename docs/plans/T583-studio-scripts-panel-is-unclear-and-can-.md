@@ -38,4 +38,4 @@ Estimated: -
 - `scripts/heavy-run.sh pnpm --filter=@mt/components exec vitest run src/shell/Sidebar.test.ts src/views/ScriptsView.test.ts src/lib/scripts-api.test.ts` exits 0 with the new cases.
 - `pnpm lint:vue-watch` exits 0 without a new watch baseline entry.
 - `scripts/heavy-run.sh pnpm --filter=@mt/components run typecheck` exits 0.
-<!-- provenance: row=76b372a93084 -->
+<!-- provenance: row=cc0b58504687 -->
