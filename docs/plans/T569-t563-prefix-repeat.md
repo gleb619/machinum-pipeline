@@ -24,26 +24,26 @@ Estimated: 10m27s
 
 ## Steps
 
-- Lane (revised 2026-12-07 08:52): the `:4001` gemma-vllm lane is down — connection refused on
+- [ ] Lane (revised 2026-12-07 08:52): the `:4001` gemma-vllm lane is down — connection refused on
   the local box and on `borispc3.ai`. Use the remote ollama on `http://borispc3.ai:7869/v1` with
   `igorls/gemma-4-12B-it-heretic-GGUF:latest` (same gemma-4-12B base as the T563 arms) for every
   arm, so A and B stay comparable. Export before the runs:
   `MT_LLM_PROVIDER=ollama MT_LLM_BASE_URL=http://borispc3.ai:7869/v1
   MT_LLM_MODEL=igorls/gemma-4-12B-it-heretic-GGUF:latest MT_LLM_CACHE=false
   MT_TRANSLATE_BLOCK_LINES=4`.
-- Check the box: the lane answers `/v1/models`, no other model holds the cards
+- [ ] Check the box: the lane answers `/v1/models`, no other model holds the cards
   (`ssh boris@borispc3.ai 'curl -s http://localhost:7869/api/ps'` is empty and `nvidia-smi` shows
   free VRAM), and `pgrep -fa 'pipelines/(chapters|translate-chapters)'` is empty.
-- Warm the lane with one 4-line block prompt and discard that timing. Run 0 after an engine start
+- [ ] Warm the lane with one 4-line block prompt and discard that timing. Run 0 after an engine start
   compiles Triton kernels and reads as a 2x regression.
-- Arm A: scratch worktree on `e1bbbb9c`, `pnpm --filter @mt/tools build`, then
+- [ ] Arm A: scratch worktree on `e1bbbb9c`, `pnpm --filter @mt/tools build`, then
   `pnpm run book -- --label t568a<N>` in `samples/sample2-practical`.
-- Arm B: same on `4aef4f10`.
-- Drop and rerun any arm whose chapters log shows `retry=` (`grep -n 'retry=' .mt/runs/<id>/logs/
+- [ ] Arm B: same on `4aef4f10`.
+- [ ] Drop and rerun any arm whose chapters log shows `retry=` (`grep -n 'retry=' .mt/runs/<id>/logs/
   tool-chapter-body-translator-4.log`). Pre-register four arm runs at most (A, B, A, B).
-- Read wall from `jq '.stages.chapters.ms' runs/<label>/timings.json` and calls from the
+- [ ] Read wall from `jq '.stages.chapters.ms' runs/<label>/timings.json` and calls from the
   per-chapter `calls=` lines.
-- Run `python3 ~/.hermes/skills/software-development/machinum-pipeline-dev/scripts/
+- [ ] Run `python3 ~/.hermes/skills/software-development/machinum-pipeline-dev/scripts/
   audit_translation.py --src normalized --dst ru` on each arm.
 
 ## Stopping number
