@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, onUpdated, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { PipelineInfo, RunInfo } from '../lib/api'
 import { HOTKEYS } from '../lib/contract'
-import { windowedList } from '../lib/list-window'
 import type { ScriptRunRef } from '../lib/scripts-api'
 import ScriptsView from '../views/ScriptsView.vue'
-import { REGISTRY_STUBS, type RegistryName } from '../views/registry-content'
-import { type TabRef, VIEW_TITLES, type ViewName, pipelineTab, runTab } from '../workspace/routes'
+import { type TabRef, VIEW_TITLES, type ViewName, runTab } from '../workspace/routes'
 import SidebarExplorer from './SidebarExplorer.vue'
+import SidebarMcpPanel from './SidebarMcpPanel.vue'
+import SidebarPipelinesTree from './SidebarPipelinesTree.vue'
+import SidebarRegistryPanel from './SidebarRegistryPanel.vue'
+import SidebarSkillPanel from './SidebarSkillPanel.vue'
+import { SIDEBAR_REGISTRY_KINDS } from './registry-panels'
 import { viewIconPaths } from './view-icons'
 
 /**
@@ -119,14 +122,11 @@ const RAIL_TEST_IDS: Readonly<Partial<Record<ViewName, string>>> = {
   mcp: 'sidebar-mcp',
 }
 
-function isRegistry(value: ViewName): value is RegistryName {
-  return Object.prototype.hasOwnProperty.call(REGISTRY_STUBS, value)
-}
-
 const registryPanel = computed(() => {
   const name = panelBody.value
-  if (!name || !isRegistry(name)) return null
-  return { name, stub: REGISTRY_STUBS[name] }
+  if (!name) return null
+  const kind = SIDEBAR_REGISTRY_KINDS[name]
+  return kind ? { name, kind } : null
 })
 
 const NARROW_QUERY = '(max-width: 767px)'
@@ -137,27 +137,6 @@ const drawerOpen = ref(false)
 let media: MediaQueryList | undefined
 
 const collapsed = computed(() => (narrow.value ? !drawerOpen.value : props.collapsed))
-
-/** Local only: the sidebar owns its filter, App never sees it. Sticky across panel switches. */
-const pipelineFilter = ref('')
-
-const filteredPipelines = computed(() => {
-  const query = pipelineFilter.value.trim().toLowerCase()
-  if (!query) return props.pipelines
-  return props.pipelines.filter((pipe) => {
-    const declared = pipe.declared.toLowerCase()
-    const base = declared.slice(declared.lastIndexOf('/') + 1)
-    return declared.includes(query) || base.includes(query)
-  })
-})
-
-const pipelineCountLabel = computed(() => {
-  const total = props.pipelines.length
-  const shown = filteredPipelines.value.length
-  const noun = (count: number) => `pipeline${count === 1 ? '' : 's'}`
-  if (!pipelineFilter.value.trim()) return `${total} ${noun(total)}`
-  return `${shown} of ${total} ${noun(total)}`
-})
 
 /** Runs panel filter: local like the pipeline one, sticky across panel switches. */
 const runFilter = ref('')
@@ -227,87 +206,69 @@ const sortedRuns = computed(() => {
   })
 })
 
-/**
- * Both document lists are fixed-row (24 px), so they are windowed instead of rendering hundreds
- * of rows at once. jsdom and the first paint report no client height; the fallback keeps a
- * bounded page visible until `onMounted`/`onUpdated` measure the real container.
- */
-const DOC_ROW_HEIGHT = 24
-const LIST_OVERSCAN = 4
-const FALLBACK_VIEWPORT_ROWS = 20
+const RUN_PAGE_SIZE = 50
+const visibleRunLimit = ref(RUN_PAGE_SIZE)
 
-const pipelineListEl = ref<HTMLElement | null>(null)
-const pipelineScrollTop = ref(0)
-const pipelineViewport = ref(DOC_ROW_HEIGHT * FALLBACK_VIEWPORT_ROWS)
-const runListEl = ref<HTMLElement | null>(null)
-const runScrollTop = ref(0)
-const runViewport = ref(DOC_ROW_HEIGHT * FALLBACK_VIEWPORT_ROWS)
+const visibleRuns = computed(() => sortedRuns.value.slice(0, visibleRunLimit.value))
 
-function measuredViewport(el: HTMLElement | null): number {
-  const height = el?.clientHeight ?? 0
-  return height > 0 ? height : DOC_ROW_HEIGHT * FALLBACK_VIEWPORT_ROWS
-}
-
-function readScrollTop(event: Event): number {
-  const el = event.currentTarget
-  return el instanceof HTMLElement ? el.scrollTop : 0
-}
-
-function onPipelineScroll(event: Event): void {
-  pipelineScrollTop.value = readScrollTop(event)
-  pipelineViewport.value = measuredViewport(pipelineListEl.value)
-}
-
-function onRunScroll(event: Event): void {
-  runScrollTop.value = readScrollTop(event)
-  runViewport.value = measuredViewport(runListEl.value)
-}
-
-/** Measure after mount and after a panel switch; guarded so the refs do not loop renders. */
-function syncViewports(): void {
-  const pipelineHeight = measuredViewport(pipelineListEl.value)
-  if (pipelineViewport.value !== pipelineHeight) pipelineViewport.value = pipelineHeight
-  const runHeight = measuredViewport(runListEl.value)
-  if (runViewport.value !== runHeight) runViewport.value = runHeight
-}
-
-const pipelineWindow = computed(() =>
-  windowedList({
-    total: filteredPipelines.value.length,
-    scrollTop: pipelineScrollTop.value,
-    viewport: pipelineViewport.value,
-    rowHeight: DOC_ROW_HEIGHT,
-    overscan: LIST_OVERSCAN,
-  }),
+const hiddenRunCount = computed(() =>
+  Math.max(0, sortedRuns.value.length - visibleRuns.value.length),
 )
 
-const visiblePipelines = computed(() =>
-  filteredPipelines.value.slice(pipelineWindow.value.start, pipelineWindow.value.end),
-)
+function loadMoreRuns(): void {
+  visibleRunLimit.value += RUN_PAGE_SIZE
+}
 
-const runWindow = computed(() =>
-  windowedList({
-    total: sortedRuns.value.length,
-    scrollTop: runScrollTop.value,
-    viewport: runViewport.value,
-    rowHeight: DOC_ROW_HEIGHT,
-    overscan: LIST_OVERSCAN,
-  }),
-)
+type RunDateSection = 'Today' | 'Yesterday' | 'Last 7 days' | 'Last 30 days' | 'Earlier'
 
-const visibleRuns = computed(() =>
-  sortedRuns.value.slice(runWindow.value.start, runWindow.value.end),
-)
+const DAY_MS = 86_400_000
+const RUN_ID_DATE = /-(\d{8})(?:-|$)/
 
-const pipelineListStyle = computed(() => ({
-  paddingTop: `${pipelineWindow.value.topPad}px`,
-  paddingBottom: `${pipelineWindow.value.bottomPad + 8}px`,
-}))
+function runDate(run: RunInfo): Date | null {
+  if (run.started) {
+    const started = new Date(run.started)
+    if (!Number.isNaN(started.getTime())) return started
+  }
+  const match = RUN_ID_DATE.exec(run.id)
+  if (!match?.[1]) return null
+  const year = Number(match[1].slice(0, 4))
+  const month = Number(match[1].slice(4, 6))
+  const day = Number(match[1].slice(6, 8))
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null
+  const date = new Date(year, month - 1, day)
+  return Number.isNaN(date.getTime()) ? null : date
+}
 
-const runListStyle = computed(() => ({
-  paddingTop: `${runWindow.value.topPad}px`,
-  paddingBottom: `${runWindow.value.bottomPad + 8}px`,
-}))
+function dayStart(value: Date): number {
+  return new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime()
+}
+
+function runDateSection(run: RunInfo): RunDateSection {
+  const date = runDate(run)
+  if (!date) return 'Earlier'
+  const days = Math.round((dayStart(new Date()) - dayStart(date)) / DAY_MS)
+  if (days <= 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  if (days <= 7) return 'Last 7 days'
+  if (days <= 30) return 'Last 30 days'
+  return 'Earlier'
+}
+
+interface RunSection {
+  label: RunDateSection
+  runs: RunInfo[]
+}
+
+const visibleRunSections = computed<RunSection[]>(() => {
+  const sections: RunSection[] = []
+  for (const run of visibleRuns.value) {
+    const label = runDateSection(run)
+    const last = sections.at(-1)
+    if (last && last.label === label) last.runs.push(run)
+    else sections.push({ label, runs: [run] })
+  }
+  return sections
+})
 
 const runCountLabel = computed(() => {
   const total = props.runs.length
@@ -315,23 +276,6 @@ const runCountLabel = computed(() => {
   const noun = (count: number) => `run${count === 1 ? '' : 's'}`
   if (!runFilter.value.trim() && !familyActive.value) return `${total} ${noun(total)}`
   return `${shown} of ${total} ${noun(total)}`
-})
-
-/** Lab stub (T412): sample tool names only; the arena runner is not implemented yet. */
-const LAB_TOOLS = [
-  'word-counter',
-  'heuristic-summary',
-  'chapter-split',
-  'markdown-tool',
-  'ru-grammar',
-] as const
-
-const labFilter = ref('')
-
-const filteredLabTools = computed(() => {
-  const query = labFilter.value.trim().toLowerCase()
-  if (!query) return LAB_TOOLS
-  return LAB_TOOLS.filter((tool) => tool.includes(query))
 })
 
 const panelTitle = computed(() => (panelBody.value ? VIEW_TITLES[panelBody.value] : 'Documents'))
@@ -364,10 +308,6 @@ function onRailClick(name: ViewName): void {
   if (props.collapsed) emit('toggle', false)
 }
 
-function openPipeline(declared: string): void {
-  emit('open-doc', { ...pipelineTab(declared), preview: true })
-}
-
 function openRun(runId: string): void {
   const nextFamily = props.runs.find((run) => run.id === runId)?.family ?? null
   // Opening a run of another family scopes to it by default again; same-family clicks keep the
@@ -381,10 +321,6 @@ function toggleRunFamily(): void {
   const family = activeFamily.value
   if (family === null) return
   clearedFamily.value = familyActive.value ? family : null
-}
-
-function clearPipelineFilter(): void {
-  pipelineFilter.value = ''
 }
 
 function clearRunFilter(): void {
@@ -401,12 +337,6 @@ function cycleRunSort(): void {
 function onRunFilterEnter(): void {
   const first = filteredRuns.value[0]
   if (first) openRun(first.id)
-}
-
-/** Enter in the filter opens the first visible row; Escape clears the query. */
-function onPipelineFilterEnter(): void {
-  const first = filteredPipelines.value[0]
-  if (first) openPipeline(first.declared)
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -442,10 +372,7 @@ onMounted(() => {
     media = undefined
   }
   window.addEventListener('keydown', onKeydown)
-  syncViewports()
 })
-
-onUpdated(syncViewports)
 
 onBeforeUnmount(() => {
   media?.removeEventListener('change', updateNarrow)
@@ -595,68 +522,12 @@ onBeforeUnmount(() => {
         data-testid="sidebar-pipelines"
         class="flex min-h-0 flex-1 flex-col"
       >
-        <div class="shrink-0 border-b border-gray-300 px-3 py-2">
-          <div class="relative">
-            <input
-              v-model="pipelineFilter"
-              type="text"
-              placeholder="Filter pipelines…"
-              aria-label="Filter pipelines"
-              data-testid="sidebar-pipelines-filter"
-              class="h-7 w-full rounded border border-gray-300 bg-white px-2 pr-7 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-400"
-              @keydown.enter.prevent="onPipelineFilterEnter"
-              @keydown.esc.stop.prevent="clearPipelineFilter"
-            />
-            <button
-              v-if="pipelineFilter"
-              type="button"
-              aria-label="Clear filter"
-              data-testid="sidebar-pipelines-clear"
-              class="absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-              @click="clearPipelineFilter"
-            >
-              <span aria-hidden="true">&times;</span>
-            </button>
-          </div>
-        </div>
-
-        <ul
-          ref="pipelineListEl"
-          data-testid="sidebar-pipelines-list"
-          class="min-h-0 flex-1 overflow-y-auto"
-          :style="pipelineListStyle"
-          @scroll="onPipelineScroll"
-        >
-          <li v-for="pipe in visiblePipelines" :key="pipe.declared">
-            <button
-              type="button"
-              :class="[
-                DOC_ROW_CLASS,
-                pipe.declared === props.activeDoc ? DOC_ROW_ACTIVE : DOC_ROW_IDLE,
-              ]"
-              :aria-current="pipe.declared === props.activeDoc ? 'page' : undefined"
-              @click="openPipeline(pipe.declared)"
-            >
-              <span class="min-w-0 flex-1 truncate">{{ pipe.declared }}</span>
-            </button>
-          </li>
-          <li v-if="pipelines.length === 0" class="px-3 py-1 text-xs text-gray-500">
-            No pipelines registered.
-          </li>
-          <li
-            v-else-if="filteredPipelines.length === 0"
-            class="px-3 py-1 text-xs text-gray-500"
-          >
-            No matching pipelines.
-          </li>
-        </ul>
-
-        <div
-          data-testid="sidebar-pipelines-count"
-          class="flex h-6 shrink-0 items-center border-t border-gray-300 px-3 text-[11px] text-gray-500"
-        >
-          {{ pipelineCountLabel }}
-        </div>
+        <SidebarPipelinesTree
+          :pipelines="pipelines"
+          :active-doc="activeDoc"
+          :active-file="activeFile"
+          @open-doc="(doc) => emit('open-doc', doc)"
+        />
       </section>
 
       <section
@@ -759,33 +630,35 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <ul
-          ref="runListEl"
-          data-testid="sidebar-runs-list"
-          class="min-h-0 flex-1 overflow-y-auto"
-          :style="runListStyle"
-          @scroll="onRunScroll"
-        >
-          <li v-for="run in visibleRuns" :key="run.id">
-            <button
-              type="button"
-              :class="[
-                DOC_ROW_CLASS,
-                run.id === props.activeRun ? DOC_ROW_ACTIVE : DOC_ROW_IDLE,
-              ]"
-              :aria-current="run.id === props.activeRun ? 'page' : undefined"
-              :title="`${run.id} · ${run.state}`"
-              :data-testid="`sidebar-run-${run.id}`"
-              @click="openRun(run.id)"
+        <ul data-testid="sidebar-runs-list" class="min-h-0 flex-1 overflow-y-auto">
+          <template v-for="(section, index) in visibleRunSections" :key="`${section.label}-${index}`">
+            <li
+              data-testid="sidebar-runs-section"
+              class="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-gray-400"
             >
-              <span
-                aria-hidden="true"
-                class="mr-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
-                :class="runDotClass(run.state)"
-              ></span>
-              <span class="min-w-0 flex-1 truncate">{{ run.id }}</span>
-            </button>
-          </li>
+              {{ section.label }}
+            </li>
+            <li v-for="run in section.runs" :key="run.id">
+              <button
+                type="button"
+                :class="[
+                  DOC_ROW_CLASS,
+                  run.id === props.activeRun ? DOC_ROW_ACTIVE : DOC_ROW_IDLE,
+                ]"
+                :aria-current="run.id === props.activeRun ? 'page' : undefined"
+                :title="`${run.id} · ${run.state}`"
+                :data-testid="`sidebar-run-${run.id}`"
+                @click="openRun(run.id)"
+              >
+                <span
+                  aria-hidden="true"
+                  class="mr-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
+                  :class="runDotClass(run.state)"
+                ></span>
+                <span class="min-w-0 flex-1 truncate">{{ run.id }}</span>
+              </button>
+            </li>
+          </template>
           <li v-if="runs.length === 0" class="px-3 py-1 text-xs text-gray-500">No runs yet.</li>
           <li
             v-else-if="filteredRuns.length === 0"
@@ -795,6 +668,17 @@ onBeforeUnmount(() => {
             No matching runs.
           </li>
         </ul>
+
+        <div v-if="hiddenRunCount > 0" class="shrink-0 px-3 py-1.5">
+          <button
+            type="button"
+            data-testid="sidebar-runs-load-more"
+            class="w-full rounded border border-gray-300 bg-white px-2 py-1 text-[11px] text-gray-700 hover:bg-gray-100"
+            @click="loadMoreRuns"
+          >
+            Load more ({{ hiddenRunCount }} remaining)
+          </button>
+        </div>
 
         <div
           data-testid="sidebar-runs-count"
@@ -816,79 +700,36 @@ onBeforeUnmount(() => {
         />
       </section>
 
-      <section
+      <SidebarRegistryPanel
         v-else-if="panelBody === 'lab'"
-        data-testid="sidebar-lab-panel"
-        class="space-y-2 px-3 py-2"
-      >
-        <p class="text-xs text-gray-500">
-          Tool arena: try a tool with different inputs and settings.
-        </p>
-        <input
-          v-model="labFilter"
-          type="search"
-          placeholder="Find a tool…"
-          aria-label="Find a tool"
-          data-testid="lab-tool-search"
-          class="h-7 w-full rounded border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-400"
-        />
-        <ul data-testid="lab-tool-list" class="space-y-0.5">
-          <li v-for="tool in filteredLabTools" :key="tool" class="truncate font-mono text-[11px] text-gray-700">
-            {{ tool }}
-          </li>
-          <li v-if="filteredLabTools.length === 0" class="text-[11px] text-gray-500">
-            No matching tools.
-          </li>
-        </ul>
-        <p data-testid="lab-stub" class="text-[11px] text-gray-400">
-          Runs, inputs and settings arrive with the arena runner (T412).
-        </p>
-      </section>
+        kind="tools"
+        test-id="sidebar-lab-panel"
+        screen="lab"
+        summary="Tool arena: try a tool with different inputs and settings."
+        search-label="Find a tool"
+        search-placeholder="Find a tool…"
+        search-test-id="sidebar-lab-tool-search"
+        list-test-id="sidebar-lab-tool-list"
+        @open-screen="(name) => emit('open-screen', name)"
+      />
 
-      <section
-        v-else-if="panelBody === 'waypoints'"
-        data-testid="sidebar-waypoints-panel"
-        class="space-y-2 px-3 py-2"
-      >
-        <p class="text-xs text-gray-500">
-          Every URI scheme registered by @mt/waypoint: lifestyle, source/target capability, example
-          and docs.
-        </p>
-        <button
-          type="button"
-          data-testid="sidebar-waypoints-open"
-          class="rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"
-          @click="emit('open-screen', 'waypoints')"
-        >
-          Open {{ VIEW_TITLES.waypoints }}
-        </button>
-      </section>
-
-      <section
+      <SidebarRegistryPanel
         v-else-if="registryPanel"
-        :data-testid="`sidebar-${registryPanel.name}-panel`"
-        class="space-y-2 px-3 py-2"
-      >
-        <p class="text-xs text-gray-500">{{ registryPanel.stub.summary }}</p>
-        <ul class="list-disc space-y-0.5 pl-4 text-[11px] text-gray-500">
-          <li v-for="bullet in registryPanel.stub.bullets" :key="bullet">{{ bullet }}</li>
-        </ul>
-        <p class="text-[11px] text-gray-400">
-          {{
-            registryPanel.stub.live
-              ? `Live on the ${VIEW_TITLES[registryPanel.name]} screen`
-              : `Tracked as ${registryPanel.stub.taskId}`
-          }}
-        </p>
-        <button
-          type="button"
-          :data-testid="`sidebar-${registryPanel.name}-open`"
-          class="rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"
-          @click="emit('open-screen', registryPanel.name)"
-        >
-          Open {{ VIEW_TITLES[registryPanel.name] }}
-        </button>
-      </section>
+        :kind="registryPanel.kind"
+        :test-id="`sidebar-${registryPanel.name}-panel`"
+        :screen="registryPanel.name"
+        @open-screen="(name) => emit('open-screen', name)"
+      />
+
+      <SidebarSkillPanel
+        v-else-if="panelBody === 'skill'"
+        @open-screen="(name) => emit('open-screen', name)"
+      />
+
+      <SidebarMcpPanel
+        v-else-if="panelBody === 'mcp'"
+        @open-screen="(name) => emit('open-screen', name)"
+      />
 
       <p v-else class="px-3 py-1 text-xs text-gray-500">No documents.</p>
     </div>

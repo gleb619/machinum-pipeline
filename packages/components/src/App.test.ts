@@ -72,6 +72,7 @@ vi.mock('./lib/api', () => ({
   listPipelines: vi
     .fn()
     .mockResolvedValue([{ path: 'samples/demo.ts', declared: 'samples/demo.ts' }]),
+  fsTree: vi.fn().mockResolvedValue({ path: '', entries: [], truncated: false }),
   listRuns: vi.fn().mockResolvedValue([{ id: 'abcdef12-3456', state: 'running' }]),
   listWorkers: vi.fn().mockResolvedValue([]),
   startRun: vi.fn().mockResolvedValue({ runId: 'run-1' }),
@@ -495,12 +496,11 @@ describe('App shell', () => {
     expect(wrapper.find('[data-testid="toolbar-auto-layout"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="workspace-header-auto-layout"]').exists()).toBe(false)
 
-    const rows = wrapper.findAll('[data-testid="sidebar-pipelines-list"] button')
-    const active = rows.find((row) => row.text() === 'samples/demo.ts')
-    expect(active?.classes()).toEqual(
+    const active = wrapper.get('[data-testid="sidebar-pipelines-row-samples/demo.ts"]')
+    expect(active.classes()).toEqual(
       expect.arrayContaining(['border-blue-400', 'bg-blue-50/70', 'text-blue-700', 'font-medium']),
     )
-    expect(active?.attributes('aria-current')).toBe('page')
+    expect(active.attributes('aria-current')).toBe('page')
 
     await wrapper.get('button[data-testid="mode-flow"]').trigger('click')
     await flushPromises()

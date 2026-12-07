@@ -61,7 +61,12 @@ Pipelines tab active, sidebar expanded, first pipeline loaded.
   expansion, name filter, keyboard nav (arrows + Enter), a `visible/total files` footer, and expanded paths
   persisted in `settings.ui.sidebar.explorer.expanded`. Opening a row emits a document tab: declared
   pipelines open `pipeline:<declared>`, `.mt/runs/<id>/logs/*` opens `run:<id>`, everything else opens the
-  read-only `file:<path>` viewer tab (Monaco read-only, hash `#/file/<path>`).
+  read-only `file:<path>` viewer tab (hash `#/file/<path>`).
+- The Pipelines panel (`sidebar-pipelines`) is the project document tree. It combines the registered
+  `PipelineInfo[]` rows with the `/api/fs/tree` folders, so `chapters/`, its subfolders (`normalized/`,
+  `prepared/`, `ru/`, `schema/`, `book/`) and run artifacts are reachable without switching to Explorer.
+  `pipelines` and `chapters` auto-expand; every other directory loads its depth-1 children on demand.
+  Filtering is flat and case-insensitive over the full path and basename.
 - Rail click = `openTab({ id: 'view:<screen>' })` (§10.9): first click opens the tab, every later click only focuses
   it. The rail is navigation chrome, never a tab itself — every screen must also be reachable without the sidebar
   (TUI has none, deep links exist).
@@ -142,6 +147,22 @@ Keys: `Ctrl+Enter` run, `Ctrl+S` save, `Ctrl+B` sidebar, `Ctrl+J` focus graph, `
 - The pane is only mounted on a `pipeline:` tab. Every other tab keeps the main pane full width in
   all three layout modes, so a `run:` / `router:` / `workers:` / `info` screen never shows the flow
   pane or a stale editor.
+
+### 10.4b File viewer
+
+The read-only `file:<path>` tab (`views/FileView.vue`) selects its modes from the file extension:
+
+- Markdown renders through `MarkdownDocument` (YAML frontmatter as a collapsible `file-yaml-header`
+  block, then `MarkdownLog`) and offers Rendered / Source modes.
+- Chapter markdown (`chapters/{en,ru,normalized,prepared}/chapter<N>.md`) exposes **Compare**. It
+  loads the EN/RU counterpart through `/api/fs/file`, opens `ChapterComparePane`, and keeps the two
+  scroll positions proportional while **Sync scroll** is on.
+- JSON and JSONL offer Table / Tree / Pretty / Raw. Table is the default when the document carries
+  a tabular section: a root array of objects, a known array (`terms`, `entities`, `chapters`, `toc`,
+  `people`, ...), or an object map such as `chapter-map.json` / `titles.json`. Columns are sortable.
+- YAML, log, text and code files offer Source / Text. Monaco stays lazy-loaded.
+
+The viewer never writes. The top bar keeps the path, truncation marker and `read-only` label.
 
 ### 10.5 Graph pane (Vue Flow)
 

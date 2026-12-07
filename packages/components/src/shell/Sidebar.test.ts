@@ -1,13 +1,40 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { PipelineInfo, RunInfo } from '../lib/api'
+import type { FsTreeEntry, PipelineInfo, RunInfo } from '../lib/api'
 import type { ViewName } from '../workspace/routes'
 import Sidebar from './Sidebar.vue'
 
-const PIPELINES = [
-  { path: 'samples/demo.ts', declared: 'samples/demo.ts' },
-  { path: 'samples/other.ts', declared: 'samples/other.ts' },
+const PIPELINES: PipelineInfo[] = [
+  { path: 'pipelines/demo.ts', declared: 'pipelines/demo.ts' },
+  { path: 'pipelines/other.ts', declared: 'pipelines/other.ts' },
 ]
+
+const DEFAULT_ROOT: FsTreeEntry[] = [
+  { name: 'pipelines', path: 'pipelines', type: 'dir' },
+  { name: 'mt.json', path: 'mt.json', type: 'file' },
+]
+
+function stubFetch(rootEntries: FsTreeEntry[] = DEFAULT_ROOT): void {
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input, 'http://localhost')
+    const path = url.searchParams.get('path') ?? ''
+    if (path === '') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ path: '', entries: rootEntries, truncated: false }),
+      }
+    }
+    if (path === 'pipelines') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ path, entries: [], truncated: false }),
+      }
+    }
+    return { ok: false, status: 404, json: async () => ({ error: `Not found: ${path}` }) }
+  })
+}
 
 const RUNS = [{ id: 'abcdef12-3456', state: 'running' }]
 
@@ -24,8 +51,10 @@ function mountSidebar(
     runs: RunInfo[]
     activeDoc: string | null
     activeRun: string | null
+    rootEntries: FsTreeEntry[]
   }> = {},
 ) {
+  stubFetch(overrides.rootEntries)
   const wrapper = mount(Sidebar, {
     // Ctrl+B is a window-level shortcut (§10.3); a detached wrapper can never bubble a keydown
     // to it, so the sidebar has to live in the document.
@@ -51,6 +80,7 @@ function mountSidebar(
 
 afterEach(() => {
   while (mounted.length > 0) mounted.pop()?.unmount()
+  vi.clearAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -199,70 +229,6 @@ describe('Sidebar', () => {
     }
   })
 
-  it('exposes stable rail ids for the registry stubs', () => {
-    const wrapper = mountSidebar()
-    for (const name of ['tools', 'waypoints', 'filters', 'annotations', 'vault', 'skill', 'mcp']) {
-      expect(wrapper.find(`[data-testid="sidebar-${name}"]`).exists()).toBe(true)
-    }
-  })
-
-  it('renders a registry panel and opens its screen', async () => {
-    const wrapper = mountSidebar({ panel: 'tools' })
-    const panel = wrapper.get('[data-testid="sidebar-tools-panel"]')
-    expect(panel.text()).toContain('Tool catalogue')
-    // The Tools screen is real (T376), so the panel no longer points at a stub task.
-    expect(panel.text()).toContain('Live on the Tools screen')
-    expect(panel.text()).not.toContain('Tracked as T376')
-    expect(panel.text()).not.toContain('No documents.')
-
-    await wrapper.get('[data-testid="sidebar-tools-open"]').trigger('click')
-    expect(wrapper.emitted('open-screen')).toEqual([['tools']])
-  })
-
-  it('marks the filters panel live (T378)', () => {
-    const wrapper = mountSidebar({ panel: 'filters' })
-    const panel = wrapper.get('[data-testid="sidebar-filters-panel"]')
-    expect(panel.text()).toContain('Catalogue of filter:// names')
-    expect(panel.text()).toContain('Live on the Filters screen')
-    expect(panel.text()).not.toContain('Tracked as T378')
-  })
-
-  it('marks the vault panel live (T379)', () => {
-    const wrapper = mountSidebar({ panel: 'vault' })
-    const panel = wrapper.get('[data-testid="sidebar-vault-panel"]')
-    expect(panel.text()).toContain('Read-only secret inventory')
-    expect(panel.text()).toContain('Live on the Vault screen')
-    expect(panel.text()).not.toContain('Tracked as T379')
-  })
-
-  it('renders the real waypoints panel without a stub task', async () => {
-    const wrapper = mountSidebar({ panel: 'waypoints' })
-    const panel = wrapper.get('[data-testid="sidebar-waypoints-panel"]')
-    expect(panel.text()).toContain('Every URI scheme registered')
-    expect(panel.text()).not.toContain('Tracked as')
-
-    await wrapper.get('[data-testid="sidebar-waypoints-open"]').trigger('click')
-    expect(wrapper.emitted('open-screen')).toEqual([['waypoints']])
-  })
-
-  it('marks the skill panel live (T380)', () => {
-    const wrapper = mountSidebar({ panel: 'skill' })
-    expect(wrapper.get('[data-testid="sidebar-skill-open"]').text()).toBe('Open Skill')
-    const panel = wrapper.get('[data-testid="sidebar-skill-panel"]')
-    expect(panel.text()).toContain('Rendered docs/SKILL.md')
-    expect(panel.text()).toContain('Live on the Skill screen')
-    expect(panel.text()).not.toContain('Tracked as T380')
-  })
-
-  it('marks the mcp panel live (T381)', () => {
-    const wrapper = mountSidebar({ panel: 'mcp' })
-    expect(wrapper.get('[data-testid="sidebar-mcp-open"]').text()).toBe('Open MCP')
-    const panel = wrapper.get('[data-testid="sidebar-mcp-panel"]')
-    expect(panel.text()).toContain('MCP transports')
-    expect(panel.text()).toContain('Live on the MCP screen')
-    expect(panel.text()).not.toContain('Tracked as T381')
-  })
-
   it('opens a screen from the rail', async () => {
     const wrapper = mountSidebar()
     await wrapper.find('button[aria-label="Runs"]').trigger('click')
@@ -305,9 +271,10 @@ describe('Sidebar', () => {
     expect(wrapper.emitted('toggle')).toEqual([[false]])
   })
 
-  it('lists the panel documents of the selected screen', () => {
+  it('lists the panel documents of the selected screen', async () => {
     const wrapper = mountSidebar({ panel: 'pipelines' })
-    expect(wrapper.get('#mt-sidebar-panel').text()).toContain('samples/demo.ts')
+    await flushPromises()
+    expect(wrapper.get('#mt-sidebar-panel').text()).toContain('demo.ts')
     expect(wrapper.get('#mt-sidebar-panel').text()).not.toContain('abcdef12-3456')
   })
 
@@ -320,65 +287,73 @@ describe('Sidebar', () => {
     expect(wrapper.find('[data-testid="sidebar-pipelines-list"]').exists()).toBe(true)
   })
 
-  it('renders a filter and an unfiltered count above/below the pipeline list', () => {
+  it('renders a filter and an unfiltered count above/below the pipeline list', async () => {
     const wrapper = mountSidebar({ panel: 'pipelines' })
+    await flushPromises()
     const filter = wrapper.get('[data-testid="sidebar-pipelines-filter"]')
     expect(filter.attributes('placeholder')).toBe('Filter pipelines…')
     expect(filter.attributes('aria-label')).toBe('Filter pipelines')
-    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe('2 pipelines')
+    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe(
+      '2 pipelines · 3 files',
+    )
     expect(wrapper.find('[data-testid="sidebar-pipelines-clear"]').exists()).toBe(false)
   })
 
   it('filters pipeline rows case-insensitively and reports M of N', async () => {
     const wrapper = mountSidebar({ panel: 'pipelines' })
+    await flushPromises()
     await wrapper.get('[data-testid="sidebar-pipelines-filter"]').setValue('DEMO')
 
     const list = wrapper.get('[data-testid="sidebar-pipelines-list"]')
-    expect(list.text()).toContain('samples/demo.ts')
-    expect(list.text()).not.toContain('samples/other.ts')
-    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe('1 of 2 pipelines')
+    expect(list.text()).toContain('demo.ts')
+    expect(list.text()).not.toContain('other.ts')
+    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe('1 of 3 files')
     expect(wrapper.find('[data-testid="sidebar-pipelines-clear"]').exists()).toBe(true)
   })
 
   it('filters by basename as well as the declared path', async () => {
     const wrapper = mountSidebar({ panel: 'pipelines' })
+    await flushPromises()
     await wrapper.get('[data-testid="sidebar-pipelines-filter"]').setValue('other')
-    expect(wrapper.get('[data-testid="sidebar-pipelines-list"]').text()).toContain(
-      'samples/other.ts',
-    )
+    expect(wrapper.get('[data-testid="sidebar-pipelines-list"]').text()).toContain('other.ts')
   })
 
   it('clears the filter with the clear button', async () => {
     const wrapper = mountSidebar({ panel: 'pipelines' })
+    await flushPromises()
     const filter = wrapper.get('[data-testid="sidebar-pipelines-filter"]')
     await filter.setValue('demo')
     await wrapper.get('[data-testid="sidebar-pipelines-clear"]').trigger('click')
 
     expect((filter.element as HTMLInputElement).value).toBe('')
-    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe('2 pipelines')
-    expect(wrapper.get('[data-testid="sidebar-pipelines-list"]').text()).toContain(
-      'samples/other.ts',
+    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe(
+      '2 pipelines · 3 files',
     )
+    expect(wrapper.get('[data-testid="sidebar-pipelines-list"]').text()).toContain('other.ts')
   })
 
   it('clears the filter with Escape', async () => {
     const wrapper = mountSidebar({ panel: 'pipelines' })
+    await flushPromises()
     const filter = wrapper.get('[data-testid="sidebar-pipelines-filter"]')
     await filter.setValue('demo')
     await filter.trigger('keydown', { key: 'Escape' })
 
     expect((filter.element as HTMLInputElement).value).toBe('')
-    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe('2 pipelines')
+    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe(
+      '2 pipelines · 3 files',
+    )
   })
 
   it('opens the first match with Enter in the filter', async () => {
     const wrapper = mountSidebar({ panel: 'pipelines' })
+    await flushPromises()
     const filter = wrapper.get('[data-testid="sidebar-pipelines-filter"]')
     await filter.setValue('other')
     await filter.trigger('keydown', { key: 'Enter' })
 
     expect(wrapper.emitted('open-doc')).toEqual([
-      [{ id: 'pipeline:samples/other.ts', kind: 'doc', title: 'other.ts', preview: true }],
+      [{ id: 'pipeline:pipelines/other.ts', kind: 'doc', title: 'other.ts', preview: true }],
     ])
   })
 
@@ -392,45 +367,49 @@ describe('Sidebar', () => {
 
   it('shows a quiet no-match message when the filter yields nothing', async () => {
     const wrapper = mountSidebar({ panel: 'pipelines' })
+    await flushPromises()
     await wrapper.get('[data-testid="sidebar-pipelines-filter"]').setValue('zzz')
 
     const list = wrapper.get('[data-testid="sidebar-pipelines-list"]')
-    expect(list.text()).toContain('No matching pipelines.')
+    expect(list.text()).toContain('No matching files.')
     expect(list.text()).not.toContain('No pipelines registered.')
-    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe('0 of 2 pipelines')
+    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe('0 of 3 files')
   })
 
-  it('keeps the empty-registry message when there are no pipelines at all', () => {
-    const wrapper = mountSidebar({ panel: 'pipelines', pipelines: [] })
+  it('keeps the empty-registry message when there are no pipelines or files', async () => {
+    const wrapper = mountSidebar({ panel: 'pipelines', pipelines: [], rootEntries: [] })
+    await flushPromises()
     expect(wrapper.get('[data-testid="sidebar-pipelines-list"]').text()).toContain(
       'No pipelines registered.',
     )
-    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe('0 pipelines')
+    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe(
+      '0 pipelines · 0 files',
+    )
   })
 
-  it('windows a long pipeline list and exposes the last row at the end', async () => {
+  it('renders every pipeline row without windowing', async () => {
     const many: PipelineInfo[] = Array.from({ length: 400 }, (_, index) => ({
       path: `pipelines/p${index}.ts`,
       declared: `pipelines/p${index}.ts`,
     }))
     const wrapper = mountSidebar({ panel: 'pipelines', pipelines: many })
-    const rows = () => wrapper.findAll('[data-testid="sidebar-pipelines-list"] li')
-    expect(rows().length).toBeLessThan(many.length)
-
-    const list = wrapper.get('[data-testid="sidebar-pipelines-list"]')
-    ;(list.element as HTMLElement).scrollTop = (many.length - 1) * 24
-    await list.trigger('scroll')
-
-    expect(rows().length).toBeLessThan(many.length)
-    expect(rows().at(-1)?.text()).toBe('pipelines/p399.ts')
+    await flushPromises()
+    const rows = wrapper.findAll('[data-testid^="sidebar-pipelines-row-pipelines/p"]')
+    expect(rows).toHaveLength(many.length)
+    expect(wrapper.find('[data-testid="sidebar-pipelines-row-pipelines/p399.ts"]').exists()).toBe(
+      true,
+    )
   })
 
-  it('uses the singular noun for a single pipeline', () => {
+  it('uses the singular noun for a single pipeline', async () => {
     const wrapper = mountSidebar({
       panel: 'pipelines',
-      pipelines: [{ path: 'samples/demo.ts', declared: 'samples/demo.ts' }],
+      pipelines: [{ path: 'pipelines/demo.ts', declared: 'pipelines/demo.ts' }],
     })
-    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe('1 pipeline')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="sidebar-pipelines-count"]').text()).toBe(
+      '1 pipeline · 2 files',
+    )
   })
 
   it('leaves the runs panel free of the pipeline filter and count', () => {
@@ -440,13 +419,13 @@ describe('Sidebar', () => {
     expect(wrapper.get('#mt-sidebar-panel').text()).toContain('abcdef12-3456')
   })
 
-  it('highlights the active pipeline row and marks it aria-current', () => {
-    const wrapper = mountSidebar({ panel: 'pipelines', activeDoc: 'samples/other.ts' })
-    const rows = wrapper.findAll('[data-testid="sidebar-pipelines-list"] button')
-    const active = rows.find((row) => row.text() === 'samples/other.ts')
-    const inactive = rows.find((row) => row.text() === 'samples/demo.ts')
+  it('highlights the active pipeline row and marks it aria-current', async () => {
+    const wrapper = mountSidebar({ panel: 'pipelines', activeDoc: 'pipelines/other.ts' })
+    await flushPromises()
+    const active = wrapper.get('[data-testid="sidebar-pipelines-row-pipelines/other.ts"]')
+    const inactive = wrapper.get('[data-testid="sidebar-pipelines-row-pipelines/demo.ts"]')
 
-    expect(active?.classes()).toEqual(
+    expect(active.classes()).toEqual(
       expect.arrayContaining([
         'border-blue-400',
         'bg-blue-50/70',
@@ -456,27 +435,17 @@ describe('Sidebar', () => {
         'hover:bg-gray-100',
       ]),
     )
-    expect(active?.attributes('aria-current')).toBe('page')
-    expect(inactive?.attributes('aria-current')).toBeUndefined()
-    expect(inactive?.classes()).not.toContain('bg-blue-50/70')
-  })
-
-  it('renders the annotation registry stub panel and opens its screen', async () => {
-    const wrapper = mountSidebar({ panel: 'annotations' })
-    const panel = wrapper.get('[data-testid="sidebar-annotations-panel"]')
-    expect(panel.text()).toContain('Cross-object annotation registry')
-    expect(panel.text()).toContain('Tracked as T404')
-
-    await wrapper.get('[data-testid="sidebar-annotations-open"]').trigger('click')
-    expect(wrapper.emitted('open-screen')).toEqual([['annotations']])
+    expect(active.attributes('aria-current')).toBe('page')
+    expect(inactive.attributes('aria-current')).toBeUndefined()
+    expect(inactive.classes()).not.toContain('bg-blue-50/70')
   })
 
   it('opens a pipeline as a preview tab', async () => {
     const wrapper = mountSidebar({ panel: 'pipelines' })
-    const rows = wrapper.findAll('#mt-sidebar-panel button')
-    await rows[0]?.trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="sidebar-pipelines-row-pipelines/demo.ts"]').trigger('click')
     expect(wrapper.emitted('open-doc')).toEqual([
-      [{ id: 'pipeline:samples/demo.ts', kind: 'doc', title: 'demo.ts', preview: true }],
+      [{ id: 'pipeline:pipelines/demo.ts', kind: 'doc', title: 'demo.ts', preview: true }],
     ])
   })
 
@@ -541,35 +510,5 @@ describe('Sidebar', () => {
     await wrapper.find('button[aria-label="Open sidebar"]').trigger('click')
     await wrapper.trigger('keydown', { key: 'Escape' })
     expect(wrapper.get('aside').classes()).toContain('hidden')
-  })
-
-  it('places the Lab rail entry before Tools, right after a separator', () => {
-    const wrapper = mountSidebar()
-    const children = Array.from(wrapper.get('[data-testid="sidebar-rail"]').element.children)
-    const labIndex = children.findIndex((el) => el.getAttribute('data-testid') === 'sidebar-lab')
-    const toolsIndex = children.findIndex(
-      (el) => el.getAttribute('data-testid') === 'sidebar-tools',
-    )
-    expect(labIndex).toBeGreaterThan(-1)
-    expect(labIndex).toBeLessThan(toolsIndex)
-    expect(children[labIndex - 1]?.getAttribute('role')).toBe('separator')
-    expect(wrapper.find('[data-testid="sidebar-lab"] svg').exists()).toBe(true)
-  })
-
-  it('renders the Lab stub panel with a search and sample tools', async () => {
-    const wrapper = mountSidebar({ panel: 'lab' })
-    const panel = wrapper.get('[data-testid="sidebar-lab-panel"]')
-    expect(panel.text()).toContain('Tool arena')
-    expect(wrapper.get('[data-testid="lab-tool-search"]').attributes('aria-label')).toBe(
-      'Find a tool',
-    )
-    expect(panel.text()).toContain('word-counter')
-    expect(panel.text()).toContain('T412')
-    expect(panel.text()).not.toContain('No documents.')
-
-    await wrapper.get('[data-testid="lab-tool-search"]').setValue('grammar')
-    const list = wrapper.get('[data-testid="lab-tool-list"]')
-    expect(list.text()).toContain('ru-grammar')
-    expect(list.text()).not.toContain('word-counter')
   })
 })

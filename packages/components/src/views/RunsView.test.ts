@@ -230,7 +230,7 @@ describe('RunsView rows', () => {
     const wrapper = mount(RunsView)
     await drain()
 
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('[data-testid="run-pause-r-1"]').trigger('click')
     await drain()
     expect(wrapper.emitted('toast')?.[0]).toEqual(['Error: not live in this process'])
     expect(wrapper.findAll('li')).toHaveLength(1)
@@ -245,33 +245,110 @@ describe('RunsView rows', () => {
     await wrapper.get('li').trigger('click')
     expect(wrapper.emitted('open-run')?.[0]).toEqual(['r-1'])
 
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('[data-testid="run-pause-r-1"]').trigger('click')
     expect(wrapper.emitted('open-run')).toHaveLength(1)
     wrapper.unmount()
   })
 })
 
-describe('RunsView row cap', () => {
-  it('caps the rendered rows and reveals the rest with Show more', async () => {
-    listRunsMock.mockResolvedValue(
-      Array.from({ length: 120 }, (_, index) => run(`r-${index}`, 'done')),
-    )
+describe('RunsView filtering and pagination', () => {
+  const manyRuns = () =>
+    Array.from({ length: 45 }, (_, index) => run(`run-${String(index).padStart(3, '0')}`, 'done'))
+
+  it('renders 20 rows per page with Previous/Next and a page indicator', async () => {
+    listRunsMock.mockResolvedValue(manyRuns())
     const wrapper = mount(RunsView)
     await drain()
 
-    const rowCount = () => wrapper.findAll('[data-testid="runs-list"] li').length
-    expect(rowCount()).toBe(50)
-    const more = wrapper.get('[data-testid="runs-show-more"]')
-    expect(more.text()).toContain('Show 50 more')
-    expect(more.text()).toContain('70 hidden')
+    const rows = () => wrapper.findAll('[data-testid="runs-list"] li')
+    const indicator = () => wrapper.get('[data-testid="runs-page-indicator"]').text()
+    expect(rows()).toHaveLength(20)
+    expect(indicator()).toBe('Page 1 of 3')
+    expect(wrapper.get('[data-testid="runs-prev"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="runs-next"]').attributes('disabled')).toBeUndefined()
 
-    await more.trigger('click')
-    expect(rowCount()).toBe(100)
-    expect(wrapper.get('[data-testid="runs-show-more"]').text()).toContain('Show 20 more')
+    await wrapper.get('[data-testid="runs-next"]').trigger('click')
+    expect(indicator()).toBe('Page 2 of 3')
+    expect(rows()[0]?.text()).toContain('run-020')
 
-    await wrapper.get('[data-testid="runs-show-more"]').trigger('click')
-    expect(rowCount()).toBe(120)
-    expect(wrapper.find('[data-testid="runs-show-more"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="runs-next"]').trigger('click')
+    expect(indicator()).toBe('Page 3 of 3')
+    expect(rows()).toHaveLength(5)
+    expect(wrapper.get('[data-testid="runs-next"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-testid="runs-prev"]').trigger('click')
+    expect(indicator()).toBe('Page 2 of 3')
+    wrapper.unmount()
+  })
+
+  it('filters by id, state and pipeline name', async () => {
+    listRunsMock.mockResolvedValue([
+      run('alpha-1', 'done'),
+      run('beta-2', 'running'),
+      { id: 'gamma-3', state: 'failed', pipelineName: 'book-translate.ts' },
+    ])
+    const wrapper = mount(RunsView)
+    await drain()
+
+    const rows = () => wrapper.findAll('[data-testid="runs-list"] li').map((row) => row.text())
+    expect(wrapper.get('[data-testid="runs-filter"]').attributes('placeholder')).toBe(
+      'Filter runs…',
+    )
+
+    await wrapper.get('[data-testid="runs-filter"]').setValue('GAMMA')
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toContain('gamma-3')
+
+    await wrapper.get('[data-testid="runs-filter"]').setValue('running')
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toContain('beta-2')
+
+    await wrapper.get('[data-testid="runs-filter"]').setValue('book-translate')
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toContain('gamma-3')
+    wrapper.unmount()
+  })
+
+  it('resets to page 1 when the filter changes', async () => {
+    listRunsMock.mockResolvedValue(manyRuns())
+    const wrapper = mount(RunsView)
+    await drain()
+
+    await wrapper.get('[data-testid="runs-next"]').trigger('click')
+    await wrapper.get('[data-testid="runs-next"]').trigger('click')
+    expect(wrapper.get('[data-testid="runs-page-indicator"]').text()).toBe('Page 3 of 3')
+
+    await wrapper.get('[data-testid="runs-filter"]').setValue('run-00')
+    expect(wrapper.get('[data-testid="runs-page-indicator"]').text()).toBe('Page 1 of 1')
+    expect(wrapper.findAll('[data-testid="runs-list"] li')[0]?.text()).toContain('run-000')
+    wrapper.unmount()
+  })
+
+  it('clamps the page when the run set shrinks', async () => {
+    listRunsMock.mockResolvedValue(manyRuns())
+    const wrapper = mount(RunsView)
+    await drain()
+
+    await wrapper.get('[data-testid="runs-next"]').trigger('click')
+    await wrapper.get('[data-testid="runs-next"]').trigger('click')
+    expect(wrapper.get('[data-testid="runs-page-indicator"]').text()).toBe('Page 3 of 3')
+
+    liveSinks[0]?.([{ id: 'run-000', state: 'done', rev: 'a' }])
+    await drain()
+    expect(wrapper.get('[data-testid="runs-page-indicator"]').text()).toBe('Page 1 of 1')
+    expect(wrapper.findAll('[data-testid="runs-list"] li')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('shows a no-match state when the filter excludes every run', async () => {
+    listRunsMock.mockResolvedValue([run('r-1', 'done')])
+    const wrapper = mount(RunsView)
+    await drain()
+
+    await wrapper.get('[data-testid="runs-filter"]').setValue('zzz')
+    expect(wrapper.get('[data-testid="runs-no-match"]').text()).toContain('zzz')
+    expect(wrapper.find('[data-testid="runs-list"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="runs-pagination"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })
@@ -293,7 +370,7 @@ describe('RunsView live snapshots', () => {
     await drain()
 
     expect(wrapper.get('li').text()).toContain('DONE')
-    expect(wrapper.findAll('button')).toHaveLength(0)
+    expect(wrapper.findAll('[data-testid="runs-list"] button')).toHaveLength(0)
     expect(listRunsMock).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
@@ -352,12 +429,12 @@ describe('RunsView offline fallback polling (layout.md §6)', () => {
     const wrapper = mount(RunsView)
     await drain()
     expect(wrapper.get('li').text()).toContain('RUNNING')
-    expect(wrapper.findAll('button')).toHaveLength(1)
+    expect(wrapper.findAll('[data-testid="runs-list"] button')).toHaveLength(1)
 
     vi.advanceTimersByTime(3_000)
     await drain()
     expect(wrapper.get('li').text()).toContain('DONE')
-    expect(wrapper.findAll('button')).toHaveLength(0)
+    expect(wrapper.findAll('[data-testid="runs-list"] button')).toHaveLength(0)
     wrapper.unmount()
   })
 

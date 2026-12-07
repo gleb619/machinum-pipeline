@@ -109,8 +109,6 @@ build
 /docs/docs/plans/
 /docs/locks/*
 coverage/
-/samples/depricated/
-
 # Webview bundle copied into the VS Code extension at build time
 /packages/vscode/media/webview.js
 /packages/vscode/media/webview.css

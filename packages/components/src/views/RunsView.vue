@@ -38,18 +38,39 @@ const [noRunsLead = '', noRunsTail = ''] = TEXT.noRuns.split('Pipelines')
 
 const runs = ref<RunInfo[]>([])
 
-/**
- * A project can accumulate thousands of runs; rendering every row eagerly is the second-largest
- * DOM holder after kept-alive tabs. Cap the page and let the user reveal the rest.
- */
-const PAGE_SIZE = 50
-const visibleLimit = ref(PAGE_SIZE)
-const visibleRuns = computed(() => runs.value.slice(0, visibleLimit.value))
-const hiddenRunCount = computed(() => Math.max(0, runs.value.length - visibleRuns.value.length))
-const nextRunPageSize = computed(() => Math.min(hiddenRunCount.value, PAGE_SIZE))
+const PAGE_SIZE = 20
+const runFilter = ref('')
+const page = ref(1)
 
-function showMoreRuns(): void {
-  visibleLimit.value += PAGE_SIZE
+const filteredRuns = computed(() => {
+  const query = runFilter.value.trim().toLowerCase()
+  if (!query) return runs.value
+  return runs.value.filter(
+    (run) =>
+      run.id.toLowerCase().includes(query) ||
+      run.state.toLowerCase().includes(query) ||
+      (run.pipelineName ?? '').toLowerCase().includes(query),
+  )
+})
+
+const pageCount = computed(() => Math.max(1, Math.ceil(filteredRuns.value.length / PAGE_SIZE)))
+
+const currentPage = computed(() => Math.min(page.value, pageCount.value))
+
+const visibleRuns = computed(() =>
+  filteredRuns.value.slice((currentPage.value - 1) * PAGE_SIZE, currentPage.value * PAGE_SIZE),
+)
+
+function resetPage(): void {
+  page.value = 1
+}
+
+function previousPage(): void {
+  page.value = Math.max(1, currentPage.value - 1)
+}
+
+function nextPage(): void {
+  page.value = Math.min(pageCount.value, currentPage.value + 1)
 }
 // §6 has no Runs loading string, so the body stays blank until the first fetch settles: showing the
 // empty state while in flight would flash "No runs yet" at every tab switch.
@@ -172,7 +193,18 @@ onBeforeUnmount(() => {
       >
         Showing cached data from {{ staleLabel }}.
       </p>
-      <ul class="space-y-1" data-testid="runs-list">
+      <div v-if="runs.length > 0" class="mb-2">
+        <input
+          v-model="runFilter"
+          type="text"
+          placeholder="Filter runs…"
+          aria-label="Filter runs"
+          data-testid="runs-filter"
+          class="h-8 w-full rounded-md border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-400"
+          @input="resetPage"
+        />
+      </div>
+      <ul v-if="filteredRuns.length > 0" class="space-y-1" data-testid="runs-list">
         <li
           v-for="run in visibleRuns"
           :key="run.id"
@@ -224,14 +256,32 @@ onBeforeUnmount(() => {
         </div>
         </li>
       </ul>
-      <div v-if="hiddenRunCount > 0" class="mt-1 flex justify-center">
+      <p v-else data-testid="runs-no-match" class="text-sm text-gray-600">
+        No runs match "{{ runFilter.trim() }}".
+      </p>
+      <div
+        v-if="filteredRuns.length > 0"
+        data-testid="runs-pagination"
+        class="mt-2 flex items-center justify-end gap-2 text-xs text-gray-600"
+      >
         <button
           type="button"
-          data-testid="runs-show-more"
-          class="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"
-          @click="showMoreRuns"
+          data-testid="runs-prev"
+          :disabled="currentPage <= 1"
+          class="rounded-md border border-gray-300 bg-white px-2 py-1 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
+          @click="previousPage"
         >
-          Show {{ nextRunPageSize }} more ({{ hiddenRunCount }} hidden)
+          Previous
+        </button>
+        <span data-testid="runs-page-indicator">Page {{ currentPage }} of {{ pageCount }}</span>
+        <button
+          type="button"
+          data-testid="runs-next"
+          :disabled="currentPage >= pageCount"
+          class="rounded-md border border-gray-300 bg-white px-2 py-1 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
+          @click="nextPage"
+        >
+          Next
         </button>
       </div>
     </template>

@@ -1,31 +1,54 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { fsFile } from '../lib/api'
+import {
+  type JsonParseResult,
+  type JsonTableData,
+  chapterCounterparts,
+  fileViewKind,
+  isChapterMarkdown,
+  jsonTableData,
+  parseJsonText,
+  parseJsonlText,
+} from '../lib/file-view'
 import { documentTheme, editorTheme, observeDocumentTheme } from '../panes/editor-theme'
+import ChapterComparePane from './ChapterComparePane.vue'
+import JsonDataTable from './JsonDataTable.vue'
+import JsonPrettyView from './JsonPrettyView.vue'
+import JsonTreeView from './JsonTreeView.vue'
+import MarkdownDocument from './MarkdownDocument.vue'
 
-/**
- * Read-only viewer for explorer `file:<path>` tabs (T419). Fetches `/api/fs/file` and renders
- * through the lazy Monaco host; while it loads (or if it fails to chunk-load) the text shows in
- * a plain `<pre>` so the tab is never blank.
- */
-const props = defineProps<{
-  /** Project-root-relative path from the tab id. */
+type FileViewMode = 'rendered' | 'source' | 'table' | 'tree' | 'pretty' | 'raw' | 'text'
+
+interface ChapterSide {
   path: string
-}>()
+  label: string
+  text: string
+}
+
+const props = defineProps<{ path: string }>()
 
 const FileCodeViewer = defineAsyncComponent(() => import('../panes/FileCodeViewer.vue'))
 
-const text = ref<string | null>(null)
-const truncated = ref(false)
-const error = ref<string | null>(null)
+const MODE_LABELS: Readonly<Record<FileViewMode, string>> = {
+  rendered: 'Rendered',
+  source: 'Source',
+  table: 'Table',
+  tree: 'Tree',
+  pretty: 'Pretty',
+  raw: 'Raw',
+  text: 'Text',
+}
 
 const EXTENSION_LANGUAGES: Readonly<Record<string, string>> = {
   ts: 'typescript',
   mts: 'typescript',
   cts: 'typescript',
+  tsx: 'typescript',
   js: 'javascript',
   mjs: 'javascript',
   cjs: 'javascript',
+  jsx: 'javascript',
   json: 'json',
   jsonl: 'json',
   md: 'markdown',
@@ -41,32 +64,134 @@ const EXTENSION_LANGUAGES: Readonly<Record<string, string>> = {
   vue: 'html',
 }
 
+const text = ref<string | null>(null)
+const truncated = ref(false)
+const error = ref<string | null>(null)
+const selectedMode = ref<FileViewMode | null>(null)
+const compareOpen = ref(false)
+const compareLoading = ref(false)
+const compareError = ref<string | null>(null)
+const compareLeft = ref<ChapterSide | null>(null)
+const compareRight = ref<ChapterSide | null>(null)
+const requestId = ref(0)
+
+const kind = computed(() => fileViewKind(props.path))
+const chapterMarkdown = computed(() => isChapterMarkdown(props.path))
 const language = computed(() => {
   const base = props.path.slice(props.path.lastIndexOf('/') + 1)
   const dot = base.lastIndexOf('.')
   if (dot <= 0) return 'plaintext'
   return EXTENSION_LANGUAGES[base.slice(dot + 1).toLowerCase()] ?? 'plaintext'
 })
-
+const sourceLanguage = computed(() => {
+  if (kind.value === 'markdown') return 'markdown'
+  return language.value
+})
 const theme = ref(editorTheme(documentTheme()))
 let stopThemeWatch: (() => void) | null = null
 
+const parsedJson = computed<JsonParseResult | null>(() => {
+  const value = text.value
+  if (value === null) return null
+  if (kind.value === 'json') return parseJsonText(value)
+  if (kind.value === 'jsonl') return parseJsonlText(value)
+  return null
+})
+const jsonValue = computed(() => (parsedJson.value?.ok ? parsedJson.value.value : null))
+const jsonError = computed(() =>
+  parsedJson.value !== null && !parsedJson.value.ok ? parsedJson.value.error : null,
+)
+const tableData = computed<JsonTableData | null>(() => {
+  const parsed = parsedJson.value
+  return parsed?.ok ? jsonTableData(parsed.value) : null
+})
+const modes = computed<FileViewMode[]>(() => {
+  if (kind.value === 'markdown') return ['rendered', 'source']
+  if (kind.value === 'json' || kind.value === 'jsonl') {
+    if (parsedJson.value !== null && !parsedJson.value.ok) return ['raw']
+    return tableData.value === null ? ['tree', 'pretty', 'raw'] : ['table', 'tree', 'pretty', 'raw']
+  }
+  if (kind.value === 'yaml') return ['text', 'source']
+  if (kind.value === 'code') return ['source', 'text']
+  return ['text']
+})
+const activeMode = computed<FileViewMode>(() => {
+  const selected = selectedMode.value
+  if (selected !== null && modes.value.includes(selected)) return selected
+  return modes.value[0] ?? 'text'
+})
+
+function selectMode(mode: FileViewMode): void {
+  selectedMode.value = mode
+}
+
+function chapterSideLabel(path: string): string {
+  return /(?:^|\/)chapters\/ru\//.test(path) ? 'RU' : 'EN'
+}
+
+function resetCompare(): void {
+  compareOpen.value = false
+  compareLoading.value = false
+  compareError.value = null
+  compareLeft.value = null
+  compareRight.value = null
+}
+
+async function openCompare(): Promise<void> {
+  const currentText = text.value
+  if (currentText === null || compareLoading.value) return
+  compareOpen.value = true
+  compareLoading.value = true
+  compareError.value = null
+  compareRight.value = null
+  compareLeft.value = {
+    path: props.path,
+    label: chapterSideLabel(props.path),
+    text: currentText,
+  }
+  const request = requestId.value
+  for (const candidate of chapterCounterparts(props.path)) {
+    try {
+      const result = await fsFile(candidate.path)
+      if (request !== requestId.value) return
+      compareRight.value = {
+        path: candidate.path,
+        label: candidate.label,
+        text: result.text,
+      }
+      compareLoading.value = false
+      return
+    } catch {}
+  }
+  if (request !== requestId.value) return
+  compareError.value = 'No chapter counterpart found.'
+  compareLoading.value = false
+}
+
 async function load(path: string): Promise<void> {
+  requestId.value += 1
+  const request = requestId.value
   text.value = null
   error.value = null
   truncated.value = false
   try {
     const result = await fsFile(path)
+    if (request !== requestId.value) return
     text.value = result.text
     truncated.value = result.truncated
   } catch (cause) {
+    if (request !== requestId.value) return
     error.value = cause instanceof Error ? cause.message : 'Failed to load file'
   }
 }
 
 watch(
   () => props.path,
-  (path) => void load(path),
+  (path) => {
+    selectedMode.value = null
+    resetCompare()
+    void load(path)
+  },
 )
 
 onMounted(() => {
@@ -97,16 +222,115 @@ onBeforeUnmount(() => {
       {{ error }}
     </p>
     <p v-else-if="text === null" class="px-3 py-2 text-xs text-gray-500">Loading…</p>
-    <div v-else class="min-h-0 flex-1">
-      <Suspense>
-        <FileCodeViewer :value="text" :language="language" :theme="theme" />
-        <template #fallback>
-          <pre
-            data-testid="file-view-fallback"
-            class="h-full overflow-auto p-3 font-mono text-xs text-gray-800"
-          >{{ text }}</pre>
+    <div v-else class="flex min-h-0 flex-1 flex-col">
+      <div
+        data-testid="file-view-modes"
+        class="flex shrink-0 flex-wrap items-center gap-1 border-b border-gray-200 bg-white px-2 py-1"
+        role="group"
+        aria-label="File view mode"
+      >
+        <template v-if="!compareOpen">
+          <button
+            v-for="option in modes"
+            :key="option"
+            type="button"
+            :data-testid="`file-mode-${option}`"
+            :aria-pressed="activeMode === option"
+            class="rounded border px-2 py-0.5 text-[10px]"
+            :class="
+              activeMode === option
+                ? 'border-sky-300 bg-sky-50 text-sky-800'
+                : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-100'
+            "
+            @click="selectMode(option)"
+          >
+            {{ MODE_LABELS[option] }}
+          </button>
+          <button
+            v-if="chapterMarkdown"
+            type="button"
+            data-testid="file-view-compare"
+            :disabled="compareLoading"
+            class="ml-auto rounded border border-gray-300 bg-white px-2 py-0.5 text-[10px] text-gray-600 hover:bg-gray-100 disabled:cursor-wait disabled:opacity-60"
+            @click="openCompare"
+          >
+            Compare
+          </button>
         </template>
-      </Suspense>
+        <button
+          v-else
+          type="button"
+          data-testid="file-view-compare-close"
+          class="ml-auto rounded border border-gray-300 bg-white px-2 py-0.5 text-[10px] text-gray-600 hover:bg-gray-100"
+          @click="resetCompare"
+        >
+          Close compare
+        </button>
+      </div>
+
+      <p
+        v-if="compareError"
+        data-testid="file-view-compare-error"
+        role="alert"
+        class="px-3 py-2 text-xs text-red-600"
+      >
+        {{ compareError }}
+      </p>
+      <p
+        v-if="jsonError"
+        data-testid="file-view-parse-error"
+        role="alert"
+        class="px-3 py-2 text-xs text-red-600"
+      >
+        {{ jsonError }}
+      </p>
+
+      <div
+        v-if="compareOpen && compareLoading"
+        data-testid="file-view-compare-loading"
+        class="px-3 py-2 text-xs text-gray-500"
+      >
+        Loading comparison…
+      </div>
+      <div
+        v-else-if="compareOpen && compareLeft && compareRight"
+        class="min-h-0 flex-1 p-2"
+      >
+        <ChapterComparePane :left="compareLeft" :right="compareRight" />
+      </div>
+      <div v-else-if="activeMode === 'rendered'" class="h-full overflow-auto p-3">
+        <MarkdownDocument :text="text" />
+      </div>
+      <div v-else-if="activeMode === 'source'" class="h-full">
+        <Suspense>
+          <FileCodeViewer :value="text" :language="sourceLanguage" :theme="theme" />
+          <template #fallback>
+            <pre
+              data-testid="file-view-fallback"
+              class="h-full overflow-auto p-3 font-mono text-xs text-gray-800"
+            >{{ text }}</pre>
+          </template>
+        </Suspense>
+      </div>
+      <div v-else-if="activeMode === 'table'" class="min-h-0 flex-1">
+        <JsonDataTable v-if="tableData" :data="tableData" />
+      </div>
+      <div v-else-if="activeMode === 'tree'" class="h-full overflow-auto p-3">
+        <JsonTreeView :value="jsonValue" />
+      </div>
+      <div v-else-if="activeMode === 'pretty'" class="h-full overflow-auto p-3">
+        <JsonPrettyView :value="jsonValue" />
+      </div>
+      <pre
+        v-else-if="activeMode === 'raw'"
+        data-testid="file-view-raw"
+        class="h-full overflow-auto p-3 font-mono text-xs text-gray-800"
+      >{{ text }}</pre>
+      <pre
+        v-else
+        data-testid="file-view-text"
+        class="h-full overflow-auto p-3 font-mono text-xs text-gray-800"
+      >{{ text }}</pre>
     </div>
   </div>
 </template>

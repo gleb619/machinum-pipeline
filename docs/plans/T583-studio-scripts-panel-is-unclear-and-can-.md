@@ -1,38 +1,41 @@
-# T583 — studio: Scripts panel is unclear and can hang on loading — fix or remove
+# T583 — studio: Scripts panel body must follow route + bounded fetch
 
 ## Keywords
 
-Keywords: packages/components/src/shell/Sidebar.vue, packages/components/src/views/ScriptsView.vue, packages/components/src/lib/scripts-api.ts, packages/webui/server/routes/api/scripts, sidebar-scripts-panel, scripts-loading
+Keywords: Sidebar.vue, panelBody, scripts, explorer, scripts-api, AbortSignal.timeout, sidebar-scripts-panel
 
 ## Goal
 
-The `/mt/#/scripts` screen and `data-testid="sidebar-scripts-panel"` list `package.json`
-scripts of the served project and can start them. The user sees only the loading state and
-cannot tell what the panel is for.
+The Scripts panel is a real operator surface: it lists the served project's `package.json`
+scripts and can start them. It is not the Runs list and must not be removed.
 
-Resolve this as remove-by-default. If `/api/scripts` cannot answer within a short timeout and
-show an error, or if the panel has no operator need, remove the rail screen, the sidebar panel,
-the view, and the script-run API. Keep the feature only if it gains a clear purpose, an error
-state, and a working script run.
+The reported stuck loading has two causes:
+1. `Sidebar.vue` selects Explorer and Scripts branches with the persisted `panel` instead of the
+   route-derived `panelBody`. Opening `#/scripts` with persisted `panel=explorer` never mounts
+   `sidebar-scripts-panel`, so the title says Scripts while the body shows Explorer.
+2. `listScripts()` has no fetch timeout. A stalled `/api/scripts` request leaves the loading state
+   forever.
+
+Fix both. Keep the panel, add an explicit purpose line, and preserve the standalone screen.
 
 ## Time
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
-Planned: 1h
+Planned: 45m
 Estimated: -
 
 ## Steps
 
-- [ ] Reproduce the stuck loading state and capture the `/api/scripts` response or timeout.
-- [ ] Decide remove or fix; default to remove when the panel has no operator need.
-- [ ] If removing, delete the rail entry, `ScriptsView`, the script-run API routes, and the
-      related tests and docs links.
-- [ ] If fixing, add a bounded fetch timeout, an explicit error/empty state, and a test for each.
-- [ ] Run the focused component tests and typecheck.
+- [ ] Reproduce `#/scripts` with persisted `panel=explorer`; record that `sidebar-scripts-panel` is absent.
+- [ ] Use `panelBody === 'scripts'` and `panelBody === 'explorer'` in the Sidebar branch chain and the flex/scroll container condition.
+- [ ] Add `script:` document tabs to `App.vue` `activeRoute` so a script document keeps Scripts lit.
+- [ ] Add a bounded `listScripts()` fetch (`AbortSignal.timeout(10_000)`), abort on unmount, and show `Scripts did not answer within 10 s` with Retry.
+- [ ] Add purpose copy and an explicit empty state: `This project's package.json declares no scripts.`
+- [ ] Tests: cold `#/scripts` with persisted `panel=explorer`; never-settling fetch with fake timers; missing package scripts; script tab keeps the rail lit.
 
 ## Done when
 
-- Either `pnpm vitest:heavy packages/components/src/views/ScriptsView.test.ts` passes with the
-  new loading/error behavior, or no `scripts` rail/view/API reference remains.
-- `pnpm --filter=@mt/components run typecheck` exits 0.
-<!-- provenance: row=662e7e699541 -->
+- `scripts/heavy-run.sh pnpm --filter=@mt/components exec vitest run src/shell/Sidebar.test.ts src/views/ScriptsView.test.ts src/lib/scripts-api.test.ts` exits 0 with the new cases.
+- `pnpm lint:vue-watch` exits 0 without a new watch baseline entry.
+- `scripts/heavy-run.sh pnpm --filter=@mt/components run typecheck` exits 0.
+<!-- provenance: row=76b372a93084 -->

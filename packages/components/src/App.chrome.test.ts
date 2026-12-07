@@ -55,6 +55,7 @@ vi.mock('./lib/api', () => ({
   RUN_LOG_LEVELS: ['debug', 'info', 'warn', 'error', 'silent'],
   readRunLogLevel: vi.fn().mockReturnValue(null),
   writeRunLogLevel: vi.fn(),
+  fsTree: vi.fn().mockResolvedValue({ path: '', entries: [], truncated: false }),
   listPipelines: vi
     .fn()
     .mockResolvedValue([{ path: 'samples/demo.ts', declared: 'samples/demo.ts' }]),
@@ -237,7 +238,7 @@ describe('App project switch (T399)', () => {
     expect(activeProjectId()).toBe('sample1')
     // Stores refetched under the new project context (the sidebar list is App store fed).
     expect(vi.mocked(listPipelines).mock.calls.length).toBeGreaterThanOrEqual(1)
-    expect(wrapper.get('[data-testid="sidebar-pipelines-list"]').text()).toContain('other/book.ts')
+    expect(wrapper.find('[data-testid="sidebar-pipelines-row-other"]').exists()).toBe(true)
     wrapper.unmount()
   })
 

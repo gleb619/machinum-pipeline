@@ -31,5 +31,12 @@ The Explorer panel (`shell/SidebarExplorer.vue`) fetches children lazily per exp
 expanded paths in `settings.ui.sidebar.explorer.expanded` through `/api/ui/settings` (array of strings,
 capped at 200 server-side and client-side). Opening a row emits a document tab: a declared pipeline opens
 `pipeline:<declared>`, `.mt/runs/<id>/logs/*` opens `run:<id>`, everything else opens the read-only
-`file:<path>` viewer tab (`views/FileView.vue`, lazy Monaco read-only host `panes/FileCodeViewer.vue`,
-hash `#/file/<path>`).
+`file:<path>` viewer tab (hash `#/file/<path>`). The Pipelines sidebar panel (`shell/SidebarPipelinesTree.vue`)
+uses the same tree API and merges the registered pipeline rows with project folders.
+
+`views/FileView.vue` selects a view by extension: markdown renders with a YAML frontmatter header and a
+Rendered/Source switch; JSON/JSONL offer Table/Tree/Pretty/Raw; log/text/code files offer Source/Text.
+The JSON Table mode detects arrays of objects and object maps, so artifacts such as `vocabulary.json`,
+`stats.json`, `entities.json`, `book.json`, `names.json`, `chapter-map.json` and `titles.json` read as
+sortable HTML tables. Chapter markdown exposes **Compare**, which loads the EN/RU counterpart and syncs
+the two scroll positions.

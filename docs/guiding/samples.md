@@ -8,10 +8,6 @@ Two runnable samples cover the feature set. All live in the pnpm workspace and d
 - `sample2-practical` — the real pipeline: processes `books/book2` (21 chapters) end-to-end
   (extract, glossary, summarize, translate, `bookCompiler` → `book://`).
 
-Deprecated samples (old `sample0`…`sample5` directories) are archived under
-`samples/depricated/` for reference; they are not in the pnpm workspace and do not run in
-test gates.
-
 | Sample | Path | What it demonstrates |
 |---|---|---|
 | sample1-tutorial | `samples/sample1-tutorial` | Numbered pipes (01-10, 12-15), simple → complex: `from → use → to`, HTTP source + URI aliases + a custom waypoint, multi-tool chains/subflows/batch, `.fork()` branches, chunking + the structure ladder, stop/resume, normalize + analyze (summaries/glossary/`<term>` tagging), line-by-line EN→RU translation with parity lint, the LLM tool gallery, the secret-backend demo, and the offline search index (`pipe15`: `extract-search-doc` + `build-search-index` fold `jsonl://` chapters or `events://` run events into `.mt/index/search.json`, queried via `GET /api/search`; see [search-index.md](search-index.md)). Input: `books/book1` plus deterministic lorem-ipsum fixtures. |

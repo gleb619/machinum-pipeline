@@ -68,6 +68,21 @@ const NO_FAMILY_RUN = 'cccc3333-20261127-blue-dddd'
 const familyChip = (wrapper: ReturnType<typeof mountSidebar>) =>
   wrapper.find('[data-testid="sidebar-runs-family"]')
 
+function daysAgo(days: number): string {
+  const date = new Date()
+  date.setHours(12, 0, 0, 0)
+  date.setDate(date.getDate() - days)
+  return date.toISOString()
+}
+
+function compactDay(daysAgo: number): string {
+  const date = new Date()
+  date.setDate(date.getDate() - daysAgo)
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}${month}${day}`
+}
+
 describe('Sidebar runs panel', () => {
   it('renders a compact runs filter and an unfiltered footer count', () => {
     const wrapper = mountSidebar({ panel: 'runs' })
@@ -211,22 +226,96 @@ describe('Sidebar runs panel', () => {
     expect(inactive.classes()).not.toContain('font-medium')
   })
 
-  it('windows a long run list and exposes the last sorted row at the end', async () => {
-    const many: RunInfo[] = Array.from({ length: 400 }, (_, index) => ({
+  it('groups runs under date headers from started and the id date fallback', () => {
+    const wrapper = mountSidebar({
+      panel: 'runs',
+      runs: [
+        { id: 'run-today', state: 'done', started: daysAgo(0) },
+        { id: 'run-yesterday', state: 'done', started: daysAgo(1) },
+        { id: 'run-week', state: 'done', started: daysAgo(3) },
+        { id: 'run-month', state: 'done', started: daysAgo(14) },
+        { id: 'run-old', state: 'done', started: daysAgo(40) },
+      ],
+    })
+    const headers = () =>
+      wrapper.findAll('[data-testid="sidebar-runs-section"]').map((header) => header.text())
+    expect(headers()).toEqual(['Today', 'Yesterday', 'Last 7 days', 'Last 30 days', 'Earlier'])
+  })
+
+  it('falls back to the id date segment when started is missing', () => {
+    const wrapper = mountSidebar({
+      panel: 'runs',
+      runs: [
+        { id: `aaaa1111-${compactDay(0)}-blue-aaaa`, state: 'done' },
+        { id: `bbbb2222-${compactDay(2)}-green-bbbb`, state: 'done' },
+        { id: 'no-date-segment', state: 'done' },
+      ],
+    })
+    const headers = wrapper
+      .findAll('[data-testid="sidebar-runs-section"]')
+      .map((header) => header.text())
+    expect(new Set(headers)).toEqual(new Set(['Today', 'Last 7 days', 'Earlier']))
+  })
+
+  it('keeps date headers correct when the sort order changes', async () => {
+    const wrapper = mountSidebar({
+      panel: 'runs',
+      runs: [
+        { id: 'run-today', state: 'done', started: daysAgo(0) },
+        { id: 'run-yesterday', state: 'done', started: daysAgo(1) },
+      ],
+    })
+    const headers = () =>
+      wrapper.findAll('[data-testid="sidebar-runs-section"]').map((header) => header.text())
+    expect(headers()).toEqual(['Today', 'Yesterday'])
+
+    await wrapper.get('[data-testid="sidebar-runs-sort"]').trigger('click')
+    expect(headers()).toEqual(['Yesterday', 'Today'])
+  })
+
+  it('renders an initial page of 50 runs and appends a page on Load more', async () => {
+    const many: RunInfo[] = Array.from({ length: 120 }, (_, index) => ({
       id: `run-${String(index).padStart(4, '0')}`,
       state: 'done',
     }))
     const wrapper = mountSidebar({ panel: 'runs', runs: many })
     const rows = () => wrapper.findAll('[data-testid="sidebar-runs-list"] button')
-    expect(rows().length).toBeLessThan(many.length)
+    expect(rows()).toHaveLength(50)
+    expect(wrapper.get('[data-testid="sidebar-runs-load-more"]').text()).toContain('70 remaining')
 
-    const list = wrapper.get('[data-testid="sidebar-runs-list"]')
-    ;(list.element as HTMLElement).scrollTop = (many.length - 1) * 24
-    await list.trigger('scroll')
+    await wrapper.get('[data-testid="sidebar-runs-load-more"]').trigger('click')
+    expect(rows()).toHaveLength(100)
+    expect(wrapper.get('[data-testid="sidebar-runs-load-more"]').text()).toContain('20 remaining')
 
-    // Newest sorts descending, so run-0000 is the final row.
-    expect(rows().length).toBeLessThan(many.length)
-    expect(rows().at(-1)?.text()).toContain('run-0000')
+    await wrapper.get('[data-testid="sidebar-runs-load-more"]').trigger('click')
+    expect(rows()).toHaveLength(120)
+    expect(wrapper.find('[data-testid="sidebar-runs-load-more"]').exists()).toBe(false)
+  })
+
+  it('keeps date sections correct across page boundaries', async () => {
+    const today = new Date()
+    today.setHours(12, 0, 0, 0)
+    const yesterday = new Date(today)
+    yesterday.setDate(yesterday.getDate() - 1)
+    const runs: RunInfo[] = [
+      ...Array.from({ length: 50 }, (_, index) => ({
+        id: `today-${index}`,
+        state: 'done',
+        started: new Date(today.getTime() - index * 1_000).toISOString(),
+      })),
+      ...Array.from({ length: 10 }, (_, index) => ({
+        id: `yesterday-${index}`,
+        state: 'done',
+        started: new Date(yesterday.getTime() - index * 1_000).toISOString(),
+      })),
+    ]
+    const wrapper = mountSidebar({ panel: 'runs', runs })
+    const headers = () =>
+      wrapper.findAll('[data-testid="sidebar-runs-section"]').map((header) => header.text())
+    expect(headers()).toEqual(['Today'])
+
+    await wrapper.get('[data-testid="sidebar-runs-load-more"]').trigger('click')
+    expect(headers()).toEqual(['Today', 'Yesterday'])
   })
 
   it('renders the family chip only while the active run carries a family', () => {
