@@ -16,7 +16,7 @@ Implement T404 as one generated registry surface shared by the full screen and t
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 3h
-Estimated: -
+Estimated: 45m
 
 ## Steps
 
