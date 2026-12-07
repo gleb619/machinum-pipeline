@@ -268,9 +268,12 @@ describe('MT_TRANSLATE_TERMS switch', () => {
     // Snapshot of the bundled prompt with the literal paragraph, before {{termsBlock}} split it
     // out. The 1752-char / 55e12372 snapshot from the brief predates {{entityBlock}} /
     // {{vocabBlock}} and {{priorTermsBlock}}: those empty slots add newlines (recorded 2026-11-15).
-    expect(rendered).toHaveLength(1758)
+    // The 1758-char / 743d2666 snapshot predates the glossary move (T563): the empty
+    // {{glossaryBlock}} slot now sits after the paragraph, so the render lost two newlines
+    // (recorded 2026-12-07).
+    expect(rendered).toHaveLength(1756)
     expect(createHash('sha256').update(rendered).digest('hex')).toBe(
-      '743d266698de22e8a485e34f2f211c645334ffef25461fa8318b842e3cadd2db',
+      '252407b3fc5c7ac0c3c8b97dd007eeda7f9efe93861696f85729cc6b73f13c1c',
     )
   })
 
@@ -367,9 +370,9 @@ describe('MT_TRANSLATE_TERMS is the default when terms is absent', () => {
       },
       'translate.system',
     ).trim()
-    expect(rendered).toHaveLength(1758)
+    expect(rendered).toHaveLength(1756)
     expect(createHash('sha256').update(rendered).digest('hex')).toBe(
-      '743d266698de22e8a485e34f2f211c645334ffef25461fa8318b842e3cadd2db',
+      '252407b3fc5c7ac0c3c8b97dd007eeda7f9efe93861696f85729cc6b73f13c1c',
     )
   })
 

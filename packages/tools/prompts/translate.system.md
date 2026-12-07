@@ -25,8 +25,6 @@ Rules:
 - Output only the translation: no notes, no quotes around it, no explanations, no <think> blocks.
 {{extraRules}}
 
-{{glossaryBlock}}
-
 {{entityBlock}}
 
 {{vocabBlock}}
@@ -36,3 +34,5 @@ Rules:
 {{termsBlock}}
 
 {{summaryBlock}}
+
+{{glossaryBlock}}

@@ -40,7 +40,7 @@ export async function loadChapterSummary(chaptersDir: string, n: number): Promis
 /** Prompt-context slots the chapter body translator can inject. */
 export type TranslateSlot = 'summary' | 'glossary' | 'ner' | 'vocab' | 'priorTerms'
 
-/** Every slot, in prompt order (the order the blocks appear in `translate.system`). */
+/** Every slot name, in declaration order. The prompt order is the block order in `translate.system`. */
 export const TRANSLATE_SLOTS: readonly TranslateSlot[] = [
   'summary',
   'glossary',

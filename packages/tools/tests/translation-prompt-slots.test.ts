@@ -52,25 +52,29 @@ const ENTITIES =
 const VOCAB = 'Recurring terms (translate the same way every time):\nArin (proper, ×3)'
 
 describe('translation prompt slots', () => {
-  it('places entity and vocab blocks between glossary and summary', () => {
+  it('places the chapter-constant slots before the per-call glossary block', () => {
+    const PRIOR = 'Terms already established in earlier chapters:\n- Arin → Арин'
     const p = buildTranslationPrompt({
       text: '<term id="arin">Arin</term> left.',
       glossary,
       entities: ENTITIES,
       vocabulary: VOCAB,
+      priorTerms: PRIOR,
       summary: 'A short summary.',
     })
     const s = p.systemPrompt
-    const glossaryAt = s.indexOf('Glossary (translate these terms')
     const entityAt = s.indexOf(ENTITIES)
     const vocabAt = s.indexOf(VOCAB)
+    const priorAt = s.indexOf(PRIOR)
     const termsAt = s.indexOf('<terms>[...]</terms>')
     const summaryAt = s.indexOf('A short summary.')
-    expect(glossaryAt).toBeGreaterThan(-1)
-    expect(entityAt).toBeGreaterThan(glossaryAt)
+    const glossaryAt = s.indexOf('Glossary (translate these terms')
+    expect(entityAt).toBeGreaterThan(-1)
     expect(vocabAt).toBeGreaterThan(entityAt)
-    expect(termsAt).toBeGreaterThan(vocabAt)
+    expect(priorAt).toBeGreaterThan(vocabAt)
+    expect(termsAt).toBeGreaterThan(priorAt)
     expect(summaryAt).toBeGreaterThan(termsAt)
+    expect(glossaryAt).toBeGreaterThan(summaryAt)
   })
 
   it('renders empty blocks when the slot text is absent or blank', () => {
@@ -97,26 +101,32 @@ describe('translation prompt slots', () => {
     expect(p.systemPrompt).not.toContain('Terms already established in earlier chapters')
   })
 
-  it('mirrors both blocks in the hand-built fallback prompt', () => {
+  it('mirrors the slot order in the hand-built fallback prompt', () => {
     const original = getDefaultPrompt('translate.system')
     registerPrompt({ name: 'translate.system', template: '' })
     try {
+      const PRIOR = 'Terms already established in earlier chapters:\n- Arin → Арин'
       const p = buildTranslationPrompt({
         text: '<term id="arin">Arin</term> left.',
         glossary,
         entities: ENTITIES,
         vocabulary: VOCAB,
+        priorTerms: PRIOR,
         summary: 'A short summary.',
       })
       const s = p.systemPrompt
       const entityAt = s.indexOf(ENTITIES)
       const vocabAt = s.indexOf(VOCAB)
+      const priorAt = s.indexOf(PRIOR)
       const termsAt = s.indexOf('After the translated lines, append exactly one <terms>')
       const summaryAt = s.indexOf('Chapter summary (context only')
+      const glossaryAt = s.indexOf('Glossary (translate these terms')
       expect(entityAt).toBeGreaterThan(-1)
       expect(vocabAt).toBeGreaterThan(entityAt)
-      expect(termsAt).toBeGreaterThan(vocabAt)
+      expect(priorAt).toBeGreaterThan(vocabAt)
+      expect(termsAt).toBeGreaterThan(priorAt)
       expect(summaryAt).toBeGreaterThan(termsAt)
+      expect(glossaryAt).toBeGreaterThan(summaryAt)
     } finally {
       if (original) registerPrompt(original)
     }
