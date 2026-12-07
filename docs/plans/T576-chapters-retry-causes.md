@@ -26,6 +26,7 @@ fix or a prompt line remove it?
 ## Time
 
 Planned: 30m
+Estimated: 7m52s
 
 ## Steps
 
