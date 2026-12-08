@@ -19,7 +19,7 @@ persisted cursor is 3. `resume(3)` yields no items; source items 2 and 3 are ski
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 2h
-Estimated: -
+Estimated: 30m
 
 ## Steps
 
