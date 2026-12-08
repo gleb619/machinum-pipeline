@@ -18,7 +18,7 @@ and make the list and pagination keyboard-usable.
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 2h
-Estimated: -
+Estimated: 30m
 
 ## Steps
 
