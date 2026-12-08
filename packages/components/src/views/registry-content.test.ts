@@ -38,11 +38,11 @@ describe('REGISTRY_STUBS', () => {
     }
   })
 
-  it('marks only the implemented registry screens as live (T376, T378, T379, T380, T381)', () => {
+  it('marks only the implemented registry screens as live (T376, T378, T379, T380, T381, T404)', () => {
     const live = Object.entries(REGISTRY_STUBS)
       .filter(([, stub]) => stub.live === true)
       .map(([name]) => name)
-    expect(live).toEqual(['tools', 'filters', 'vault', 'skill', 'mcp'])
+    expect(live).toEqual(['tools', 'filters', 'annotations', 'vault', 'skill', 'mcp'])
   })
 })
 

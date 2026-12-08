@@ -116,10 +116,7 @@ function buildManifestRows(rows: readonly AnnotationRow[]): ManifestRow[] {
   }))
 }
 
-async function writeManifest(
-  path: string,
-  records: readonly AnnotationRecord[],
-): Promise<void> {
+async function writeManifest(path: string, records: readonly AnnotationRecord[]): Promise<void> {
   const rows = buildManifestRows(buildRows(records))
   const document = {
     schemaVersion: 1,

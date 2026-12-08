@@ -39,12 +39,13 @@ export const REGISTRY_STUBS: Record<RegistryName, RegistryStub> = {
   },
   annotations: {
     taskId: 'T404',
+    live: true,
     summary:
-      'Cross-object annotation registry: searchable tools, waypoints, use cases and filters.',
+      'Generated annotation registry: searchable tools, waypoints, use cases, categories and filters.',
     bullets: [
-      'One search field across every annotated object.',
-      'Tag chips narrow the registry by object kind.',
-      'Annotation details open from the shared stub card.',
+      'One search field over id, name, category and reference.',
+      'Kind chips narrow the registry and carry live counts.',
+      'Rows come from GET /api/annotations, never from a combined catalogue.',
     ],
   },
   vault: {

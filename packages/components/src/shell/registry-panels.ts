@@ -41,12 +41,12 @@ export const SIDEBAR_REGISTRY_COPY: Record<SidebarRegistryKind, SidebarRegistryC
     emptyHint: '@mt/filters is not loaded, or no declared pipeline uses a filter.',
   },
   annotations: {
-    summary: 'Combined registry: annotated tools, waypoints and filters from the live endpoints.',
+    summary: 'Generated registry: annotated tools, waypoints, use cases, categories and filters.',
     searchLabel: 'Search annotations',
     searchPlaceholder: 'Search annotations…',
-    loadingText: 'Loading annotations...',
+    loadingText: TEXT.loadingAnnotations,
     emptyText: 'No annotations found.',
-    emptyHint: '',
+    emptyHint: 'Run `pnpm annotations:manifest` and rebuild the served process.',
   },
   vault: {
     summary: 'Read-only secret inventory: backends, key names and presence.',

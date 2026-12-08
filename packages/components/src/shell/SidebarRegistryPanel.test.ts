@@ -1,11 +1,14 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  type AnnotationRegistry,
+  type AnnotationRegistryRow,
   type FilterRegistry,
   type FilterRegistryEntry,
   type ToolRegistry,
   type ToolRegistryEntry,
   type WaypointInfo,
+  listAnnotations,
   listFilters,
   listTools,
   listWaypoints,
@@ -14,16 +17,22 @@ import { TEXT } from '../lib/contract'
 import { type SecretBackendInfo, type SecretsInventory, fetchSecrets } from '../lib/secrets-api'
 import SidebarRegistryPanel from './SidebarRegistryPanel.vue'
 
-vi.mock('../lib/api', () => ({
-  listTools: vi.fn(),
-  listWaypoints: vi.fn(),
-  listFilters: vi.fn(),
-}))
+vi.mock('../lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/api')>()
+  return {
+    ...actual,
+    listTools: vi.fn(),
+    listWaypoints: vi.fn(),
+    listFilters: vi.fn(),
+    listAnnotations: vi.fn(),
+  }
+})
 vi.mock('../lib/secrets-api', () => ({ fetchSecrets: vi.fn() }))
 
 const listToolsMock = vi.mocked(listTools)
 const listWaypointsMock = vi.mocked(listWaypoints)
 const listFiltersMock = vi.mocked(listFilters)
+const listAnnotationsMock = vi.mocked(listAnnotations)
 const fetchSecretsMock = vi.mocked(fetchSecrets)
 
 function tool(overrides: Partial<ToolRegistryEntry> = {}): ToolRegistryEntry {
@@ -89,6 +98,50 @@ function backend(overrides: Partial<SecretBackendInfo> = {}): SecretBackendInfo 
   }
 }
 
+function annotation(overrides: Partial<AnnotationRegistryRow> = {}): AnnotationRegistryRow {
+  return {
+    id: 'tool:TL001:chapter-validator',
+    kind: 'tool',
+    annotationId: 'TL001',
+    categories: ['validator'],
+    name: 'chapter-validator',
+    description: 'Validates a chapter.',
+    refs: ['docs/steering/tools.md'],
+    target: 'chapter-validator',
+    ...overrides,
+  }
+}
+
+const ANNOTATIONS: AnnotationRegistry = {
+  schemaVersion: 1,
+  available: true,
+  generatedAt: '2026-12-07T14:15:53.025Z',
+  rows: [
+    annotation(),
+    annotation({
+      id: 'useCase:UC006:ResumeFlow',
+      kind: 'useCase',
+      annotationId: 'UC006',
+      categories: [],
+      name: 'Resume a run',
+      description: null,
+      refs: [],
+      target: 'ResumeFlow',
+    }),
+    annotation({
+      id: 'filter:FT001:longEnough',
+      kind: 'filter',
+      annotationId: 'FT001',
+      categories: ['text'],
+      name: 'long-enough',
+      description: 'Keeps strings long enough.',
+      refs: [],
+      target: 'longEnough',
+    }),
+  ],
+  warnings: [],
+}
+
 const TOOLS: ToolRegistry = {
   schemaVersion: 1,
   tools: [tool(), tool({ name: 'word-counter', categories: ['text'], usedBy: [] })],
@@ -125,6 +178,7 @@ beforeEach(() => {
   listToolsMock.mockResolvedValue(TOOLS)
   listWaypointsMock.mockResolvedValue(WAYPOINTS)
   listFiltersMock.mockResolvedValue(FILTERS)
+  listAnnotationsMock.mockResolvedValue(ANNOTATIONS)
   fetchSecretsMock.mockResolvedValue(SECRETS)
 })
 
@@ -197,21 +251,71 @@ describe('SidebarRegistryPanel', () => {
     filters.unmount()
   })
 
-  it('combines tools, waypoints and filters for the annotations panel', async () => {
+  it('reads the generated annotation registry and shows kind counts', async () => {
     const wrapper = mountPanel('annotations')
     await flushPromises()
-    expect(listToolsMock).toHaveBeenCalledTimes(1)
-    expect(listWaypointsMock).toHaveBeenCalledTimes(1)
-    expect(listFiltersMock).toHaveBeenCalledTimes(1)
+    expect(listAnnotationsMock).toHaveBeenCalledTimes(1)
+    expect(listToolsMock).not.toHaveBeenCalled()
+    expect(listWaypointsMock).not.toHaveBeenCalled()
+    expect(listFiltersMock).not.toHaveBeenCalled()
 
+    expect(wrapper.get('[data-testid="sidebar-annotations-panel-counts"]').text()).toBe(
+      'Tools 1 · Use cases 1 · Filters 1',
+    )
     const list = wrapper.get('[data-testid="sidebar-annotations-panel-list"]').text()
     expect(list).toContain('chapter-validator')
-    expect(list).toContain('jsonl:')
-    expect(list).toContain('filter://long-enough')
+    expect(list).toContain('Resume a run')
+    expect(list).toContain('long-enough')
+    expect(list).toContain('TL001')
+    expect(list).toContain('UC006')
+    wrapper.unmount()
+  })
 
-    await wrapper.get('[data-testid="sidebar-annotations-panel-search"]').setValue('jsonl')
-    expect(wrapper.get('[data-testid="sidebar-annotations-panel-list"]').text()).not.toContain(
-      'filter://long-enough',
+  it('searches annotation rows by id and shows only the matches', async () => {
+    const wrapper = mountPanel('annotations')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="sidebar-annotations-panel-search"]').setValue('UC006')
+    const list = wrapper.get('[data-testid="sidebar-annotations-panel-list"]').text()
+    expect(list).toContain('Resume a run')
+    expect(list).not.toContain('chapter-validator')
+    expect(list).not.toContain('long-enough')
+    wrapper.unmount()
+  })
+
+  it('caps the annotation list to a short preview', async () => {
+    listAnnotationsMock.mockResolvedValue({
+      ...ANNOTATIONS,
+      rows: Array.from({ length: 10 }, (_, index) =>
+        annotation({
+          id: `tool:TL${String(index + 1).padStart(3, '0')}:tool-${index}`,
+          annotationId: `TL${String(index + 1).padStart(3, '0')}`,
+          name: `tool-${index}`,
+          target: `tool-${index}`,
+        }),
+      ),
+    })
+    const wrapper = mountPanel('annotations')
+    await flushPromises()
+    expect(wrapper.findAll('[data-testid^="sidebar-annotations-panel-row-"]')).toHaveLength(8)
+    expect(wrapper.get('[data-testid="sidebar-annotations-panel-preview"]').text()).toBe(
+      'Showing first 8 of 10',
+    )
+    wrapper.unmount()
+  })
+
+  it('names a missing annotation manifest instead of rendering an empty list', async () => {
+    listAnnotationsMock.mockResolvedValue({
+      ...ANNOTATIONS,
+      available: false,
+      generatedAt: null,
+      rows: [],
+      warnings: ['Annotation manifest missing. Run `pnpm annotations:manifest`.'],
+    })
+    const wrapper = mountPanel('annotations')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="sidebar-annotations-panel-error"]').text()).toContain(
+      'pnpm annotations:manifest',
     )
     wrapper.unmount()
   })

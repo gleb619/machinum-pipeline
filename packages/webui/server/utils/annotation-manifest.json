@@ -1,15 +1,13 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-07T14:15:53.025Z",
+  "generatedAt": "2026-12-08T03:29:11.766Z",
   "source": "scripts/annotations.ts",
   "rows": [
     {
       "id": "category:analyzer:analyze-outputs",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "analyzer"
-      ],
+      "categories": ["analyzer"],
       "name": "analyze-outputs",
       "description": null,
       "refs": [],
@@ -19,9 +17,7 @@
       "id": "category:analyzer:write-quality",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "analyzer"
-      ],
+      "categories": ["analyzer"],
       "name": "write-quality",
       "description": null,
       "refs": [],
@@ -31,9 +27,7 @@
       "id": "category:buffer:createEphemeralSource",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "buffer"
-      ],
+      "categories": ["buffer"],
       "name": "createEphemeralSource",
       "description": null,
       "refs": [],
@@ -43,9 +37,7 @@
       "id": "category:buffer:createEphemeralTarget",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "buffer"
-      ],
+      "categories": ["buffer"],
       "name": "createEphemeralTarget",
       "description": null,
       "refs": [],
@@ -55,9 +47,7 @@
       "id": "category:buffer:createNamedEphemeralSource",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "buffer"
-      ],
+      "categories": ["buffer"],
       "name": "createNamedEphemeralSource",
       "description": null,
       "refs": [],
@@ -67,9 +57,7 @@
       "id": "category:buffer:createNamedEphemeralTarget",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "buffer"
-      ],
+      "categories": ["buffer"],
       "name": "createNamedEphemeralTarget",
       "description": null,
       "refs": [],
@@ -79,9 +67,7 @@
       "id": "category:buffer:createEntityBufferSource",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "buffer"
-      ],
+      "categories": ["buffer"],
       "name": "createEntityBufferSource",
       "description": null,
       "refs": [],
@@ -91,9 +77,7 @@
       "id": "category:buffer:createEntityBufferTarget",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "buffer"
-      ],
+      "categories": ["buffer"],
       "name": "createEntityBufferTarget",
       "description": null,
       "refs": [],
@@ -103,9 +87,7 @@
       "id": "category:buffer:createBatchScopeSource",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "buffer"
-      ],
+      "categories": ["buffer"],
       "name": "createBatchScopeSource",
       "description": null,
       "refs": [],
@@ -115,9 +97,7 @@
       "id": "category:buffer:createBatchReturnTarget",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "buffer"
-      ],
+      "categories": ["buffer"],
       "name": "createBatchReturnTarget",
       "description": null,
       "refs": [],
@@ -127,9 +107,7 @@
       "id": "category:events:createEventsSource",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "events"
-      ],
+      "categories": ["events"],
       "name": "createEventsSource",
       "description": null,
       "refs": [],
@@ -139,9 +117,7 @@
       "id": "category:events:createEventsTarget",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "events"
-      ],
+      "categories": ["events"],
       "name": "createEventsTarget",
       "description": null,
       "refs": [],
@@ -151,9 +127,7 @@
       "id": "category:events:createEmitTarget",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "events"
-      ],
+      "categories": ["events"],
       "name": "createEmitTarget",
       "description": null,
       "refs": [],
@@ -163,9 +137,7 @@
       "id": "category:extractor:term-tagger",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "extractor"
-      ],
+      "categories": ["extractor"],
       "name": "term-tagger",
       "description": null,
       "refs": [],
@@ -175,9 +147,7 @@
       "id": "category:extractor:chapter-indexer",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "extractor"
-      ],
+      "categories": ["extractor"],
       "name": "chapter-indexer",
       "description": null,
       "refs": [],
@@ -187,9 +157,7 @@
       "id": "category:extractor:parallel-pairs",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "extractor"
-      ],
+      "categories": ["extractor"],
       "name": "parallel-pairs",
       "description": null,
       "refs": [],
@@ -199,9 +167,7 @@
       "id": "category:extractor:write-entities",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "extractor"
-      ],
+      "categories": ["extractor"],
       "name": "write-entities",
       "description": null,
       "refs": [],
@@ -211,10 +177,7 @@
       "id": "category:extractor|analyzer:heuristic-summary",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "extractor",
-        "analyzer"
-      ],
+      "categories": ["extractor", "analyzer"],
       "name": "heuristic-summary",
       "description": null,
       "refs": [],
@@ -224,10 +187,7 @@
       "id": "category:extractor|analyzer:markdown-outline",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "extractor",
-        "analyzer"
-      ],
+      "categories": ["extractor", "analyzer"],
       "name": "markdown-outline",
       "description": null,
       "refs": [],
@@ -237,10 +197,7 @@
       "id": "category:extractor|llm:summary",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "extractor",
-        "llm"
-      ],
+      "categories": ["extractor", "llm"],
       "name": "summary",
       "description": null,
       "refs": [],
@@ -250,10 +207,7 @@
       "id": "category:extractor|llm:summary-notes",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "extractor",
-        "llm"
-      ],
+      "categories": ["extractor", "llm"],
       "name": "summary-notes",
       "description": null,
       "refs": [],
@@ -263,10 +217,7 @@
       "id": "category:extractor|llm:entities",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "extractor",
-        "llm"
-      ],
+      "categories": ["extractor", "llm"],
       "name": "entities",
       "description": null,
       "refs": [],
@@ -276,10 +227,7 @@
       "id": "category:extractor|llm:schema",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "extractor",
-        "llm"
-      ],
+      "categories": ["extractor", "llm"],
       "name": "schema",
       "description": null,
       "refs": [],
@@ -289,10 +237,7 @@
       "id": "category:extractor|llm:metadata",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "extractor",
-        "llm"
-      ],
+      "categories": ["extractor", "llm"],
       "name": "metadata",
       "description": null,
       "refs": [],
@@ -302,10 +247,7 @@
       "id": "category:extractor|llm:vocabulary",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "extractor",
-        "llm"
-      ],
+      "categories": ["extractor", "llm"],
       "name": "vocabulary",
       "description": null,
       "refs": [],
@@ -315,10 +257,7 @@
       "id": "category:extractor|llm:glossary-extractor",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "extractor",
-        "llm"
-      ],
+      "categories": ["extractor", "llm"],
       "name": "glossary-extractor",
       "description": null,
       "refs": [],
@@ -328,10 +267,7 @@
       "id": "category:extractor|llm:named-entity-recognizer",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "extractor",
-        "llm"
-      ],
+      "categories": ["extractor", "llm"],
       "name": "named-entity-recognizer",
       "description": null,
       "refs": [],
@@ -341,10 +277,7 @@
       "id": "category:extractor|validator:ru-grammar",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "extractor",
-        "validator"
-      ],
+      "categories": ["extractor", "validator"],
       "name": "ru-grammar",
       "description": null,
       "refs": [],
@@ -354,9 +287,7 @@
       "id": "category:formatter:md-formatter",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "formatter"
-      ],
+      "categories": ["formatter"],
       "name": "md-formatter",
       "description": null,
       "refs": [],
@@ -366,9 +297,7 @@
       "id": "category:formatter:line-text-to-markdown",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "formatter"
-      ],
+      "categories": ["formatter"],
       "name": "line-text-to-markdown",
       "description": null,
       "refs": [],
@@ -378,9 +307,7 @@
       "id": "category:formatter:to-markdown",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "formatter"
-      ],
+      "categories": ["formatter"],
       "name": "to-markdown",
       "description": null,
       "refs": [],
@@ -390,10 +317,7 @@
       "id": "category:formatter|normalizer:markdown-formatter",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "formatter",
-        "normalizer"
-      ],
+      "categories": ["formatter", "normalizer"],
       "name": "markdown-formatter",
       "description": null,
       "refs": [],
@@ -403,9 +327,7 @@
       "id": "category:generator:createRangeSource",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "generator"
-      ],
+      "categories": ["generator"],
       "name": "createRangeSource",
       "description": null,
       "refs": [],
@@ -415,9 +337,7 @@
       "id": "category:git:git-stage",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "git"
-      ],
+      "categories": ["git"],
       "name": "git-stage",
       "description": null,
       "refs": [],
@@ -427,9 +347,7 @@
       "id": "category:git:git-reset",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "git"
-      ],
+      "categories": ["git"],
       "name": "git-reset",
       "description": null,
       "refs": [],
@@ -439,9 +357,7 @@
       "id": "category:git:git-commit",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "git"
-      ],
+      "categories": ["git"],
       "name": "git-commit",
       "description": null,
       "refs": [],
@@ -451,9 +367,7 @@
       "id": "category:git:git-message-creator",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "git"
-      ],
+      "categories": ["git"],
       "name": "git-message-creator",
       "description": null,
       "refs": [],
@@ -463,9 +377,7 @@
       "id": "category:llm:context-window",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "llm"
-      ],
+      "categories": ["llm"],
       "name": "context-window",
       "description": null,
       "refs": [],
@@ -475,9 +387,7 @@
       "id": "category:llm:chat-completion",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "llm"
-      ],
+      "categories": ["llm"],
       "name": "chat-completion",
       "description": null,
       "refs": [],
@@ -487,9 +397,7 @@
       "id": "category:llm:run-prompt",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "llm"
-      ],
+      "categories": ["llm"],
       "name": "run-prompt",
       "description": null,
       "refs": [],
@@ -499,9 +407,7 @@
       "id": "category:llm:openrouter-free",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "llm"
-      ],
+      "categories": ["llm"],
       "name": "openrouter-free",
       "description": null,
       "refs": [],
@@ -511,9 +417,7 @@
       "id": "category:llm:openrouter-pool",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "llm"
-      ],
+      "categories": ["llm"],
       "name": "openrouter-pool",
       "description": null,
       "refs": [],
@@ -523,9 +427,7 @@
       "id": "category:llm:ollama",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "llm"
-      ],
+      "categories": ["llm"],
       "name": "ollama",
       "description": null,
       "refs": [],
@@ -535,9 +437,7 @@
       "id": "category:llm:context-shrink",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "llm"
-      ],
+      "categories": ["llm"],
       "name": "context-shrink",
       "description": null,
       "refs": [],
@@ -547,10 +447,7 @@
       "id": "category:llm|pipeline:llm-gate",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "llm",
-        "pipeline"
-      ],
+      "categories": ["llm", "pipeline"],
       "name": "llm-gate",
       "description": null,
       "refs": [],
@@ -560,9 +457,7 @@
       "id": "category:normalizer:text-normalizer",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "normalizer"
-      ],
+      "categories": ["normalizer"],
       "name": "text-normalizer",
       "description": null,
       "refs": [],
@@ -572,9 +467,7 @@
       "id": "category:normalizer:chunk-clean",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "normalizer"
-      ],
+      "categories": ["normalizer"],
       "name": "chunk-clean",
       "description": null,
       "refs": [],
@@ -584,9 +477,7 @@
       "id": "category:normalizer:chapter-record-mapper",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "normalizer"
-      ],
+      "categories": ["normalizer"],
       "name": "chapter-record-mapper",
       "description": null,
       "refs": [],
@@ -596,9 +487,7 @@
       "id": "category:normalizer:unwrap-markdown-text",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "normalizer"
-      ],
+      "categories": ["normalizer"],
       "name": "unwrap-markdown-text",
       "description": null,
       "refs": [],
@@ -608,10 +497,7 @@
       "id": "category:normalizer|formatter:markdown-strip-frontmatter",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "normalizer",
-        "formatter"
-      ],
+      "categories": ["normalizer", "formatter"],
       "name": "markdown-strip-frontmatter",
       "description": null,
       "refs": [],
@@ -621,9 +507,7 @@
       "id": "category:pipeline:wait-for-file",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "pipeline"
-      ],
+      "categories": ["pipeline"],
       "name": "wait-for-file",
       "description": null,
       "refs": [],
@@ -633,9 +517,7 @@
       "id": "category:pipeline:languagetool-install",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "pipeline"
-      ],
+      "categories": ["pipeline"],
       "name": "languagetool-install",
       "description": null,
       "refs": [],
@@ -645,9 +527,7 @@
       "id": "category:pipeline:chapters-to-title-inputs",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "pipeline"
-      ],
+      "categories": ["pipeline"],
       "name": "chapters-to-title-inputs",
       "description": null,
       "refs": [],
@@ -657,9 +537,7 @@
       "id": "category:pipeline:sort-chapters",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "pipeline"
-      ],
+      "categories": ["pipeline"],
       "name": "sort-chapters",
       "description": null,
       "refs": [],
@@ -669,9 +547,7 @@
       "id": "category:search:build-search-index",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "search"
-      ],
+      "categories": ["search"],
       "name": "build-search-index",
       "description": null,
       "refs": [],
@@ -681,10 +557,7 @@
       "id": "category:search|extractor:extract-search-doc",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "search",
-        "extractor"
-      ],
+      "categories": ["search", "extractor"],
       "name": "extract-search-doc",
       "description": null,
       "refs": [],
@@ -694,9 +567,7 @@
       "id": "category:serializer:schema-doc-build",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "schema-doc-build",
       "description": null,
       "refs": [],
@@ -706,9 +577,7 @@
       "id": "category:serializer:schema-doc-emit",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "schema-doc-emit",
       "description": null,
       "refs": [],
@@ -718,9 +587,7 @@
       "id": "category:serializer:schema-doc-writer",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "schema-doc-writer",
       "description": null,
       "refs": [],
@@ -730,9 +597,7 @@
       "id": "category:serializer:chapter-doc-build",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "chapter-doc-build",
       "description": null,
       "refs": [],
@@ -742,9 +607,7 @@
       "id": "category:serializer:chapter-doc-emit",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "chapter-doc-emit",
       "description": null,
       "refs": [],
@@ -754,9 +617,7 @@
       "id": "category:serializer:chapter-doc",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "chapter-doc",
       "description": null,
       "refs": [],
@@ -766,9 +627,7 @@
       "id": "category:serializer:write-split-outputs",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "write-split-outputs",
       "description": null,
       "refs": [],
@@ -778,9 +637,7 @@
       "id": "category:serializer:book-compiler-build",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "book-compiler-build",
       "description": null,
       "refs": [],
@@ -790,9 +647,7 @@
       "id": "category:serializer:book-compiler-emit",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "book-compiler-emit",
       "description": null,
       "refs": [],
@@ -802,9 +657,7 @@
       "id": "category:serializer:book-compiler",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "book-compiler",
       "description": null,
       "refs": [],
@@ -814,9 +667,7 @@
       "id": "category:serializer:sft-triples",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "sft-triples",
       "description": null,
       "refs": [],
@@ -826,9 +677,7 @@
       "id": "category:serializer:dataset-card",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "dataset-card",
       "description": null,
       "refs": [],
@@ -838,9 +687,7 @@
       "id": "category:serializer:write-summaries",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "write-summaries",
       "description": null,
       "refs": [],
@@ -850,9 +697,7 @@
       "id": "category:serializer:summary-writer",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "summary-writer",
       "description": null,
       "refs": [],
@@ -862,9 +707,7 @@
       "id": "category:serializer:write-glossary",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "write-glossary",
       "description": null,
       "refs": [],
@@ -874,9 +717,7 @@
       "id": "category:serializer:write-titles",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "write-titles",
       "description": null,
       "refs": [],
@@ -886,9 +727,7 @@
       "id": "category:serializer:apply-preprocess-row",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "apply-preprocess-row",
       "description": null,
       "refs": [],
@@ -898,9 +737,7 @@
       "id": "category:serializer:write-chapter-quality-frontmatter",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "write-chapter-quality-frontmatter",
       "description": null,
       "refs": [],
@@ -910,9 +747,7 @@
       "id": "category:serializer:write-chapter-quality-signals",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "serializer"
-      ],
+      "categories": ["serializer"],
       "name": "write-chapter-quality-signals",
       "description": null,
       "refs": [],
@@ -922,9 +757,7 @@
       "id": "category:sink:createVoidTarget",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "sink"
-      ],
+      "categories": ["sink"],
       "name": "createVoidTarget",
       "description": null,
       "refs": [],
@@ -934,9 +767,7 @@
       "id": "category:sink:createConsoleTarget",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "sink"
-      ],
+      "categories": ["sink"],
       "name": "createConsoleTarget",
       "description": null,
       "refs": [],
@@ -946,9 +777,7 @@
       "id": "category:splitter:chunk-split",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "splitter"
-      ],
+      "categories": ["splitter"],
       "name": "chunk-split",
       "description": null,
       "refs": [],
@@ -958,9 +787,7 @@
       "id": "category:splitter:token-splitter",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "splitter"
-      ],
+      "categories": ["splitter"],
       "name": "token-splitter",
       "description": null,
       "refs": [],
@@ -970,9 +797,7 @@
       "id": "category:splitter:series-split",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "splitter"
-      ],
+      "categories": ["splitter"],
       "name": "series-split",
       "description": null,
       "refs": [],
@@ -982,9 +807,7 @@
       "id": "category:splitter:dataset-split",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "splitter"
-      ],
+      "categories": ["splitter"],
       "name": "dataset-split",
       "description": null,
       "refs": [],
@@ -994,9 +817,7 @@
       "id": "category:statistics:token-counter",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "statistics"
-      ],
+      "categories": ["statistics"],
       "name": "token-counter",
       "description": null,
       "refs": [],
@@ -1006,9 +827,7 @@
       "id": "category:statistics:token-counter-batch",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "statistics"
-      ],
+      "categories": ["statistics"],
       "name": "token-counter-batch",
       "description": null,
       "refs": [],
@@ -1018,9 +837,7 @@
       "id": "category:statistics:token-counter-batch-cached",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "statistics"
-      ],
+      "categories": ["statistics"],
       "name": "token-counter-batch-cached",
       "description": null,
       "refs": [],
@@ -1030,9 +847,7 @@
       "id": "category:statistics:word-counter",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "statistics"
-      ],
+      "categories": ["statistics"],
       "name": "word-counter",
       "description": null,
       "refs": [],
@@ -1042,9 +857,7 @@
       "id": "category:statistics:stat-freq",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "statistics"
-      ],
+      "categories": ["statistics"],
       "name": "stat-freq",
       "description": null,
       "refs": [],
@@ -1054,9 +867,7 @@
       "id": "category:statistics:collect-chapter-stats",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "statistics"
-      ],
+      "categories": ["statistics"],
       "name": "collect-chapter-stats",
       "description": null,
       "refs": [],
@@ -1066,9 +877,7 @@
       "id": "category:statistics:write-stats",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "statistics"
-      ],
+      "categories": ["statistics"],
       "name": "write-stats",
       "description": null,
       "refs": [],
@@ -1078,9 +887,7 @@
       "id": "category:statistics:write-vocabulary",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "statistics"
-      ],
+      "categories": ["statistics"],
       "name": "write-vocabulary",
       "description": null,
       "refs": [],
@@ -1090,10 +897,7 @@
       "id": "category:statistics|analyzer:markdown-stats",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "statistics",
-        "analyzer"
-      ],
+      "categories": ["statistics", "analyzer"],
       "name": "markdown-stats",
       "description": null,
       "refs": [],
@@ -1103,10 +907,7 @@
       "id": "category:statistics|extractor:stat-dict",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "statistics",
-        "extractor"
-      ],
+      "categories": ["statistics", "extractor"],
       "name": "stat-dict",
       "description": null,
       "refs": [],
@@ -1116,10 +917,7 @@
       "id": "category:statistics|translator:stat-translate-dict",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "statistics",
-        "translator"
-      ],
+      "categories": ["statistics", "translator"],
       "name": "stat-translate-dict",
       "description": null,
       "refs": [],
@@ -1129,10 +927,7 @@
       "id": "category:statistics|validator:stat-proofread",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "statistics",
-        "validator"
-      ],
+      "categories": ["statistics", "validator"],
       "name": "stat-proofread",
       "description": null,
       "refs": [],
@@ -1142,9 +937,7 @@
       "id": "category:storage:createJsonlSource",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "storage"
-      ],
+      "categories": ["storage"],
       "name": "createJsonlSource",
       "description": null,
       "refs": [],
@@ -1154,9 +947,7 @@
       "id": "category:storage:createJsonlTarget",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "storage"
-      ],
+      "categories": ["storage"],
       "name": "createJsonlTarget",
       "description": null,
       "refs": [],
@@ -1166,9 +957,7 @@
       "id": "category:storage:createMdSource",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "storage"
-      ],
+      "categories": ["storage"],
       "name": "createMdSource",
       "description": null,
       "refs": [],
@@ -1178,9 +967,7 @@
       "id": "category:storage:createMdTarget",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "storage"
-      ],
+      "categories": ["storage"],
       "name": "createMdTarget",
       "description": null,
       "refs": [],
@@ -1190,9 +977,7 @@
       "id": "category:storage:createSchemaDocSource",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "storage"
-      ],
+      "categories": ["storage"],
       "name": "createSchemaDocSource",
       "description": null,
       "refs": [],
@@ -1202,9 +987,7 @@
       "id": "category:storage:createSchemaDocTarget",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "storage"
-      ],
+      "categories": ["storage"],
       "name": "createSchemaDocTarget",
       "description": null,
       "refs": [],
@@ -1214,9 +997,7 @@
       "id": "category:storage:createChapterInputSource",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "storage"
-      ],
+      "categories": ["storage"],
       "name": "createChapterInputSource",
       "description": null,
       "refs": [],
@@ -1226,9 +1007,7 @@
       "id": "category:storage:createChapterOutputTarget",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "storage"
-      ],
+      "categories": ["storage"],
       "name": "createChapterOutputTarget",
       "description": null,
       "refs": [],
@@ -1238,9 +1017,7 @@
       "id": "category:storage:createReviewTarget",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "storage"
-      ],
+      "categories": ["storage"],
       "name": "createReviewTarget",
       "description": null,
       "refs": [],
@@ -1250,9 +1027,7 @@
       "id": "category:storage:createBookTarget",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "storage"
-      ],
+      "categories": ["storage"],
       "name": "createBookTarget",
       "description": null,
       "refs": [],
@@ -1262,9 +1037,7 @@
       "id": "category:stub:stub-schema-emit",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "stub"
-      ],
+      "categories": ["stub"],
       "name": "stub-schema-emit",
       "description": null,
       "refs": [],
@@ -1274,9 +1047,7 @@
       "id": "category:stub:stub-paragraph-translate-slot",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "stub"
-      ],
+      "categories": ["stub"],
       "name": "stub-paragraph-translate-slot",
       "description": null,
       "refs": [],
@@ -1286,9 +1057,7 @@
       "id": "category:stub:stub-title-translate-slot",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "stub"
-      ],
+      "categories": ["stub"],
       "name": "stub-title-translate-slot",
       "description": null,
       "refs": [],
@@ -1298,9 +1067,7 @@
       "id": "category:stub:stub-translator",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "stub"
-      ],
+      "categories": ["stub"],
       "name": "stub-translator",
       "description": null,
       "refs": [],
@@ -1310,9 +1077,7 @@
       "id": "category:translator:browser-translate",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "translator"
-      ],
+      "categories": ["translator"],
       "name": "browser-translate",
       "description": null,
       "refs": [],
@@ -1322,9 +1087,7 @@
       "id": "category:translator:title-translator",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "translator"
-      ],
+      "categories": ["translator"],
       "name": "title-translator",
       "description": null,
       "refs": [],
@@ -1334,9 +1097,7 @@
       "id": "category:translator:paragraph-translator",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "translator"
-      ],
+      "categories": ["translator"],
       "name": "paragraph-translator",
       "description": null,
       "refs": [],
@@ -1346,9 +1107,7 @@
       "id": "category:translator:titles-to-paste-inputs",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "translator"
-      ],
+      "categories": ["translator"],
       "name": "titles-to-paste-inputs",
       "description": null,
       "refs": [],
@@ -1358,10 +1117,7 @@
       "id": "category:translator|llm:translate-text",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "translator",
-        "llm"
-      ],
+      "categories": ["translator", "llm"],
       "name": "translate-text",
       "description": null,
       "refs": [],
@@ -1371,10 +1127,7 @@
       "id": "category:translator|llm:llm-translate",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "translator",
-        "llm"
-      ],
+      "categories": ["translator", "llm"],
       "name": "llm-translate",
       "description": null,
       "refs": [],
@@ -1384,9 +1137,7 @@
       "id": "category:transport:createHttpSource",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "transport"
-      ],
+      "categories": ["transport"],
       "name": "createHttpSource",
       "description": null,
       "refs": [],
@@ -1396,9 +1147,7 @@
       "id": "category:transport:createHttpTarget",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "transport"
-      ],
+      "categories": ["transport"],
       "name": "createHttpTarget",
       "description": null,
       "refs": [],
@@ -1408,9 +1157,7 @@
       "id": "category:validator:line-parity-linter",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "validator"
-      ],
+      "categories": ["validator"],
       "name": "line-parity-linter",
       "description": null,
       "refs": [],
@@ -1420,9 +1167,7 @@
       "id": "category:validator:book-compiler-validate",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "validator"
-      ],
+      "categories": ["validator"],
       "name": "book-compiler-validate",
       "description": null,
       "refs": [],
@@ -1432,9 +1177,7 @@
       "id": "category:validator:forbidden-char-detector",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "validator"
-      ],
+      "categories": ["validator"],
       "name": "forbidden-char-detector",
       "description": null,
       "refs": [],
@@ -1444,9 +1187,7 @@
       "id": "category:validator:chapter-validator",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "validator"
-      ],
+      "categories": ["validator"],
       "name": "chapter-validator",
       "description": null,
       "refs": [],
@@ -1456,9 +1197,7 @@
       "id": "category:validator:chapter-doc-linter",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "validator"
-      ],
+      "categories": ["validator"],
       "name": "chapter-doc-linter",
       "description": null,
       "refs": [],
@@ -1468,9 +1207,7 @@
       "id": "category:validator:languagetool-check",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "validator"
-      ],
+      "categories": ["validator"],
       "name": "languagetool-check",
       "description": null,
       "refs": [],
@@ -1480,9 +1217,7 @@
       "id": "category:validator:chapter-pairs-linter",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "validator"
-      ],
+      "categories": ["validator"],
       "name": "chapter-pairs-linter",
       "description": null,
       "refs": [],
@@ -1492,9 +1227,7 @@
       "id": "category:validator:collect-chapter-quality",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "validator"
-      ],
+      "categories": ["validator"],
       "name": "collect-chapter-quality",
       "description": null,
       "refs": [],
@@ -1504,10 +1237,7 @@
       "id": "category:validator|extractor:typo-finder",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "validator",
-        "extractor"
-      ],
+      "categories": ["validator", "extractor"],
       "name": "typo-finder",
       "description": null,
       "refs": [],
@@ -1517,10 +1247,7 @@
       "id": "category:validator|llm:proofread",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "validator",
-        "llm"
-      ],
+      "categories": ["validator", "llm"],
       "name": "proofread",
       "description": null,
       "refs": [],
@@ -1530,10 +1257,7 @@
       "id": "category:validator|llm:proofread-xml",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "validator",
-        "llm"
-      ],
+      "categories": ["validator", "llm"],
       "name": "proofread-xml",
       "description": null,
       "refs": [],
@@ -1543,10 +1267,7 @@
       "id": "category:validator|llm:proofread-properties",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "validator",
-        "llm"
-      ],
+      "categories": ["validator", "llm"],
       "name": "proofread-properties",
       "description": null,
       "refs": [],
@@ -1556,9 +1277,7 @@
       "id": "category:workspace:createGitSource",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "workspace"
-      ],
+      "categories": ["workspace"],
       "name": "createGitSource",
       "description": null,
       "refs": [],
@@ -1568,9 +1287,7 @@
       "id": "category:workspace:createGitTarget",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "workspace"
-      ],
+      "categories": ["workspace"],
       "name": "createGitTarget",
       "description": null,
       "refs": [],
@@ -1580,9 +1297,7 @@
       "id": "category:workspace:createGitWorktreeSource",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "workspace"
-      ],
+      "categories": ["workspace"],
       "name": "createGitWorktreeSource",
       "description": null,
       "refs": [],
@@ -1592,9 +1307,7 @@
       "id": "category:workspace:createGitWorktreeTarget",
       "kind": "category",
       "annotationId": "",
-      "categories": [
-        "workspace"
-      ],
+      "categories": ["workspace"],
       "name": "createGitWorktreeTarget",
       "description": null,
       "refs": [],
@@ -1607,9 +1320,7 @@
       "categories": [],
       "name": "odd",
       "description": "Keeps odd integers; drops non-integer and non-numeric items",
-      "refs": [
-        "filter://odd"
-      ],
+      "refs": ["filter://odd"],
       "target": "odd"
     },
     {
@@ -1619,9 +1330,7 @@
       "categories": [],
       "name": "even",
       "description": "Keeps even integers; drops non-integer and non-numeric items",
-      "refs": [
-        "filter://even"
-      ],
+      "refs": ["filter://even"],
       "target": "even"
     },
     {
@@ -1631,9 +1340,7 @@
       "categories": [],
       "name": "gt",
       "description": "Keeps numbers greater than <n>; drops non-numeric items",
-      "refs": [
-        "filter://gt"
-      ],
+      "refs": ["filter://gt"],
       "target": "gt"
     },
     {
@@ -1643,9 +1350,7 @@
       "categories": [],
       "name": "lt",
       "description": "Keeps numbers less than <n>; drops non-numeric items",
-      "refs": [
-        "filter://lt"
-      ],
+      "refs": ["filter://lt"],
       "target": "lt"
     },
     {
@@ -1655,9 +1360,7 @@
       "categories": [],
       "name": "between",
       "description": "Keeps numbers inside <a>..<b> (inclusive); drops non-numeric items",
-      "refs": [
-        "filter://between"
-      ],
+      "refs": ["filter://between"],
       "target": "between"
     },
     {
@@ -1667,9 +1370,7 @@
       "categories": [],
       "name": "non-empty",
       "description": "Keeps non-empty values (drops null, blank strings and empty arrays)",
-      "refs": [
-        "filter://non-empty"
-      ],
+      "refs": ["filter://non-empty"],
       "target": "non-empty"
     },
     {
@@ -1679,9 +1380,7 @@
       "categories": [],
       "name": "matches",
       "description": "Keeps strings matching a regular expression; drops non-string items",
-      "refs": [
-        "filter://matches"
-      ],
+      "refs": ["filter://matches"],
       "target": "matches"
     },
     {
@@ -1691,9 +1390,7 @@
       "categories": [],
       "name": "id-starts",
       "description": "Keeps exchanges whose id starts with <prefix>",
-      "refs": [
-        "filter://id-starts"
-      ],
+      "refs": ["filter://id-starts"],
       "target": "id-starts"
     },
     {
@@ -1703,9 +1400,7 @@
       "categories": [],
       "name": "non-blank",
       "description": "Drops empty and whitespace-only strings; drops non-string items",
-      "refs": [
-        "filter://non-blank"
-      ],
+      "refs": ["filter://non-blank"],
       "target": "non-blank"
     },
     {
@@ -1715,9 +1410,7 @@
       "categories": [],
       "name": "no-url",
       "description": "Drops URL lines (bare links, image links, invites, link-heavy lines); drops non-string items",
-      "refs": [
-        "filter://no-url"
-      ],
+      "refs": ["filter://no-url"],
       "target": "no-url"
     },
     {
@@ -1727,9 +1420,7 @@
       "categories": [],
       "name": "no-ads",
       "description": "Drops ad/patronage banner lines (patreon, ko-fi, \"advanced chapters at\", \"visit our site\"); drops non-string items",
-      "refs": [
-        "filter://no-ads"
-      ],
+      "refs": ["filter://no-ads"],
       "target": "no-ads"
     },
     {
@@ -1739,9 +1430,7 @@
       "categories": [],
       "name": "no-boilerplate",
       "description": "Drops site-reader boilerplate (\"chapter end\", \"report mistakes\", previous/TOC/next nav); drops non-string items",
-      "refs": [
-        "filter://no-boilerplate"
-      ],
+      "refs": ["filter://no-boilerplate"],
       "target": "no-boilerplate"
     },
     {
@@ -1751,9 +1440,7 @@
       "categories": [],
       "name": "no-repetition",
       "description": "Drops character-spam lines (tiny alphabet repeated, e.g. AAAAAAAA, AHAHAHAH, -------); min length defaults to 8; drops non-string items",
-      "refs": [
-        "filter://no-repetition"
-      ],
+      "refs": ["filter://no-repetition"],
       "target": "no-repetition"
     },
     {
@@ -1763,9 +1450,7 @@
       "categories": [],
       "name": "no-typo-symbols",
       "description": "Drops lines made of mojibake, replacement characters, Zalgo marks or emoji/punctuation walls; drops non-string items",
-      "refs": [
-        "filter://no-typo-symbols"
-      ],
+      "refs": ["filter://no-typo-symbols"],
       "target": "no-typo-symbols"
     },
     {
@@ -1775,9 +1460,7 @@
       "categories": [],
       "name": "min-length",
       "description": "Keeps strings at least <n> characters long (UTF-16 code units); drops non-string items",
-      "refs": [
-        "filter://min-length"
-      ],
+      "refs": ["filter://min-length"],
       "target": "min-length"
     },
     {
@@ -1787,9 +1470,7 @@
       "categories": [],
       "name": "max-length",
       "description": "Keeps strings at most <n> characters long (UTF-16 code units); drops non-string items",
-      "refs": [
-        "filter://max-length"
-      ],
+      "refs": ["filter://max-length"],
       "target": "max-length"
     },
     {
@@ -1799,9 +1480,7 @@
       "categories": [],
       "name": "chapter-longer-than-avg",
       "description": "Keeps chapters whose body exceeds <factor>x the average chapter length of the stream (default 1.5; series split); drops non-text items",
-      "refs": [
-        "filter://chapter-longer-than-avg"
-      ],
+      "refs": ["filter://chapter-longer-than-avg"],
       "target": "chapter-longer-than-avg"
     },
     {
@@ -1811,9 +1490,7 @@
       "categories": [],
       "name": "series-filter",
       "description": "Keeps chapters longer than 1.5x the average length (series split)",
-      "refs": [
-        "filter://chapter-longer-than-avg?factor=1.5"
-      ],
+      "refs": ["filter://chapter-longer-than-avg?factor=1.5"],
       "target": "series-filter"
     },
     {
@@ -1823,9 +1500,7 @@
       "categories": [],
       "name": "chapter-min-length",
       "description": "Keeps chapter strings at least the resolved minimum length; drops non-string items",
-      "refs": [
-        "filter://chapter-min-length"
-      ],
+      "refs": ["filter://chapter-min-length"],
       "target": "chapter-min-length"
     },
     {
@@ -1835,9 +1510,7 @@
       "categories": [],
       "name": "gate",
       "description": "Keeps the whole stream when the gate artifact verdict equals <active> (or force is on); drops everything otherwise",
-      "refs": [
-        "filter://gate"
-      ],
+      "refs": ["filter://gate"],
       "target": "gate"
     },
     {
@@ -1847,9 +1520,7 @@
       "categories": [],
       "name": "text-normalizer",
       "description": "Normalizes quotes, dashes, whitespace and punctuation.",
-      "refs": [
-        "UC058"
-      ],
+      "refs": ["UC058"],
       "target": "text-normalizer"
     },
     {
@@ -1859,9 +1530,7 @@
       "categories": [],
       "name": "typo-finder",
       "description": "Detects spelling typos with cspell-lib.",
-      "refs": [
-        "UC057"
-      ],
+      "refs": ["UC057"],
       "target": "typo-finder"
     },
     {
@@ -1871,9 +1540,7 @@
       "categories": [],
       "name": "ru-grammar",
       "description": "Validates Russian inflected forms against glossary grammar.",
-      "refs": [
-        "UC057"
-      ],
+      "refs": ["UC057"],
       "target": "ru-grammar"
     },
     {
@@ -1883,9 +1550,7 @@
       "categories": [],
       "name": "markdown-strip-frontmatter",
       "description": "Removes leading YAML frontmatter from markdown.",
-      "refs": [
-        "UC055"
-      ],
+      "refs": ["UC055"],
       "target": "markdown-strip-frontmatter"
     },
     {
@@ -1905,11 +1570,7 @@
       "categories": [],
       "name": "translate-text",
       "description": "Translates text through the router or LLM backend.",
-      "refs": [
-        "UC059",
-        "UC060",
-        "UC061"
-      ],
+      "refs": ["UC059", "UC060", "UC061"],
       "target": "translate-text"
     },
     {
@@ -1919,9 +1580,7 @@
       "categories": [],
       "name": "chat-completion",
       "description": "LLM chat completion through the MT router proxy.",
-      "refs": [
-        "UC033"
-      ],
+      "refs": ["UC033"],
       "target": "chat-completion"
     },
     {
@@ -1951,9 +1610,7 @@
       "categories": [],
       "name": "stat-proofread",
       "description": "Checks translated text for glossary and script consistency.",
-      "refs": [
-        "UC057"
-      ],
+      "refs": ["UC057"],
       "target": "stat-proofread"
     },
     {
@@ -1963,11 +1620,7 @@
       "categories": [],
       "name": "llm-translate",
       "description": "Translates text with LLM prompt templates and optional chunking.",
-      "refs": [
-        "UC059",
-        "UC060",
-        "UC061"
-      ],
+      "refs": ["UC059", "UC060", "UC061"],
       "target": "llm-translate"
     },
     {
@@ -1977,9 +1630,7 @@
       "categories": [],
       "name": "chapter-validator",
       "description": "Validates markdown structure, heading levels, code fences, links and repeated paragraphs.",
-      "refs": [
-        "UC055"
-      ],
+      "refs": ["UC055"],
       "target": "chapter-validator"
     },
     {
@@ -2039,9 +1690,7 @@
       "categories": [],
       "name": "token-splitter",
       "description": "Splits text into chunks under a token limit.",
-      "refs": [
-        "UC056"
-      ],
+      "refs": ["UC056"],
       "target": "token-splitter"
     },
     {
@@ -2111,9 +1760,7 @@
       "categories": [],
       "name": "chapter-pairs-linter",
       "description": "Runs line parity checks over every EN/RU chapter pair.",
-      "refs": [
-        "UC057"
-      ],
+      "refs": ["UC057"],
       "target": "chapter-pairs-linter"
     },
     {
@@ -2133,9 +1780,7 @@
       "categories": [],
       "name": "chapters-to-title-inputs",
       "description": "Emits one title input per chapter for batch translation.",
-      "refs": [
-        "UC059"
-      ],
+      "refs": ["UC059"],
       "target": "chapters-to-title-inputs"
     },
     {
@@ -2145,9 +1790,7 @@
       "categories": [],
       "name": "chunk-clean",
       "description": "Strips separator and decorative lines from fixated chunks.",
-      "refs": [
-        "UC058"
-      ],
+      "refs": ["UC058"],
       "target": "chunk-clean"
     },
     {
@@ -2157,9 +1800,7 @@
       "categories": [],
       "name": "chunk-split",
       "description": "Splits text into token-bounded chunks fixated by separators.",
-      "refs": [
-        "UC056"
-      ],
+      "refs": ["UC056"],
       "target": "chunk-split"
     },
     {
@@ -2189,9 +1830,7 @@
       "categories": [],
       "name": "forbidden-char-detector",
       "description": "Detects zero-width and forbidden control characters.",
-      "refs": [
-        "UC057"
-      ],
+      "refs": ["UC057"],
       "target": "forbidden-char-detector"
     },
     {
@@ -2211,9 +1850,7 @@
       "categories": [],
       "name": "line-parity-linter",
       "description": "Checks EN/RU line parity, scripts and leftover markup.",
-      "refs": [
-        "UC057"
-      ],
+      "refs": ["UC057"],
       "target": "line-parity-linter"
     },
     {
@@ -2233,9 +1870,7 @@
       "categories": [],
       "name": "llm-gate",
       "description": "Generic LLM gate with swappable prepare/fit/call/parse/emit slots.",
-      "refs": [
-        "UC033"
-      ],
+      "refs": ["UC033"],
       "target": "llm-gate"
     },
     {
@@ -2245,9 +1880,7 @@
       "categories": [],
       "name": "markdown-formatter",
       "description": "Normalizes list bullets, tabs and code-fence spacing in markdown.",
-      "refs": [
-        "UC058"
-      ],
+      "refs": ["UC058"],
       "target": "markdown-formatter"
     },
     {
@@ -2257,9 +1890,7 @@
       "categories": [],
       "name": "md-formatter",
       "description": "Reformats markdown with configurable width and wrapping.",
-      "refs": [
-        "UC058"
-      ],
+      "refs": ["UC058"],
       "target": "md-formatter"
     },
     {
@@ -2299,9 +1930,7 @@
       "categories": [],
       "name": "ollama",
       "description": "Ollama gate for local or remote GPU models.",
-      "refs": [
-        "UC063"
-      ],
+      "refs": ["UC063"],
       "target": "ollama"
     },
     {
@@ -2311,9 +1940,7 @@
       "categories": [],
       "name": "openrouter-free",
       "description": "Free-tier OpenRouter gate with an overridable default model.",
-      "refs": [
-        "UC061"
-      ],
+      "refs": ["UC061"],
       "target": "openrouter-free"
     },
     {
@@ -2323,10 +1950,7 @@
       "categories": [],
       "name": "openrouter-pool",
       "description": "OpenRouter gate with sticky free-model pinning and key-pool rotation.",
-      "refs": [
-        "UC061",
-        "UC062"
-      ],
+      "refs": ["UC061", "UC062"],
       "target": "openrouter-pool"
     },
     {
@@ -2336,9 +1960,7 @@
       "categories": [],
       "name": "paragraph-translator",
       "description": "Translates chapter paragraphs while preserving structure.",
-      "refs": [
-        "UC060"
-      ],
+      "refs": ["UC060"],
       "target": "paragraph-translator"
     },
     {
@@ -2348,9 +1970,7 @@
       "categories": [],
       "name": "proofread-properties",
       "description": "Proofreads Java-properties formatted text.",
-      "refs": [
-        "UC058"
-      ],
+      "refs": ["UC058"],
       "target": "proofread-properties"
     },
     {
@@ -2360,9 +1980,7 @@
       "categories": [],
       "name": "proofread",
       "description": "Proofreads plain text with paragraph-aware LLM prompts.",
-      "refs": [
-        "UC058"
-      ],
+      "refs": ["UC058"],
       "target": "proofread"
     },
     {
@@ -2372,9 +1990,7 @@
       "categories": [],
       "name": "proofread-xml",
       "description": "Proofreads raw paragraph XML and returns corrected XML.",
-      "refs": [
-        "UC058"
-      ],
+      "refs": ["UC058"],
       "target": "proofread-xml"
     },
     {
@@ -2384,9 +2000,7 @@
       "categories": [],
       "name": "run-prompt",
       "description": "Runs a single user prompt through the LLM gate.",
-      "refs": [
-        "UC033"
-      ],
+      "refs": ["UC033"],
       "target": "run-prompt"
     },
     {
@@ -2426,9 +2040,7 @@
       "categories": [],
       "name": "series-split",
       "description": "Splits a large chapter document into numbered series parts.",
-      "refs": [
-        "UC056"
-      ],
+      "refs": ["UC056"],
       "target": "series-split"
     },
     {
@@ -2508,9 +2120,7 @@
       "categories": [],
       "name": "title-translator",
       "description": "Translates chapter titles through composable slots.",
-      "refs": [
-        "UC059"
-      ],
+      "refs": ["UC059"],
       "target": "title-translator"
     },
     {
@@ -2550,9 +2160,7 @@
       "categories": [],
       "name": "to-markdown",
       "description": "Builds markdown from structured title and body input.",
-      "refs": [
-        "UC058"
-      ],
+      "refs": ["UC058"],
       "target": "to-markdown"
     },
     {
@@ -2632,9 +2240,7 @@
       "categories": [],
       "name": "chapter-doc-linter",
       "description": "Line-parity lint over parsed EN/RU chapter documents.",
-      "refs": [
-        "UC057"
-      ],
+      "refs": ["UC057"],
       "target": "chapter-doc-linter"
     },
     {
@@ -2724,9 +2330,7 @@
       "categories": [],
       "name": "write-stats",
       "description": "Emits the deterministic book chapter-size artefact.",
-      "refs": [
-        "UC056"
-      ],
+      "refs": ["UC056"],
       "target": "write-stats"
     },
     {
@@ -2736,9 +2340,7 @@
       "categories": [],
       "name": "write-split-outputs",
       "description": "Renumbers the book and emits the full normalized chapter directory.",
-      "refs": [
-        "UC056"
-      ],
+      "refs": ["UC056"],
       "target": "write-split-outputs"
     },
     {
@@ -2748,9 +2350,7 @@
       "categories": [],
       "name": "collect-chapter-quality",
       "description": "Measures one chapter’s offline quality signals.",
-      "refs": [
-        "UC057"
-      ],
+      "refs": ["UC057"],
       "target": "collect-chapter-quality"
     },
     {
@@ -2760,9 +2360,7 @@
       "categories": [],
       "name": "write-quality",
       "description": "Aggregates chapter quality fields and records the branch verdict.",
-      "refs": [
-        "UC057"
-      ],
+      "refs": ["UC057"],
       "target": "write-quality"
     },
     {
@@ -2782,9 +2380,7 @@
       "categories": [],
       "name": "write-glossary",
       "description": "Emits the editable glossary.json.",
-      "refs": [
-        "UC060"
-      ],
+      "refs": ["UC060"],
       "target": "write-glossary"
     },
     {
@@ -2794,9 +2390,7 @@
       "categories": [],
       "name": "write-titles",
       "description": "Emits titles.json from the translated title batch.",
-      "refs": [
-        "UC059"
-      ],
+      "refs": ["UC059"],
       "target": "write-titles"
     },
     {
@@ -2836,9 +2430,7 @@
       "categories": [],
       "name": "languagetool-install",
       "description": "Composes and starts the local LanguageTool server, then probes readiness.",
-      "refs": [
-        "UC057"
-      ],
+      "refs": ["UC057"],
       "target": "languagetool-install"
     },
     {
@@ -2848,9 +2440,7 @@
       "categories": [],
       "name": "languagetool-check",
       "description": "Grammar/style report from the local LanguageTool server with global offsets.",
-      "refs": [
-        "UC057"
-      ],
+      "refs": ["UC057"],
       "target": "languagetool-check"
     },
     {
@@ -2870,9 +2460,7 @@
       "categories": [],
       "name": "titles-to-paste-inputs",
       "description": "Maps a translated title batch onto chapter-number/title pairs.",
-      "refs": [
-        "UC059"
-      ],
+      "refs": ["UC059"],
       "target": "titles-to-paste-inputs"
     },
     {
@@ -2902,9 +2490,7 @@
       "categories": [],
       "name": "write-chapter-quality-frontmatter",
       "description": "Persists a chapter quality row in its markdown frontmatter.",
-      "refs": [
-        "UC057"
-      ],
+      "refs": ["UC057"],
       "target": "write-chapter-quality-frontmatter"
     },
     {
@@ -2914,9 +2500,7 @@
       "categories": [],
       "name": "apply-preprocess-row",
       "description": "Swaps the chapter item for the preprocess row text.",
-      "refs": [
-        "UC058"
-      ],
+      "refs": ["UC058"],
       "target": "apply-preprocess-row"
     },
     {
@@ -2936,9 +2520,7 @@
       "categories": [],
       "name": "write-chapter-quality-signals",
       "description": "Persists the CPU-only chapter quality rows as a schema sidecar.",
-      "refs": [
-        "UC057"
-      ],
+      "refs": ["UC057"],
       "target": "write-chapter-quality-signals"
     },
     {
@@ -4188,9 +3770,7 @@
       "categories": [],
       "name": "jsonl source",
       "description": "Reads envelopes from a JSONL file or glob pattern, one envelope per line.",
-      "refs": [
-        "UC021"
-      ],
+      "refs": ["UC021"],
       "target": "createJsonlSource"
     },
     {
@@ -4200,9 +3780,7 @@
       "categories": [],
       "name": "jsonl target",
       "description": "Writes envelopes to a JSONL file, one JSON line per envelope.",
-      "refs": [
-        "UC022"
-      ],
+      "refs": ["UC022"],
       "target": "createJsonlTarget"
     },
     {
@@ -4212,9 +3790,7 @@
       "categories": [],
       "name": "md source",
       "description": "Reads a markdown file or directory of markdown files as envelopes.",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createMdSource"
     },
     {
@@ -4224,9 +3800,7 @@
       "categories": [],
       "name": "md target",
       "description": "Writes markdown to a single file or one atomic chapter file per envelope.",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createMdTarget"
     },
     {
@@ -4236,9 +3810,7 @@
       "categories": [],
       "name": "http source",
       "description": "Reads envelopes via HTTP POST on a long-lived local server.",
-      "refs": [
-        "UC023"
-      ],
+      "refs": ["UC023"],
       "target": "createHttpSource"
     },
     {
@@ -4248,9 +3820,7 @@
       "categories": [],
       "name": "http target",
       "description": "Sends envelopes to an HTTP endpoint, one request per exchange.",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createHttpTarget"
     },
     {
@@ -4260,9 +3830,7 @@
       "categories": [],
       "name": "chapter-output target",
       "description": "Writes chapters to <base-dir>/<lang>/chapter<N>.md files atomically; `?prune=true` removes stale chapter files on a fresh run (never on resume).",
-      "refs": [
-        "UC059"
-      ],
+      "refs": ["UC059"],
       "target": "createChapterOutputTarget"
     },
     {
@@ -4272,9 +3840,7 @@
       "categories": [],
       "name": "schema-doc source",
       "description": "Reads a schema document and parses its metadata, summary, entities and schema.",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createSchemaDocSource"
     },
     {
@@ -4284,9 +3850,7 @@
       "categories": [],
       "name": "schema-doc target",
       "description": "Writes per-chapter schema documents to <dir>/chapter<N>.schema.md.",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createSchemaDocTarget"
     },
     {
@@ -4296,9 +3860,7 @@
       "categories": [],
       "name": "git source",
       "description": "Reads the inner source inside a git worktree (git://…?via=<scheme>) or in place (git://?inner=<endpoint>).",
-      "refs": [
-        "UC024"
-      ],
+      "refs": ["UC024"],
       "target": "createGitSource"
     },
     {
@@ -4308,9 +3870,7 @@
       "categories": [],
       "name": "git target",
       "description": "Writes through the inner target inside a git worktree (git://…?via=<scheme>) or in the working tree with a scoped commit (git://?inner=<endpoint>&commit=on-close).",
-      "refs": [
-        "UC025"
-      ],
+      "refs": ["UC025"],
       "target": "createGitTarget"
     },
     {
@@ -4320,9 +3880,7 @@
       "categories": [],
       "name": "git worktree source",
       "description": "Worktree-mode git source (git://<path>?via=<scheme>); the git scheme dispatches here.",
-      "refs": [
-        "UC024"
-      ],
+      "refs": ["UC024"],
       "target": "createGitWorktreeSource"
     },
     {
@@ -4332,9 +3890,7 @@
       "categories": [],
       "name": "git worktree target",
       "description": "Worktree-mode git target (git://<path>?via=<scheme>&commit=on-close).",
-      "refs": [
-        "UC025"
-      ],
+      "refs": ["UC025"],
       "target": "createGitWorktreeTarget"
     },
     {
@@ -4344,9 +3900,7 @@
       "categories": [],
       "name": "range source",
       "description": "Generates an inclusive integer range from a range://start..end URI.",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createRangeSource"
     },
     {
@@ -4356,9 +3910,7 @@
       "categories": [],
       "name": "void target",
       "description": "Discards every envelope written to it, like /dev/null.",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createVoidTarget"
     },
     {
@@ -4368,9 +3920,7 @@
       "categories": [],
       "name": "console target",
       "description": "Renders each envelope to stdout or stderr as it arrives.",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createConsoleTarget"
     },
     {
@@ -4380,9 +3930,7 @@
       "categories": [],
       "name": "events source",
       "description": "Subscribes to a bus channel: run lifecycle events or custom events published with emitEvent().",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createEventsSource"
     },
     {
@@ -4392,9 +3940,7 @@
       "categories": [],
       "name": "events target",
       "description": "Logs run lifecycle events through the run logger via a subscription.",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createEventsTarget"
     },
     {
@@ -4404,9 +3950,7 @@
       "categories": [],
       "name": "review target",
       "description": "Renders the glossary pending-change review queue as a markdown worksheet.",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createReviewTarget"
     },
     {
@@ -4416,9 +3960,7 @@
       "categories": [],
       "name": "ephemeral source",
       "description": "Reads envelopes from a process-local in-memory buffer.",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createEphemeralSource"
     },
     {
@@ -4428,9 +3970,7 @@
       "categories": [],
       "name": "ephemeral target",
       "description": "Writes envelopes to a process-local in-memory buffer.",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createEphemeralTarget"
     },
     {
@@ -4440,9 +3980,7 @@
       "categories": [],
       "name": "named ephemeral source",
       "description": "Reads envelopes from a process-local in-memory buffer.",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createNamedEphemeralSource"
     },
     {
@@ -4452,9 +3990,7 @@
       "categories": [],
       "name": "named ephemeral target",
       "description": "Writes envelopes to a process-local in-memory buffer.",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createNamedEphemeralTarget"
     },
     {
@@ -4464,9 +4000,7 @@
       "categories": [],
       "name": "batch scope source",
       "description": "Reads the enclosing batch scope as one group exchange or as individual members.",
-      "refs": [
-        "UC013"
-      ],
+      "refs": ["UC013"],
       "target": "createBatchScopeSource"
     },
     {
@@ -4476,9 +4010,7 @@
       "categories": [],
       "name": "batch return target",
       "description": "Commits written envelopes back to the enclosing batch scope.",
-      "refs": [
-        "UC013"
-      ],
+      "refs": ["UC013"],
       "target": "createBatchReturnTarget"
     },
     {
@@ -4488,9 +4020,7 @@
       "categories": [],
       "name": "entity buffer source",
       "description": "Reads/writes typed in-memory entity buffers (batches and Structure Ladder rungs).",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createEntityBufferSource"
     },
     {
@@ -4500,9 +4030,7 @@
       "categories": [],
       "name": "entity buffer target",
       "description": "Reads/writes typed in-memory entity buffers (batches and Structure Ladder rungs).",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createEntityBufferTarget"
     },
     {
@@ -4512,9 +4040,7 @@
       "categories": [],
       "name": "book target",
       "description": "Writes book.md + book.json (TOC, warnings) atomically under a directory.",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createBookTarget"
     },
     {
@@ -4524,9 +4050,7 @@
       "categories": [],
       "name": "emit target",
       "description": "Publishes every envelope as a custom event on the process-wide bus so an events:// source can subscribe.",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createEmitTarget"
     },
     {
@@ -4536,9 +4060,7 @@
       "categories": [],
       "name": "chapter-input source",
       "description": "Reads a chapter corpus (directory or single `.md` file): numbered chapter files (normalized or authored naming) decide the corpus, with a heading fallback only when no name carries a number; non-chapter documents are skipped; `?split=chunks` fans each chapter out into its fixated `---` parts.",
-      "refs": [
-        "UC082"
-      ],
+      "refs": ["UC082"],
       "target": "createChapterInputSource"
     }
   ]

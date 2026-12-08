@@ -45,9 +45,7 @@ const counts = computed(() => {
   return total
 })
 
-const presentKinds = computed(() =>
-  ANNOTATION_KINDS.filter((kind) => counts.value[kind] > 0),
-)
+const presentKinds = computed(() => ANNOTATION_KINDS.filter((kind) => counts.value[kind] > 0))
 
 function matches(row: AnnotationRegistryRow, needle: string): boolean {
   if (needle === '') return true

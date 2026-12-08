@@ -1,6 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  type AnnotationRegistry,
+  type AnnotationRegistryRow,
   type FilterRegistry,
   type FilterRegistryEntry,
   type PipelineInfo,
@@ -8,6 +10,7 @@ import {
   type ToolRegistry,
   type ToolRegistryEntry,
   type WaypointInfo,
+  listAnnotations,
   listFilters,
   listTools,
   listWaypoints,
@@ -25,6 +28,7 @@ vi.mock('../lib/api', async (importOriginal) => {
     listTools: vi.fn(),
     listWaypoints: vi.fn(),
     listFilters: vi.fn(),
+    listAnnotations: vi.fn(),
   }
 })
 vi.mock('../lib/secrets-api', () => ({ fetchSecrets: vi.fn() }))
@@ -34,6 +38,7 @@ vi.mock('../lib/mcp-api', () => ({ fetchMcpSurface: vi.fn() }))
 const listToolsMock = vi.mocked(listTools)
 const listWaypointsMock = vi.mocked(listWaypoints)
 const listFiltersMock = vi.mocked(listFilters)
+const listAnnotationsMock = vi.mocked(listAnnotations)
 const fetchSecretsMock = vi.mocked(fetchSecrets)
 const fetchSkillMock = vi.mocked(fetchSkillSurface)
 const fetchMcpMock = vi.mocked(fetchMcpSurface)
@@ -126,6 +131,50 @@ const WAYPOINTS: WaypointInfo[] = [waypoint()]
 
 const FILTERS: FilterRegistry = { schemaVersion: 1, filters: [filter()], warnings: [] }
 
+function annotation(overrides: Partial<AnnotationRegistryRow> = {}): AnnotationRegistryRow {
+  return {
+    id: 'tool:TL001:chapter-validator',
+    kind: 'tool',
+    annotationId: 'TL001',
+    categories: ['validator'],
+    name: 'chapter-validator',
+    description: 'Validates a chapter.',
+    refs: ['docs/steering/tools.md'],
+    target: 'chapter-validator',
+    ...overrides,
+  }
+}
+
+const ANNOTATIONS: AnnotationRegistry = {
+  schemaVersion: 1,
+  available: true,
+  generatedAt: '2026-12-07T14:15:53.025Z',
+  rows: [
+    annotation(),
+    annotation({
+      id: 'waypoint:WT001:createJsonlSource',
+      kind: 'waypoint',
+      annotationId: 'WT001',
+      categories: ['storage'],
+      name: 'jsonl',
+      description: 'JSONL file source.',
+      refs: [],
+      target: 'createJsonlSource',
+    }),
+    annotation({
+      id: 'filter:FT001:longEnough',
+      kind: 'filter',
+      annotationId: 'FT001',
+      categories: ['text'],
+      name: 'long-enough',
+      description: 'Keeps strings long enough.',
+      refs: [],
+      target: 'longEnough',
+    }),
+  ],
+  warnings: [],
+}
+
 const SECRETS: SecretsInventory = {
   schemaVersion: 1,
   backends: [
@@ -188,6 +237,7 @@ beforeEach(() => {
   listToolsMock.mockResolvedValue(TOOLS)
   listWaypointsMock.mockResolvedValue(WAYPOINTS)
   listFiltersMock.mockResolvedValue(FILTERS)
+  listAnnotationsMock.mockResolvedValue(ANNOTATIONS)
   fetchSecretsMock.mockResolvedValue(SECRETS)
   fetchSkillMock.mockResolvedValue(SKILL)
   fetchMcpMock.mockResolvedValue(MCP)
@@ -335,14 +385,19 @@ describe('Sidebar registry panels', () => {
     expect(wrapper.emitted('open-screen')).toEqual([['mcp']])
   })
 
-  it('renders combined annotations from tools, waypoints and filters', async () => {
+  it('renders the generated annotation registry with kind counts', async () => {
     const wrapper = mountSidebar({ panel: 'annotations' })
     await flushPromises()
     const panel = wrapper.get('[data-testid="sidebar-annotations-panel"]')
-    expect(panel.text()).toContain('Combined registry')
+    expect(listAnnotationsMock).toHaveBeenCalledTimes(1)
+    expect(panel.text()).toContain('Generated registry')
+    expect(wrapper.get('[data-testid="sidebar-annotations-panel-counts"]').text()).toBe(
+      'Tools 1 · Waypoints 1 · Filters 1',
+    )
     expect(panel.text()).toContain('chapter-validator')
-    expect(panel.text()).toContain('jsonl:')
-    expect(panel.text()).toContain('filter://long-enough')
+    expect(panel.text()).toContain('jsonl')
+    expect(panel.text()).toContain('long-enough')
+    expect(panel.text()).not.toContain('word-counter')
 
     await wrapper.get('[data-testid="sidebar-annotations-open"]').trigger('click')
     expect(wrapper.emitted('open-screen')).toEqual([['annotations']])

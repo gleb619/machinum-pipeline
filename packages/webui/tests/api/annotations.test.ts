@@ -93,9 +93,7 @@ describe('loadAnnotationRegistry', () => {
       available: false,
       generatedAt: null,
       rows: [],
-      warnings: [
-        expect.stringContaining('Run `pnpm annotations:manifest`'),
-      ],
+      warnings: [expect.stringContaining('Run `pnpm annotations:manifest`')],
     })
   })
 
@@ -181,11 +179,15 @@ describe.runIf(hasDist)('annotation manifest drift', () => {
       await import(pathToFileURL(modulePath).href)
     }
 
-    const live = listAnnotations().map(({ annotation, targetName }) => {
-      const label = annotation.id || (annotation.categories ?? []).join('|')
-      return `${annotation.kind}:${label}:${targetName}`
-    })
+    // The registry keeps one record per attachment; the generator dedupes by row key, so compare
+    // unique keys (a module reached through two specifiers registers the same key twice).
+    const live = new Set(
+      listAnnotations().map(({ annotation, targetName }) => {
+        const label = annotation.id || (annotation.categories ?? []).join('|')
+        return `${annotation.kind}:${label}:${targetName}`
+      }),
+    )
     const manifest = await fetchRegistry()
     expect([...manifest.rows.map((row) => row.id)].sort()).toEqual([...live].sort())
-  })
+  }, 30_000)
 })

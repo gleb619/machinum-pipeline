@@ -40,19 +40,53 @@ const emit = defineEmits<{
   'open-screen': [name: ViewName, toolName?: string]
 }>()
 
+const ANNOTATION_KIND_LABELS: Record<AnnotationKind, string> = {
+  tool: 'Tools',
+  waypoint: 'Waypoints',
+  useCase: 'Use cases',
+  category: 'Categories',
+  filter: 'Filters',
+}
+
+/** Sidebar rows stay a preview; the full screen is one click away. */
+const ANNOTATION_PREVIEW_LIMIT = 8
+
 const copy = computed(() => SIDEBAR_REGISTRY_COPY[props.kind])
 const rows = ref<RegistryRow[]>([])
 const warnings = ref<string[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
 const query = ref('')
+const annotationCounts = ref<Record<AnnotationKind, number> | null>(null)
 
 const filteredRows = computed(() => {
   const needle = query.value.trim().toLowerCase()
-  if (needle === '') return rows.value
-  return rows.value.filter((row) =>
-    [row.label, row.meta, row.detail ?? ''].some((value) => value.toLowerCase().includes(needle)),
-  )
+  const matched =
+    needle === ''
+      ? rows.value
+      : rows.value.filter((row) =>
+          [row.label, row.meta, row.detail ?? '', row.hint ?? ''].some((value) =>
+            value.toLowerCase().includes(needle),
+          ),
+        )
+  if (props.kind === 'annotations' && needle === '') {
+    return matched.slice(0, ANNOTATION_PREVIEW_LIMIT)
+  }
+  return matched
+})
+
+const annotationCountsLabel = computed(() => {
+  const counts = annotationCounts.value
+  if (counts === null) return null
+  return ANNOTATION_KINDS.filter((kind) => counts[kind] > 0)
+    .map((kind) => `${ANNOTATION_KIND_LABELS[kind]} ${counts[kind]}`)
+    .join(' · ')
+})
+
+const previewLabel = computed(() => {
+  if (props.kind !== 'annotations' || query.value.trim() !== '') return null
+  if (rows.value.length <= ANNOTATION_PREVIEW_LIMIT) return null
+  return `Showing first ${ANNOTATION_PREVIEW_LIMIT} of ${rows.value.length}`
 })
 
 const countLabel = computed(() => {
@@ -71,12 +105,12 @@ const emptyExplanation = computed(() =>
   [copy.value.emptyText, copy.value.emptyHint].filter((part) => part.length > 0).join(' '),
 )
 
-function toolRow(tool: ToolRegistryEntry, prefix = ''): RegistryRow {
+function toolRow(tool: ToolRegistryEntry): RegistryRow {
   const pipelines = `${tool.usedBy.length} pipeline${tool.usedBy.length === 1 ? '' : 's'}`
   const categories = tool.categories.length > 0 ? tool.categories.join(', ') : 'uncategorised'
   const args = `${tool.args.length} arg${tool.args.length === 1 ? '' : 's'}`
   return {
-    key: `${prefix}tool:${tool.name}`,
+    key: `tool:${tool.name}`,
     label: tool.name,
     meta: [categories, `v${tool.version}`, args, pipelines].join(' · '),
     detail: tool.description,
@@ -84,12 +118,12 @@ function toolRow(tool: ToolRegistryEntry, prefix = ''): RegistryRow {
   }
 }
 
-function waypointRow(waypoint: WaypointInfo, prefix = ''): RegistryRow {
+function waypointRow(waypoint: WaypointInfo): RegistryRow {
   const capabilities = [waypoint.source ? 'source' : null, waypoint.target ? 'target' : null]
     .filter((value): value is string => value !== null)
     .join('/')
   return {
-    key: `${prefix}waypoint:${waypoint.scheme}`,
+    key: `waypoint:${waypoint.scheme}`,
     label: `${waypoint.scheme}:`,
     meta: [waypoint.id, waypoint.category, waypoint.lifestyle ?? capabilities].join(' · '),
     detail: waypoint.description,
@@ -97,15 +131,28 @@ function waypointRow(waypoint: WaypointInfo, prefix = ''): RegistryRow {
   }
 }
 
-function filterRow(filter: FilterRegistryEntry, prefix = ''): RegistryRow {
+function filterRow(filter: FilterRegistryEntry): RegistryRow {
   return {
-    key: `${prefix}filter:${filter.name}`,
+    key: `filter:${filter.name}`,
     label: filter.uri,
     meta: [filter.kind, filter.stateful ? 'stateful' : null, `${filter.params.length} params`]
       .filter((value): value is string => value !== null)
       .join(' · '),
     detail: filter.description ?? filter.appliesTo,
     hint: filter.examples[0] ?? filter.usage,
+  }
+}
+
+function annotationRow(row: AnnotationRegistryRow): RegistryRow {
+  const identifier = row.kind === 'category' ? row.categories.join(', ') : row.annotationId
+  return {
+    key: `annotation:${row.id}`,
+    label: row.name,
+    meta: [ANNOTATION_KIND_LABELS[row.kind], identifier]
+      .filter((part) => part.length > 0)
+      .join(' · '),
+    detail: row.description,
+    hint: row.target,
   }
 }
 
@@ -148,6 +195,7 @@ async function load(): Promise<void> {
   loading.value = true
   error.value = null
   warnings.value = []
+  annotationCounts.value = null
   try {
     switch (props.kind) {
       case 'tools': {
@@ -168,17 +216,19 @@ async function load(): Promise<void> {
         break
       }
       case 'annotations': {
-        const [tools, waypoints, filters] = await Promise.all([
-          listTools(),
-          listWaypoints(),
-          listFilters(),
-        ])
-        warnings.value = [...tools.warnings, ...filters.warnings]
-        rows.value = [
-          ...tools.tools.map((tool) => toolRow(tool, 'annotation:')),
-          ...waypoints.map((waypoint) => waypointRow(waypoint, 'annotation:')),
-          ...filters.filters.map((filter) => filterRow(filter, 'annotation:')),
-        ]
+        const registry = await listAnnotations()
+        warnings.value = registry.warnings
+        rows.value = registry.rows.map(annotationRow)
+        const counts = Object.fromEntries(ANNOTATION_KINDS.map((kind) => [kind, 0])) as Record<
+          AnnotationKind,
+          number
+        >
+        for (const row of registry.rows) counts[row.kind] += 1
+        annotationCounts.value = counts
+        if (!registry.available) {
+          error.value =
+            registry.warnings[0] ?? 'The generated annotation manifest is not available.'
+        }
         break
       }
       case 'vault': {
@@ -244,6 +294,14 @@ onMounted(load)
       </ul>
 
       <p
+        v-if="!loading && !error && annotationCountsLabel"
+        :data-testid="`${testId}-counts`"
+        class="mb-2 text-[10px] text-gray-500"
+      >
+        {{ annotationCountsLabel }}
+      </p>
+
+      <p
         v-if="loading"
         :data-testid="`${testId}-loading`"
         class="animate-pulse px-0 py-1 text-xs text-gray-500"
@@ -304,6 +362,13 @@ onMounted(load)
         </ul>
 
         <p class="text-[10px] text-gray-400">{{ countLabel }}</p>
+        <p
+          v-if="previewLabel"
+          :data-testid="`${testId}-preview`"
+          class="text-[10px] text-gray-400"
+        >
+          {{ previewLabel }}
+        </p>
       </template>
     </div>
 
