@@ -8,7 +8,13 @@ import {
   readMtConfig,
 } from '@mt/core'
 import type { Pipeline, Process } from '@mt/core'
-import { defineEventHandler, setResponseStatus } from 'h3'
+import {
+  createError,
+  defineEventHandler,
+  getMethod,
+  setResponseHeader,
+  setResponseStatus,
+} from 'h3'
 import { sendJsonError } from '../../utils/declared-pipeline.js'
 import { serveRootOf } from '../../utils/sync-root.js'
 
@@ -22,6 +28,11 @@ import { serveRootOf } from '../../utils/sync-root.js'
 let installRunning = false
 
 export default defineEventHandler(async (event) => {
+  if (getMethod(event) !== 'POST') {
+    setResponseHeader(event, 'Allow', 'POST')
+    throw createError({ statusCode: 405, statusMessage: 'Method not allowed' })
+  }
+
   const root = serveRootOf(event)
 
   let config: Awaited<ReturnType<typeof readMtConfig>>

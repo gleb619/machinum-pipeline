@@ -10,9 +10,9 @@ import { type RunItemEntry, itemLabel, pushedItemEntries, stepItemEntries } from
  * Item inspector (layout.md §10.10, bottom region).
  *
  * Collapsed until a step row is selected, then it shows that step's items in/out, first/last
- * shortcuts and a paged list. `GET /api/runs/:id/items?step=…` is not shipped (the route is
- * POST-only), so the list is assembled from the shipped sources: the traced before/after exchanges
- * and the item envelopes this run's stream delivered.
+ * shortcuts and a paged list. `GET /api/runs/:id/items?step=…` pages the same envelopes; the
+ * component assembles its view from the stream so the panel works without a second request: the
+ * traced before/after exchanges and the item envelopes this run's stream delivered.
  */
 const props = defineProps<{
   runId: string

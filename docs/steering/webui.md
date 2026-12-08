@@ -59,7 +59,7 @@ packages/webui/server/routes/api/
 │   ├── start.ts                      # POST /api/runs/start — local, projectId mirror, worker or tags routing
 │   ├── [id].ts                       # GET /api/runs/:id — run metadata (state.json)
 │   └── [id]/
-│       ├── items.ts                  # GET /api/runs/:id/items — paginated envelope list
+│       ├── items.ts                  # GET /api/runs/:id/items — paginated envelope list; POST — append
 │       ├── events.ts                 # GET SSE stream / POST NDJSON worker event ingest
 │       ├── artifacts.ts              # GET /api/runs/:id/artifacts — T203 output manifest
 │       ├── inspect.ts                # GET /api/runs/:id/inspect — mt inspect as JSON
@@ -70,6 +70,20 @@ packages/webui/server/routes/api/
     ├── manifest.ts                   # GET /api/sync/manifest?projectId&scope&runId
     └── files.ts                      # GET/PUT /api/sync/files (length-prefixed frames)
 ```
+
+## Mutation methods (T603)
+
+Nitro file routes answer every method, so each mutating handler checks the method first.
+`POST /api/install`, `POST /api/search/rebuild` and `POST /api/runs/:id/items` answer every other
+method with `405` and an `Allow` header (`POST`, or `GET, POST` for items), before any read or
+write. A prefetch or a crawler cannot start an install, a rebuild or an append.
+
+`GET /api/runs/:id/items?step=&limit=&offset=` pages the `{ item, items?, meta }` envelopes that
+`POST` appended to `events.jsonl`:
+`{ runId, step, items, total, offset, limit, truncated }`. Each row is
+`{ index, envelope, stepId, timestamp }`. `limit` defaults to 50 and caps at 200; `step` keeps only
+envelopes carrying that `stepId`. The scan reads at most 8 MiB (the file prefix), and
+`truncated: true` reports envelopes beyond it. A run with no events file answers an empty page.
 
 ## File explorer API (T419)
 

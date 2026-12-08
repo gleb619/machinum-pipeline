@@ -8,10 +8,10 @@ import type { RunEventLine } from './run-events'
  *   (`RunStepTrace`; `items` is runtime-only and never persisted, so a trace row proves **one**
  *   item per side).
  * - `POST /api/runs/:id/items` — appends an `{ item, items?, meta }` envelope to `events.jsonl`,
- *   so the same SSE stream that feeds the event log also delivers pushed items.
+ *   so the same SSE stream that feeds the event log also delivers pushed items. The same
+ *   envelopes are paged by `GET /api/runs/:id/items?step=…` (the §10.10 list).
  *
- * `GET /api/runs/:id/items?step=…` (the paginated list §10.10 names) is not shipped: the route is
- * POST-only. The counts below therefore report `null` (= unknown) instead of guessing.
+ * The counts below therefore report `null` (= unknown) instead of guessing.
  */
 
 export interface RunItemEntry {

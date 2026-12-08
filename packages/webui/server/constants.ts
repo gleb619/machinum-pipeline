@@ -58,6 +58,15 @@ export const MAX_EVENT_BYTES = 5 * 1024 * 1024
 
 export const LOG_TAIL = 20
 
+/** `GET /api/runs/:id/items` page size when the request names none. */
+export const ITEMS_DEFAULT_LIMIT = 50
+
+/** Largest page `GET /api/runs/:id/items` will serve. */
+export const ITEMS_MAX_LIMIT = 200
+
+/** Bytes of `events.jsonl` the item list scans; a longer file answers `truncated: true`. */
+export const ITEMS_SCAN_BYTES = 8 * 1024 * 1024
+
 /** Total body budget the `logFiles[].content` fields may consume (1 MB). */
 export const LOG_CONTENT_LIMIT = 1024 * 1024
 

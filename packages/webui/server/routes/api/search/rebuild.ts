@@ -1,4 +1,4 @@
-import { defineEventHandler, readBody } from 'h3'
+import { createError, defineEventHandler, getMethod, readBody, setResponseHeader } from 'h3'
 import { startSearchRebuild } from '../../../utils/search-rebuild.js'
 import { serveRootOf } from '../../../utils/sync-root.js'
 
@@ -17,6 +17,11 @@ interface RebuildBody {
  * is a 409.
  */
 export default defineEventHandler(async (event) => {
+  if (getMethod(event) !== 'POST') {
+    setResponseHeader(event, 'Allow', 'POST')
+    throw createError({ statusCode: 405, statusMessage: 'Method not allowed' })
+  }
+
   const body = ((await readBody<RebuildBody>(event).catch(() => undefined)) ?? {}) as RebuildBody
   const pipeline = typeof body.pipeline === 'string' ? body.pipeline.trim() : ''
   const pipelineName = typeof body.pipelineName === 'string' ? body.pipelineName.trim() : ''
