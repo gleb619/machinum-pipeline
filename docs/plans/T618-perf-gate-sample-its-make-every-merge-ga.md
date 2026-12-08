@@ -1,28 +1,28 @@
-# T618 — perf(gate): sample ITs make every merge gate 30-50 min, capping loop throughput
+# T618 — perf(gate): find what makes a merge gate slow and cut it
 
 ## Keywords
 
-Keywords: merge-worktree.sh, merge lock, sample ITs, MERGE_LOCKED, throughput
+Keywords: merge-worktree.sh, merge lock, MERGE_LOCKED, guardrails, pnpm test, sample ITs, turbo cache
 
 ## Goal
 
-`scripts/merge-worktree.sh` runs `pnpm test` as its last guardrail. That command ends with the
-two sample integration suites:
+`scripts/merge-worktree.sh` runs four guardrails: `pnpm exec biome ci .`, `pnpm build`,
+`pnpm typecheck`, `pnpm test`. The gate holds the per-main-checkout merge lock for its whole run, so
+a slow gate blocks the second compose slot until it hits the 30-minute `MERGE_LOCK_TIMEOUT_MS` and
+dies with `MERGE_LOCKED`.
 
-```
-pnpm -C samples/sample1-tutorial run test
-pnpm -C samples/sample2-practical run test
-```
+The dominant cost is not identified, and the numbers on record disagree:
 
-Each takes 15-20 min because it drives real pipelines. The whole gate therefore runs 30-50 min, and
-the gate holds the per-main-checkout merge lock for all of it. The second compose slot waits for
-that lock, hits the 30-minute `MERGE_LOCK_TIMEOUT_MS`, and dies with
-`MERGE_LOCKED: merge lock ... held by pid <n>` — its row goes Blocked although the work is fine.
+- T598's gate (2026-12-08, warm turbo cache, only `@mt/components` changed): ~2.5 min end to end
+  (13:45 → 13:48:37). Its turbo test phase alone took 1m48s for 48 tasks.
+- T593's gate: 44 min. T594's gate: 31+ min, and T594's first attempt died `MERGE_LOCKED` after
+  waiting out the lock timeout.
 
-Measured on 2026-12-08: T593's gate ran 44 min, T594's 31+ min, and T594's first attempt failed
-on `MERGE_LOCKED`.
+Candidates: the two direct sample runs at the end of `pnpm test` (they run outside the turbo graph,
+so they are never cached), the cold build of every package when the branch touches `core`/`tools`, or
+host load from concurrent suites.
 
-Cut the gate time so the second slot waits minutes, not half an hour.
+Find the real cost, then cut it. A green gate must still mean the branch's own tests pass.
 
 ## Time
 
@@ -32,19 +32,22 @@ Estimated: -
 
 ## Steps
 
-- [ ] Measure where the gate spends its time: run the guardrail commands one by one in a task
-      worktree and record the duration of `pnpm turbo build`, `pnpm typecheck`, `pnpm test`, the
-      root `vitest run` and each sample suite.
-- [ ] Decide the cut: keep the sample ITs out of the per-merge guardrail (run them once per batch
-      or on a schedule) or shorten them. The per-merge guardrail must still cover the package
-      suites, typecheck and lint.
-- [ ] Keep the guardrail honest: a green gate must still mean the branch's own tests pass.
+- [ ] Measure in a task worktree: time each guardrail separately — `pnpm exec biome ci .`,
+      `pnpm build`, `pnpm typecheck`, `pnpm test` — and split `pnpm test` into its three parts:
+      `turbo test`, the root `vitest run`, and each direct sample run
+      (`pnpm -C samples/sample1-tutorial run test`, `pnpm -C samples/sample2-practical run test`).
+- [ ] Repeat the measurement on a branch that touches `packages/core` and on one that touches only
+      `packages/components`. Record both tables; a warm cache hides the cost of a cold one.
+- [ ] Name the dominant cost from the tables. If the direct sample runs dominate, move them out of
+      the per-merge guardrail. If the cold build dominates, cut the build scope. If host load
+      dominates, put the guardrails behind the shared heavy-run lock.
+- [ ] Keep the gate honest: a green gate must still mean the branch's own tests pass.
 - [ ] Raise the merge lock wait only as a fallback, never as the fix for a slow gate.
 
 ## Done when
 
-- A task worktree guardrail run finishes in under 15 min, and the timing table from the first step
-      is in this plan.
+- The timing tables from the first two steps are in this plan.
+- The merge gate's wall-clock time is stated together with the measurement that produced it.
 - `scripts/merge-worktree.sh` still fails a branch whose own tests fail.
 - `pnpm exec biome ci .` and the repo's guardrail tests pass.
-<!-- provenance: row=e110119beb0b -->
+<!-- provenance: row=a313f9cb16d0 -->
