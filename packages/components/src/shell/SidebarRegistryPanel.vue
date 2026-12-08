@@ -163,6 +163,15 @@ function presenceLabel(present: boolean | null): string {
 
 function secretRows(inventory: SecretsInventory): RegistryRow[] {
   const rows: RegistryRow[] = []
+  for (const location of inventory.plaintext) {
+    rows.push({
+      key: `plaintext:${location.file}:${location.path}`,
+      label: `plaintext ${location.path}`,
+      meta: location.file,
+      detail: 'Store this key as a secret reference.',
+      hint: null,
+    })
+  }
   for (const backend of inventory.backends) {
     rows.push({
       key: `backend:${backend.prefix}`,

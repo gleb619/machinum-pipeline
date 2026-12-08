@@ -136,6 +136,24 @@ onMounted(load)
         }}</span>
       </p>
 
+      <section
+        v-if="inventory.plaintext.length > 0"
+        data-testid="vault-plaintext"
+        class="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-800"
+      >
+        <p class="font-medium">Plaintext keys are not protected. Store them as secret references.</p>
+        <ul class="mt-1 space-y-0.5">
+          <li
+            v-for="(item, index) in inventory.plaintext"
+            :key="`${item.file}:${item.path}`"
+            :data-testid="`vault-plaintext-${index}`"
+            class="truncate font-mono text-[10px]"
+          >
+            {{ refLabel(item.file, item.path) }}
+          </li>
+        </ul>
+      </section>
+
       <div class="grid grid-cols-1 gap-3 xl:grid-cols-3">
         <section
           v-for="backend in filteredBackends"

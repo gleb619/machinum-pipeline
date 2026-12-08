@@ -1,13 +1,14 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { relative } from 'node:path'
-import { pathExists, readMtConfig, vaultPaths } from '@mt/core'
+import { type VaultEntry, findPlaintextKeys, pathExists, readMtConfig, vaultPaths } from '@mt/core'
 
 /**
  * Secret references that the served project declares (T379).
  *
  * Walks the effective `mt.json` and every vault file `vaultPaths()` would load, collecting only
- * backend prefixes and key names. Plaintext values never leave this module.
+ * backend prefixes and key names. Plaintext vault fields are reported by file and path. Values
+ * never leave this module.
  */
 
 export type SecretBackendPrefix = 'secrets:' | 'vlt:' | 'keepass:'
@@ -25,19 +26,32 @@ export interface CollectedRef {
   location: SecretRefLocation
 }
 
+/** A plaintext vault field: the location only, never the value. */
+export interface PlaintextKeyLocation {
+  /** Display path: project-relative when inside the served project, else `~`-shortened/absolute. */
+  file: string
+  /** Dotted path inside that file, e.g. `entries.openrouter.apiKey`. */
+  path: string
+}
+
+export interface CollectedSecretReferences {
+  references: CollectedRef[]
+  plaintext: PlaintextKeyLocation[]
+}
+
 export async function collectSecretReferences(
   projectRoot: string,
   env: NodeJS.ProcessEnv,
   warnings: string[],
-): Promise<CollectedRef[]> {
+): Promise<CollectedSecretReferences> {
   const references: CollectedRef[] = []
   try {
     collectConfigRefs(await readMtConfig(projectRoot), references)
   } catch (error) {
     warnings.push(`Cannot read mt.json references: ${messageOf(error)}`)
   }
-  references.push(...(await collectVaultRefs(projectRoot, env, warnings)))
-  return references
+  const vault = await collectVaultRefs(projectRoot, env, warnings)
+  return { references: [...references, ...vault.references], plaintext: vault.plaintext }
 }
 
 function collectConfigRefs(config: unknown, out: CollectedRef[]): void {
@@ -66,8 +80,9 @@ async function collectVaultRefs(
   projectRoot: string,
   env: NodeJS.ProcessEnv,
   warnings: string[],
-): Promise<CollectedRef[]> {
-  const refs: CollectedRef[] = []
+): Promise<CollectedSecretReferences> {
+  const references: CollectedRef[] = []
+  const plaintext: PlaintextKeyLocation[] = []
   for (const path of vaultPaths(projectRoot, env)) {
     if (!(await pathExists(path))) continue
     const file = displayPath(projectRoot, path)
@@ -84,15 +99,29 @@ async function collectVaultRefs(
     }
     for (const [entry, value] of Object.entries(parsed.entries)) {
       if (!isRecord(value)) continue
-      collectVaultValue(value.apiKey, `entries.${entry}.apiKey`, file, refs)
+      for (const field of findPlaintextKeys(vaultEntryOf(value))) {
+        plaintext.push({ file, path: `entries.${entry}.${field}` })
+      }
+      collectVaultValue(value.apiKey, `entries.${entry}.apiKey`, file, references)
       if (Array.isArray(value.apiKeys)) {
         value.apiKeys.forEach((key, index) =>
-          collectVaultValue(key, `entries.${entry}.apiKeys[${index}]`, file, refs),
+          collectVaultValue(key, `entries.${entry}.apiKeys[${index}]`, file, references),
         )
       }
     }
   }
-  return refs
+  return { references, plaintext }
+}
+
+/** Shape the raw entry for `findPlaintextKeys`; non-string fields cannot hold a valid ref. */
+function vaultEntryOf(value: Record<string, unknown>): VaultEntry {
+  return {
+    provider: value.provider as VaultEntry['provider'],
+    ...(typeof value.apiKey === 'string' && { apiKey: value.apiKey }),
+    ...(Array.isArray(value.apiKeys) && {
+      apiKeys: value.apiKeys.map((key) => (typeof key === 'string' ? key : '')),
+    }),
+  }
 }
 
 function collectVaultValue(value: unknown, path: string, file: string, out: CollectedRef[]): void {

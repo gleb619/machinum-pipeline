@@ -188,6 +188,7 @@ const SECRETS: SecretsInventory = {
       ],
     }),
   ],
+  plaintext: [],
   warnings: [],
 }
 

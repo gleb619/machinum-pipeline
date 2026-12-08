@@ -14,7 +14,7 @@ afterEach(() => {
 
 describe('fetchSecrets', () => {
   it('loads the inventory from /api/secrets', async () => {
-    const inventory = { schemaVersion: 1, backends: [], warnings: [] }
+    const inventory = { schemaVersion: 1, backends: [], plaintext: [], warnings: [] }
     vi.stubGlobal('fetch', fetchMock)
     fetchMock.mockResolvedValue(response(inventory))
 

@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { setSecret } from '@mt/core'
+import { DEFAULT_SECRET_WARNING, setSecret } from '@mt/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { type BackendHandle, startBackend } from '../../server/standalone.js'
 
@@ -27,6 +27,7 @@ interface BackendBody {
 interface InventoryBody {
   schemaVersion: number
   backends: BackendBody[]
+  plaintext: Array<{ file: string; path: string }>
   warnings: string[]
 }
 
@@ -71,6 +72,8 @@ async function startProject(
     vault?: string
     createStore?: boolean
     masterKey?: string
+    /** `null` removes every env password/file and isolates the user key path. */
+    masterPassword?: string | null
     token?: string
   } = {},
 ): Promise<TestProject> {
@@ -92,8 +95,15 @@ async function startProject(
     setEnv('MT_SECRETS_PASSWORD', undefined)
     setEnv('MT_HOME', mtHome)
     setEnv('MT_PROJECT_ROOT', undefined)
+  } else if (options.masterPassword === null) {
+    const mtHome = join(root, '.home')
+    await mkdir(mtHome, { recursive: true })
+    setEnv('MT_SECRETS_PASSWORD', undefined)
+    setEnv('MT_SECRETS_PASSWORD_FILE', undefined)
+    setEnv('MT_HOME', mtHome)
+    setEnv('MT_PROJECT_ROOT', undefined)
   } else {
-    setEnv('MT_SECRETS_PASSWORD', 'test-master-password')
+    setEnv('MT_SECRETS_PASSWORD', options.masterPassword ?? 'test-master-password')
   }
 
   const storeEnv = { ...process.env, MT_PROJECT_ROOT: root }
@@ -150,6 +160,8 @@ describe('GET /api/secrets', () => {
     expect(body.backends.map((entry) => entry.prefix)).toEqual(['secrets:', 'vlt:', 'keepass:'])
     expect(JSON.stringify(body)).not.toContain('super-secret-value')
     expect(JSON.stringify(body)).not.toContain('test-serve-token')
+    expect(body.plaintext).toEqual([])
+    expect(body.warnings).not.toContain(DEFAULT_SECRET_WARNING)
 
     const secrets = backend(body, 'secrets:')
     expect(secrets.enabled).toBe(true)
@@ -267,5 +279,68 @@ describe('GET /api/secrets', () => {
 
     expect(body.warnings.some((warning) => warning.includes('Skipping vault'))).toBe(true)
     expect(backend(body, 'secrets:').keys.map((key) => key.name)).toContain('serve-token')
+  })
+
+  it('names plaintext vault fields by file and path', async () => {
+    const { handle } = await startProject({
+      vault: JSON.stringify({
+        version: 1,
+        entries: {
+          local: { provider: 'openrouter', apiKey: 'sk-plaintext-primary' },
+          pool: {
+            provider: 'openrouter',
+            apiKeys: ['secrets:alpha', 'keepass:Some Entry', 'sk-plaintext-second'],
+          },
+        },
+      }),
+    })
+    const body = await inventory(handle)
+
+    expect(body.plaintext).toEqual([
+      { file: '.mt/vault.json', path: 'entries.local.apiKey' },
+      { file: '.mt/vault.json', path: 'entries.pool.apiKeys[2]' },
+    ])
+    expect(JSON.stringify(body)).not.toContain('sk-plaintext')
+  })
+
+  it('never serializes a plaintext vault value', async () => {
+    const values = [
+      'sk-live-abcdef',
+      'plain value with spaces',
+      '{"nested":"json"}',
+      'not-a-ref-secret',
+    ]
+    const vault = JSON.stringify({
+      version: 1,
+      entries: Object.fromEntries(
+        values.map((value, index) => [
+          `entry${index}`,
+          index % 2 === 0
+            ? { provider: 'openrouter', apiKey: value }
+            : { provider: 'openrouter', apiKeys: ['secrets:alpha', value] },
+        ]),
+      ),
+    })
+    const { handle } = await startProject({ vault })
+    const body = await inventory(handle)
+    const serialized = JSON.stringify(body)
+
+    for (const value of values) expect(serialized).not.toContain(value)
+    expect(body.plaintext).toHaveLength(values.length)
+    expect(body.plaintext).toContainEqual({
+      file: '.mt/vault.json',
+      path: 'entries.entry0.apiKey',
+    })
+    expect(body.plaintext).toContainEqual({
+      file: '.mt/vault.json',
+      path: 'entries.entry1.apiKeys[1]',
+    })
+  })
+
+  it('warns when no password or master key protects the store', async () => {
+    const { handle } = await startProject({ masterPassword: null, token: 'test-serve-token' })
+    const body = await inventory(handle)
+
+    expect(body.warnings).toContain(DEFAULT_SECRET_WARNING)
   })
 })

@@ -1,4 +1,12 @@
-import { defaultSecretStorePath, listSecretEntries, pathExists, secretsDisabled } from '@mt/core'
+import {
+  DEFAULT_SECRET_WARNING,
+  defaultSecretStorePath,
+  listSecretEntries,
+  masterKeyPaths,
+  pathExists,
+  secretsCredentialsConfigured,
+  secretsDisabled,
+} from '@mt/core'
 import {
   defaultKeepassPath,
   findVlt,
@@ -8,6 +16,7 @@ import {
 } from '@mt/plugins'
 import {
   type CollectedRef,
+  type PlaintextKeyLocation,
   type SecretBackendPrefix,
   type SecretRefLocation,
   collectSecretReferences,
@@ -50,6 +59,8 @@ export interface SecretBackendInfo {
 export interface SecretsInventory {
   schemaVersion: 1
   backends: SecretBackendInfo[]
+  /** Vault fields holding a plaintext key: location only, never the value. */
+  plaintext: PlaintextKeyLocation[]
   warnings: string[]
 }
 
@@ -68,14 +79,25 @@ export async function buildSecretsInventory(
 ): Promise<SecretsInventory> {
   const projectEnv = { ...env, MT_PROJECT_ROOT: projectRoot }
   const warnings: string[] = []
-  const references = await collectSecretReferences(projectRoot, projectEnv, warnings)
+  const { references, plaintext } = await collectSecretReferences(projectRoot, projectEnv, warnings)
 
   const backends = await Promise.all([
     secretsBackend(projectRoot, references, projectEnv),
     vltBackend(projectRoot, references, projectEnv),
     keepassBackend(projectRoot, references, projectEnv),
   ])
-  return { schemaVersion: 1, backends, warnings }
+  const secrets = backends.find((backend) => backend.prefix === 'secrets:')
+  if (secrets?.enabled && secrets.present && (await masterKeyMissing(projectEnv))) {
+    warnings.push(DEFAULT_SECRET_WARNING)
+  }
+  return { schemaVersion: 1, backends, plaintext, warnings }
+}
+
+/** No env password/file and no project or user master key: the store uses the built-in password. */
+async function masterKeyMissing(env: NodeJS.ProcessEnv): Promise<boolean> {
+  if (secretsCredentialsConfigured(env)) return false
+  const paths = masterKeyPaths(env)
+  return !(await pathExists(paths.project)) && !(await pathExists(paths.user))
 }
 
 async function secretsBackend(

@@ -162,6 +162,7 @@ const SECRETS: SecretsInventory = {
       ],
     }),
   ],
+  plaintext: [],
   warnings: [],
 }
 
@@ -327,6 +328,19 @@ describe('SidebarRegistryPanel', () => {
     expect(list).toContain('secrets: Encrypted secrets store')
     expect(list).toContain('secrets:openrouter')
     expect(list).toContain('present')
+    wrapper.unmount()
+  })
+
+  it('renders plaintext vault fields in the vault panel', async () => {
+    fetchSecretsMock.mockResolvedValue({
+      ...SECRETS,
+      plaintext: [{ file: '.mt/vault.json', path: 'entries.local.apiKey' }],
+    })
+    const wrapper = mountPanel('vault')
+    await flushPromises()
+    const list = wrapper.get('[data-testid="sidebar-vault-panel-list"]').text()
+    expect(list).toContain('plaintext entries.local.apiKey')
+    expect(list).toContain('.mt/vault.json')
     wrapper.unmount()
   })
 

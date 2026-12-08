@@ -136,7 +136,9 @@ vi.mock('./lib/scripts-api', async (importOriginal) => ({
 }))
 
 vi.mock('./lib/secrets-api', () => ({
-  fetchSecrets: vi.fn().mockResolvedValue({ schemaVersion: 1, backends: [], warnings: [] }),
+  fetchSecrets: vi
+    .fn()
+    .mockResolvedValue({ schemaVersion: 1, backends: [], plaintext: [], warnings: [] }),
 }))
 
 // jsdom has no ResizeObserver; Vue Flow creates one as soon as a graph pane mounts.

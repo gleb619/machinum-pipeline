@@ -22,8 +22,12 @@ function backend(overrides: Partial<SecretBackendInfo> = {}): SecretBackendInfo 
   }
 }
 
-function inventory(backends: SecretBackendInfo[], warnings: string[] = []): SecretsInventory {
-  return { schemaVersion: 1, backends, warnings }
+function inventory(
+  backends: SecretBackendInfo[],
+  warnings: string[] = [],
+  plaintext: SecretsInventory['plaintext'] = [],
+): SecretsInventory {
+  return { schemaVersion: 1, backends, plaintext, warnings }
 }
 
 beforeEach(() => {
@@ -135,6 +139,35 @@ describe('VaultView', () => {
     const warning = wrapper.get('[data-testid="vault-backend-warning-secrets"]')
     expect(warning.text()).toContain('Disabled by MT_SECRETS=false.')
     expect(wrapper.get('[data-testid="vault-backend-secrets"]').text()).toContain('disabled')
+    wrapper.unmount()
+  })
+
+  it('lists plaintext vault fields and default-password warnings', async () => {
+    fetchSecretsMock.mockResolvedValue(
+      inventory(
+        [backend()],
+        ['mt: secrets store uses the built-in default password'],
+        [
+          { file: '.mt/vault.json', path: 'entries.local.apiKey' },
+          { file: '.mt/vault.json', path: 'entries.pool.apiKeys[2]' },
+        ],
+      ),
+    )
+    const wrapper = mount(VaultView)
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="vault-warnings"]').text()).toContain(
+      'built-in default password',
+    )
+    expect(wrapper.get('[data-testid="vault-plaintext"]').text()).toContain(
+      'Plaintext keys are not protected',
+    )
+    expect(wrapper.get('[data-testid="vault-plaintext-0"]').text()).toBe(
+      '.mt/vault.json · entries.local.apiKey',
+    )
+    expect(wrapper.get('[data-testid="vault-plaintext-1"]').text()).toBe(
+      '.mt/vault.json · entries.pool.apiKeys[2]',
+    )
     wrapper.unmount()
   })
 

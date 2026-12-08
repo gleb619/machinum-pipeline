@@ -35,6 +35,8 @@ export interface SecretBackendInfo {
 export interface SecretsInventory {
   schemaVersion: 1
   backends: SecretBackendInfo[]
+  /** Vault fields holding a plaintext key: location only, never the value. */
+  plaintext: SecretRefLocation[]
   warnings: string[]
 }
 
