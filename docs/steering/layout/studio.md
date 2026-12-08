@@ -160,6 +160,10 @@ The read-only `file:<path>` tab (`views/FileView.vue`) selects its modes from th
 - JSON and JSONL offer Table / Tree / Pretty / Raw. Table is the default when the document carries
   a tabular section: a root array of objects, a known array (`terms`, `entities`, `chapters`, `toc`,
   `people`, ...), or an object map such as `chapter-map.json` / `titles.json`. Columns are sortable.
+  Rows are fixed at 24 px and windowed through `lib/list-window.ts` with 6 rows of overscan. Only the
+  visible slice reaches the DOM; before the first measurement the table renders at most 100 rows.
+  Top and bottom spacer rows keep the full scroll height. The footer (`file-table-row-count`) shows
+  the total row count. Sorting runs on the full dataset and is stable: equal keys keep document order.
 - YAML, log, text and code files offer Source / Text. Monaco stays lazy-loaded.
 
 The viewer never writes. The top bar keeps the path, truncation marker and `read-only` label.
