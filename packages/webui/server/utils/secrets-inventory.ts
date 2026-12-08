@@ -59,17 +59,21 @@ interface KeepassListing {
   group?: string
 }
 
+/** An unlisted reference is known absent (`listed`, `missing`) or unknowable (`unknown`). */
+type ListingState = 'listed' | 'missing' | 'unknown'
+
 export async function buildSecretsInventory(
   projectRoot: string,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<SecretsInventory> {
+  const projectEnv = { ...env, MT_PROJECT_ROOT: projectRoot }
   const warnings: string[] = []
-  const references = await collectSecretReferences(projectRoot, env, warnings)
+  const references = await collectSecretReferences(projectRoot, projectEnv, warnings)
 
   const backends = await Promise.all([
-    secretsBackend(projectRoot, references, env),
-    vltBackend(projectRoot, references, env),
-    keepassBackend(projectRoot, references, env),
+    secretsBackend(projectRoot, references, projectEnv),
+    vltBackend(projectRoot, references, projectEnv),
+    keepassBackend(projectRoot, references, projectEnv),
   ])
   return { schemaVersion: 1, backends, warnings }
 }
@@ -84,17 +88,18 @@ async function secretsBackend(
   const rawLocation = defaultSecretStorePath(env)
   const present = await pathExists(rawLocation)
   let listed: string[] = []
-  let listSucceeded = false
+  let listing: ListingState = 'unknown'
   let warning: string | null = null
 
   if (!enabled) {
     warning = 'Disabled by MT_SECRETS=false.'
   } else if (!present) {
+    listing = 'missing'
     warning = `No secrets store at ${displayPath(projectRoot, rawLocation)}.`
   } else {
     try {
       listed = (await listSecretEntries(env)).map((entry) => entry.name)
-      listSucceeded = true
+      listing = 'listed'
     } catch (error) {
       warning = `Cannot list the secrets store: ${messageOf(error)}`
     }
@@ -107,7 +112,7 @@ async function secretsBackend(
     enabled,
     present,
     location: displayPath(projectRoot, rawLocation),
-    keys: mergeSimpleKeys(prefix, references, listed, listSucceeded),
+    keys: mergeSimpleKeys(prefix, references, listed, listing),
     warning,
   }
 }
@@ -122,7 +127,7 @@ async function vltBackend(
   const binary = enabled ? await findVlt(env) : undefined
   const present = binary !== undefined
   let listed: string[] = []
-  let listSucceeded = false
+  let listing: ListingState = 'unknown'
   let warning: string | null = null
 
   if (!enabled) {
@@ -132,7 +137,7 @@ async function vltBackend(
   } else {
     try {
       listed = await listVltNames(binary, env)
-      listSucceeded = true
+      listing = 'listed'
     } catch {
       warning = 'vlt session locked or expired. Run `vlt login` and retry.'
     }
@@ -145,7 +150,7 @@ async function vltBackend(
     enabled,
     present,
     location: binary === undefined ? 'vlt (not found)' : displayPath(projectRoot, binary),
-    keys: mergeSimpleKeys(prefix, references, listed, listSucceeded),
+    keys: mergeSimpleKeys(prefix, references, listed, listing),
     warning,
   }
 }
@@ -160,17 +165,18 @@ async function keepassBackend(
   const rawLocation = defaultKeepassPath(env)
   const present = await pathExists(rawLocation)
   let listed: KeepassListing[] = []
-  let listSucceeded = false
+  let listing: ListingState = 'unknown'
   let warning: string | null = null
 
   if (!enabled) {
     warning = 'Disabled by MT_KEEPASS=false.'
   } else if (!present) {
+    listing = 'missing'
     warning = `No KeePass database at ${displayPath(projectRoot, rawLocation)}.`
   } else {
     try {
       listed = await listKeepassEntries(env)
-      listSucceeded = true
+      listing = 'listed'
     } catch (error) {
       warning = `Cannot list the KeePass database: ${messageOf(error)}`
     }
@@ -183,7 +189,7 @@ async function keepassBackend(
     enabled,
     present,
     location: displayPath(projectRoot, rawLocation),
-    keys: mergeKeepassKeys(references, listed, listSucceeded),
+    keys: mergeKeepassKeys(references, listed, listing),
     warning,
   }
 }
@@ -192,7 +198,7 @@ function mergeSimpleKeys(
   prefix: SecretBackendPrefix,
   references: CollectedRef[],
   listed: string[],
-  listSucceeded: boolean,
+  listing: ListingState,
 ): SecretKeyInfo[] {
   const keys = new Map<string, SecretKeyInfo>()
   for (const name of listed) {
@@ -207,7 +213,7 @@ function mergeSimpleKeys(
     }
     keys.set(ref.name, {
       name: ref.name,
-      present: listSucceeded ? false : null,
+      present: listing === 'unknown' ? null : false,
       references: [ref.location],
     })
   }
@@ -217,7 +223,7 @@ function mergeSimpleKeys(
 function mergeKeepassKeys(
   references: CollectedRef[],
   listed: KeepassListing[],
-  listSucceeded: boolean,
+  listing: ListingState,
 ): SecretKeyInfo[] {
   const keys = new Map<string, SecretKeyInfo>()
   const aliases = new Map<string, string>()
@@ -245,7 +251,7 @@ function mergeKeepassKeys(
     }
     keys.set(ref.name, {
       name: ref.name,
-      present: listSucceeded ? false : null,
+      present: listing === 'unknown' ? null : false,
       references: [ref.location],
     })
   }

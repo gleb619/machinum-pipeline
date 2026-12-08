@@ -66,7 +66,13 @@ const VAULT_JSON = JSON.stringify({
 })
 
 async function startProject(
-  options: { secrets?: boolean; vault?: string } = {},
+  options: {
+    secrets?: boolean
+    vault?: string
+    createStore?: boolean
+    masterKey?: string
+    token?: string
+  } = {},
 ): Promise<TestProject> {
   const root = await mkdtemp(join(tmpdir(), 'mt-webui-secrets-'))
   await mkdir(join(root, '.mt'), { recursive: true })
@@ -75,27 +81,41 @@ async function startProject(
 
   setEnv('MT_VAULT', join(root, '.mt', 'vault.json'))
   setEnv('MT_SECRETS_PATH', join(root, '.mt', 'secrets.json'))
-  setEnv('MT_SECRETS_PASSWORD', 'test-master-password')
   setEnv('MT_KEEPASS_PATH', join(root, '.mt', 'secrets.kdbx'))
   setEnv('MT_VLT', 'false')
   setEnv('MT_SECRETS', options.secrets === false ? 'false' : undefined)
 
-  await setSecret(
-    { name: 'alpha', secret: 'super-secret-value' },
-    { path: join(root, '.mt', 'secrets.json') },
-    process.env,
-  )
-  await setSecret(
-    { name: 'serve-token', secret: 'test-serve-token' },
-    { path: join(root, '.mt', 'secrets.json') },
-    process.env,
-  )
+  if (options.masterKey !== undefined) {
+    await writeFile(join(root, '.mt', 'master.key'), `${options.masterKey}\n`, { mode: 0o600 })
+    const mtHome = join(root, '.home')
+    await mkdir(mtHome, { recursive: true })
+    setEnv('MT_SECRETS_PASSWORD', undefined)
+    setEnv('MT_HOME', mtHome)
+    setEnv('MT_PROJECT_ROOT', undefined)
+  } else {
+    setEnv('MT_SECRETS_PASSWORD', 'test-master-password')
+  }
+
+  const storeEnv = { ...process.env, MT_PROJECT_ROOT: root }
+  if (options.createStore !== false) {
+    await setSecret(
+      { name: 'alpha', secret: 'super-secret-value' },
+      { path: join(root, '.mt', 'secrets.json') },
+      storeEnv,
+    )
+    await setSecret(
+      { name: 'serve-token', secret: 'test-serve-token' },
+      { path: join(root, '.mt', 'secrets.json') },
+      storeEnv,
+    )
+  }
 
   const handle = await startBackend({
     port: 0,
     host: '127.0.0.1',
     router: false,
     projectRoot: root,
+    ...(options.token !== undefined && { token: options.token }),
   })
   cleanups.push(async () => {
     await handle.close()
@@ -170,7 +190,7 @@ describe('GET /api/secrets', () => {
     expect(keepass.keys).toEqual([
       {
         name: 'Missing Entry',
-        present: null,
+        present: false,
         references: [{ file: '.mt/vault.json', path: 'entries.pool.apiKeys[1]' }],
       },
     ])
@@ -185,6 +205,60 @@ describe('GET /api/secrets', () => {
     expect(secrets.warning).toContain('Disabled by MT_SECRETS=false')
     expect(secrets.keys.map((key) => key.name)).toContain('alpha')
     expect(secrets.keys.every((key) => key.present === null)).toBe(true)
+  })
+
+  it('resolves the master key from the served root when the process cwd differs', async () => {
+    const { handle } = await startProject({
+      masterKey: 'project-local-master-key',
+      token: 'test-serve-token',
+    })
+
+    const elsewhere = await mkdtemp(join(tmpdir(), 'mt-webui-elsewhere-'))
+    const previousCwd = process.cwd()
+    process.chdir(elsewhere)
+    try {
+      const body = await inventory(handle)
+      const secrets = backend(body, 'secrets:')
+
+      expect(secrets.present).toBe(true)
+      expect(secrets.warning).toBeNull()
+      expect(secrets.location).toBe('.mt/secrets.json')
+      expect(secrets.keys).toEqual([
+        {
+          name: 'alpha',
+          present: true,
+          references: [{ file: '.mt/vault.json', path: 'entries.openrouter.apiKey' }],
+        },
+        {
+          name: 'missing',
+          present: false,
+          references: [{ file: '.mt/vault.json', path: 'entries.pool.apiKeys[0]' }],
+        },
+        {
+          name: 'serve-token',
+          present: true,
+          references: [{ file: 'mt.json', path: 'serve.tokenRef' }],
+        },
+      ])
+    } finally {
+      process.chdir(previousCwd)
+      await rm(elsewhere, { recursive: true, force: true })
+    }
+  })
+
+  it('reports false, never null, for references when the backing file is absent', async () => {
+    const { handle } = await startProject({ createStore: false, token: 'test-serve-token' })
+    const body = await inventory(handle)
+
+    const fileBacked = body.backends.filter((entry) => entry.prefix !== 'vlt:')
+    for (const entry of fileBacked) expect(entry.present).toBe(false)
+
+    const keys = fileBacked.flatMap((entry) => entry.keys)
+    expect(keys.length).toBeGreaterThan(0)
+    for (const key of keys) {
+      expect(key.references.length).toBeGreaterThan(0)
+      expect(key.present).toBe(false)
+    }
   })
 
   it('reports a malformed vault file as a warning instead of failing', async () => {
