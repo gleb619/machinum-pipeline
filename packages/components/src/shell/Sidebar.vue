@@ -207,40 +207,6 @@ const filteredRuns = computed(() => {
   )
 })
 
-/** `started` when the API has it, else the id — both sortable as strings. */
-function runOrderKey(run: RunInfo): [string, string] {
-  return [run.started ?? '', run.id]
-}
-
-const sortedRuns = computed(() => {
-  const rows = [...filteredRuns.value]
-  if (runSort.value === 'state') {
-    return rows.sort((a, b) => a.state.localeCompare(b.state) || a.id.localeCompare(b.id))
-  }
-  const direction = runSort.value === 'newest' ? -1 : 1
-  return rows.sort((a, b) => {
-    const [startA, idA] = runOrderKey(a)
-    const [startB, idB] = runOrderKey(b)
-    if (startA !== startB) return startA < startB ? -direction : direction
-    return idA.localeCompare(idB) * direction
-  })
-})
-
-const RUN_PAGE_SIZE = 50
-const visibleRunLimit = ref(RUN_PAGE_SIZE)
-
-const visibleRuns = computed(() => sortedRuns.value.slice(0, visibleRunLimit.value))
-
-const hiddenRunCount = computed(() =>
-  Math.max(0, sortedRuns.value.length - visibleRuns.value.length),
-)
-
-function loadMoreRuns(): void {
-  visibleRunLimit.value += RUN_PAGE_SIZE
-}
-
-type RunDateSection = 'Today' | 'Yesterday' | 'Last 7 days' | 'Last 30 days' | 'Earlier'
-
 const DAY_MS = 86_400_000
 const RUN_ID_DATE = /-(\d{8})(?:-|$)/
 
@@ -259,19 +225,86 @@ function runDate(run: RunInfo): Date | null {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
+/** One effective timestamp for both sorting and date grouping. */
+function runTimestamp(run: RunInfo): number | null {
+  return runDate(run)?.getTime() ?? null
+}
+
 function dayStart(value: Date): number {
   return new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime()
 }
 
+const RUN_DATE_ORDER = ['Today', 'Yesterday', 'Last 7 days', 'Last 30 days', 'Earlier'] as const
+
+type RunDateSection = (typeof RUN_DATE_ORDER)[number] | 'Unknown'
+
 function runDateSection(run: RunInfo): RunDateSection {
   const date = runDate(run)
-  if (!date) return 'Earlier'
+  if (!date) return 'Unknown'
   const days = Math.round((dayStart(new Date()) - dayStart(date)) / DAY_MS)
   if (days <= 0) return 'Today'
   if (days === 1) return 'Yesterday'
   if (days <= 7) return 'Last 7 days'
   if (days <= 30) return 'Last 30 days'
   return 'Earlier'
+}
+
+/** Date buckets follow the time direction; undated runs stay in a trailing `Unknown` bucket. */
+function runBucketOrder(): readonly RunDateSection[] {
+  const dates = runSort.value === 'oldest' ? [...RUN_DATE_ORDER].reverse() : RUN_DATE_ORDER
+  return [...dates, 'Unknown']
+}
+
+function compareRuns(a: RunInfo, b: RunInfo): number {
+  if (runSort.value === 'state') {
+    return a.state.localeCompare(b.state) || a.id.localeCompare(b.id)
+  }
+  const direction = runSort.value === 'newest' ? -1 : 1
+  const timeA = runTimestamp(a)
+  const timeB = runTimestamp(b)
+  if (timeA !== null && timeB !== null && timeA !== timeB) {
+    return timeA < timeB ? -direction : direction
+  }
+  return a.id.localeCompare(b.id) * direction
+}
+
+const sortedRuns = computed(() => {
+  const buckets = new Map<RunDateSection, RunInfo[]>()
+  for (const run of filteredRuns.value) {
+    const label = runDateSection(run)
+    const bucket = buckets.get(label)
+    if (bucket) bucket.push(run)
+    else buckets.set(label, [run])
+  }
+  const ordered: RunInfo[] = []
+  for (const label of runBucketOrder()) {
+    const bucket = buckets.get(label)
+    if (bucket) ordered.push(...bucket.sort(compareRuns))
+  }
+  return ordered
+})
+
+const RUN_PAGE_SIZE = 50
+
+/** The visible window belongs to one query/sort/family scope; any change starts a fresh page. */
+const runScope = computed(() =>
+  JSON.stringify([runFilter.value, runSort.value, familyActive.value, activeFamily.value]),
+)
+
+const runPage = ref({ scope: runScope.value, limit: RUN_PAGE_SIZE })
+
+const visibleRunLimit = computed(() =>
+  runPage.value.scope === runScope.value ? runPage.value.limit : RUN_PAGE_SIZE,
+)
+
+const visibleRuns = computed(() => sortedRuns.value.slice(0, visibleRunLimit.value))
+
+const hiddenRunCount = computed(() =>
+  Math.max(0, sortedRuns.value.length - visibleRuns.value.length),
+)
+
+function loadMoreRuns(): void {
+  runPage.value = { scope: runScope.value, limit: visibleRunLimit.value + RUN_PAGE_SIZE }
 }
 
 interface RunSection {
@@ -353,9 +386,9 @@ function cycleRunSort(): void {
   runSort.value = RUN_SORT_CYCLE[(index + 1) % RUN_SORT_CYCLE.length] ?? 'newest'
 }
 
-/** Enter in the runs filter opens the first visible row; Escape clears the query. */
+/** Enter in the runs filter opens the top rendered row; Escape clears the query. */
 function onRunFilterEnter(): void {
-  const first = filteredRuns.value[0]
+  const first = visibleRuns.value[0]
   if (first) openRun(first.id)
 }
 

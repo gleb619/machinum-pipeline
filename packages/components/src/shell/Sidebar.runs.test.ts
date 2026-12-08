@@ -254,7 +254,96 @@ describe('Sidebar runs panel', () => {
     const headers = wrapper
       .findAll('[data-testid="sidebar-runs-section"]')
       .map((header) => header.text())
-    expect(new Set(headers)).toEqual(new Set(['Today', 'Last 7 days', 'Earlier']))
+    expect(headers).toEqual(['Today', 'Last 7 days', 'Unknown'])
+  })
+
+  it('merges started and id-date runs into one ordered date bucket', () => {
+    const wrapper = mountSidebar({
+      panel: 'runs',
+      runs: [
+        { id: `aaaa1111-${compactDay(0)}-blue-aaaa`, state: 'done' },
+        { id: 'run-started-today', state: 'done', started: daysAgo(0) },
+        { id: 'run-yesterday', state: 'done', started: daysAgo(1) },
+      ],
+    })
+    const headers = () =>
+      wrapper.findAll('[data-testid="sidebar-runs-section"]').map((header) => header.text())
+    expect(headers()).toEqual(['Today', 'Yesterday'])
+    expect(runRows(wrapper)).toEqual([
+      'run-started-today',
+      `aaaa1111-${compactDay(0)}-blue-aaaa`,
+      'run-yesterday',
+    ])
+  })
+
+  it('keeps date buckets contiguous and unique in state sort', async () => {
+    const wrapper = mountSidebar({
+      panel: 'runs',
+      runs: [
+        { id: 'today-running', state: 'running', started: daysAgo(0) },
+        { id: 'yesterday-done', state: 'done', started: daysAgo(1) },
+        { id: 'today-done', state: 'done', started: daysAgo(0) },
+      ],
+    })
+    const sort = wrapper.get('[data-testid="sidebar-runs-sort"]')
+    await sort.trigger('click')
+    await sort.trigger('click')
+
+    const headers = wrapper
+      .findAll('[data-testid="sidebar-runs-section"]')
+      .map((header) => header.text())
+    expect(headers).toEqual(['Today', 'Yesterday'])
+    expect(runRows(wrapper)).toEqual(['today-done', 'today-running', 'yesterday-done'])
+  })
+
+  it('labels undated runs Unknown instead of Earlier', () => {
+    const wrapper = mountSidebar({
+      panel: 'runs',
+      runs: [
+        { id: 'undated', state: 'done' },
+        { id: 'old-run', state: 'done', started: daysAgo(40) },
+      ],
+    })
+    const headers = wrapper
+      .findAll('[data-testid="sidebar-runs-section"]')
+      .map((header) => header.text())
+    expect(headers).toEqual(['Earlier', 'Unknown'])
+  })
+
+  it('opens the top rendered run with Enter, not the unsorted first match', async () => {
+    const wrapper = mountSidebar({
+      panel: 'runs',
+      runs: [
+        { id: 'run-a', state: 'done', started: daysAgo(2) },
+        { id: 'run-b', state: 'done', started: daysAgo(0) },
+      ],
+    })
+    const filter = wrapper.get('[data-testid="sidebar-runs-filter"]')
+    await filter.setValue('done')
+    await filter.trigger('keydown', { key: 'Enter' })
+
+    expect(wrapper.emitted('open-doc')?.at(-1)?.[0]).toMatchObject({ id: 'run:run-b' })
+  })
+
+  it('resets the visible page when the filter or sort changes', async () => {
+    const many: RunInfo[] = Array.from({ length: 120 }, (_, index) => ({
+      id: `run-${String(index).padStart(4, '0')}`,
+      state: 'done',
+    }))
+    const wrapper = mountSidebar({ panel: 'runs', runs: many })
+    const rows = () => wrapper.findAll('[data-testid="sidebar-runs-list"] button')
+
+    await wrapper.get('[data-testid="sidebar-runs-load-more"]').trigger('click')
+    expect(rows()).toHaveLength(100)
+
+    await wrapper.get('[data-testid="sidebar-runs-filter"]').setValue('done')
+    expect(rows()).toHaveLength(50)
+    expect(wrapper.get('[data-testid="sidebar-runs-load-more"]').text()).toContain('70 remaining')
+
+    await wrapper.get('[data-testid="sidebar-runs-load-more"]').trigger('click')
+    expect(rows()).toHaveLength(100)
+    await wrapper.get('[data-testid="sidebar-runs-sort"]').trigger('click')
+    expect(rows()).toHaveLength(50)
   })
 
   it('keeps date headers correct when the sort order changes', async () => {
