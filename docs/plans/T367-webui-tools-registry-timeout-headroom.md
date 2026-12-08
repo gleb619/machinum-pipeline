@@ -27,7 +27,7 @@ symptom, `buildToolRegistry` scanning the whole sample project per request is th
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 30m
-Estimated: -
+Estimated: 7m30s
 
 ## Steps
 
