@@ -93,6 +93,8 @@ export abstract class RunnerState {
    */
   protected persistChain: Promise<void> = Promise.resolve()
   protected writesSincePersist = 0
+  /** Nested completions since the last snapshot — coalesces one tree write per envelope. */
+  protected completionsSincePersist = 0
   /** Target writes between mid-run persists — `runner.persist.every` in mt.json, default 50. */
   protected readonly persistEvery: number
   /** Active run lock handle, released on terminal states (done/failed). */
@@ -195,6 +197,8 @@ export abstract class RunnerState {
    * finished run observable as still running.
    */
   protected persistState(): Promise<void> {
+    // This snapshot covers every completion so far: the next nested flush starts a fresh budget.
+    this.completionsSincePersist = 0
     const state = this.stateMachine.current
     const write = this.persistChain.then(() => this.writeState(state))
     // The queue must survive a failed write — the next persist still has to run.
@@ -310,6 +314,19 @@ export abstract class RunnerState {
   }
 
   /**
+   * Flush unpersisted target output at a step boundary. A boundary with no unpersisted target
+   * write is skipped: the last snapshot already carries the tree, and every extra write
+   * re-serializes the whole growing checkpoint. Nested completions stay bookkeeping — the
+   * next target write, pause, fail or terminal persist covers them.
+   */
+  protected scheduleBoundaryPersist(): void {
+    if (this.writesSincePersist === 0) return
+    this.writesSincePersist = 0
+    this.completionsSincePersist = 0
+    this.schedulePersist()
+  }
+
+  /**
    * Append one line to `.mt/runs/<runId>/events.jsonl` — the append-only event log the
    * backend tails for SSE (UC015/UC029). Called after the matching state.json write, so a
    * reader never sees an event that runs ahead of the persisted state.
@@ -371,11 +388,30 @@ export abstract class RunnerState {
   }
 
   /**
+   * Ordinal at which a nested stream starts: the durable cursor of this pipeline level.
+   * A fresh run starts at 0; a resume restarts its source at the committed position, so
+   * the same position keys the same nested node instead of minting a second `fork-0`.
+   */
+  protected nestedStart(runContext: RunContext): number {
+    const cursor = this.cursorNode(runContext).cursor
+    return typeof cursor === 'number' && cursor > 0 ? Math.floor(cursor) : 0
+  }
+
+  /**
    * Register a nested checkpoint node and derive its run context (extended path, own logger).
+   * A resume re-enters the node recorded for that ordinal: the interrupted attempt's
+   * subtree and error are dropped so the replay records its own children once.
    */
   protected enterNested(runContext: RunContext, nodeId: string, pipelineId: string): RunContext {
-    const node = createRootCheckpoint(nodeId)
-    addChild(this.checkpoint, node)
+    const existing = findNode(this.checkpoint, nodeId)
+    const node = existing ?? createRootCheckpoint(nodeId)
+    if (existing) {
+      existing.state = 'pending'
+      existing.children = []
+      existing.error = undefined
+    } else {
+      addChild(this.checkpoint, node)
+    }
     markInProgress(node)
 
     return {
@@ -402,7 +438,7 @@ export abstract class RunnerState {
     parent: CheckpointNode,
   ): CheckpointNode | undefined {
     if (!STEP_CHECKPOINT_TYPES.has(type)) return undefined
-    const existing = findNode(this.checkpoint, stepId)
+    const existing = findNode(parent, stepId)
     if (existing) {
       markInProgress(existing)
       return existing
@@ -414,13 +450,18 @@ export abstract class RunnerState {
   }
 
   /**
-   * Mark a nested node done once its stream is exhausted.
+   * Mark a nested node done once its stream is exhausted. The snapshot is coalesced: one
+   * write per `persist.every` completions (and any target/terminal flush) instead of one
+   * per envelope, which made a growing checkpoint tree serialize O(N^2) times.
    */
   protected async completeNested(nodeId: string): Promise<void> {
     const node = findNode(this.checkpoint, nodeId)
     if (node) markDone(node)
     await this.emitEvent('step-done', nodeId)
-    this.schedulePersist()
+    if (++this.completionsSincePersist >= this.persistEvery) {
+      this.completionsSincePersist = 0
+      this.schedulePersist()
+    }
   }
 
   /**

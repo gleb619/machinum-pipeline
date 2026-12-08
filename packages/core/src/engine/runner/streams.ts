@@ -218,7 +218,7 @@ export abstract class RunnerStreams extends RunnerTrace {
           this.traceBegin(step, stepId, stepIndex)
           await this.traceEnd(stepId, 'done')
           await this.emitEvent('step-done', stepId)
-          this.schedulePersist()
+          this.scheduleBoundaryPersist()
           break
         }
         case 'batch': {
@@ -232,7 +232,7 @@ export abstract class RunnerStreams extends RunnerTrace {
           const nested = step.config.pipeline as Pipeline | undefined
           const grouped = groupStream(stream, size, step.config.slide === true)
           stream = nested
-            ? this.batchScopeStream(nested, grouped, stepId, runContext, interceptors)
+            ? this.batchScopeStream(nested, grouped, stepId, size, runContext, interceptors)
             : grouped
           break
         }
@@ -434,6 +434,7 @@ export abstract class RunnerStreams extends RunnerTrace {
     nested: Pipeline,
     grouped: EnvelopeStream,
     stepId: string,
+    size: number,
     runContext: RunContext,
     interceptors: readonly PipelineInterceptor[],
   ): EnvelopeStream

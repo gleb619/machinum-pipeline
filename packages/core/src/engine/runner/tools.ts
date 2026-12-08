@@ -461,6 +461,9 @@ export abstract class RunnerTools extends RunnerNested {
       for await (const env of stream) {
         await target.write(env, { run: stepRun, events: this.eventsFacade })
         onEnvelopeWritten()
+        // A durable write is progress the write throttle snapshots on its own: it supersedes
+        // the nested-completion budget, so one envelope never schedules two snapshots.
+        this.completionsSincePersist = 0
         // Mid-run persist (UC015/UC016): throttled to every `persistEvery` target writes.
         if (++this.writesSincePersist >= this.persistEvery) {
           this.writesSincePersist = 0

@@ -32,11 +32,14 @@ export abstract class RunnerNested extends RunnerStreams {
     nested: Pipeline,
     grouped: EnvelopeStream,
     stepId: string,
+    size: number,
     runContext: RunContext,
     interceptors: readonly PipelineInterceptor[],
   ): EnvelopeStream {
     const runner = this
-    let groupIndex = 0
+    // One committed package per `size` written members: a resumed run re-enters the
+    // package node of the interrupted group instead of minting a duplicate `batch-0`.
+    let groupIndex = Math.floor(this.nestedStart(runContext) / size)
 
     return (async function* () {
       for await (const folded of grouped) {
@@ -82,7 +85,9 @@ export abstract class RunnerNested extends RunnerStreams {
   ): EnvelopeStream {
     const subPipeline = step.config.pipeline as Pipeline
     const runner = this
-    let forkIndex = 0
+    // The durable cursor counts finished fork children: reusing it as the starting ordinal
+    // keys a resumed envelope to its recorded node instead of a duplicate `fork-0`.
+    let forkIndex = this.nestedStart(runContext)
 
     return (async function* () {
       if (!sourceStream) return
@@ -247,7 +252,9 @@ export abstract class RunnerNested extends RunnerStreams {
     interceptors: readonly PipelineInterceptor[],
   ): EnvelopeStream {
     const runner = this
-    let parentIndex = 0
+    // Every finished parent wrote one output per branch: the committed cursor locates the
+    // first parent whose branches did not all commit, so its nodes are reused on resume.
+    let parentIndex = Math.floor(this.nestedStart(runContext) / Math.max(1, branches.length))
 
     return (async function* () {
       if (!sourceStream) return
