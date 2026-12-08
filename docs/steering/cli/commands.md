@@ -276,7 +276,7 @@ packages/cli/tests/
 │   ├── init.test.ts           # init scaffolding
 │   ├── agent.test.ts          # mt agent: one-shot/REPL turns, abort, JSON events, exit codes
 │   ├── list.test.ts           # ls runs output format
-│   ├── inspect.test.ts        # inspect checkpoint tree
+│   ├── inspect.test.ts        # inspect checkpoint tree, events, step logs
 │   ├── skill.test.ts          # skill output/install/out/usage + drift guard vs docs/SKILL.md
 │   ├── tool.test.ts           # tool stdin/stdout pipe
 │   ├── tools.test.ts          # mt tools list/call: catalogue, flags, built-in fallback

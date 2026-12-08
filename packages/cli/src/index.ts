@@ -124,7 +124,7 @@ Commands:
   resume <runId>         Resume a paused/failed run (--remote [url] re-attaches to a remote run) [--json|--jsonl]
   remote sync [opts]      Push/pull project files with a remote mt serve (--push|--pull, --dry-run, --prune, --watch)
   ls runs                List all runs
-  inspect <runId>        Show run details
+  inspect <runId>        Show run details (events, step logs, failures) [--events <n>] [--steps <n>]
   info                   Show effective mt.json (secrets masked) and .mt state/runs [--json] [--runs <n>]
   tool <name>            Invoke a tool standalone [--pipeline <file>] (JSON envelope on stdin/stdout)
   tools <list|call>      Tool catalogue (list) or single-tool invocation (call) [--json]

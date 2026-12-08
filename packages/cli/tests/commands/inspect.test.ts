@@ -1,5 +1,5 @@
 import type { PathLike } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { inspectCommand } from '../../src/commands/inspect.js'
@@ -9,6 +9,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return {
     ...actual,
     readFile: vi.fn(),
+    readdir: vi.fn(),
   }
 })
 
@@ -19,6 +20,15 @@ describe('inspectCommand', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(readdir).mockRejectedValue({ code: 'ENOENT' })
+  })
+
+  it('should reject a non-numeric --events value', async () => {
+    await inspectCommand(['test-run-123', '--events', 'many'])
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('--events requires a non-negative integer'),
+    )
+    expect(exitSpy).toHaveBeenCalledWith(1)
   })
 
   it('should error if no runId is provided', async () => {
@@ -161,6 +171,132 @@ describe('inspectCommand', () => {
     expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('chapterId=ch-1'))
     expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('tool-2'))
     expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('second failure'))
+  })
+
+  it('should show events, step logs and failed steps for an engine run', async () => {
+    const mockState = {
+      runId: 'engine-run',
+      pipelineId: 'test-pipeline',
+      state: 'failed',
+      startedAt: '2026-04-30T10:00:00.000Z',
+      updatedAt: '2026-04-30T10:05:00.000Z',
+      checkpoint: {
+        stepId: 'root',
+        state: 'failed',
+        error: 'run failed',
+        children: [
+          { stepId: 'tool-a', state: 'done' },
+          { stepId: 'tool-b', state: 'failed', error: 'run failed' },
+        ],
+      },
+    }
+    const events = [
+      { type: 'started', ts: '2026-04-30T10:00:00.000Z', runId: 'engine-run' },
+      { type: 'step-done', ts: '2026-04-30T10:01:00.000Z', runId: 'engine-run', stepId: 'tool-a' },
+      {
+        type: 'failed',
+        ts: '2026-04-30T10:02:00.000Z',
+        runId: 'engine-run',
+        stepId: 'tool-b',
+        error: 'run failed',
+      },
+    ]
+
+    vi.mocked(readdir).mockResolvedValue(['tool-a.log', 'tool-b.log'] as never)
+    vi.mocked(readFile).mockImplementation(async (path) => {
+      const filePath = (path as PathLike | URL).toString()
+      if (filePath.endsWith('state.json')) return JSON.stringify(mockState)
+      if (filePath.endsWith('events.jsonl')) {
+        return events.map((event) => JSON.stringify(event)).join('\n')
+      }
+      if (filePath.endsWith('tool-a.log')) return 'a1\na2'
+      if (filePath.endsWith('tool-b.log')) return 'b1\n2026 [ERROR] boom'
+      throw { code: 'ENOENT' }
+    })
+
+    await inspectCommand(['engine-run'])
+
+    expect(consoleSpy).toHaveBeenCalledWith('Failed steps:')
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('❌ tool-b: 2026 [ERROR] boom'))
+    expect(consoleSpy).toHaveBeenCalledWith('Events (last 3):')
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('step-done tool-a'))
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('failed tool-b - run failed'))
+    expect(consoleSpy).toHaveBeenCalledWith('Step logs:')
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('tool-a.log:'))
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('a2'))
+    expect(consoleSpy).not.toHaveBeenCalledWith(expect.stringContaining('Last Log Entries:'))
+
+    const failedIndex = consoleSpy.mock.calls.findIndex(([line]) => line === 'Failed steps:')
+    const treeIndex = consoleSpy.mock.calls.findIndex(([line]) => line === 'Checkpoint Tree:')
+    expect(failedIndex).toBeGreaterThanOrEqual(0)
+    expect(failedIndex).toBeLessThan(treeIndex)
+  })
+
+  it('should cap events and step logs with --events and --steps', async () => {
+    const mockState = {
+      runId: 'engine-run',
+      pipelineId: 'test-pipeline',
+      state: 'done',
+      startedAt: '2026-04-30T10:00:00.000Z',
+      updatedAt: '2026-04-30T10:05:00.000Z',
+      checkpoint: { stepId: 'root', state: 'done' },
+    }
+    const events = [
+      { type: 'started', ts: 't1', runId: 'engine-run' },
+      { type: 'step-done', ts: 't2', runId: 'engine-run', stepId: 'tool-a' },
+      { type: 'done', ts: 't3', runId: 'engine-run' },
+    ]
+
+    vi.mocked(readdir).mockResolvedValue(['tool-a.log'] as never)
+    vi.mocked(readFile).mockImplementation(async (path) => {
+      const filePath = (path as PathLike | URL).toString()
+      if (filePath.endsWith('state.json')) return JSON.stringify(mockState)
+      if (filePath.endsWith('events.jsonl')) {
+        return events.map((event) => JSON.stringify(event)).join('\n')
+      }
+      if (filePath.endsWith('tool-a.log')) return 'first step line\nlast step line'
+      throw { code: 'ENOENT' }
+    })
+
+    await inspectCommand(['engine-run', '--events', '1', '--steps', '1'])
+
+    expect(consoleSpy).toHaveBeenCalledWith('Events (last 1):')
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('done'))
+    expect(consoleSpy).not.toHaveBeenCalledWith(expect.stringContaining('step-done tool-a'))
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('last step line'))
+    expect(consoleSpy).not.toHaveBeenCalledWith(expect.stringContaining('first step line'))
+  })
+
+  it('should show a failed step error even when --steps hides it from the log tail', async () => {
+    const mockState = {
+      runId: 'engine-run',
+      pipelineId: 'test-pipeline',
+      state: 'failed',
+      startedAt: '2026-04-30T10:00:00.000Z',
+      updatedAt: '2026-04-30T10:05:00.000Z',
+      checkpoint: {
+        stepId: 'root',
+        state: 'failed',
+        children: [{ stepId: 'tool-b', state: 'failed' }],
+      },
+    }
+
+    vi.mocked(readdir).mockResolvedValue(['tool-b.log'] as never)
+    vi.mocked(readFile).mockImplementation(async (path) => {
+      const filePath = (path as PathLike | URL).toString()
+      if (filePath.endsWith('state.json')) return JSON.stringify(mockState)
+      if (filePath.endsWith('tool-b.log')) return '2026 [ERROR] boom\nlast info line'
+      throw { code: 'ENOENT' }
+    })
+
+    await inspectCommand(['engine-run', '--steps', '1'])
+
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('❌ tool-b: 2026 [ERROR] boom'))
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('last info line'))
+    const errorCalls = consoleSpy.mock.calls.filter(([line]) =>
+      String(line).includes('2026 [ERROR] boom'),
+    )
+    expect(errorCalls).toHaveLength(1)
   })
 
   it('should print no dead-letter section when the run has none', async () => {

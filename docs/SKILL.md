@@ -338,7 +338,7 @@ All commands run from the project root. Exit code 0 ok, 1 error/usage (messages 
 | `mt install` | add any missing `slots/*.ts` + `mt.json` `slots` block, then run the `scripts.install` hook pipeline |
 | `mt resume <runId> [pipeline.ts]` | resume from the first non-done node; file comes from `state.json` unless given. Reuses the run's recorded `MT_ONLY_CHAPTERS` selection. `--remote [url]` re-attaches to a live remote run (unpauses when paused); `--json`/`--jsonl` = JSONL on console, `run.log` and step logs |
 | `mt ls runs` | table of runs (id, pipeline, state, start) |
-| `mt inspect <runId>` | checkpoint tree, events, metadata |
+| `mt inspect <runId> [--events <n>] [--steps <n>]` | checkpoint tree, run metadata, the last events (`events.jsonl`, default 20), and the tail of every `logs/<stepId>.log` (default 5 lines each); failed steps print first with their last error line. A legacy run with only `run.log` still shows its last five lines |
 | `mt info [--json] [--runs <n>]` | read-only project/state report: effective `mt.json` (imports + defaults, credential-looking values masked), `.mt` sizes/run health/slow steps, runtime + secrets-presence booleans; no pipeline import or writes |
 | `mt tool <name> [--pipeline <file>]` | run one tool standalone: JSON Exchange on stdin, JSON on stdout |
 | `mt tools list [--json] [--pipeline <file>]` | catalogue of the callable tools: `@mt/tools` built-ins plus every tool used by the pipelines in `mt.json`; Markdown table by default, `{ schemaVersion: 1, tools }` JSON with `--json` (includes `args` per tool) |

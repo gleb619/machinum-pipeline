@@ -27,6 +27,12 @@ export const SOURCE_LABEL: Record<string, string> = {
 
 export const FILE_NAME = 'SKILL.md'
 
+/** Tail lines `mt inspect` shows per `logs/<stepId>.log` (`--steps` overrides). */
+export const INSPECT_STEP_LINES = 5
+
+/** Tail lines `mt inspect` shows from `run.log` for runs with no engine events/step logs. */
+export const INSPECT_LEGACY_LINES = 5
+
 /**
  * Keys whose values are treated as credentials (`apiKey`, `apiKeys`, `tokens`,
  * `authorization`, `openrouterKey`, `client_secret`, ...). `mt info` uses this masker;

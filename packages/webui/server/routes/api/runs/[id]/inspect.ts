@@ -1,6 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CheckpointNode } from '@mt/core'
+import { listRunLogSources, parseDeadLetterLines } from '@mt/core'
 import type { DebugSnapshot } from '@mt/core/types.js'
 import { createError, defineEventHandler, getQuery, getRouterParam } from 'h3'
 import { projectRootFor, runDirOf } from '../../../../utils/run-dir.js'
@@ -131,20 +132,7 @@ interface LogFileSummary {
 async function readLogs(
   runDir: string,
 ): Promise<{ logTail: string[]; logFiles: LogFileSummary[] }> {
-  const stepDir = join(runDir, 'logs')
-  let stepNames: string[] = []
-  try {
-    stepNames = (await readdir(stepDir))
-      .filter((name) => name.endsWith('.log'))
-      .sort((a, b) => a.localeCompare(b))
-  } catch {
-    stepNames = []
-  }
-
-  const sources = [
-    { name: 'run.log', path: join(runDir, 'run.log'), prefixed: false },
-    ...stepNames.map((name) => ({ name, path: join(stepDir, name), prefixed: true })),
-  ]
+  const sources = await listRunLogSources(runDir)
 
   const logFiles: LogFileSummary[] = []
   const tail: string[] = []
@@ -194,28 +182,11 @@ async function readDeadLetters(path: string): Promise<DeadLetterSummary[]> {
     return []
   }
 
-  const entries: DeadLetterSummary[] = []
-  for (const line of content.split('\n')) {
-    const trimmed = line.trim()
-    if (!trimmed) continue
-    try {
-      const parsed: unknown = JSON.parse(trimmed)
-      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) continue
-      const entry = parsed as Record<string, unknown>
-      const error = isRecord(entry.error) ? entry.error : {}
-      entries.push({
-        timestamp: typeof entry.timestamp === 'string' ? entry.timestamp : 'unknown time',
-        stepId: typeof entry.stepId === 'string' ? entry.stepId : 'unknown step',
-        error: {
-          name: typeof error.name === 'string' ? error.name : 'Error',
-          message: typeof error.message === 'string' ? error.message : 'unknown error',
-        },
-      })
-    } catch {
-      // Skip the malformed line.
-    }
-  }
-  return entries
+  return parseDeadLetterLines(content).map((entry) => ({
+    timestamp: entry.timestamp,
+    stepId: entry.stepId,
+    error: { name: entry.error.name, message: entry.error.message },
+  }))
 }
 
 async function listFiles(runDir: string): Promise<string[]> {
