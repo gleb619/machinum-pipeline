@@ -31,4 +31,13 @@ Estimated: 15m
 - `mt inspect` on the sample2 run prints events and per-step tails; `--json` stays valid if supported.
 - The legacy-run test still renders the old summary.
 - The skill drift test and `pnpm lint:md` exit 0.
+
+## Resume
+
+Work is implemented on branch `feat/t605` (commit `1e83affe`) in worktree
+`../machinum-pipeline-t605`. Two merge-gate attempts failed only on the known `@mt/cli` pause flake
+(`packages/cli/tests/commands/run.remote.test.ts:195` and `:228`, tracked by rows T358/T366), not
+on this change. Resume with `at kanban status T605 Backlog` and
+`at compose --task T605 --retry --worktree --merge`; the branch already carries the work, so only
+the merge gate re-runs.
 <!-- provenance: row=2eb7570d36f1 -->
