@@ -38,15 +38,21 @@ const sourceKindLabel = computed(() =>
   surface.value?.sourceKind === 'bundled' ? 'bundled copy' : 'repository document',
 )
 
+let loadSequence = 0
+
 async function load(): Promise<void> {
+  const sequence = ++loadSequence
   loading.value = true
   error.value = null
   try {
-    surface.value = await fetchSkillSurface()
+    const next = await fetchSkillSurface()
+    if (sequence === loadSequence) surface.value = next
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : 'Failed to load the agent skill'
+    if (sequence === loadSequence) {
+      error.value = failure instanceof Error ? failure.message : 'Failed to load the agent skill'
+    }
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
 }
 
@@ -59,7 +65,7 @@ onMounted(load)
 
 <template>
   <section data-testid="sidebar-skill-panel" class="space-y-2 px-3 py-2">
-    <p class="text-xs text-gray-500">Rendered skill source, install targets and drift status.</p>
+    <p class="text-xs text-gray-500">Skill source, install targets and drift status.</p>
 
     <p
       v-if="loading"

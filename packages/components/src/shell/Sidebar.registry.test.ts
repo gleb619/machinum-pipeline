@@ -364,7 +364,7 @@ describe('Sidebar registry panels', () => {
     const wrapper = mountSidebar({ panel: 'skill' })
     await flushPromises()
     const panel = wrapper.get('[data-testid="sidebar-skill-panel"]')
-    expect(panel.text()).toContain('Rendered skill source')
+    expect(panel.text()).toContain('Skill source')
     expect(panel.text()).toContain('docs/SKILL.md')
     expect(panel.text()).toContain('v1.58.0')
     expect(panel.text()).toContain('in sync')

@@ -22,12 +22,12 @@ Estimated: 15m
 
 ## Steps
 
-- [ ] Route both clients through `apiFetch` and `AbortSignal.timeout(10_000)`; keep the current error text.
-- [ ] Guard each load with a request sequence number; ignore a stale response.
-- [ ] Reject a payload whose `schemaVersion` is not 1; show the error state instead of a blank panel.
-- [ ] Add a count and an empty label for each MCP section on `McpView.vue` and `SidebarMcpPanel.vue`.
-- [ ] Replace the sidebar copy that mentions a client snippet or a rendered document with the compact summary it really shows.
-- [ ] Tests: timeout, out-of-order responses, empty sections, malformed payload, offline banner.
+- [x] Route both clients through `apiFetch` and `AbortSignal.timeout(10_000)`; keep the current error text.
+- [x] Guard each load with a request sequence number; ignore a stale response.
+- [x] Reject a payload whose `schemaVersion` is not 1; show the error state instead of a blank panel.
+- [x] Add a count and an empty label for each MCP section on `McpView.vue` and `SidebarMcpPanel.vue`.
+- [x] Replace the sidebar copy that mentions a client snippet or a rendered document with the compact summary it really shows.
+- [x] Tests: timeout, out-of-order responses, empty sections, malformed payload, offline banner.
 
 ## Done when
 

@@ -79,6 +79,35 @@ describe('SidebarMcpPanel', () => {
     wrapper.unmount()
   })
 
+  it('labels each empty section with a count', async () => {
+    fetchMcpMock.mockResolvedValue(
+      surface({ transports: [], tools: [], resources: [], prompts: [] }),
+    )
+    const wrapper = mount(SidebarMcpPanel)
+    await flushPromises()
+
+    const text = wrapper.text()
+    expect(text).toContain('Transports · 0')
+    expect(text).toContain('Tools · 0')
+    expect(text).toContain('Resources · 0')
+    expect(text).toContain('Prompts · 0')
+    expect(wrapper.get('[data-testid="sidebar-mcp-transports-empty"]').text()).toBe('None listed.')
+    expect(wrapper.get('[data-testid="sidebar-mcp-tools-empty"]').text()).toBe('None listed.')
+    expect(wrapper.get('[data-testid="sidebar-mcp-resources-empty"]').text()).toBe('None listed.')
+    expect(wrapper.get('[data-testid="sidebar-mcp-prompts-empty"]').text()).toBe('None listed.')
+    wrapper.unmount()
+  })
+
+  it('promises only the compact summary it shows', async () => {
+    const wrapper = mount(SidebarMcpPanel)
+    await flushPromises()
+
+    const copy = wrapper.get('p').text()
+    expect(copy).toContain('at a glance')
+    expect(copy).not.toContain('client snippet')
+    wrapper.unmount()
+  })
+
   it('shows a warning when a client config cannot be parsed', async () => {
     fetchMcpMock.mockResolvedValue(
       surface({ configured: false, configFiles: [], configWarnings: ['.mcp.json: invalid JSON'] }),

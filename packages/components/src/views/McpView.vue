@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { TEXT } from '../lib/contract'
 import { type McpSurface, fetchMcpSurface } from '../lib/mcp-api'
 import { copyText } from '../lib/notifications'
@@ -22,20 +22,25 @@ function slug(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]+/g, '-')
 }
 
-const toolCountLabel = computed(() => {
-  const tools = surface.value?.tools ?? []
-  return `${tools.length} tool${tools.length === 1 ? '' : 's'}`
-})
+function countLabel(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`
+}
+
+let loadSequence = 0
 
 async function load(): Promise<void> {
+  const sequence = ++loadSequence
   loading.value = true
   error.value = null
   try {
-    surface.value = await fetchMcpSurface()
+    const next = await fetchMcpSurface()
+    if (sequence === loadSequence) surface.value = next
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to load the MCP surface'
+    if (sequence === loadSequence) {
+      error.value = err instanceof Error ? err.message : 'Failed to load the MCP surface'
+    }
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
 }
 
@@ -46,6 +51,8 @@ async function copySnippet(): Promise<void> {
 }
 
 onMounted(load)
+
+defineExpose({ load })
 </script>
 
 <template>
@@ -117,8 +124,17 @@ onMounted(load)
 
       <section class="grid grid-cols-1 gap-3 xl:grid-cols-2">
         <div class="rounded-lg border border-gray-300 bg-gray-100/70 p-3">
-          <h4 class="text-[10px] uppercase tracking-wide text-gray-400">Transports</h4>
-          <ul class="mt-1 space-y-1">
+          <h4 class="text-[10px] uppercase tracking-wide text-gray-400">
+            Transports · {{ countLabel(surface.transports.length, 'transport') }}
+          </h4>
+          <p
+            v-if="surface.transports.length === 0"
+            data-testid="mcp-transports-empty"
+            class="mt-1 text-[11px] text-gray-500"
+          >
+            No transports advertised.
+          </p>
+          <ul v-else class="mt-1 space-y-1">
             <li
               v-for="transport in surface.transports"
               :key="transport.kind"
@@ -138,8 +154,17 @@ onMounted(load)
         </div>
 
         <div class="rounded-lg border border-gray-300 bg-gray-100/70 p-3">
-          <h4 class="text-[10px] uppercase tracking-wide text-gray-400">Methods</h4>
-          <ul class="mt-1 space-y-1">
+          <h4 class="text-[10px] uppercase tracking-wide text-gray-400">
+            Methods · {{ countLabel(surface.methods.length, 'method') }}
+          </h4>
+          <p
+            v-if="surface.methods.length === 0"
+            data-testid="mcp-methods-empty"
+            class="mt-1 text-[11px] text-gray-500"
+          >
+            No methods advertised.
+          </p>
+          <ul v-else class="mt-1 space-y-1">
             <li
               v-for="method in surface.methods"
               :key="method.method"
@@ -172,9 +197,16 @@ onMounted(load)
 
       <section class="rounded-lg border border-gray-300 bg-gray-100/70 p-3">
         <h4 class="text-[10px] uppercase tracking-wide text-gray-400">
-          Tools · {{ toolCountLabel }}
+          Tools · {{ countLabel(surface.tools.length, 'tool') }}
         </h4>
-        <ul class="mt-1 space-y-1">
+        <p
+          v-if="surface.tools.length === 0"
+          data-testid="mcp-tools-empty"
+          class="mt-1 text-[11px] text-gray-500"
+        >
+          No tools advertised.
+        </p>
+        <ul v-else class="mt-1 space-y-1">
           <li
             v-for="tool in surface.tools"
             :key="tool.name"
@@ -199,8 +231,17 @@ onMounted(load)
       </section>
 
       <section class="rounded-lg border border-gray-300 bg-gray-100/70 p-3">
-        <h4 class="text-[10px] uppercase tracking-wide text-gray-400">Resources</h4>
-        <ul class="mt-1 space-y-1">
+        <h4 class="text-[10px] uppercase tracking-wide text-gray-400">
+          Resources · {{ countLabel(surface.resources.length, 'resource') }}
+        </h4>
+        <p
+          v-if="surface.resources.length === 0"
+          data-testid="mcp-resources-empty"
+          class="mt-1 text-[11px] text-gray-500"
+        >
+          No resources advertised.
+        </p>
+        <ul v-else class="mt-1 space-y-1">
           <li
             v-for="resource in surface.resources"
             :key="resource.uri"
@@ -216,7 +257,9 @@ onMounted(load)
       </section>
 
       <section class="rounded-lg border border-gray-300 bg-gray-100/70 p-3">
-        <h4 class="text-[10px] uppercase tracking-wide text-gray-400">Prompts</h4>
+        <h4 class="text-[10px] uppercase tracking-wide text-gray-400">
+          Prompts · {{ countLabel(surface.prompts.length, 'prompt') }}
+        </h4>
         <p
           v-if="surface.prompts.length === 0"
           data-testid="mcp-prompts-empty"

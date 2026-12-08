@@ -5,6 +5,8 @@
  * without invoking a handler: no run starts and no resource is read.
  */
 
+import { apiFetch } from './api'
+
 export interface McpTransport {
   kind: 'stdio'
   command: string
@@ -59,8 +61,26 @@ export interface McpSurface {
   configWarnings: string[]
 }
 
+export const MCP_SURFACE_TIMEOUT_MS = 10_000
+
+export const MCP_SURFACE_TIMEOUT_MESSAGE = 'The MCP surface did not answer within 10 s'
+
+export const MCP_SCHEMA_VERSION = 1
+
 export async function fetchMcpSurface(): Promise<McpSurface> {
-  const res = await fetch('/api/mcp')
+  let res: Response
+  try {
+    res = await apiFetch('/api/mcp', { signal: AbortSignal.timeout(MCP_SURFACE_TIMEOUT_MS) })
+  } catch (failure) {
+    if (failure instanceof Error && failure.name === 'TimeoutError') {
+      throw new Error(MCP_SURFACE_TIMEOUT_MESSAGE)
+    }
+    throw failure
+  }
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return (await res.json()) as McpSurface
+  const surface = (await res.json()) as McpSurface
+  if (surface.schemaVersion !== MCP_SCHEMA_VERSION) {
+    throw new Error(`Unsupported MCP schema version: ${String(surface.schemaVersion)}`)
+  }
+  return surface
 }

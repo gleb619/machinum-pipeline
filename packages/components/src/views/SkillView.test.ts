@@ -10,6 +10,14 @@ const fetchSkillMock = vi.mocked(fetchSkillSurface)
 
 const TEXT_BODY = '# mt\n\n## Install\n\nRun `mt skill`.'
 
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve = (_value: T): void => {}
+  const promise = new Promise<T>((settle) => {
+    resolve = settle
+  })
+  return { promise, resolve }
+}
+
 function surface(overrides: Partial<SkillSurface> = {}): SkillSurface {
   return {
     schemaVersion: 1,
@@ -56,6 +64,38 @@ describe('SkillView', () => {
     await flushPromises()
     expect(fetchSkillMock).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[data-testid="skill-status"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('shows the error state instead of a blank panel for a malformed payload', async () => {
+    fetchSkillMock.mockRejectedValue(new Error('Unsupported skill schema version: 7'))
+    const wrapper = mount(SkillView)
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="skill-error"]').text()).toContain(
+      'Unsupported skill schema version: 7',
+    )
+    expect(wrapper.find('[data-testid="skill-status"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('ignores a response that arrives after a newer load', async () => {
+    const wrapper = mount(SkillView)
+    await flushPromises()
+    const first = deferred<SkillSurface>()
+    const second = deferred<SkillSurface>()
+    fetchSkillMock.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    const handle = wrapper.vm as unknown as { load: () => Promise<void> }
+
+    void handle.load()
+    void handle.load()
+    second.resolve(surface({ source: 'docs/NEWER.md' }))
+    await flushPromises()
+    first.resolve(surface({ source: 'docs/STALE.md' }))
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="skill-status"]').text()).toContain('docs/NEWER.md')
+    expect(wrapper.text()).not.toContain('docs/STALE.md')
     wrapper.unmount()
   })
 

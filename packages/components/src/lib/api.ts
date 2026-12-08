@@ -11,7 +11,8 @@ function trackApi(res: Response): Response {
   return res
 }
 
-async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
+/** Every `/api/*` call goes through here so the offline banner sees the outcome. */
+export async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
   try {
     return trackApi(init === undefined ? await fetch(input) : await fetch(input, init))
   } catch (failure) {

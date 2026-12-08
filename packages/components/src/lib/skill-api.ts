@@ -5,6 +5,8 @@
  * and whether the bundled CLI copy still matches `docs/SKILL.md`.
  */
 
+import { apiFetch } from './api'
+
 export interface SkillInstallTarget {
   name: 'agents' | 'claude' | 'codex' | 'opencode'
   dir: string
@@ -33,8 +35,26 @@ export interface SkillSurface {
   installTargets: SkillInstallTarget[]
 }
 
+export const SKILL_SURFACE_TIMEOUT_MS = 10_000
+
+export const SKILL_SURFACE_TIMEOUT_MESSAGE = 'The agent skill did not answer within 10 s'
+
+export const SKILL_SCHEMA_VERSION = 1
+
 export async function fetchSkillSurface(): Promise<SkillSurface> {
-  const res = await fetch('/api/skill')
+  let res: Response
+  try {
+    res = await apiFetch('/api/skill', { signal: AbortSignal.timeout(SKILL_SURFACE_TIMEOUT_MS) })
+  } catch (failure) {
+    if (failure instanceof Error && failure.name === 'TimeoutError') {
+      throw new Error(SKILL_SURFACE_TIMEOUT_MESSAGE)
+    }
+    throw failure
+  }
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return (await res.json()) as SkillSurface
+  const surface = (await res.json()) as SkillSurface
+  if (surface.schemaVersion !== SKILL_SCHEMA_VERSION) {
+    throw new Error(`Unsupported skill schema version: ${String(surface.schemaVersion)}`)
+  }
+  return surface
 }

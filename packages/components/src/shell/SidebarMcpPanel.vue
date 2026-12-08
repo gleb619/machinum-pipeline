@@ -21,15 +21,21 @@ const hasData = computed(() => {
   )
 })
 
+let loadSequence = 0
+
 async function load(): Promise<void> {
+  const sequence = ++loadSequence
   loading.value = true
   error.value = null
   try {
-    surface.value = await fetchMcpSurface()
+    const next = await fetchMcpSurface()
+    if (sequence === loadSequence) surface.value = next
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : 'Failed to load the MCP surface'
+    if (sequence === loadSequence) {
+      error.value = failure instanceof Error ? failure.message : 'Failed to load the MCP surface'
+    }
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
 }
 
@@ -38,9 +44,7 @@ onMounted(load)
 
 <template>
   <section data-testid="sidebar-mcp-panel" class="space-y-2 px-3 py-2">
-    <p class="text-xs text-gray-500">
-      MCP transports, exposed tools/resources/prompts and a client snippet.
-    </p>
+    <p class="text-xs text-gray-500">MCP transports, tools, resources and prompts at a glance.</p>
 
     <p
       v-if="loading"
@@ -114,7 +118,11 @@ onMounted(load)
           >
             {{ transport.kind }} · {{ transport.command }}
           </p>
-          <p v-if="surface.transports.length === 0" class="text-[10px] text-gray-500">
+          <p
+            v-if="surface.transports.length === 0"
+            data-testid="sidebar-mcp-transports-empty"
+            class="text-[10px] text-gray-500"
+          >
             None listed.
           </p>
         </section>
@@ -131,7 +139,13 @@ onMounted(load)
           >
             {{ tool.name }} · {{ tool.args.length }} args
           </p>
-          <p v-if="surface.tools.length === 0" class="text-[10px] text-gray-500">None listed.</p>
+          <p
+            v-if="surface.tools.length === 0"
+            data-testid="sidebar-mcp-tools-empty"
+            class="text-[10px] text-gray-500"
+          >
+            None listed.
+          </p>
         </section>
 
         <section data-testid="sidebar-mcp-resources" class="space-y-1">
@@ -146,7 +160,11 @@ onMounted(load)
           >
             {{ resource.name }} · {{ resource.uri }}
           </p>
-          <p v-if="surface.resources.length === 0" class="text-[10px] text-gray-500">
+          <p
+            v-if="surface.resources.length === 0"
+            data-testid="sidebar-mcp-resources-empty"
+            class="text-[10px] text-gray-500"
+          >
             None listed.
           </p>
         </section>
@@ -163,7 +181,13 @@ onMounted(load)
           >
             {{ prompt.name }}
           </p>
-          <p v-if="surface.prompts.length === 0" class="text-[10px] text-gray-500">None listed.</p>
+          <p
+            v-if="surface.prompts.length === 0"
+            data-testid="sidebar-mcp-prompts-empty"
+            class="text-[10px] text-gray-500"
+          >
+            None listed.
+          </p>
         </section>
       </template>
 

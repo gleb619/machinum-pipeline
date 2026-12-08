@@ -51,15 +51,21 @@ const sizeLabel = computed(() => {
   return `${(bytes / 1024).toFixed(1)} KB`
 })
 
+let loadSequence = 0
+
 async function load(): Promise<void> {
+  const sequence = ++loadSequence
   loading.value = true
   error.value = null
   try {
-    surface.value = await fetchSkillSurface()
+    const next = await fetchSkillSurface()
+    if (sequence === loadSequence) surface.value = next
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to load the agent skill'
+    if (sequence === loadSequence) {
+      error.value = err instanceof Error ? err.message : 'Failed to load the agent skill'
+    }
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
 }
 
@@ -69,6 +75,8 @@ async function copy(value: string, label: string): Promise<void> {
 }
 
 onMounted(load)
+
+defineExpose({ load })
 </script>
 
 <template>
