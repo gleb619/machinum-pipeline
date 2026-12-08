@@ -123,6 +123,7 @@ describe('TEXT', () => {
       noTools: 'No tools registered.',
       loadingFilters: 'Loading filters...',
       noFilters: 'No filters registered.',
+      loadingAnnotations: 'Loading annotations...',
       loadingVault: 'Loading vault inventory...',
       loadingSkill: 'Loading skill...',
       loadingMcp: 'Loading MCP surface...',
