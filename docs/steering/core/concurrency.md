@@ -148,7 +148,8 @@ definePipeline().from('md://./chapters/en')
 - Checkpoint: one node `<stepId>/batch-<n>` per package; a failing child step fails the run under
   the usual retry/error policies and marks the node `failed`.
 - Resume: package grouping, the members and the scope state are in memory only, never persisted.
-  The outer source cursor advances only on outer target writes, so after a crash the package is
-  re-formed from the source and the child replays for it — scope work is re-done, not restored.
+  The outer source cursor advances only when an outer target write completes the source items the
+  package covers, so after a crash the package is re-formed from the source and the child replays
+  for it — scope work is re-done, not restored.
 - `unbatchExchange` is internal machinery behind `batch://members`; there is no `.unbatch()` /
   `.window()` DSL op.

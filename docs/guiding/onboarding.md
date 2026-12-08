@@ -29,7 +29,7 @@ Pluggable, resumable document-processing orchestration engine for long-form text
 - `Source { uri, start(ctx), resume?(ctx,cursor) }`, `Target { uri, open/write/close }`, `Tool { name, version, invoke(env,ctx), cacheable? }`.
 - Contexts: `GlobalContext → RunContext → ToolContext` (backrefs, never copies). Built from `mt.json` + `.env`.
 - **Runner** (`core/src/engine/runner.ts`): one recursive `buildStream()` drives all nesting. `.fork()` = child Runner + nested checkpoint subtree; `.subflow()` = inline in-process nesting.
-- **Checkpoint tree** (`checkpoint.ts`): persisted depth-first replay graph; resume skips `done` nodes; source cursor counted as Target accepts envelopes.
+- **Checkpoint tree** (`checkpoint.ts`): persisted depth-first replay graph; resume skips `done` nodes; the source cursor counts source items whose outputs all reached the Target, so a fan-out cannot skip unprocessed items.
 
 ## LLM integration
 

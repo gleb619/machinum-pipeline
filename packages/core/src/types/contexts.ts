@@ -59,10 +59,17 @@ export interface TargetContext {
   events?: RunEvents
   /**
    * The persisted source cursor this pipeline level resumes from; undefined on a fresh run.
-   * Incremental targets use it to align their run-scoped staging file before appending, so
-   * envelopes written past the last durable checkpoint are discarded rather than duplicated.
+   * Counts SOURCE ITEMS, so after a fan-out it is lower than the number of written envelopes.
+   * Use it only as a resume indicator; align staging to {@link resumeWrites}.
    */
   resumeCursor?: number
+  /**
+   * Output writes the target durably committed before this run, absolute across sessions;
+   * undefined on a fresh run. Incremental targets align their run-scoped staging file to this
+   * count before appending, so envelopes written past the last durable checkpoint are
+   * discarded rather than duplicated. Differs from {@link resumeCursor} after a fan-out.
+   */
+  resumeWrites?: number
 }
 
 /**

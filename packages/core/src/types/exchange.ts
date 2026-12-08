@@ -83,3 +83,13 @@ export interface BatchMembers {
   members: Exchange<unknown>[]
   base: Variable[]
 }
+
+/**
+ * Payload of {@link SOURCE_SPAN_VARIABLE}: the source-item range one envelope covers. `from` is
+ * the lowest item ordinal it was derived from; `through` is the highest item ordinal the envelope
+ * completes — null when a later output of that item may still follow.
+ */
+export interface SourceSpan {
+  from: number
+  through: number | null
+}

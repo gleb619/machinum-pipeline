@@ -1,9 +1,8 @@
 import { annotate, useCase } from '../../annotation.js'
 import type { ErrorPolicy } from '../../contexts.js'
-import { createExchange, toExchange } from '../../exchange.js'
+import { carrySourceSpan, createExchange, sourceSpanOf, toExchange } from '../../exchange.js'
 import { resolveFilter } from '../../filters.js'
 import type {
-  CheckpointNode,
   Envelope,
   FilterContext,
   FilterDecision,
@@ -19,6 +18,7 @@ import type {
   PipelineStep,
   RetryPolicy,
   RunContext,
+  SourceSpan,
   StepInfo,
   Target,
   Tool,
@@ -35,7 +35,7 @@ import { resolveRetryPolicy, withRetry } from '../retry.js'
 import { mapConcurrent } from '../stream.js'
 import { RunnerNested } from './nested.js'
 import { cacheInput, decodeFilterDecision, teeForPrepare } from './streams-helpers.js'
-import type { EnvelopeStream } from './types.js'
+import type { EnvelopeStream, OpenTarget, SourceCursor } from './types.js'
 
 /**
  * Step execution: tool invocation (cache -> retry -> invoke -> error policy), filters and
@@ -207,8 +207,8 @@ export abstract class RunnerTools extends RunnerNested {
     return mapConcurrent(
       sourceStream,
       concurrency,
-      async (env) =>
-        this.runToolItem(
+      async (env) => {
+        const output = await this.runToolItem(
           tool,
           env,
           stepId,
@@ -218,7 +218,11 @@ export abstract class RunnerTools extends RunnerNested {
           onError,
           interceptors,
           params,
-        ),
+        )
+        // A tool may rebuild the exchange (or replay a cache entry from another run position):
+        // its output still covers the same source item, so the span travels with the item.
+        return output === undefined ? undefined : carrySourceSpan(env, output)
+      },
       { ordered: true },
     )
   }
@@ -373,12 +377,15 @@ export abstract class RunnerTools extends RunnerNested {
           stats.dropped += membersDropped
           if (kept.length === 0) continue
           // Rebuilt through the exchange helpers once; id/meta/variables stay as they were.
-          yield createExchange(kept, {
-            id: env.id,
-            meta: env.meta,
-            variables: env.variables,
-            items: kept,
-          })
+          yield carrySourceSpan(
+            env,
+            createExchange(kept, {
+              id: env.id,
+              meta: env.meta,
+              variables: env.variables,
+              items: kept,
+            }),
+          )
           continue
         }
 
@@ -421,14 +428,18 @@ export abstract class RunnerTools extends RunnerNested {
   /**
    * Write a stream into a target, then close it (with optional auto-commit).
    * A target is a sink — the stream it consumed stays exhausted for downstream steps.
+   *
+   * The cursor counts SOURCE ITEMS. Every envelope carries a source span: pulling one proves the
+   * items before its `from` are complete (their outputs were all written), and writing one with a
+   * `through` completes that item — the last output of a fan-out. A successful drain completes
+   * every item the source handed out.
    */
   protected async writeTarget(
     step: PipelineStep,
     stepId: string,
     stream: EnvelopeStream | null,
     runContext: RunContext,
-    cursorNode: CheckpointNode,
-    onEnvelopeWritten: () => void,
+    cursor: SourceCursor,
   ): Promise<void> {
     // A replay stop upstream already ended the run: a later target must not even open, its
     // stream is empty and the step never ran.
@@ -441,29 +452,42 @@ export abstract class RunnerTools extends RunnerNested {
       (registry.resolveTarget(uri) as Target<unknown>)
     if (!stream) throw new Error('Target step requires a preceding stream or source step')
 
-    const entry = {
+    // Only a target with checkpoint() reports durable progress mid-run. Without it nothing is
+    // committed before close(), so the clamp holds the cursor at the open position and resume
+    // replays — no span map is needed.
+    const tracksSpans = typeof target.checkpoint === 'function'
+    const entry: OpenTarget = {
       target,
-      node: cursorNode,
-      baseCursor: typeof cursorNode.cursor === 'number' ? cursorNode.cursor : 0,
+      node: cursor.node,
       stepId,
+      sourceStart: cursor.start,
+      baseWrites: cursor.node.cursorWrites ?? 0,
+      writes: 0,
+      spans: [],
+      trimmed: 0,
     }
+    if (tracksSpans) cursor.node.cursorSpans = entry.spans
     this.openTargets.push(entry)
     // The target logs through `ctx.run.logger` — bind it to this step so those lines
     // land in the step's log file next to the engine's own lines.
     const stepRun = this.stepRunContext(runContext, stepId)
-    const resumeCursor = typeof cursorNode.cursor === 'number' ? cursorNode.cursor : undefined
+    const resumeCursor = typeof cursor.node.cursor === 'number' ? cursor.node.cursor : undefined
+    const resumeWrites = cursor.node.cursorWrites
     await target.open({
       run: stepRun,
       events: this.eventsFacade,
       ...(resumeCursor === undefined ? {} : { resumeCursor }),
+      ...(resumeWrites === undefined ? {} : { resumeWrites }),
     })
     try {
       for await (const env of stream) {
+        const span = cursor.active ? this.recordCursorPull(entry, env, tracksSpans) : undefined
         await target.write(env, { run: stepRun, events: this.eventsFacade })
-        onEnvelopeWritten()
         // A durable write is progress the write throttle snapshots on its own: it supersedes
         // the nested-completion budget, so one envelope never schedules two snapshots.
         this.completionsSincePersist = 0
+        entry.writes += 1
+        if (span) this.recordCursorWrite(entry, span)
         // Mid-run persist (UC015/UC016): throttled to every `persistEvery` target writes.
         if (++this.writesSincePersist >= this.persistEvery) {
           this.writesSincePersist = 0
@@ -476,9 +500,13 @@ export abstract class RunnerTools extends RunnerNested {
       // or runs after the commit and may persist the full cursor — never a cursor
       // ahead of durable output.
       await target.close({ run: stepRun, events: this.eventsFacade })
+      // close() published every accepted write: the absolute durable count is now known.
+      cursor.node.cursorWrites = entry.baseWrites + entry.writes
       const idx = this.openTargets.indexOf(entry)
       if (idx >= 0) this.openTargets.splice(idx, 1)
     }
+    // The stream drained and close() committed: every item the source handed out is complete.
+    if (cursor.active) cursor.node.cursor = entry.sourceStart + cursor.pulled
 
     // Check for auto-commit on close: stage only the target's output path,
     // never the whole project (T169 — `git add -A` swept WIP edits and
@@ -499,6 +527,29 @@ export abstract class RunnerTools extends RunnerNested {
         outputPath ? [outputPath] : undefined,
       )
     }
+  }
+
+  /**
+   * Record the source span of the envelope about to be written. Pulling it proves that every
+   * output of the items before `span.from` already reached the target (streams keep source
+   * order), so the cursor may move there even if this write fails.
+   */
+  private recordCursorPull(
+    entry: OpenTarget,
+    env: Envelope<unknown>,
+    keepSpan: boolean,
+  ): SourceSpan | undefined {
+    const span = sourceSpanOf(env)
+    if (keepSpan) entry.spans.push(span ?? null)
+    if (!span) return undefined
+    entry.node.cursor = entry.sourceStart + span.from
+    return span
+  }
+
+  /** Mark the item the written envelope completes; a fan-out's earlier outputs carry no `through`. */
+  private recordCursorWrite(entry: OpenTarget, span: SourceSpan): void {
+    if (span.through === null) return
+    entry.node.cursor = entry.sourceStart + span.through + 1
   }
 }
 

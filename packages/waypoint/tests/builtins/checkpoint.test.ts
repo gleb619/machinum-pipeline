@@ -51,8 +51,10 @@ describe('waypoint targets — incremental checkpoints', () => {
     rmSync(tempDir, { recursive: true, force: true })
   })
 
-  function resumeCtx(cursor: number): TargetContext {
-    return { ...ctx, resumeCursor: cursor }
+  function resumeCtx(cursor: number, writes?: number): TargetContext {
+    return writes === undefined
+      ? { ...ctx, resumeCursor: cursor }
+      : { ...ctx, resumeCursor: cursor, resumeWrites: writes }
   }
 
   function env<T>(item: T, id = `ex-${String(item)}`): Exchange<T> {
@@ -81,6 +83,28 @@ describe('waypoint targets — incremental checkpoints', () => {
     expect(lines.map((line) => itemOf(fromPersisted<number>(JSON.parse(line))))).toEqual([1, 2, 3])
   })
 
+  it('jsonl: staging aligns to resumeWrites, not to the source cursor after a fan-out', async () => {
+    const file = join(tempDir, 'fanout.jsonl')
+    const first = createJsonlTarget<number>(makeUri(`jsonl://${file}`))
+    await first.open(ctx)
+    await first.write(env(11), ctx)
+    await first.write(env(12), ctx)
+    await first.write(env(13), ctx)
+    expect(await first.checkpoint?.(ctx)).toBe(3)
+
+    // One source item produced all three lines: the source cursor is 1, the durable line
+    // count is 3. Aligning to the cursor would drop lines 12 and 13 on resume.
+    const resumed = createJsonlTarget<number>(makeUri(`jsonl://${file}`))
+    await resumed.open(resumeCtx(1, 3))
+    await resumed.write(env(21), ctx)
+    await resumed.close(ctx)
+
+    const lines = readFileSync(file, 'utf-8').trimEnd().split('\n')
+    expect(lines.map((line) => itemOf(fromPersisted<number>(JSON.parse(line))))).toEqual([
+      11, 12, 13, 21,
+    ])
+  })
+
   it('md (file mode): the offsets sidecar aligns staged lines on resume', async () => {
     const file = join(tempDir, 'out.md')
     const first = createMdTarget<string>(makeUri(`md://${file}`))
@@ -100,6 +124,23 @@ describe('waypoint targets — incremental checkpoints', () => {
 
     expect(readFileSync(file, 'utf-8')).toBe('one\ntwo\nthree\n')
     expect(readdirSync(tempDir).filter((entry) => entry.includes('.tmp.'))).toEqual([])
+  })
+
+  it('md (file mode): staging aligns to resumeWrites after a fan-out', async () => {
+    const file = join(tempDir, 'fanout.md')
+    const first = createMdTarget<string>(makeUri(`md://${file}`))
+    await first.open(ctx)
+    await first.write(env('11'), ctx)
+    await first.write(env('12'), ctx)
+    await first.write(env('13'), ctx)
+    expect(await first.checkpoint?.(ctx)).toBe(3)
+
+    const resumed = createMdTarget<string>(makeUri(`md://${file}`))
+    await resumed.open(resumeCtx(1, 3))
+    await resumed.write(env('21'), ctx)
+    await resumed.close(ctx)
+
+    expect(readFileSync(file, 'utf-8')).toBe('11\n12\n13\n21\n')
   })
 
   it('md (dir mode): checkpoint counts envelopes, not files', async () => {

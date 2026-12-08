@@ -109,8 +109,10 @@ export function createChapterOutputTarget<T>(uri: ParsedUri): Target<T> {
           ctx.run.logger?.info('chapter target pruned stale chapters', { dir: baseDir, pruned })
         }
       }
-      // Resume replay must continue numbering above what is already on disk.
-      if (ctx.resumeCursor !== undefined && ctx.resumeCursor > 0) {
+      // Resume replay must continue numbering above what is already on disk. The write count is
+      // the chapter count; the source cursor can be lower after a fan-out.
+      const resumeWrites = ctx.resumeWrites ?? ctx.resumeCursor
+      if (resumeWrites !== undefined && resumeWrites > 0) {
         const existing = await discoverChapterFiles(baseDir)
         chapterIndex = existing.reduce((max, file) => Math.max(max, file.chapterNum), 0)
       }

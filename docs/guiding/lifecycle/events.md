@@ -55,8 +55,9 @@ Key rules while working:
 - **Target lifecycle:** `open()` → `write()`* → `close()` (close in `finally`, then untrack). Temp+rename
   targets publish on `close()`.
 - **Mid-run persist:** every `runner.persist.every` writes and at each target-step boundary. One
-  in-flight write + dirty flag; the persisted source cursor is clamped to the target's durably
-  committed count (`Target.checkpoint?()`), so a crash never skips unflushed output.
+  in-flight write + dirty flag; the persisted source cursor stops after the source items whose
+  outputs all committed (`Target.checkpoint?()` mapped through each output's source span), so a
+  crash never skips unflushed output.
 - **Auto-commit:** `?commit=on-close` on a target URI → `autoCommit` stages only that target's output
   path after close. A slot-bound target is wrapped in an in-place `git://` endpoint
   (`git://?inner=<target>&commit=on-close`), so the wrapper commits instead and the Runner opts out —

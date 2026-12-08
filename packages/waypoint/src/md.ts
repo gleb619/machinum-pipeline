@@ -328,9 +328,10 @@ export function createMdTarget<T>(uri: ParsedUri): Target<T> {
         }
         seriesSplitter = registry.resolveSplitter<string>('#series')
       }
-      const resumeCursor = ctx.resumeCursor
+      // Staging alignment counts written envelopes; the source cursor can be lower after a fan-out.
+      const resumeWrites = ctx.resumeWrites ?? ctx.resumeCursor
       if (!isFileMode) {
-        if (resumeCursor !== undefined && resumeCursor > 0) {
+        if (resumeWrites !== undefined && resumeWrites > 0) {
           autoIndex = await seedAutoIndex(filePath)
         }
         return
@@ -339,7 +340,7 @@ export function createMdTarget<T>(uri: ParsedUri): Target<T> {
       sidecarPath = offsetsPathFor(tmpPathFor(filePath, ctx.run.runId))
       staged = new ResumableStagedWriter(filePath, ctx.run.runId)
       await staged.open({
-        resumeCursor,
+        resumeCursor: resumeWrites,
         onFresh: () => removeStaleOffsetSidecars(filePath),
         restore: async (stagingPath, cursor) => {
           if (await pathExists(sidecarPath)) {

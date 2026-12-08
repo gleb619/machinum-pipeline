@@ -1,4 +1,4 @@
-import type { ExchangeMeta, Variable } from './exchange.js'
+import type { ExchangeMeta, SourceSpan, Variable } from './exchange.js'
 import type { FilterStepStats } from './filter.js'
 import type { LogFormat } from './logging.js'
 
@@ -23,6 +23,18 @@ export interface CheckpointNode {
   children?: CheckpointNode[]
   outputHash?: string
   cursor?: unknown
+  /**
+   * Source span of every output the level's target pulled in this attempt, in write order
+   * (`null` for an untagged envelope). Aligns `cursor` (source items) with the target's
+   * durably committed write count; trimmed as commits advance.
+   */
+  cursorSpans?: Array<SourceSpan | null>
+  /**
+   * Output writes the level's target durably committed before this attempt. A fan-out makes
+   * this differ from `cursor` (source items), so incremental targets align their staging file
+   * to this count, not to the cursor.
+   */
+  cursorWrites?: number
   error?: string
 }
 

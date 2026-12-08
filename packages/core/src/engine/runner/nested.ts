@@ -7,7 +7,13 @@ import type {
   RunContext,
   Splitter,
 } from '../../types.js'
-import { cloneEnvelopeForFork, drainStream, fanOut, singleEnvelope } from './streams-helpers.js'
+import {
+  cloneEnvelopeForFork,
+  drainStream,
+  fanOut,
+  singleEnvelope,
+  stampFanOutOutputs,
+} from './streams-helpers.js'
 import { RunnerStreams } from './streams.js'
 import type { EnvelopeStream } from './types.js'
 
@@ -102,11 +108,12 @@ export abstract class RunnerNested extends RunnerStreams {
             childContext,
             interceptors,
           )
+          // A branch is a 1 → N fan-out of its parent: only the last output completes the item.
+          const outputs: Envelope<unknown>[] = []
           if (childStream) {
-            for await (const out of childStream) {
-              yield out
-            }
+            for await (const out of childStream) outputs.push(out)
           }
+          for (const out of stampFanOutOutputs(env, outputs)) yield out
           await runner.completeNested(nodeId)
         } catch (error) {
           runner.failNested(nodeId, error as Error)
@@ -312,10 +319,12 @@ export abstract class RunnerNested extends RunnerStreams {
           if (settlement.status === 'rejected') throw settlement.reason
         }
 
-        for (const settlement of settlements) {
-          if (settlement.status !== 'fulfilled') continue
-          for (const output of settlement.value) yield output
-        }
+        // Every branch is a fan-out of the same parent envelope: only the very last output
+        // completes the source item, or a failure on a later branch would skip it on resume.
+        const outputs = settlements.flatMap((settlement) =>
+          settlement.status === 'fulfilled' ? settlement.value : [],
+        )
+        for (const output of stampFanOutOutputs(env, outputs)) yield output
       }
     })()
   }

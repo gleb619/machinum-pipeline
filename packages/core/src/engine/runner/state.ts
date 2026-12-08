@@ -27,7 +27,6 @@ import type {
   RunState,
   RunStateData,
   RunnerOptions,
-  Target,
 } from '../../types.js'
 import { Cache } from '../cache.js'
 import {
@@ -43,17 +42,9 @@ import type { RunLockHandle } from '../run-lock.js'
 import { RunStateMachine } from '../state-machine.js'
 import { createRunnerLogger, formatRunnerLine } from './logging.js'
 import { applyEnvDefaults } from './streams-helpers.js'
-import type { EnvelopeStream } from './types.js'
+import type { EnvelopeStream, OpenTarget } from './types.js'
 
 /** Step kinds that get their own flat checkpoint child (the nesting steps own nested nodes). */
-
-/** One tracked open target, with the cursor state a durable commit may clamp. */
-interface OpenTarget {
-  target: Target<unknown>
-  node: CheckpointNode
-  baseCursor: number
-  stepId: string
-}
 
 /**
  * Runner state and shared engine plumbing: run state machine, persistence, metrics, events,
@@ -242,29 +233,67 @@ export abstract class RunnerState {
   /**
    * Clamp every tracked source cursor to the output its target has durably committed
    * (UC015/UC016): a persisted cursor ahead of durable target output would make a
-   * crash resume skip items whose output never reached disk. Append-style targets
-   * checkpoint each flushed write and align their staging to `resumeCursor` on
+   * crash resume skip items whose output never reached disk. The cursor counts SOURCE
+   * ITEMS, so the committed write count is mapped through each write's source span —
+   * a fan-out's outputs must all commit before their item counts as done. Append-style
+   * targets checkpoint each flushed write and align their staging to `resumeCursor` on
    * resume; targets that only publish on `close()` omit `checkpoint()`, so their
    * cursors stay at the value they had when the target opened and resume replays.
    */
   private async clampCursorsToCommitted(): Promise<void> {
     const runContext = this.runContext
     if (!runContext) return
-    for (const { target, node, baseCursor, stepId } of this.openTargets) {
+    for (const entry of this.openTargets) {
       let committed = 0
       try {
         committed =
-          (await target.checkpoint?.({
-            run: this.stepRunContext(runContext, stepId),
+          (await entry.target.checkpoint?.({
+            run: this.stepRunContext(runContext, entry.stepId),
             events: this.eventsFacade,
           })) ?? 0
       } catch (error) {
         this.logger().warn(`Target checkpoint() failed, cursor not advanced: ${error}`)
         committed = 0
       }
-      const safe = baseCursor + Math.max(0, committed)
-      if (typeof node.cursor === 'number' && node.cursor > safe) node.cursor = safe
+      entry.node.cursorWrites = entry.baseWrites + committed
+      const safe = entry.sourceStart + this.committedSourceItems(entry, committed)
+      if (typeof entry.node.cursor === 'number' && entry.node.cursor > safe) {
+        entry.node.cursor = safe
+      }
     }
+  }
+
+  /**
+   * Source items fully committed among the target's first `committed` writes.
+   *
+   * Writes are in source order, so the first uncommitted output's `from` is the frontier: every
+   * item before it is complete, the item at it may still have output in flight. When all pulled
+   * outputs are committed, the frontier is the highest item a written envelope completed (or,
+   * without completion markers, the highest item an envelope covered). Committed spans are
+   * dropped: no later write can refer back to them.
+   */
+  private committedSourceItems(entry: OpenTarget, committed: number): number {
+    const written = Math.max(0, Math.floor(committed) - entry.trimmed)
+    const committedEnd = Math.min(written, entry.spans.length)
+    const next = entry.spans[written]
+    let frontier = 0
+    if (next) {
+      frontier = next.from
+    } else {
+      // Every committed envelope is tagged nowhere near this write, or the whole prefix is
+      // committed: fall back to what the committed spans themselves prove.
+      for (let index = 0; index < committedEnd; index++) {
+        const span = entry.spans[index]
+        if (!span) continue
+        frontier = Math.max(frontier, span.from)
+        if (span.through !== null) frontier = Math.max(frontier, span.through + 1)
+      }
+    }
+    if (committedEnd > 0) {
+      entry.spans.splice(0, committedEnd)
+      entry.trimmed += committedEnd
+    }
+    return frontier
   }
 
   /**

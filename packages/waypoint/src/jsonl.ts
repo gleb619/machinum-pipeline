@@ -292,7 +292,8 @@ export function createJsonlTarget<T>(uri: ParsedUri): Target<T> {
       const filePath = resolveUriInContext(uri, 'jsonl', ctx)
       staged = new ResumableStagedWriter(filePath, ctx.run.runId)
       await staged.open({
-        resumeCursor: ctx.resumeCursor,
+        // Staging alignment counts written lines; the source cursor can be lower after a fan-out.
+        resumeCursor: ctx.resumeWrites ?? ctx.resumeCursor,
         restore: async (stagingPath, cursor) => {
           if (!(await pathExists(stagingPath))) {
             if (await pathExists(filePath)) {

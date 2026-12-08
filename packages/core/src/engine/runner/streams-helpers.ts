@@ -8,12 +8,14 @@ import {
   itemOf,
   mergeVariables,
   newExchangeId,
+  sourceSpanOf,
   toExchange,
   withBatchMembers,
+  withSourceSpan,
 } from '../../exchange.js'
 import type { GlobalContext } from '../../types.js'
 import type { Envelope, ExchangeInput } from '../../types.js'
-import type { EnvelopeStream, PreparedInput } from './types.js'
+import type { EnvelopeStream, PreparedInput, SourceCursor } from './types.js'
 
 /**
  * Stream of a single envelope — the input handed to a forked child pipeline.
@@ -53,11 +55,18 @@ export async function drainStream(stream: EnvelopeStream): Promise<void> {
  * The payload variable holds the array, so plain (non-batch-aware) tools and `flatMap` see the group.
  * The member envelopes ride along in the ephemeral `batchMembers` variable so a batch scope
  * can restore each one with its own `meta` + variables.
+ *
+ * The package covers the whole member range, so its source span starts at the first member. Only a
+ * tumbling package completes its last member; a sliding window reuses members in the next package,
+ * so it completes nothing.
  */
-export function toBatchEnvelope(group: Envelope<unknown>[]): Envelope<unknown> {
+export function toBatchEnvelope(
+  group: Envelope<unknown>[],
+  options: { slide?: boolean } = {},
+): Envelope<unknown> {
   const items = group.map((env) => itemOf(env))
   // Variables merge across the group (later wins on name+qualifier clash); meta is the first item's.
-  return withBatchMembers(
+  const batch = withBatchMembers(
     createExchange(items, {
       id: newExchangeId('batch-'),
       items,
@@ -66,6 +75,14 @@ export function toBatchEnvelope(group: Envelope<unknown>[]): Envelope<unknown> {
     }),
     group,
   )
+  const first = group[0] ? sourceSpanOf(group[0]) : undefined
+  if (!first) return batch
+  const lastMember = group.at(-1)
+  const lastSpan = lastMember ? sourceSpanOf(lastMember) : undefined
+  return withSourceSpan(batch, {
+    from: first.from,
+    through: options.slide === true ? null : (lastSpan?.through ?? null),
+  })
 }
 
 /**
@@ -143,6 +160,9 @@ export function decodeFilterDecision(
 /**
  * Fan one exchange out into child envelopes. Used by both `flatmap` and `split`: children inherit
  * the parent's meta + variables (minus the parent item and batch members) and get a fresh id.
+ *
+ * Every child covers the parent's source span, but only the last child completes it — the ones
+ * before it have a sibling still to come.
  */
 export function* fanOut(
   env: Envelope<unknown>,
@@ -151,14 +171,52 @@ export function* fanOut(
   const variables = env.variables.filter(
     (v) => v.name !== ITEM_VARIABLE && v.name !== BATCH_MEMBERS_VARIABLE,
   )
-  let n = 0
-  for (const item of items) {
-    yield createExchange(item, {
-      id: `${env.id}.${n++}`,
+  const span = sourceSpanOf(env)
+  for (const [index, item] of items.entries()) {
+    const child = createExchange(item, {
+      id: `${env.id}.${index}`,
       meta: { ...env.meta, parentId: env.id },
       variables,
     })
+    const last = index === items.length - 1
+    yield span
+      ? withSourceSpan(child, { from: span.from, through: last ? span.through : null })
+      : child
   }
+}
+
+/**
+ * Re-stamp a 1 → N output sequence (a fork branch, a splitter) like {@link fanOut}: every output
+ * covers the input's span, but only the last one completes it — an earlier output's siblings have
+ * not reached the target yet.
+ */
+export function stampFanOutOutputs(
+  input: Envelope<unknown>,
+  outputs: readonly Envelope<unknown>[],
+): Envelope<unknown>[] {
+  const span = sourceSpanOf(input)
+  if (!span) return [...outputs]
+  return outputs.map((output, index) =>
+    withSourceSpan(output, {
+      from: span.from,
+      through: index === outputs.length - 1 ? span.through : null,
+    }),
+  )
+}
+
+/**
+ * Tag every envelope a source yields with its own ordinal — the unit `source.resume(cursor)`
+ * counts. The span is what lets the target advance the cursor in whole source items after a
+ * fan-out.
+ */
+export function tagSourceSpans(source: EnvelopeStream, cursor: SourceCursor): EnvelopeStream {
+  return (async function* () {
+    for await (const env of source) {
+      const ordinal = cursor.pulled
+      cursor.pulled += 1
+      yield withSourceSpan(env, { from: ordinal, through: ordinal })
+    }
+  })()
 }
 
 /** Cache-key view of an exchange: volatile `id` and ephemeral variables are excluded. */
@@ -215,12 +273,12 @@ export function groupStream(source: EnvelopeStream, size: number, slide: boolean
       group.push(env)
       if (group.length < groupSize) continue
 
-      yield toBatchEnvelope(group)
+      yield toBatchEnvelope(group, { slide })
       group = slide ? group.slice(1) : []
     }
 
     if (!slide && group.length > 0) {
-      yield toBatchEnvelope(group)
+      yield toBatchEnvelope(group, { slide })
     }
   })()
 }

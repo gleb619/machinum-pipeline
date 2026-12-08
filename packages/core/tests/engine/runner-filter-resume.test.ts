@@ -6,14 +6,13 @@ import type { Envelope, GlobalContext, Pipeline, RunStateData } from '../../src/
 import { registry } from '../../src/uri.js'
 
 /**
- * Resume contract with a stateless `filter` upstream (T329).
+ * Resume contract with a stateless `filter` upstream (T329, T601).
  *
- * The persisted cursor counts envelopes the target accepted, not envelopes the filter
- * judged. A filter that drops therefore makes the cursor lag behind the source position,
- * so a resume replays a window of source items — some of them already written. This is
- * `at-least-once`, by design (the plan's resume correction, decision #4): an id-keyed
- * target absorbs the replay, an append target sees the window twice. The exact window is
- * asserted here so a future exact-resume change must update this test deliberately.
+ * The persisted cursor counts SOURCE ITEMS, not target writes: a dropped item was fully
+ * processed, so the cursor moves past it even though it produced no output. A filter that
+ * drops therefore costs nothing on resume — the replay starts at the first item whose output
+ * never reached the target, and no kept value is written twice. The exact position is asserted
+ * here so a future resume change must update this test deliberately.
  */
 
 const persistedStates: RunStateData[] = []
@@ -154,11 +153,12 @@ async function waitFor(predicate: () => boolean, timeoutMs = 5000): Promise<void
 
 /**
  * Abandon a run once three kept values (1, 3, 5) were written; the tool then parks on 7.
- * The filter keeps only odd values, so three writes correspond to six source items consumed.
+ * The filter keeps only odd values, so the cursor has passed source items 0..5 — value 5's
+ * write completed it, and 0, 2 and 4 were dropped.
  */
 async function abandonAfterThreeWrites(targetScheme: string): Promise<void> {
   void new Runner(pipeline(targetScheme), globalContext).start()
-  await waitFor(() => committed === 3 && persistedStates.at(-1)?.checkpoint.cursor === 3)
+  await waitFor(() => committed === 3 && persistedStates.at(-1)?.checkpoint.cursor === 6)
 }
 
 describe('runner filter resume', () => {
@@ -176,30 +176,29 @@ describe('runner filter resume', () => {
     parkValue7 = true
   })
 
-  it('append target: resume replays the window between the cursor and the source head', async () => {
+  it('append target: resume starts at the first item whose output never reached it', async () => {
     await abandonAfterThreeWrites('filter-resume-append')
 
     const midRun = persistedStates.at(-1)
     expect(midRun?.state).toBe('running')
-    // Three target writes, six source items consumed: the cursor counts output, not input.
-    expect(midRun?.checkpoint.cursor).toBe(3)
+    // Three writes completed source items 0..5; value 7 never reached the target.
+    expect(midRun?.checkpoint.cursor).toBe(6)
 
     parkValue7 = false
     await new Runner(pipeline('filter-resume-append'), globalContext).resume('run-under-test')
 
-    expect(sourceCalls).toEqual(['start', 'resume:3'])
-    // Replay starts at source index 3 (value 3), so 3 and 5 are written a second time.
-    // This is the documented at-least-once window: every kept value is present, order holds.
-    expect(appendWritten).toEqual([1, 3, 5, 3, 5, 7, 9])
+    expect(sourceCalls).toEqual(['start', 'resume:6'])
+    // The replay re-judges 6 (dropped again) and writes only the missing values.
+    expect(appendWritten).toEqual([1, 3, 5, 7, 9])
   })
 
-  it('id-keyed target: the replayed window produces no duplicates', async () => {
+  it('id-keyed target: the replayed tail produces no duplicates', async () => {
     await abandonAfterThreeWrites('filter-resume-keyed')
 
     parkValue7 = false
     await new Runner(pipeline('filter-resume-keyed'), globalContext).resume('run-under-test')
 
-    expect(sourceCalls).toEqual(['start', 'resume:3'])
+    expect(sourceCalls).toEqual(['start', 'resume:6'])
     expect([...keyed.keys()]).toEqual(['ex-1', 'ex-3', 'ex-5', 'ex-7', 'ex-9'])
     expect([...keyed.values()]).toEqual([1, 3, 5, 7, 9])
   })
@@ -224,13 +223,13 @@ describe('runner filter resume', () => {
     }
 
     void new Runner(capturePipeline, globalContext).start()
-    await waitFor(() => committed === 3 && persistedStates.at(-1)?.checkpoint.cursor === 3)
+    await waitFor(() => committed === 3 && persistedStates.at(-1)?.checkpoint.cursor === 6)
 
     parkValue7 = false
     await new Runner(capturePipeline, globalContext).resume('run-under-test')
 
     // First attempt judged source 0..7 (7 itself parks in the tool after the filter); the
-    // resume judged 3..9 only — never the already-accounted prefix 0..2.
-    expect(judged).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 3, 4, 5, 6, 7, 8, 9])
+    // resume judged 6..9 only — never the already-accounted prefix 0..5.
+    expect(judged).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 6, 7, 8, 9])
   })
 })

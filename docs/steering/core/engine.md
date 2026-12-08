@@ -168,46 +168,46 @@ Checkpoint tree walker. Key functions: `createRootCheckpoint()`, `walkTree()`, `
 `persistState()` runs at start/pause/unpause/done/fail **and** mid-run: after every
 `runner.persist.every` target writes (mt.json, default 50), at each target-step boundary, and on
 pause. Mid-run persists are throttled through a single in-flight write plus a dirty flag
-(`schedulePersist`/`drainPersists`), so an older snapshot can never overwrite a newer one, and a
-failure is warn-logged, never thrown. Before serializing, `clampCursorsToCommitted()` clamps every
-open target's cursor node to `baseCursor + checkpoint()` — the envelopes that target has durably
-committed in its current open session. `Target.checkpoint?()` is optional:
+(`schedulePersist`/`drainPersists`); an older snapshot never overwrites a newer one, and a
+failure is warn-logged, never thrown. Before serializing, `clampCursorsToCommitted()` maps each
+open target's durable write count through the span of every write it pulled: the cursor stops
+after the last completed source item, and `cursorWrites` records that count. Hook optional:
 
 - **Append-style file targets** (`jsonl://`, `md://<file>`) stage into `<path>.tmp.<runId>`, flush
   every write (WriteStream callback, then `fsync` from `checkpoint()`) and return the session
-  envelope count. Final publish stays atomic: rename on `close()`. On resume the Runner passes the
-  persisted cursor as `TargetContext.resumeCursor`; `open()` truncates the staging file back to
-  that boundary (JSONL by line offset, md file mode via an `<tmp>.offsets.json` sidecar of
-  per-envelope byte offsets) before appending.
+  envelope count; rename on `close()` publishes atomically. On resume `open()` truncates the
+  staging file to `TargetContext.resumeWrites` (JSONL by line offset, md file mode via an
+  `<tmp>.offsets.json` sidecar of per-envelope byte offsets) before appending.
 - **Per-file targets** (`chapter://`, `schema-doc://`, `book://`, `review://`) write every
   envelope atomically and return a counter. Auto-numbered filenames seed from the highest existing
-  chapter when `resumeCursor > 0`, so replay never overwrites lower chapters.
+  chapter on resume, so replay never overwrites lower chapters.
 - **Terminal/stateful sinks** (`console://`, `void://`, `events://`) count accepted envelopes;
-  console waits for `drain` under backpressure. These counts pace resume, but the sinks themselves
-  are not crash-durable.
+  console waits for `drain` under backpressure. These counts pace resume, but the sinks are not
+  crash-durable.
 - **Process-local targets** (`ephemeral://`/`mem://`, `batch://return`, entity buffers) and custom
-  targets that only publish on `close()` cannot align durable output across processes. They omit
-  the hook; the engine keeps their cursors at the pre-run position and resume replays.
+  targets that only publish on `close()` omit the hook; the engine keeps their cursors at the
+  pre-run position and resume replays.
 
 ### Source cursor (`CheckpointNode.cursor`)
 
-Each pipeline level keeps its source position on its own checkpoint node (root for the
-top-level pipeline, `<stepId>/fork-<n>` / `<stepId>/subflow` for a nested one). The Runner counts
-envelopes **as the target accepts them** (`writeTarget` → `recordCursor`) — never as the source
-hands them out — because tool concurrency keeps items in flight past the write; counting pulls
-would let a resume skip work that never completed. The node then serializes with the rest of the
-tree, so the cursor survives a failure, a pause, or a crash.
+Each pipeline level keeps its source position on its own checkpoint node (root for the top-level
+pipeline, `<stepId>/fork-<n>` / `<stepId>/subflow` for a nested one). The cursor counts **source
+items**, never target writes: fan-out (`flatMap`, `fork`, `split`, batch) turns one item into many
+outputs, so a write count would resume past items whose output never reached the target.
 
-On `resume()`, a `source` step reads that cursor and calls `source.resume(ctx, cursor)` when the
-cursor is a number and the source implements `resume`; otherwise it falls back to `source.start()`
-and clears the node's cursor (a full replay re-derives every position, and a cleared cursor tells
-incremental targets to treat the run as fresh). Cursor units are **source
-envelopes**, so a `resume(cursor)` implementation must treat it as "skip this many envelopes" —
-the ordinal a `jsonl://` source reads as its line offset. Cardinality-changing steps
-(`batch`/`flatMap`/`split`) and dropped items (`skip-item`) can only under-count, which is the
-safe direction: the item is re-processed, then deduplicated by the content cache.
+The engine tags every source envelope with an ephemeral `sourceSpan` `{from, through}` (its item
+ordinal). Fan-out children inherit `from`; only the last child completes the item (`through`).
+Tools carry the span; a tumbling batch spans its whole group, a sliding window completes nothing.
+A target sets the cursor to `from` on pull and past the item only when a written envelope
+completes it; a full drain sets `start + pulled`. `clampCursorsToCommitted()` applies the same
+rule to the durable write count (first uncommitted write's `from`).
 
-A run whose stream ends without a target records no cursor — resume there stays cache-replay.
+On `resume()`, a `source` step calls `source.resume(ctx, cursor)` (skip that many source
+envelopes) when the cursor is a number and the source implements `resume`; otherwise it falls back
+to `source.start()` and clears the cursor and write count (a full replay re-derives every
+position). Targets get `resumeCursor` (source items, resume indicator) and `resumeWrites` (the
+durable output count for staging alignment). A partially written item is replayed whole; a
+committed one never is. A run whose stream ends without a target records no cursor.
 
 ### `engine/git-worktree-source.ts` — Git worktree wrapper
 

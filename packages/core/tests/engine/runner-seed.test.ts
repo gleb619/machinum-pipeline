@@ -139,7 +139,8 @@ describe('RunnerOptions.seed', () => {
     expect(first.id).toBe('src-1')
     expect(itemOf(first)).toBe('one')
     expect(first.meta).toEqual({ chapterId: 'c1' })
-    expect(first.variables.map((v) => v.name)).toEqual([ITEM_VARIABLE])
+    // Engine-owned ephemeral tags (the source span) are not seed output; compare authored ones.
+    expect(first.variables.filter((v) => !v.ephemeral).map((v) => v.name)).toEqual([ITEM_VARIABLE])
   })
 
   it('does not mutate the exported pipeline steps', async () => {

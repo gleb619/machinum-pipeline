@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (secrets/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.59.1 | 2026-12-06 -->
+<!-- skill-version: 1.59.2 | 2026-12-08 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters, translation-reply), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 
@@ -760,11 +760,13 @@ Runner never enters it. `paused -> done` is illegal.
   that host's format (text unless it was started with `--json`); only the local console is JSONL.
 - Incremental targets (`jsonl://`, `md://`, `chapter://`, `schema-doc://`, `book://`,
   `review://`, `console://`, `void://`) flush each envelope, fsync where the sink supports it, and report how
-  many envelopes they committed. The runner clamps the persisted source cursor to that count and
-  passes it back as `resumeCursor`; on resume the target truncates its run-scoped staging file back
-  to the cursor (JSONL by whole lines, md file mode via an offsets sidecar) and appends, so pause /
-  crash / `mt resume` neither loses nor duplicates output. Targets that publish only on close
-  (`batch://`, entity buffers, `ephemeral://`) report no count and replay instead.
+  many envelopes they committed. The persisted source cursor counts source items and stops after
+  the last item whose outputs all committed (the runner maps the committed write count through
+  each output's source span). On resume the target truncates its run-scoped staging file to the
+  durable write count (`TargetContext.resumeWrites`, not the source cursor — the two differ after
+  a fan-out) and appends, so pause / crash / `mt resume` neither loses nor duplicates output.
+  Targets that publish only on close (`batch://`, entity buffers, `ephemeral://`) report no count
+  and replay instead.
 - Watch live: `tail -f .mt/runs/<id>/events.jsonl`, `mt inspect <id>`, or `mt serve` (`GET /api/runs`,
   SSE at `/api/runs/<id>/events?stream=true`; the UI itself uses the multiplexed `api/live/*` feed —
   SSE with a long-poll fallback, see "Live UI feed (T441)").

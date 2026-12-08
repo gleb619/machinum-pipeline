@@ -19,9 +19,10 @@ import {
   groupStream,
   normalizeStream,
   resolveBatchSize,
+  tagSourceSpans,
 } from './streams-helpers.js'
 import { RunnerTrace } from './trace.js'
-import type { EnvelopeStream } from './types.js'
+import type { EnvelopeStream, SourceCursor } from './types.js'
 
 /**
  * Stream construction: turns a pipeline's step list into an envelope stream and tracks step
@@ -53,17 +54,9 @@ export abstract class RunnerStreams extends RunnerTrace {
     // Source position of this pipeline level, kept on its own checkpoint node: the root for
     // the top-level pipeline, the nested node for a fork/subflow child.
     const cursorNode = this.cursorNode(runContext)
-    let sourceStart = 0
-    let envelopesWritten = 0
-
-    /**
-     * Move the persisted cursor past the envelope the target just accepted. Sources are
-     * asked for work ahead of the target (tool concurrency), so only a target write proves
-     * an envelope finished — counting pulls instead would let a resume skip in-flight items.
-     */
-    const recordCursor = (): void => {
-      cursorNode.cursor = sourceStart + ++envelopesWritten
-    }
+    // Shared by the level's `source` and `target` steps: the cursor counts source items, so a
+    // fan-out step cannot inflate it (see `SourceCursor`).
+    const cursor: SourceCursor = { node: cursorNode, start: 0, pulled: 0, active: false }
 
     for (const [index, step] of pipeline.steps.entries()) {
       // Pause if signaled. A replay-to-step pause is terminal for this execution: stop
@@ -114,28 +107,32 @@ export abstract class RunnerStreams extends RunnerTrace {
           if (uri !== rawUri) this.logger(stepId).debug(`Resolved URI alias '${rawUri}' → '${uri}'`)
           const source =
             (step.config.instance as Source<unknown> | undefined) ?? registry.resolveSource(uri)
-          const cursor = typeof cursorNode.cursor === 'number' ? cursorNode.cursor : undefined
-          envelopesWritten = 0
+          const resumeCursor = typeof cursorNode.cursor === 'number' ? cursorNode.cursor : undefined
           // The source logs through `ctx.run.logger` — bind it to this step so those
           // lines land in the step's log file next to the engine's own lines.
           const stepRun = this.stepRunContext(runContext, stepId)
           const claimSeed = !rootSourceClaimed
           rootSourceClaimed = true
-          if (cursor !== undefined && source.resume) {
-            this.logger(stepId).debug(`Resuming source '${uri}' from cursor ${cursor}`)
-            sourceStart = cursor
+          cursor.active = true
+          cursor.pulled = 0
+          // A new attempt re-derives every output position, so the previous span map is stale.
+          cursorNode.cursorSpans = []
+          if (resumeCursor !== undefined && source.resume) {
+            this.logger(stepId).debug(`Resuming source '${uri}' from cursor ${resumeCursor}`)
+            cursor.start = resumeCursor
             stream = normalizeStream(
-              source.resume({ run: stepRun, events: this.eventsFacade }, cursor),
+              source.resume({ run: stepRun, events: this.eventsFacade }, resumeCursor),
             )
           } else {
-            if (cursor !== undefined) {
+            if (resumeCursor !== undefined) {
               this.logger(stepId).debug(
                 `Source '${uri}' has no resume() — replaying it from the start`,
               )
             }
-            // A replay from item 0 re-derives every position, so the old cursor is dropped.
-            sourceStart = 0
+            // A replay from item 0 re-derives every position, so the old position is dropped.
+            cursor.start = 0
             cursorNode.cursor = undefined
+            cursorNode.cursorWrites = undefined
             const started = normalizeStream(
               source.start({ run: stepRun, events: this.eventsFacade }),
             )
@@ -146,6 +143,7 @@ export abstract class RunnerStreams extends RunnerTrace {
                 ? seedFirstEnvelope(started, this.options.seed)
                 : started
           }
+          stream = tagSourceSpans(stream, cursor)
           break
         }
         case 'tool': {
@@ -187,7 +185,7 @@ export abstract class RunnerStreams extends RunnerTrace {
             })()
           }
           try {
-            await this.writeTarget(step, stepId, targetStream, runContext, cursorNode, recordCursor)
+            await this.writeTarget(step, stepId, targetStream, runContext, cursor)
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error)
             const node = stepNode()
@@ -486,8 +484,7 @@ export abstract class RunnerStreams extends RunnerTrace {
     stepId: string,
     stream: EnvelopeStream | null,
     runContext: RunContext,
-    cursorNode: CheckpointNode,
-    onEnvelopeWritten: () => void,
+    cursor: SourceCursor,
   ): Promise<void>
 
   protected abstract filterStream(

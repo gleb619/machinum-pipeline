@@ -23,6 +23,7 @@ import type {
   ExchangeMeta,
   PersistedExchange,
   Qualifier,
+  SourceSpan,
   Variable,
   VariableOptions,
 } from './types.js'
@@ -332,6 +333,37 @@ export function withoutEmpty<T>(ex: Exchange<T>): Exchange<T> {
 export const BATCH_MEMBERS_VARIABLE = 'batchMembers'
 
 /**
+ * Name of the ephemeral variable carrying an envelope's {@link SourceSpan}. Set on every envelope
+ * a source hands out and carried through transforms, so the target can tell which source item an
+ * output came from — the resume cursor counts source items, not outputs. Ephemeral: it never
+ * reaches checkpoints, dead-letter entries, cache keys or persisted jsonl.
+ */
+export const SOURCE_SPAN_VARIABLE = 'sourceSpan'
+
+/** Attach the source span to an exchange (replaces any span it already carried). */
+export function withSourceSpan<T>(ex: Exchange<T>, span: SourceSpan): Exchange<T> {
+  return setVariable(ex, SOURCE_SPAN_VARIABLE, span, { ephemeral: true })
+}
+
+/** Source span of an exchange; `undefined` for an envelope the engine never tagged. */
+export function sourceSpanOf(ex: Pick<Exchange, 'variables'>): SourceSpan | undefined {
+  const value = getVariable<unknown>(ex, SOURCE_SPAN_VARIABLE)
+  if (typeof value !== 'object' || value === null) return undefined
+  const { from, through } = value as Partial<SourceSpan>
+  if (typeof from !== 'number') return undefined
+  return { from, through: typeof through === 'number' ? through : null }
+}
+
+/** Re-stamp a derived exchange with the input's source span. */
+export function carrySourceSpan<I, O>(
+  input: Pick<Exchange<I>, 'variables'>,
+  output: Exchange<O>,
+): Exchange<O> {
+  const span = sourceSpanOf(input)
+  return span ? withSourceSpan(output, span) : output
+}
+
+/**
  * Attach the source envelopes of a batch package to the merged batch exchange, so the batch child
  * (`.subflow('batch://...', pipe)`) can restore each member with its own `meta` and variables. Used by
  * the Runner.
@@ -366,7 +398,10 @@ function sameValue(a: unknown, b: unknown): boolean {
 /** Batch variables that changed after the group was folded (base snapshot excluded). */
 function batchOverrides(ex: Exchange<unknown>, base: Variable[]): Variable[] {
   return ex.variables.filter((v) => {
-    if (v.name === BATCH_MEMBERS_VARIABLE || isNewItem(v)) return false
+    // The engine-owned span belongs to the package, not to the members: each member keeps its own.
+    if (v.name === BATCH_MEMBERS_VARIABLE || v.name === SOURCE_SPAN_VARIABLE || isNewItem(v)) {
+      return false
+    }
     const previous = base.find((b) => sameKey(b, v))
     return !previous || !sameValue(previous.value, v.value)
   })

@@ -131,11 +131,13 @@ class JsonlTarget implements Target<unknown> {
 
 ### Source resume contract
 
-`resume(ctx, cursor)` must **skip `cursor` envelopes** of the source's deterministic ordering
-(`docs/steering/core.md` — Source cursor). The runner counts envelopes as the target accepts
-them and resumes at `sourceStart + envelopesWritten`; replaying already-accepted envelopes makes
-the runner double-count and the next resume silently skips unprocessed work. A non-number cursor
-means "skip nothing" (`sourceStart = 0`). All waypoint resumable orderings are deterministic
+`resume(ctx, cursor)` must **skip `cursor` source envelopes** of the source's deterministic ordering
+(`docs/steering/core/engine.md` — Source cursor). The runner counts source items, and an item is
+counted only after every output it produced reached the target; replaying already-counted
+envelopes makes the next resume silently skip unprocessed work. A non-number cursor means "skip
+nothing" (`sourceStart = 0`). Targets that stage output align to `TargetContext.resumeWrites`
+(the durable write count), not to `resumeCursor` (source items) — the two differ after a fan-out.
+All waypoint resumable orderings are deterministic
 (sorted file walks, buffer insertion order), so a plain skip is exact. Shared helper:
 `src/resume.ts` (`resumeFrom(startFn, cursor)` / `skipEnvelopes(stream, n)`), used by `md://`,
 `chapter://`, `ephemeral://`, `chapters://`/`paragraphs://`/`chunks://`/`tokens://`/`lines://`/`words://`, `schema-doc://` and `range://`.
