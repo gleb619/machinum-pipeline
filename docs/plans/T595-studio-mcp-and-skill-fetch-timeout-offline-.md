@@ -18,7 +18,7 @@ Its copy promises a client snippet and a rendered document that the panel does n
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 1h
-Estimated: -
+Estimated: 15m
 
 ## Steps
 
