@@ -34,6 +34,10 @@ const driftClass = computed(() => {
   }
 })
 
+const sourceKindLabel = computed(() =>
+  surface.value?.sourceKind === 'bundled' ? 'bundled copy' : 'repository document',
+)
+
 async function load(): Promise<void> {
   loading.value = true
   error.value = null
@@ -55,7 +59,7 @@ onMounted(load)
 
 <template>
   <section data-testid="sidebar-skill-panel" class="space-y-2 px-3 py-2">
-    <p class="text-xs text-gray-500">Rendered docs/SKILL.md, install targets and drift status.</p>
+    <p class="text-xs text-gray-500">Rendered skill source, install targets and drift status.</p>
 
     <p
       v-if="loading"
@@ -82,7 +86,7 @@ onMounted(load)
     </div>
 
     <p
-      v-else-if="!surface || !surface.available"
+      v-else-if="!surface"
       data-testid="sidebar-skill-empty"
       class="py-1 text-xs text-gray-500"
     >
@@ -90,11 +94,25 @@ onMounted(load)
     </p>
 
     <template v-else>
+      <p
+        v-if="!surface.available"
+        data-testid="sidebar-skill-empty"
+        class="py-1 text-xs text-gray-500"
+      >
+        The skill document is not available in this build.
+      </p>
+
       <div
         data-testid="sidebar-skill-status"
         class="flex flex-wrap items-baseline justify-between gap-1 rounded border border-gray-200 bg-white px-2 py-1"
       >
         <span class="font-mono text-[11px] text-gray-800">{{ surface.source }}</span>
+        <span
+          data-testid="sidebar-skill-source-kind"
+          class="rounded-full border border-gray-300 bg-white px-1.5 py-0.5 text-[10px] text-gray-500"
+        >
+          {{ sourceKindLabel }}
+        </span>
         <span v-if="surface.version" class="text-[10px] text-gray-500">
           v{{ surface.version }}
         </span>

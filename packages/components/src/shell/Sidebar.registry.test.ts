@@ -194,6 +194,7 @@ const SECRETS: SecretsInventory = {
 const SKILL: SkillSurface = {
   schemaVersion: 1,
   source: 'docs/SKILL.md',
+  sourceKind: 'doc',
   available: true,
   version: '1.58.0',
   text: '# mt',
@@ -362,7 +363,8 @@ describe('Sidebar registry panels', () => {
     const wrapper = mountSidebar({ panel: 'skill' })
     await flushPromises()
     const panel = wrapper.get('[data-testid="sidebar-skill-panel"]')
-    expect(panel.text()).toContain('Rendered docs/SKILL.md')
+    expect(panel.text()).toContain('Rendered skill source')
+    expect(panel.text()).toContain('docs/SKILL.md')
     expect(panel.text()).toContain('v1.58.0')
     expect(panel.text()).toContain('in sync')
     expect(panel.text()).toContain('mt skill --install --target agents')

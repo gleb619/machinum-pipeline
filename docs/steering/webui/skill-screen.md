@@ -9,13 +9,16 @@ never writes a file; installation stays a CLI action.
 ## Shape
 
 ```text
-{ schemaVersion, source, available, version, text, hash, bytes, drift, installTargets }
+{ schemaVersion, source, sourceKind, available, version, text, hash, bytes, drift, installTargets }
 ```
 
-- `source` — `docs/SKILL.md`, the single source of truth for the skill.
-- `available` — false when neither the document nor the bundled copy can be read. The screen then
-  shows the unavailable state instead of an empty document.
-- `version` — the `skill-version` from the document, or the bundled copy's version.
+- `source` — path of the copy `text` came from: `docs/SKILL.md` or
+  `packages/cli/src/generated/skill-content.ts`.
+- `sourceKind` — `'doc'` or `'bundled'`; it names the copy behind `source` and `text`. The screen
+  prefers `docs/SKILL.md` and falls back to the bundled copy.
+- `available` — false when neither the document nor the bundled copy can be read. The screen still
+  renders the status header and the install targets; it hides only the document body.
+- `version` — the `skill-version` from `text`, or the bundled copy's version.
 - `text` — the skill body, rendered read-only as Markdown.
 - `hash` — lowercase SHA-256 hex of `text`; `null` when unavailable.
 - `bytes` — UTF-8 size of `text`.
@@ -35,6 +38,9 @@ the generated string literals without evaluating the module.
 
 The comparison is the same one `packages/cli/tests/commands/skill.test.ts` runs. When the two
 copies differ, the screen shows the red drift badge; when `pnpm test` passes, the badge is green.
+
+`Copy skill` copies exactly `text` and names `source` in the toast, so the copied text and the
+label always agree.
 
 The screen describes the tool, not the served project, so it does not read project files. When the
 API runs from a build without either repository file, both `available` and the drift answer fall

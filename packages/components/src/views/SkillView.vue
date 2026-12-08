@@ -40,6 +40,10 @@ const driftClass = computed(() => {
   }
 })
 
+const sourceKindLabel = computed(() =>
+  surface.value?.sourceKind === 'bundled' ? 'bundled copy' : 'repository document',
+)
+
 const hashLabel = computed(() => surface.value?.hash?.slice(0, 12) ?? '—')
 
 const sizeLabel = computed(() => {
@@ -94,78 +98,85 @@ onMounted(load)
         run <code class="font-mono">mt skill</code> to print the bundled copy.
       </p>
 
-      <template v-else>
-        <header
-          data-testid="skill-status"
-          class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-300 bg-gray-100/70 px-3 py-2"
-        >
-          <div class="flex flex-wrap items-baseline gap-2">
-            <code class="font-mono text-sm text-gray-900">{{ surface.source }}</code>
-            <span v-if="surface.version" class="text-[11px] text-gray-500">
-              v{{ surface.version }}
-            </span>
-            <span class="text-[11px] text-gray-500">{{ sizeLabel }}</span>
-            <code class="font-mono text-[10px] text-gray-400">sha256:{{ hashLabel }}</code>
-          </div>
+      <header
+        data-testid="skill-status"
+        class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-300 bg-gray-100/70 px-3 py-2"
+      >
+        <div class="flex flex-wrap items-baseline gap-2">
+          <code class="font-mono text-sm text-gray-900">{{ surface.source }}</code>
           <span
-            data-testid="skill-drift"
-            class="rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase"
-            :class="driftClass"
+            data-testid="skill-source-kind"
+            class="rounded-full border border-gray-300 bg-white px-1.5 py-0.5 text-[10px] text-gray-500"
           >
-            {{ driftLabel }}
+            {{ sourceKindLabel }}
           </span>
-        </header>
+          <span v-if="surface.version" class="text-[11px] text-gray-500">
+            v{{ surface.version }}
+          </span>
+          <span class="text-[11px] text-gray-500">{{ sizeLabel }}</span>
+          <code class="font-mono text-[10px] text-gray-400">sha256:{{ hashLabel }}</code>
+        </div>
+        <span
+          data-testid="skill-drift"
+          class="rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase"
+          :class="driftClass"
+        >
+          {{ driftLabel }}
+        </span>
+      </header>
 
-        <p data-testid="skill-drift-detail" class="text-[11px] text-gray-600">
-          {{ surface.drift.detail }}
-        </p>
+      <p data-testid="skill-drift-detail" class="text-[11px] text-gray-600">
+        {{ surface.drift.detail }}
+      </p>
 
-        <section class="rounded-lg border border-gray-300 bg-gray-100/70 p-3">
-          <h4 class="text-[10px] uppercase tracking-wide text-gray-400">Install targets</h4>
-          <ul class="mt-1 space-y-1">
-            <li
-              v-for="target in surface.installTargets"
-              :key="target.name"
-              :data-testid="`skill-target-${target.name}`"
-              class="flex flex-wrap items-center justify-between gap-2 rounded border border-gray-300 bg-white px-2 py-1.5"
-            >
-              <div class="min-w-0">
-                <code class="font-mono text-[11px] text-gray-800">{{ target.name }}</code>
-                <span class="ml-2 text-[10px] text-gray-500">{{ target.dir }}</span>
-                <p class="mt-0.5 font-mono text-[10px] text-gray-600">{{ target.command }}</p>
-              </div>
-              <button
-                type="button"
-                :data-testid="`skill-target-copy-${target.name}`"
-                class="rounded border border-gray-300 bg-white px-2 py-1 text-[11px] text-gray-700 hover:bg-gray-100"
-                @click="copy(target.command, `${target.name} command`)"
-              >
-                Copy
-              </button>
-            </li>
-          </ul>
-        </section>
-
-        <section class="rounded-lg border border-gray-300 bg-gray-100/70 p-3">
-          <div class="flex items-center justify-between gap-2">
-            <h4 class="text-[10px] uppercase tracking-wide text-gray-400">Skill document</h4>
+      <section class="rounded-lg border border-gray-300 bg-gray-100/70 p-3">
+        <h4 class="text-[10px] uppercase tracking-wide text-gray-400">Install targets</h4>
+        <ul class="mt-1 space-y-1">
+          <li
+            v-for="target in surface.installTargets"
+            :key="target.name"
+            :data-testid="`skill-target-${target.name}`"
+            class="flex flex-wrap items-center justify-between gap-2 rounded border border-gray-300 bg-white px-2 py-1.5"
+          >
+            <div class="min-w-0">
+              <code class="font-mono text-[11px] text-gray-800">{{ target.name }}</code>
+              <span class="ml-2 text-[10px] text-gray-500">{{ target.dir }}</span>
+              <p class="mt-0.5 font-mono text-[10px] text-gray-600">{{ target.command }}</p>
+            </div>
             <button
               type="button"
-              data-testid="skill-copy"
+              :data-testid="`skill-target-copy-${target.name}`"
               class="rounded border border-gray-300 bg-white px-2 py-1 text-[11px] text-gray-700 hover:bg-gray-100"
-              @click="copy(surface.text, 'skill')"
+              @click="copy(target.command, `${target.name} command`)"
             >
-              Copy skill
+              Copy
             </button>
-          </div>
-          <div
-            data-testid="skill-md"
-            class="mt-2 max-h-[60vh] overflow-auto rounded border border-gray-300 bg-white p-3"
+          </li>
+        </ul>
+      </section>
+
+      <section
+        v-if="surface.available"
+        class="rounded-lg border border-gray-300 bg-gray-100/70 p-3"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <h4 class="text-[10px] uppercase tracking-wide text-gray-400">Skill document</h4>
+          <button
+            type="button"
+            data-testid="skill-copy"
+            class="rounded border border-gray-300 bg-white px-2 py-1 text-[11px] text-gray-700 hover:bg-gray-100"
+            @click="copy(surface.text, surface.source)"
           >
-            <MarkdownLog :markdown="surface.text" />
-          </div>
-        </section>
-      </template>
+            Copy skill
+          </button>
+        </div>
+        <div
+          data-testid="skill-md"
+          class="mt-2 max-h-[60vh] overflow-auto rounded border border-gray-300 bg-white p-3"
+        >
+          <MarkdownLog :markdown="surface.text" />
+        </div>
+      </section>
     </template>
   </div>
 </template>

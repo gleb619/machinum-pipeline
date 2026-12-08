@@ -33,6 +33,8 @@ export type SkillInstallTarget = (typeof SKILL_INSTALL_TARGETS)[number]
 
 export type SkillDriftStatus = 'ok' | 'drift' | 'unknown'
 
+export type SkillSourceKind = 'doc' | 'bundled'
+
 export interface SkillDrift {
   status: SkillDriftStatus
   detail: string
@@ -40,8 +42,10 @@ export interface SkillDrift {
 
 export interface SkillSurface {
   schemaVersion: 1
-  /** Repository path of the canonical document. */
+  /** Path of the copy `text` came from. */
   source: string
+  /** Which copy `text` came from: the repository document or the bundled CLI copy. */
+  sourceKind: SkillSourceKind
   /** False when no copy can be read; the screen then shows the unavailable state. */
   available: boolean
   version: string | null
@@ -121,19 +125,22 @@ export function skillSurfaceFrom(
   doc: string | null,
   generated: GeneratedSkill | null,
 ): SkillSurface {
-  const bundled = generated?.text ? generated : null
-  const text = bundled?.text ?? doc ?? ''
+  const docText = doc !== null && doc !== '' ? doc : null
+  const bundledText = generated?.text ? generated.text : null
+  const sourceKind: SkillSourceKind =
+    docText !== null ? 'doc' : bundledText !== null ? 'bundled' : 'doc'
+  const text = docText ?? bundledText ?? ''
   const available = text !== ''
-  const version = bundled?.version ?? (doc === null ? null : versionOfSkillDoc(doc))
   return {
     schemaVersion: 1,
-    source: SKILL_DOC,
+    source: sourceKind === 'doc' ? SKILL_DOC : GENERATED_SKILL,
+    sourceKind,
     available,
-    version,
+    version: versionOfSkillDoc(text) ?? generated?.version ?? null,
     text,
     hash: available ? sha256(text) : null,
     bytes: Buffer.byteLength(text, 'utf8'),
-    drift: diffSkill(doc, bundled?.text ?? null),
+    drift: diffSkill(docText, bundledText),
     installTargets: SKILL_INSTALL_TARGETS.map((target) => ({ ...target })),
   }
 }

@@ -12,6 +12,7 @@ function surface(overrides: Partial<SkillSurface> = {}): SkillSurface {
   return {
     schemaVersion: 1,
     source: 'docs/SKILL.md',
+    sourceKind: 'doc',
     available: true,
     version: '1.58.0',
     text: '# mt',
@@ -55,11 +56,28 @@ describe('SidebarSkillPanel', () => {
     wrapper.unmount()
   })
 
-  it('shows the unavailable empty state', async () => {
-    fetchSkillMock.mockResolvedValue(surface({ available: false }))
+  it('keeps the install targets when the document is unavailable', async () => {
+    fetchSkillMock.mockResolvedValue(surface({ available: false, text: '', hash: null }))
     const wrapper = mount(SidebarSkillPanel)
     await flushPromises()
     expect(wrapper.get('[data-testid="sidebar-skill-empty"]').text()).toContain('not available')
+    expect(wrapper.get('[data-testid="sidebar-skill-status"]').text()).toContain('docs/SKILL.md')
+    expect(wrapper.get('[data-testid="sidebar-skill-targets"]').text()).toContain(
+      'mt skill --install --target agents',
+    )
+    wrapper.unmount()
+  })
+
+  it('labels a bundled copy as the rendered source', async () => {
+    const bundledSource = 'packages/cli/src/generated/skill-content.ts'
+    fetchSkillMock.mockResolvedValue(
+      surface({ source: bundledSource, sourceKind: 'bundled', text: '# bundled mt' }),
+    )
+    const wrapper = mount(SidebarSkillPanel)
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="sidebar-skill-status"]').text()).toContain(bundledSource)
+    expect(wrapper.get('[data-testid="sidebar-skill-source-kind"]').text()).toBe('bundled copy')
     wrapper.unmount()
   })
 
@@ -69,6 +87,7 @@ describe('SidebarSkillPanel', () => {
 
     const status = wrapper.get('[data-testid="sidebar-skill-status"]').text()
     expect(status).toContain('docs/SKILL.md')
+    expect(status).toContain('repository document')
     expect(status).toContain('v1.58.0')
     expect(wrapper.get('[data-testid="sidebar-skill-drift"]').text()).toBe('in sync')
     expect(wrapper.get('[data-testid="sidebar-skill-targets"]').text()).toContain(

@@ -13,6 +13,8 @@ export interface SkillInstallTarget {
 
 export type SkillDriftStatus = 'ok' | 'drift' | 'unknown'
 
+export type SkillSourceKind = 'doc' | 'bundled'
+
 export interface SkillDrift {
   status: SkillDriftStatus
   detail: string
@@ -21,6 +23,7 @@ export interface SkillDrift {
 export interface SkillSurface {
   schemaVersion: 1
   source: string
+  sourceKind: SkillSourceKind
   available: boolean
   version: string | null
   text: string

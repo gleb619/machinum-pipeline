@@ -14,6 +14,7 @@ function surface(overrides: Partial<SkillSurface> = {}): SkillSurface {
   return {
     schemaVersion: 1,
     source: 'docs/SKILL.md',
+    sourceKind: 'doc',
     available: true,
     version: '1.58.0',
     text: TEXT_BODY,
@@ -64,6 +65,7 @@ describe('SkillView', () => {
 
     const status = wrapper.get('[data-testid="skill-status"]').text()
     expect(status).toContain('docs/SKILL.md')
+    expect(status).toContain('repository document')
     expect(status).toContain('v1.58.0')
     expect(status).toContain('2.0 KB')
     expect(status).toContain('sha256:aaaaaaaaaaaa')
@@ -104,7 +106,7 @@ describe('SkillView', () => {
     wrapper.unmount()
   })
 
-  it('shows the unavailable state without a document', async () => {
+  it('renders the status and install targets when the document is unavailable', async () => {
     fetchSkillMock.mockResolvedValue(
       surface({ available: false, text: '', hash: null, version: null }),
     )
@@ -114,7 +116,37 @@ describe('SkillView', () => {
     expect(wrapper.get('[data-testid="skill-unavailable"]').text()).toContain(
       'The skill document is not available in this build.',
     )
-    expect(wrapper.find('[data-testid="skill-status"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="skill-status"]').text()).toContain('docs/SKILL.md')
+    expect(wrapper.get('[data-testid="skill-target-claude"]').text()).toContain(
+      'mt skill --install --target claude',
+    )
+    expect(wrapper.find('[data-testid="skill-md"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="skill-copy"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('renders and copies the bundled copy when the document is missing', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const bundledSource = 'packages/cli/src/generated/skill-content.ts'
+    fetchSkillMock.mockResolvedValue(
+      surface({
+        source: bundledSource,
+        sourceKind: 'bundled',
+        text: '# bundled mt',
+        drift: { status: 'unknown', detail: 'Cannot compare: docs/SKILL.md is missing.' },
+      }),
+    )
+    const wrapper = mount(SkillView)
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="skill-source-kind"]').text()).toBe('bundled copy')
+    expect(wrapper.get('[data-testid="skill-md"]').text()).toContain('bundled mt')
+
+    await wrapper.get('[data-testid="skill-copy"]').trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith('# bundled mt')
+    expect(wrapper.emitted('toast')).toEqual([[`Copied ${bundledSource}`]])
     wrapper.unmount()
   })
 
@@ -140,7 +172,7 @@ describe('SkillView', () => {
     await wrapper.get('[data-testid="skill-copy"]').trigger('click')
     await flushPromises()
     expect(writeText).toHaveBeenCalledWith(TEXT_BODY)
-    expect(wrapper.emitted('toast')).toEqual([['Copied skill']])
+    expect(wrapper.emitted('toast')).toEqual([['Copied docs/SKILL.md']])
     wrapper.unmount()
 
     writeText.mockRejectedValueOnce(new Error('denied'))
