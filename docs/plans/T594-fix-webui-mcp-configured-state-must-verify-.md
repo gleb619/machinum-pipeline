@@ -19,7 +19,7 @@ malformed file as a warning, never as configured.
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 1h
-Estimated: -
+Estimated: 15m
 
 ## Steps
 
