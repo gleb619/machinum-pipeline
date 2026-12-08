@@ -17,7 +17,7 @@ files or steps match, show a selector. When none match, show an explicit missing
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 1h30m
-Estimated: 22m30s
+Estimated: 1h30m
 
 ## Steps
 
