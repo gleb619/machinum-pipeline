@@ -41,6 +41,9 @@ export const COMPILER_OPTIONS = {
 
 export const MASKED = '***'
 
+/** Command basenames that launch the machinum-pipeline MCP server from a client config. */
+export const MT_COMMAND_BASENAMES = new Set(['mt', 'mt-cli'])
+
 export const RECENT_RUNS = 10
 
 export const SECRET_KEY =

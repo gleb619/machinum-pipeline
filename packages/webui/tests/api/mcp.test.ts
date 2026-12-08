@@ -31,6 +31,7 @@ interface SurfaceBody {
   client: { path: string; config: string }
   configured: boolean
   configFiles: string[]
+  configWarnings: string[]
 }
 
 const cleanups: Array<() => Promise<void>> = []
@@ -122,14 +123,56 @@ describe('GET /api/mcp', () => {
     })
   })
 
-  it('is disabled until the project carries an MCP client config file', async () => {
+  it('is disabled without an MCP client config file', async () => {
     const bare = await surface(await project())
     expect(bare.configured).toBe(false)
     expect(bare.configFiles).toEqual([])
+    expect(bare.configWarnings).toEqual([])
+  })
 
-    const configured = await surface(await project({ [MCP_CONFIG_FILES[0]]: '{}' }))
-    expect(configured.configured).toBe(true)
-    expect(configured.configFiles).toEqual([MCP_CONFIG_FILES[0]])
+  it('is disabled when the config file registers no server', async () => {
+    const body = await surface(await project({ [MCP_CONFIG_FILES[0]]: '{}' }))
+    expect(body.configured).toBe(false)
+    expect(body.configFiles).toEqual([])
+    expect(body.configWarnings).toEqual([])
+  })
+
+  it('is disabled when the config file registers another server', async () => {
+    const config = JSON.stringify({
+      mcpServers: { other: { command: 'node', args: ['server.js'] } },
+    })
+    const body = await surface(await project({ [MCP_CONFIG_FILES[0]]: config }))
+    expect(body.configured).toBe(false)
+    expect(body.configFiles).toEqual([])
+  })
+
+  it('is configured when a server entry launches mt mcp', async () => {
+    const config = JSON.stringify({
+      mcpServers: {
+        other: { command: 'node', args: ['server.js'] },
+        'machinum-pipeline': { command: 'mt', args: ['mcp'] },
+      },
+    })
+    const body = await surface(await project({ [MCP_CONFIG_FILES[0]]: config }))
+    expect(body.configured).toBe(true)
+    expect(body.configFiles).toEqual([MCP_CONFIG_FILES[0]])
+    expect(body.configWarnings).toEqual([])
+  })
+
+  it('accepts an absolute mt-cli path and a nested args list', async () => {
+    const config = JSON.stringify({
+      mcpServers: { mt: { command: '/usr/local/bin/mt-cli', args: ['--verbose', 'mcp'] } },
+    })
+    const body = await surface(await project({ [MCP_CONFIG_FILES[1]]: config }))
+    expect(body.configured).toBe(true)
+    expect(body.configFiles).toEqual([MCP_CONFIG_FILES[1]])
+  })
+
+  it('reports broken JSON as a warning, never as configured', async () => {
+    const body = await surface(await project({ [MCP_CONFIG_FILES[0]]: '{ "mcpServers": ' }))
+    expect(body.configured).toBe(false)
+    expect(body.configFiles).toEqual([])
+    expect(body.configWarnings).toEqual([`${MCP_CONFIG_FILES[0]}: invalid JSON`])
   })
 
   it('reads only the config files: a project with no mt.json still answers', async () => {

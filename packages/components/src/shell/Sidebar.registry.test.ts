@@ -232,6 +232,7 @@ const MCP: McpSurface = {
   client: { path: '.mcp.json', config: '{}' },
   configured: true,
   configFiles: ['.mcp.json'],
+  configWarnings: [],
 }
 
 beforeEach(() => {

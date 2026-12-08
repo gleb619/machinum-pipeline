@@ -52,9 +52,11 @@ export interface McpSurface {
   resources: McpResource[]
   prompts: McpPrompt[]
   client: { path: string; config: string }
-  /** True when the served project carries an MCP client config file. */
+  /** True when a client config file registers a server that launches `mt mcp`. */
   configured: boolean
   configFiles: string[]
+  /** Problems found while reading the config files: invalid JSON or an unreadable file. */
+  configWarnings: string[]
 }
 
 export async function fetchMcpSurface(): Promise<McpSurface> {

@@ -94,6 +94,14 @@ onMounted(load)
           </span>
         </div>
 
+        <ul
+          v-if="surface.configWarnings.length > 0"
+          data-testid="sidebar-mcp-config-warnings"
+          class="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] text-amber-700"
+        >
+          <li v-for="warning in surface.configWarnings" :key="warning">{{ warning }}</li>
+        </ul>
+
         <section data-testid="sidebar-mcp-transports" class="space-y-1">
           <h4 class="text-[10px] uppercase tracking-wide text-gray-400">
             Transports · {{ surface.transports.length }}

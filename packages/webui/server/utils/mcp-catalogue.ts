@@ -1,5 +1,6 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { MT_COMMAND_BASENAMES } from '../constants.js'
 
 /**
  * Static MCP surface behind `GET /api/mcp` (T381).
@@ -81,15 +82,17 @@ export interface McpSurface {
   resources: McpResource[]
   prompts: McpPrompt[]
   client: McpClientConfig
-  /** True when the served project carries one of `MCP_CONFIG_FILES`. */
+  /** True when one of `MCP_CONFIG_FILES` registers a server that launches `mt mcp`. */
   configured: boolean
-  /** Config files found in the project root; empty when the screen shows the disabled state. */
+  /** Config files that register the machinum-pipeline server; empty in the disabled state. */
   configFiles: string[]
+  /** Problems found while reading the config files: invalid JSON or an unreadable file. */
+  configWarnings: string[]
 }
 
 /**
  * Project-scope MCP client config files. A host launches `mt mcp` from its own config, so the
- * screen treats the project as configured only when one of these files is present.
+ * screen treats the project as configured only when one of these files registers that server.
  */
 export const MCP_CONFIG_FILES = ['.mcp.json', '.vscode/mcp.json', '.cursor/mcp.json'] as const
 
@@ -249,18 +252,72 @@ function clientConfig(projectRoot: string): McpClientConfig {
   }
 }
 
-function configuredFiles(projectRoot: string): string[] {
-  return MCP_CONFIG_FILES.filter((file) => existsSync(join(projectRoot, file)))
+interface McpConfigRead {
+  /** Names of the `mcpServers` entries that launch this server. */
+  servers: string[]
+  /** Set when the file cannot be read or parsed; the message never echoes file contents. */
+  error?: string
+}
+
+function configEntries(value: unknown): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
+  const servers = (value as { mcpServers?: unknown }).mcpServers
+  if (typeof servers !== 'object' || servers === null || Array.isArray(servers)) return {}
+  return servers as Record<string, unknown>
+}
+
+function launchesMtMcp(entry: unknown): boolean {
+  if (typeof entry !== 'object' || entry === null) return false
+  const { command, args } = entry as { command?: unknown; args?: unknown }
+  if (typeof command !== 'string') return false
+  if (!MT_COMMAND_BASENAMES.has(command.split(/[/\\]/).pop() ?? command)) return false
+  return Array.isArray(args) && args.includes('mcp')
+}
+
+function readConfigFile(projectRoot: string, file: string): McpConfigRead {
+  const path = join(projectRoot, file)
+  if (!existsSync(path)) return { servers: [] }
+
+  let text: string
+  try {
+    text = readFileSync(path, 'utf8')
+  } catch {
+    return { servers: [], error: `${file}: unreadable` }
+  }
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return { servers: [], error: `${file}: invalid JSON` }
+  }
+
+  const servers = Object.entries(configEntries(parsed))
+    .filter(([, entry]) => launchesMtMcp(entry))
+    .map(([name]) => name)
+  return { servers }
+}
+
+function configuredFiles(projectRoot: string): { files: string[]; warnings: string[] } {
+  const files: string[] = []
+  const warnings: string[] = []
+  for (const file of MCP_CONFIG_FILES) {
+    const { servers, error } = readConfigFile(projectRoot, file)
+    if (error) warnings.push(error)
+    if (servers.length > 0) files.push(file)
+  }
+  return { files, warnings }
 }
 
 /**
  * The whole advertised surface plus the project's MCP client configuration state.
  *
- * Reading the project is limited to `existsSync` on the three config paths: no tool or resource
- * handler runs, so opening the screen never starts a run, reads a secret or imports a pipeline.
+ * Reading the project is limited to the three config files: each is parsed and checked for a
+ * server that launches `mt mcp`. No tool or resource handler runs, so opening the screen never
+ * starts a run, reads a secret or imports a pipeline.
  */
 export function buildMcpSurface(projectRoot: string): McpSurface {
-  const configFiles = configuredFiles(projectRoot)
+  const { files: configFiles, warnings: configWarnings } = configuredFiles(projectRoot)
   return {
     schemaVersion: 1,
     server: { ...MCP_SERVER },
@@ -273,5 +330,6 @@ export function buildMcpSurface(projectRoot: string): McpSurface {
     client: clientConfig(projectRoot),
     configured: configFiles.length > 0,
     configFiles,
+    configWarnings,
   }
 }

@@ -49,6 +49,7 @@ function surface(overrides: Partial<McpSurface> = {}): McpSurface {
     client: { path: 'claude_desktop_config.json', config: CONFIG },
     configured: false,
     configFiles: [],
+    configWarnings: [],
     ...overrides,
   }
 }
@@ -142,6 +143,21 @@ describe('McpView', () => {
       '.mcp.json, .vscode/mcp.json',
     )
     expect(wrapper.find('[data-testid="mcp-disabled-notice"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows a warning when a client config cannot be parsed', async () => {
+    fetchSurfaceMock.mockResolvedValue(
+      surface({ configured: false, configWarnings: ['.mcp.json: invalid JSON'] }),
+    )
+    const wrapper = mount(McpView)
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="mcp-config-warnings"]').text()).toContain(
+      '.mcp.json: invalid JSON',
+    )
+    expect(wrapper.get('[data-testid="mcp-disabled"]').text()).toBe('not configured')
+    expect(wrapper.find('[data-testid="mcp-configured"]').exists()).toBe(false)
     wrapper.unmount()
   })
 

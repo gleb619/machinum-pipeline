@@ -35,6 +35,7 @@ function surface(overrides: Partial<McpSurface> = {}): McpSurface {
     client: { path: '.mcp.json', config: '{}' },
     configured: true,
     configFiles: ['.mcp.json'],
+    configWarnings: [],
     ...overrides,
   }
 }
@@ -75,6 +76,20 @@ describe('SidebarMcpPanel', () => {
     const wrapper = mount(SidebarMcpPanel)
     await flushPromises()
     expect(wrapper.get('[data-testid="sidebar-mcp-empty"]').text()).toContain('No MCP')
+    wrapper.unmount()
+  })
+
+  it('shows a warning when a client config cannot be parsed', async () => {
+    fetchMcpMock.mockResolvedValue(
+      surface({ configured: false, configFiles: [], configWarnings: ['.mcp.json: invalid JSON'] }),
+    )
+    const wrapper = mount(SidebarMcpPanel)
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="sidebar-mcp-config-warnings"]').text()).toContain(
+      '.mcp.json: invalid JSON',
+    )
+    expect(wrapper.get('[data-testid="sidebar-mcp-status"]').text()).toContain('not configured')
     wrapper.unmount()
   })
 

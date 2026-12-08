@@ -9,8 +9,8 @@ import { copyText } from '../lib/notifications'
  * prompts and a copyable client snippet.
  *
  * Nothing here invokes an MCP handler: the catalogue is static, so opening the screen never
- * starts a run or reads a resource. The project shows its disabled state until it carries an
- * MCP client config file.
+ * starts a run or reads a resource. The project shows its disabled state until a client config
+ * file registers a server that launches `mt mcp`.
  */
 const emit = defineEmits<{ toast: [message: string] }>()
 
@@ -106,6 +106,14 @@ onMounted(load)
       >
         Client config found: {{ surface.configFiles.join(', ') }}
       </p>
+
+      <ul
+        v-if="surface.configWarnings.length > 0"
+        data-testid="mcp-config-warnings"
+        class="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-800"
+      >
+        <li v-for="warning in surface.configWarnings" :key="warning">{{ warning }}</li>
+      </ul>
 
       <section class="grid grid-cols-1 gap-3 xl:grid-cols-2">
         <div class="rounded-lg border border-gray-300 bg-gray-100/70 p-3">

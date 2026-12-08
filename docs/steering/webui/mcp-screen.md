@@ -9,7 +9,7 @@ surface the `@mt/mcp` server advertises. It never invokes a handler.
 
 ```text
 { schemaVersion, server, transports, capabilities, methods,
-  tools, resources, prompts, client, configured, configFiles }
+  tools, resources, prompts, client, configured, configFiles, configWarnings }
 ```
 
 - `server` — `{ name: 'mt-mcp', version, protocolVersion }`, matching `initialize`.
@@ -41,10 +41,15 @@ static data, the same way `utils/waypoints.ts` mirrors `@mt/waypoint`.
 
 ## Configured state
 
-`configured` is true when the served project contains one of `MCP_CONFIG_FILES`:
-`.mcp.json`, `.vscode/mcp.json` or `.cursor/mcp.json`. `configFiles` names the files found.
+`configured` is true only when one of `MCP_CONFIG_FILES` (`.mcp.json`, `.vscode/mcp.json`,
+`.cursor/mcp.json`) parses and its `mcpServers` holds an entry that launches this server: a
+`command` whose basename is `mt` or `mt-cli`, with `mcp` in `args`. `configFiles` names the
+matching files. An empty config, a foreign server or broken JSON stays not configured.
 
-Until one exists, the screen renders the disabled state (`mcp-disabled`): a "not configured"
-badge and a notice pointing at the snippet. The tables still render, so the operator can read the
-surface before wiring a client. The API reads only these three paths with `existsSync`; it never
+`configWarnings` lists the config files that cannot be read or parsed, as `<file>: unreadable` or
+`<file>: invalid JSON`. The message never echoes file contents.
+
+Until a matching entry exists, the screen renders the disabled state (`mcp-disabled`): a "not
+configured" badge and a notice pointing at the snippet. The tables still render, so the operator
+can read the surface before wiring a client. The API reads only these three config files; it never
 loads `mt.json`, a pipeline module, a run or a secret.
