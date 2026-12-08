@@ -1,8 +1,8 @@
-# T618 — perf(gate): find what makes a merge gate slow and cut it
+# T618 — perf(gate): sample ITs make every merge gate 30-50 min, capping loop throughput
 
 ## Keywords
 
-Keywords: merge-worktree.sh, merge lock, MERGE_LOCKED, guardrails, pnpm test, sample ITs, turbo cache
+Keywords: merge-worktree.sh, merge lock, sample ITs, MERGE_LOCKED, guardrails, pnpm test, turbo cache
 
 ## Goal
 
@@ -11,18 +11,23 @@ Keywords: merge-worktree.sh, merge lock, MERGE_LOCKED, guardrails, pnpm test, sa
 a slow gate blocks the second compose slot until it hits the 30-minute `MERGE_LOCK_TIMEOUT_MS` and
 dies with `MERGE_LOCKED`.
 
-The dominant cost is not identified, and the numbers on record disagree:
+`pnpm test` ends with two sample suites that run outside the turbo graph, so they are never cached:
 
-- T598's gate (2026-12-08, warm turbo cache, only `@mt/components` changed): ~2.5 min end to end
-  (13:45 → 13:48:37). Its turbo test phase alone took 1m48s for 48 tasks.
-- T593's gate: 44 min. T594's gate: 31+ min, and T594's first attempt died `MERGE_LOCKED` after
-  waiting out the lock timeout.
+```
+pnpm -C samples/sample1-tutorial run test
+pnpm -C samples/sample2-practical run test
+```
 
-Candidates: the two direct sample runs at the end of `pnpm test` (they run outside the turbo graph,
-so they are never cached), the cold build of every package when the branch touches `core`/`tools`, or
-host load from concurrent suites.
+Measured on 2026-12-08:
 
-Find the real cost, then cut it. A green gate must still mean the branch's own tests pass.
+- T607's gate ran 18.6 min (branch commit 14:10:46 → merge commit 14:29:22; one base-move retry
+  included).
+- T601's gate was 27 min in and still inside `pnpm test`: the turbo test phase took ~17 min, then the
+  first direct sample run (`vitest run --no-file-parallelism`) had been going 8+ min.
+- For a components-only change the turbo test phase alone took 1m48s for 48 tasks.
+
+Cut the gate so the second slot waits minutes, not half an hour. A green gate must still mean the
+branch's own tests pass.
 
 ## Time
 
@@ -34,20 +39,21 @@ Estimated: -
 
 - [ ] Measure in a task worktree: time each guardrail separately — `pnpm exec biome ci .`,
       `pnpm build`, `pnpm typecheck`, `pnpm test` — and split `pnpm test` into its three parts:
-      `turbo test`, the root `vitest run`, and each direct sample run
-      (`pnpm -C samples/sample1-tutorial run test`, `pnpm -C samples/sample2-practical run test`).
+      `turbo test`, the root `vitest run`, and each direct sample run.
 - [ ] Repeat the measurement on a branch that touches `packages/core` and on one that touches only
       `packages/components`. Record both tables; a warm cache hides the cost of a cold one.
 - [ ] Name the dominant cost from the tables. If the direct sample runs dominate, move them out of
-      the per-merge guardrail. If the cold build dominates, cut the build scope. If host load
-      dominates, put the guardrails behind the shared heavy-run lock.
-- [ ] Keep the gate honest: a green gate must still mean the branch's own tests pass.
+      the per-merge guardrail (run them once per batch or on a schedule) or shorten them. If the cold
+      turbo phase dominates, cut the build scope. If host load dominates, put the guardrails behind
+      the shared heavy-run lock.
+- [ ] Keep the guardrail honest: a green gate must still mean the branch's own tests pass.
 - [ ] Raise the merge lock wait only as a fallback, never as the fix for a slow gate.
 
 ## Done when
 
 - The timing tables from the first two steps are in this plan.
-- The merge gate's wall-clock time is stated together with the measurement that produced it.
+- A task worktree guardrail run finishes in under 20 min, or the plan records the measured floor and
+      why it cannot go lower.
 - `scripts/merge-worktree.sh` still fails a branch whose own tests fail.
 - `pnpm exec biome ci .` and the repo's guardrail tests pass.
-<!-- provenance: row=a313f9cb16d0 -->
+<!-- provenance: row=e94fb78c7e68 -->
