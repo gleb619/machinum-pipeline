@@ -93,12 +93,16 @@ onMounted(load)
 
 <template>
   <div data-testid="vault-view" class="space-y-3">
-    <div v-if="loading" class="text-gray-500 text-sm animate-pulse" data-testid="vault-loading">
+    <div
+      v-if="loading && !inventory"
+      class="text-gray-500 text-sm animate-pulse"
+      data-testid="vault-loading"
+    >
       {{ TEXT.loadingVault }}
     </div>
 
     <div
-      v-else-if="error"
+      v-if="error && !inventory"
       class="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-400"
       data-testid="vault-error"
     >
@@ -108,7 +112,18 @@ onMounted(load)
       </button>
     </div>
 
-    <template v-else-if="inventory">
+    <template v-if="inventory">
+      <div
+        v-if="error"
+        class="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-400"
+        data-testid="vault-error"
+      >
+        {{ error }}
+        <button class="ml-4 underline hover:opacity-80" data-testid="vault-retry" @click="load">
+          Retry
+        </button>
+      </div>
+
       <header class="flex flex-wrap items-center gap-2">
         <label class="min-w-40 flex-1">
           <span class="sr-only">Search vault keys</span>
@@ -124,6 +139,15 @@ onMounted(load)
         <span data-testid="vault-count" class="shrink-0 text-[11px] text-gray-500">{{
           countLabel
         }}</span>
+        <button
+          type="button"
+          data-testid="vault-refresh"
+          class="shrink-0 rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+          :disabled="loading"
+          @click="load"
+        >
+          {{ loading ? 'Refreshing…' : 'Refresh' }}
+        </button>
       </header>
 
       <p
@@ -231,7 +255,7 @@ onMounted(load)
               class="text-[11px] text-gray-500"
               :data-testid="`vault-empty-${backendId(backend.prefix)}`"
             >
-              No keys known.
+              0 keys · {{ backend.location }}
             </li>
           </ul>
         </section>

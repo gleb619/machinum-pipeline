@@ -331,6 +331,23 @@ describe('SidebarRegistryPanel', () => {
     wrapper.unmount()
   })
 
+  it('refreshes the vault panel and keeps rows when the refresh fails', async () => {
+    const wrapper = mountPanel('vault')
+    await flushPromises()
+
+    fetchSecretsMock.mockRejectedValueOnce(new Error('refresh failed'))
+    await wrapper.get('[data-testid="sidebar-vault-refresh"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="sidebar-vault-panel-error"]').text()).toContain(
+      'refresh failed',
+    )
+    expect(wrapper.get('[data-testid="sidebar-vault-panel-list"]').text()).toContain(
+      'secrets:openrouter',
+    )
+    wrapper.unmount()
+  })
+
   it('renders plaintext vault fields in the vault panel', async () => {
     fetchSecretsMock.mockResolvedValue({
       ...SECRETS,

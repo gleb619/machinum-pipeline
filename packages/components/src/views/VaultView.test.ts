@@ -1,10 +1,18 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TEXT } from '../lib/contract'
-import { type SecretBackendInfo, type SecretsInventory, fetchSecrets } from '../lib/secrets-api'
+import {
+  SECRETS_TIMEOUT_MESSAGE,
+  type SecretBackendInfo,
+  type SecretsInventory,
+  fetchSecrets,
+} from '../lib/secrets-api'
 import VaultView from './VaultView.vue'
 
-vi.mock('../lib/secrets-api', () => ({ fetchSecrets: vi.fn() }))
+vi.mock('../lib/secrets-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/secrets-api')>()
+  return { ...actual, fetchSecrets: vi.fn() }
+})
 
 const fetchSecretsMock = vi.mocked(fetchSecrets)
 
@@ -56,6 +64,44 @@ describe('VaultView', () => {
     await flushPromises()
     expect(fetchSecretsMock).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[data-testid="vault-backend-secrets"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('shows the timeout error when the request stalls', async () => {
+    fetchSecretsMock.mockRejectedValueOnce(new Error(SECRETS_TIMEOUT_MESSAGE))
+    const wrapper = mount(VaultView)
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="vault-error"]').text()).toContain(SECRETS_TIMEOUT_MESSAGE)
+    expect(wrapper.find('[data-testid="vault-loading"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('keeps the last good inventory when a refresh fails', async () => {
+    fetchSecretsMock
+      .mockResolvedValueOnce(
+        inventory([backend({ keys: [{ name: 'openrouter', present: true, references: [] }] })]),
+      )
+      .mockRejectedValueOnce(new Error('refresh failed'))
+    const wrapper = mount(VaultView)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="vault-refresh"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="vault-error"]').text()).toContain('refresh failed')
+    expect(wrapper.find('[data-testid="vault-key-secrets-openrouter"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('shows an explicit 0 keys line and the store path for an empty backend', async () => {
+    fetchSecretsMock.mockResolvedValue(inventory([backend({ keys: [] })]))
+    const wrapper = mount(VaultView)
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="vault-empty-secrets"]').text()).toBe(
+      '0 keys · ~/.mt/secrets.json',
+    )
     wrapper.unmount()
   })
 

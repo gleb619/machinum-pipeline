@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchSecrets } from './secrets-api'
+import { SECRETS_TIMEOUT_MESSAGE, fetchSecrets } from './secrets-api'
 
 const fetchMock = vi.fn()
 
@@ -19,7 +19,16 @@ describe('fetchSecrets', () => {
     fetchMock.mockResolvedValue(response(inventory))
 
     await expect(fetchSecrets()).resolves.toEqual(inventory)
-    expect(fetchMock).toHaveBeenCalledWith('/api/secrets')
+    expect(fetchMock).toHaveBeenCalledWith('/api/secrets', { signal: expect.any(AbortSignal) })
+  })
+
+  it('reports a timeout instead of hanging', async () => {
+    vi.stubGlobal('fetch', fetchMock)
+    fetchMock.mockRejectedValue(
+      Object.assign(new Error('The operation timed out.'), { name: 'TimeoutError' }),
+    )
+
+    await expect(fetchSecrets()).rejects.toThrow(SECRETS_TIMEOUT_MESSAGE)
   })
 
   it('surfaces the server error message', async () => {

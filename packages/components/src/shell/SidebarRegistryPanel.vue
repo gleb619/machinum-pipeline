@@ -269,6 +269,10 @@ function openTestId(): string {
   return `${props.testId.replace(/-panel$/, '')}-open`
 }
 
+function refreshTestId(): string {
+  return `${props.testId.replace(/-panel$/, '')}-refresh`
+}
+
 onMounted(load)
 </script>
 
@@ -277,14 +281,26 @@ onMounted(load)
     <div class="shrink-0 space-y-2 px-3 pt-2">
       <p class="text-xs text-gray-500">{{ summary ?? copy.summary }}</p>
 
-      <input
-        v-model="query"
-        type="search"
-        :placeholder="searchPlaceholder ?? copy.searchPlaceholder"
-        :aria-label="searchLabel ?? copy.searchLabel"
-        :data-testid="searchTestId ?? `${testId}-search`"
-        class="h-7 w-full rounded border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-400"
-      />
+      <div class="flex items-center gap-2">
+        <input
+          v-model="query"
+          type="search"
+          :placeholder="searchPlaceholder ?? copy.searchPlaceholder"
+          :aria-label="searchLabel ?? copy.searchLabel"
+          :data-testid="searchTestId ?? `${testId}-search`"
+          class="h-7 w-full rounded border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-400"
+        />
+        <button
+          v-if="kind === 'vault'"
+          type="button"
+          :data-testid="refreshTestId()"
+          class="shrink-0 rounded border border-gray-300 bg-white px-2 py-1 text-[11px] text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+          :disabled="loading"
+          @click="load"
+        >
+          Refresh
+        </button>
+      </div>
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-3 py-2">
@@ -311,7 +327,7 @@ onMounted(load)
       </p>
 
       <p
-        v-if="loading"
+        v-if="loading && rows.length === 0"
         :data-testid="`${testId}-loading`"
         class="animate-pulse px-0 py-1 text-xs text-gray-500"
       >
@@ -319,7 +335,7 @@ onMounted(load)
       </p>
 
       <div
-        v-else-if="error"
+        v-else-if="error && rows.length === 0"
         :data-testid="`${testId}-error`"
         class="rounded border border-red-300 bg-red-50 px-2 py-1 text-[11px] text-red-600"
       >
@@ -343,6 +359,22 @@ onMounted(load)
       </p>
 
       <template v-else>
+        <div
+          v-if="error"
+          :data-testid="`${testId}-error`"
+          class="mb-2 rounded border border-red-300 bg-red-50 px-2 py-1 text-[11px] text-red-600"
+        >
+          {{ error }}
+          <button
+            type="button"
+            :data-testid="`${testId}-retry`"
+            class="ml-2 underline hover:opacity-80"
+            @click="load"
+          >
+            Retry
+          </button>
+        </div>
+
         <ul :data-testid="listTestId ?? `${testId}-list`" class="space-y-1">
           <li v-for="row in filteredRows" :key="row.key">
             <button

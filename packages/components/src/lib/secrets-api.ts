@@ -5,6 +5,12 @@
  * paths that reference each key. Values are not part of the contract.
  */
 
+import { apiFetch } from './api'
+
+export const SECRETS_TIMEOUT_MS = 10_000
+
+export const SECRETS_TIMEOUT_MESSAGE = 'The vault inventory did not answer within 10 s'
+
 export type SecretBackendPrefix = 'secrets:' | 'vlt:' | 'keepass:'
 
 export interface SecretRefLocation {
@@ -41,7 +47,15 @@ export interface SecretsInventory {
 }
 
 export async function fetchSecrets(): Promise<SecretsInventory> {
-  const res = await fetch('/api/secrets')
+  let res: Response
+  try {
+    res = await apiFetch('/api/secrets', { signal: AbortSignal.timeout(SECRETS_TIMEOUT_MS) })
+  } catch (failure) {
+    if (failure instanceof Error && failure.name === 'TimeoutError') {
+      throw new Error(SECRETS_TIMEOUT_MESSAGE)
+    }
+    throw failure
+  }
   if (!res.ok) throw new Error(await errorMessage(res))
   return (await res.json()) as SecretsInventory
 }
