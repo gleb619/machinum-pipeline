@@ -20,10 +20,14 @@ Substitute these wherever the prompt says `<LINT>` / `<TEST>`:
 | Name   | Command |
 | ------ | ------- |
 | `LINT` | `pnpm exec biome ci . && pnpm typecheck` |
-| `TEST` | `CI=true pnpm install --frozen-lockfile && npx vitest run` |
+| `TEST` | `CI=true pnpm install --frozen-lockfile && pnpm turbo build --filter=@mt/cli && npx vitest run` |
 
 `TEST` installs first because a task may add a dependency (`@types/chai` in T497): without the install the next
 `typecheck` fails on missing types and the merge gate would look broken when only `node_modules` was stale.
+
+`TEST` builds `@mt/cli` next because `scripts/annotations.test.ts` reads `packages/cli/dist/commands`. A task
+worktree starts without `dist` (only `node_modules` is shared), so the test gate fails on a missing directory
+whenever the worktree has not been built. The build is turbo-cached, so it is cheap once warm.
 
 ## Required Skills
 
