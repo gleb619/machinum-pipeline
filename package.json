@@ -7,6 +7,7 @@
     "build": "turbo build",
     "dev": "turbo dev",
     "annotations": "tsx scripts/annotations.ts",
+    "annotations:manifest": "tsx scripts/annotations.ts --manifest packages/webui/server/utils/annotation-manifest.json",
     "usecases": "tsx scripts/use-cases.ts",
     "waypoints": "tsx scripts/waypoints.ts",
     "tools": "tsx scripts/tools.ts",

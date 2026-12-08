@@ -27,6 +27,7 @@ import agentAbortRoute from './routes/api/agent/sessions/[id]/abort.js'
 import agentEventsRoute from './routes/api/agent/sessions/[id]/events.js'
 import agentPromptRoute from './routes/api/agent/sessions/[id]/prompt.js'
 import agentSessionsRoute from './routes/api/agent/sessions/index.js'
+import annotationsRoute from './routes/api/annotations.js'
 import editorTypingsRoute from './routes/api/editor/typings.js'
 import filtersRoute from './routes/api/filters/index.js'
 import fsFileRoute from './routes/api/fs/file.js'
@@ -237,6 +238,7 @@ export function createBackendApp(
   adminRouter.use('/api/tools', toolsRoute)
   adminRouter.use('/api/tools/run', toolsRunRoute)
   adminRouter.use('/api/filters', filtersRoute)
+  adminRouter.use('/api/annotations', annotationsRoute)
   adminRouter.use('/api/secrets', secretsRoute)
   adminRouter.use('/api/skill', skillRoute)
   adminRouter.use('/api/mcp', mcpRoute)

@@ -1,0 +1,4545 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-07T14:15:53.025Z",
+  "source": "scripts/annotations.ts",
+  "rows": [
+    {
+      "id": "category:analyzer:analyze-outputs",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "analyzer"
+      ],
+      "name": "analyze-outputs",
+      "description": null,
+      "refs": [],
+      "target": "analyze-outputs"
+    },
+    {
+      "id": "category:analyzer:write-quality",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "analyzer"
+      ],
+      "name": "write-quality",
+      "description": null,
+      "refs": [],
+      "target": "write-quality"
+    },
+    {
+      "id": "category:buffer:createEphemeralSource",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "buffer"
+      ],
+      "name": "createEphemeralSource",
+      "description": null,
+      "refs": [],
+      "target": "createEphemeralSource"
+    },
+    {
+      "id": "category:buffer:createEphemeralTarget",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "buffer"
+      ],
+      "name": "createEphemeralTarget",
+      "description": null,
+      "refs": [],
+      "target": "createEphemeralTarget"
+    },
+    {
+      "id": "category:buffer:createNamedEphemeralSource",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "buffer"
+      ],
+      "name": "createNamedEphemeralSource",
+      "description": null,
+      "refs": [],
+      "target": "createNamedEphemeralSource"
+    },
+    {
+      "id": "category:buffer:createNamedEphemeralTarget",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "buffer"
+      ],
+      "name": "createNamedEphemeralTarget",
+      "description": null,
+      "refs": [],
+      "target": "createNamedEphemeralTarget"
+    },
+    {
+      "id": "category:buffer:createEntityBufferSource",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "buffer"
+      ],
+      "name": "createEntityBufferSource",
+      "description": null,
+      "refs": [],
+      "target": "createEntityBufferSource"
+    },
+    {
+      "id": "category:buffer:createEntityBufferTarget",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "buffer"
+      ],
+      "name": "createEntityBufferTarget",
+      "description": null,
+      "refs": [],
+      "target": "createEntityBufferTarget"
+    },
+    {
+      "id": "category:buffer:createBatchScopeSource",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "buffer"
+      ],
+      "name": "createBatchScopeSource",
+      "description": null,
+      "refs": [],
+      "target": "createBatchScopeSource"
+    },
+    {
+      "id": "category:buffer:createBatchReturnTarget",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "buffer"
+      ],
+      "name": "createBatchReturnTarget",
+      "description": null,
+      "refs": [],
+      "target": "createBatchReturnTarget"
+    },
+    {
+      "id": "category:events:createEventsSource",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "events"
+      ],
+      "name": "createEventsSource",
+      "description": null,
+      "refs": [],
+      "target": "createEventsSource"
+    },
+    {
+      "id": "category:events:createEventsTarget",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "events"
+      ],
+      "name": "createEventsTarget",
+      "description": null,
+      "refs": [],
+      "target": "createEventsTarget"
+    },
+    {
+      "id": "category:events:createEmitTarget",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "events"
+      ],
+      "name": "createEmitTarget",
+      "description": null,
+      "refs": [],
+      "target": "createEmitTarget"
+    },
+    {
+      "id": "category:extractor:term-tagger",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "extractor"
+      ],
+      "name": "term-tagger",
+      "description": null,
+      "refs": [],
+      "target": "term-tagger"
+    },
+    {
+      "id": "category:extractor:chapter-indexer",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "extractor"
+      ],
+      "name": "chapter-indexer",
+      "description": null,
+      "refs": [],
+      "target": "chapter-indexer"
+    },
+    {
+      "id": "category:extractor:parallel-pairs",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "extractor"
+      ],
+      "name": "parallel-pairs",
+      "description": null,
+      "refs": [],
+      "target": "parallel-pairs"
+    },
+    {
+      "id": "category:extractor:write-entities",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "extractor"
+      ],
+      "name": "write-entities",
+      "description": null,
+      "refs": [],
+      "target": "write-entities"
+    },
+    {
+      "id": "category:extractor|analyzer:heuristic-summary",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "extractor",
+        "analyzer"
+      ],
+      "name": "heuristic-summary",
+      "description": null,
+      "refs": [],
+      "target": "heuristic-summary"
+    },
+    {
+      "id": "category:extractor|analyzer:markdown-outline",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "extractor",
+        "analyzer"
+      ],
+      "name": "markdown-outline",
+      "description": null,
+      "refs": [],
+      "target": "markdown-outline"
+    },
+    {
+      "id": "category:extractor|llm:summary",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "extractor",
+        "llm"
+      ],
+      "name": "summary",
+      "description": null,
+      "refs": [],
+      "target": "summary"
+    },
+    {
+      "id": "category:extractor|llm:summary-notes",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "extractor",
+        "llm"
+      ],
+      "name": "summary-notes",
+      "description": null,
+      "refs": [],
+      "target": "summary-notes"
+    },
+    {
+      "id": "category:extractor|llm:entities",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "extractor",
+        "llm"
+      ],
+      "name": "entities",
+      "description": null,
+      "refs": [],
+      "target": "entities"
+    },
+    {
+      "id": "category:extractor|llm:schema",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "extractor",
+        "llm"
+      ],
+      "name": "schema",
+      "description": null,
+      "refs": [],
+      "target": "schema"
+    },
+    {
+      "id": "category:extractor|llm:metadata",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "extractor",
+        "llm"
+      ],
+      "name": "metadata",
+      "description": null,
+      "refs": [],
+      "target": "metadata"
+    },
+    {
+      "id": "category:extractor|llm:vocabulary",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "extractor",
+        "llm"
+      ],
+      "name": "vocabulary",
+      "description": null,
+      "refs": [],
+      "target": "vocabulary"
+    },
+    {
+      "id": "category:extractor|llm:glossary-extractor",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "extractor",
+        "llm"
+      ],
+      "name": "glossary-extractor",
+      "description": null,
+      "refs": [],
+      "target": "glossary-extractor"
+    },
+    {
+      "id": "category:extractor|llm:named-entity-recognizer",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "extractor",
+        "llm"
+      ],
+      "name": "named-entity-recognizer",
+      "description": null,
+      "refs": [],
+      "target": "named-entity-recognizer"
+    },
+    {
+      "id": "category:extractor|validator:ru-grammar",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "extractor",
+        "validator"
+      ],
+      "name": "ru-grammar",
+      "description": null,
+      "refs": [],
+      "target": "ru-grammar"
+    },
+    {
+      "id": "category:formatter:md-formatter",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "formatter"
+      ],
+      "name": "md-formatter",
+      "description": null,
+      "refs": [],
+      "target": "md-formatter"
+    },
+    {
+      "id": "category:formatter:line-text-to-markdown",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "formatter"
+      ],
+      "name": "line-text-to-markdown",
+      "description": null,
+      "refs": [],
+      "target": "line-text-to-markdown"
+    },
+    {
+      "id": "category:formatter:to-markdown",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "formatter"
+      ],
+      "name": "to-markdown",
+      "description": null,
+      "refs": [],
+      "target": "to-markdown"
+    },
+    {
+      "id": "category:formatter|normalizer:markdown-formatter",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "formatter",
+        "normalizer"
+      ],
+      "name": "markdown-formatter",
+      "description": null,
+      "refs": [],
+      "target": "markdown-formatter"
+    },
+    {
+      "id": "category:generator:createRangeSource",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "generator"
+      ],
+      "name": "createRangeSource",
+      "description": null,
+      "refs": [],
+      "target": "createRangeSource"
+    },
+    {
+      "id": "category:git:git-stage",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "git"
+      ],
+      "name": "git-stage",
+      "description": null,
+      "refs": [],
+      "target": "git-stage"
+    },
+    {
+      "id": "category:git:git-reset",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "git"
+      ],
+      "name": "git-reset",
+      "description": null,
+      "refs": [],
+      "target": "git-reset"
+    },
+    {
+      "id": "category:git:git-commit",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "git"
+      ],
+      "name": "git-commit",
+      "description": null,
+      "refs": [],
+      "target": "git-commit"
+    },
+    {
+      "id": "category:git:git-message-creator",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "git"
+      ],
+      "name": "git-message-creator",
+      "description": null,
+      "refs": [],
+      "target": "git-message-creator"
+    },
+    {
+      "id": "category:llm:context-window",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "llm"
+      ],
+      "name": "context-window",
+      "description": null,
+      "refs": [],
+      "target": "context-window"
+    },
+    {
+      "id": "category:llm:chat-completion",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "llm"
+      ],
+      "name": "chat-completion",
+      "description": null,
+      "refs": [],
+      "target": "chat-completion"
+    },
+    {
+      "id": "category:llm:run-prompt",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "llm"
+      ],
+      "name": "run-prompt",
+      "description": null,
+      "refs": [],
+      "target": "run-prompt"
+    },
+    {
+      "id": "category:llm:openrouter-free",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "llm"
+      ],
+      "name": "openrouter-free",
+      "description": null,
+      "refs": [],
+      "target": "openrouter-free"
+    },
+    {
+      "id": "category:llm:openrouter-pool",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "llm"
+      ],
+      "name": "openrouter-pool",
+      "description": null,
+      "refs": [],
+      "target": "openrouter-pool"
+    },
+    {
+      "id": "category:llm:ollama",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "llm"
+      ],
+      "name": "ollama",
+      "description": null,
+      "refs": [],
+      "target": "ollama"
+    },
+    {
+      "id": "category:llm:context-shrink",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "llm"
+      ],
+      "name": "context-shrink",
+      "description": null,
+      "refs": [],
+      "target": "context-shrink"
+    },
+    {
+      "id": "category:llm|pipeline:llm-gate",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "llm",
+        "pipeline"
+      ],
+      "name": "llm-gate",
+      "description": null,
+      "refs": [],
+      "target": "llm-gate"
+    },
+    {
+      "id": "category:normalizer:text-normalizer",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "normalizer"
+      ],
+      "name": "text-normalizer",
+      "description": null,
+      "refs": [],
+      "target": "text-normalizer"
+    },
+    {
+      "id": "category:normalizer:chunk-clean",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "normalizer"
+      ],
+      "name": "chunk-clean",
+      "description": null,
+      "refs": [],
+      "target": "chunk-clean"
+    },
+    {
+      "id": "category:normalizer:chapter-record-mapper",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "normalizer"
+      ],
+      "name": "chapter-record-mapper",
+      "description": null,
+      "refs": [],
+      "target": "chapter-record-mapper"
+    },
+    {
+      "id": "category:normalizer:unwrap-markdown-text",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "normalizer"
+      ],
+      "name": "unwrap-markdown-text",
+      "description": null,
+      "refs": [],
+      "target": "unwrap-markdown-text"
+    },
+    {
+      "id": "category:normalizer|formatter:markdown-strip-frontmatter",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "normalizer",
+        "formatter"
+      ],
+      "name": "markdown-strip-frontmatter",
+      "description": null,
+      "refs": [],
+      "target": "markdown-strip-frontmatter"
+    },
+    {
+      "id": "category:pipeline:wait-for-file",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "pipeline"
+      ],
+      "name": "wait-for-file",
+      "description": null,
+      "refs": [],
+      "target": "wait-for-file"
+    },
+    {
+      "id": "category:pipeline:languagetool-install",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "pipeline"
+      ],
+      "name": "languagetool-install",
+      "description": null,
+      "refs": [],
+      "target": "languagetool-install"
+    },
+    {
+      "id": "category:pipeline:chapters-to-title-inputs",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "pipeline"
+      ],
+      "name": "chapters-to-title-inputs",
+      "description": null,
+      "refs": [],
+      "target": "chapters-to-title-inputs"
+    },
+    {
+      "id": "category:pipeline:sort-chapters",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "pipeline"
+      ],
+      "name": "sort-chapters",
+      "description": null,
+      "refs": [],
+      "target": "sort-chapters"
+    },
+    {
+      "id": "category:search:build-search-index",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "search"
+      ],
+      "name": "build-search-index",
+      "description": null,
+      "refs": [],
+      "target": "build-search-index"
+    },
+    {
+      "id": "category:search|extractor:extract-search-doc",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "search",
+        "extractor"
+      ],
+      "name": "extract-search-doc",
+      "description": null,
+      "refs": [],
+      "target": "extract-search-doc"
+    },
+    {
+      "id": "category:serializer:schema-doc-build",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "schema-doc-build",
+      "description": null,
+      "refs": [],
+      "target": "schema-doc-build"
+    },
+    {
+      "id": "category:serializer:schema-doc-emit",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "schema-doc-emit",
+      "description": null,
+      "refs": [],
+      "target": "schema-doc-emit"
+    },
+    {
+      "id": "category:serializer:schema-doc-writer",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "schema-doc-writer",
+      "description": null,
+      "refs": [],
+      "target": "schema-doc-writer"
+    },
+    {
+      "id": "category:serializer:chapter-doc-build",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "chapter-doc-build",
+      "description": null,
+      "refs": [],
+      "target": "chapter-doc-build"
+    },
+    {
+      "id": "category:serializer:chapter-doc-emit",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "chapter-doc-emit",
+      "description": null,
+      "refs": [],
+      "target": "chapter-doc-emit"
+    },
+    {
+      "id": "category:serializer:chapter-doc",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "chapter-doc",
+      "description": null,
+      "refs": [],
+      "target": "chapter-doc"
+    },
+    {
+      "id": "category:serializer:write-split-outputs",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "write-split-outputs",
+      "description": null,
+      "refs": [],
+      "target": "write-split-outputs"
+    },
+    {
+      "id": "category:serializer:book-compiler-build",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "book-compiler-build",
+      "description": null,
+      "refs": [],
+      "target": "book-compiler-build"
+    },
+    {
+      "id": "category:serializer:book-compiler-emit",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "book-compiler-emit",
+      "description": null,
+      "refs": [],
+      "target": "book-compiler-emit"
+    },
+    {
+      "id": "category:serializer:book-compiler",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "book-compiler",
+      "description": null,
+      "refs": [],
+      "target": "book-compiler"
+    },
+    {
+      "id": "category:serializer:sft-triples",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "sft-triples",
+      "description": null,
+      "refs": [],
+      "target": "sft-triples"
+    },
+    {
+      "id": "category:serializer:dataset-card",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "dataset-card",
+      "description": null,
+      "refs": [],
+      "target": "dataset-card"
+    },
+    {
+      "id": "category:serializer:write-summaries",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "write-summaries",
+      "description": null,
+      "refs": [],
+      "target": "write-summaries"
+    },
+    {
+      "id": "category:serializer:summary-writer",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "summary-writer",
+      "description": null,
+      "refs": [],
+      "target": "summary-writer"
+    },
+    {
+      "id": "category:serializer:write-glossary",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "write-glossary",
+      "description": null,
+      "refs": [],
+      "target": "write-glossary"
+    },
+    {
+      "id": "category:serializer:write-titles",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "write-titles",
+      "description": null,
+      "refs": [],
+      "target": "write-titles"
+    },
+    {
+      "id": "category:serializer:apply-preprocess-row",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "apply-preprocess-row",
+      "description": null,
+      "refs": [],
+      "target": "apply-preprocess-row"
+    },
+    {
+      "id": "category:serializer:write-chapter-quality-frontmatter",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "write-chapter-quality-frontmatter",
+      "description": null,
+      "refs": [],
+      "target": "write-chapter-quality-frontmatter"
+    },
+    {
+      "id": "category:serializer:write-chapter-quality-signals",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "serializer"
+      ],
+      "name": "write-chapter-quality-signals",
+      "description": null,
+      "refs": [],
+      "target": "write-chapter-quality-signals"
+    },
+    {
+      "id": "category:sink:createVoidTarget",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "sink"
+      ],
+      "name": "createVoidTarget",
+      "description": null,
+      "refs": [],
+      "target": "createVoidTarget"
+    },
+    {
+      "id": "category:sink:createConsoleTarget",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "sink"
+      ],
+      "name": "createConsoleTarget",
+      "description": null,
+      "refs": [],
+      "target": "createConsoleTarget"
+    },
+    {
+      "id": "category:splitter:chunk-split",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "splitter"
+      ],
+      "name": "chunk-split",
+      "description": null,
+      "refs": [],
+      "target": "chunk-split"
+    },
+    {
+      "id": "category:splitter:token-splitter",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "splitter"
+      ],
+      "name": "token-splitter",
+      "description": null,
+      "refs": [],
+      "target": "token-splitter"
+    },
+    {
+      "id": "category:splitter:series-split",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "splitter"
+      ],
+      "name": "series-split",
+      "description": null,
+      "refs": [],
+      "target": "series-split"
+    },
+    {
+      "id": "category:splitter:dataset-split",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "splitter"
+      ],
+      "name": "dataset-split",
+      "description": null,
+      "refs": [],
+      "target": "dataset-split"
+    },
+    {
+      "id": "category:statistics:token-counter",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "statistics"
+      ],
+      "name": "token-counter",
+      "description": null,
+      "refs": [],
+      "target": "token-counter"
+    },
+    {
+      "id": "category:statistics:token-counter-batch",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "statistics"
+      ],
+      "name": "token-counter-batch",
+      "description": null,
+      "refs": [],
+      "target": "token-counter-batch"
+    },
+    {
+      "id": "category:statistics:token-counter-batch-cached",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "statistics"
+      ],
+      "name": "token-counter-batch-cached",
+      "description": null,
+      "refs": [],
+      "target": "token-counter-batch-cached"
+    },
+    {
+      "id": "category:statistics:word-counter",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "statistics"
+      ],
+      "name": "word-counter",
+      "description": null,
+      "refs": [],
+      "target": "word-counter"
+    },
+    {
+      "id": "category:statistics:stat-freq",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "statistics"
+      ],
+      "name": "stat-freq",
+      "description": null,
+      "refs": [],
+      "target": "stat-freq"
+    },
+    {
+      "id": "category:statistics:collect-chapter-stats",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "statistics"
+      ],
+      "name": "collect-chapter-stats",
+      "description": null,
+      "refs": [],
+      "target": "collect-chapter-stats"
+    },
+    {
+      "id": "category:statistics:write-stats",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "statistics"
+      ],
+      "name": "write-stats",
+      "description": null,
+      "refs": [],
+      "target": "write-stats"
+    },
+    {
+      "id": "category:statistics:write-vocabulary",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "statistics"
+      ],
+      "name": "write-vocabulary",
+      "description": null,
+      "refs": [],
+      "target": "write-vocabulary"
+    },
+    {
+      "id": "category:statistics|analyzer:markdown-stats",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "statistics",
+        "analyzer"
+      ],
+      "name": "markdown-stats",
+      "description": null,
+      "refs": [],
+      "target": "markdown-stats"
+    },
+    {
+      "id": "category:statistics|extractor:stat-dict",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "statistics",
+        "extractor"
+      ],
+      "name": "stat-dict",
+      "description": null,
+      "refs": [],
+      "target": "stat-dict"
+    },
+    {
+      "id": "category:statistics|translator:stat-translate-dict",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "statistics",
+        "translator"
+      ],
+      "name": "stat-translate-dict",
+      "description": null,
+      "refs": [],
+      "target": "stat-translate-dict"
+    },
+    {
+      "id": "category:statistics|validator:stat-proofread",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "statistics",
+        "validator"
+      ],
+      "name": "stat-proofread",
+      "description": null,
+      "refs": [],
+      "target": "stat-proofread"
+    },
+    {
+      "id": "category:storage:createJsonlSource",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "storage"
+      ],
+      "name": "createJsonlSource",
+      "description": null,
+      "refs": [],
+      "target": "createJsonlSource"
+    },
+    {
+      "id": "category:storage:createJsonlTarget",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "storage"
+      ],
+      "name": "createJsonlTarget",
+      "description": null,
+      "refs": [],
+      "target": "createJsonlTarget"
+    },
+    {
+      "id": "category:storage:createMdSource",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "storage"
+      ],
+      "name": "createMdSource",
+      "description": null,
+      "refs": [],
+      "target": "createMdSource"
+    },
+    {
+      "id": "category:storage:createMdTarget",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "storage"
+      ],
+      "name": "createMdTarget",
+      "description": null,
+      "refs": [],
+      "target": "createMdTarget"
+    },
+    {
+      "id": "category:storage:createSchemaDocSource",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "storage"
+      ],
+      "name": "createSchemaDocSource",
+      "description": null,
+      "refs": [],
+      "target": "createSchemaDocSource"
+    },
+    {
+      "id": "category:storage:createSchemaDocTarget",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "storage"
+      ],
+      "name": "createSchemaDocTarget",
+      "description": null,
+      "refs": [],
+      "target": "createSchemaDocTarget"
+    },
+    {
+      "id": "category:storage:createChapterInputSource",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "storage"
+      ],
+      "name": "createChapterInputSource",
+      "description": null,
+      "refs": [],
+      "target": "createChapterInputSource"
+    },
+    {
+      "id": "category:storage:createChapterOutputTarget",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "storage"
+      ],
+      "name": "createChapterOutputTarget",
+      "description": null,
+      "refs": [],
+      "target": "createChapterOutputTarget"
+    },
+    {
+      "id": "category:storage:createReviewTarget",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "storage"
+      ],
+      "name": "createReviewTarget",
+      "description": null,
+      "refs": [],
+      "target": "createReviewTarget"
+    },
+    {
+      "id": "category:storage:createBookTarget",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "storage"
+      ],
+      "name": "createBookTarget",
+      "description": null,
+      "refs": [],
+      "target": "createBookTarget"
+    },
+    {
+      "id": "category:stub:stub-schema-emit",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "stub"
+      ],
+      "name": "stub-schema-emit",
+      "description": null,
+      "refs": [],
+      "target": "stub-schema-emit"
+    },
+    {
+      "id": "category:stub:stub-paragraph-translate-slot",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "stub"
+      ],
+      "name": "stub-paragraph-translate-slot",
+      "description": null,
+      "refs": [],
+      "target": "stub-paragraph-translate-slot"
+    },
+    {
+      "id": "category:stub:stub-title-translate-slot",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "stub"
+      ],
+      "name": "stub-title-translate-slot",
+      "description": null,
+      "refs": [],
+      "target": "stub-title-translate-slot"
+    },
+    {
+      "id": "category:stub:stub-translator",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "stub"
+      ],
+      "name": "stub-translator",
+      "description": null,
+      "refs": [],
+      "target": "stub-translator"
+    },
+    {
+      "id": "category:translator:browser-translate",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "translator"
+      ],
+      "name": "browser-translate",
+      "description": null,
+      "refs": [],
+      "target": "browser-translate"
+    },
+    {
+      "id": "category:translator:title-translator",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "translator"
+      ],
+      "name": "title-translator",
+      "description": null,
+      "refs": [],
+      "target": "title-translator"
+    },
+    {
+      "id": "category:translator:paragraph-translator",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "translator"
+      ],
+      "name": "paragraph-translator",
+      "description": null,
+      "refs": [],
+      "target": "paragraph-translator"
+    },
+    {
+      "id": "category:translator:titles-to-paste-inputs",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "translator"
+      ],
+      "name": "titles-to-paste-inputs",
+      "description": null,
+      "refs": [],
+      "target": "titles-to-paste-inputs"
+    },
+    {
+      "id": "category:translator|llm:translate-text",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "translator",
+        "llm"
+      ],
+      "name": "translate-text",
+      "description": null,
+      "refs": [],
+      "target": "translate-text"
+    },
+    {
+      "id": "category:translator|llm:llm-translate",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "translator",
+        "llm"
+      ],
+      "name": "llm-translate",
+      "description": null,
+      "refs": [],
+      "target": "llm-translate"
+    },
+    {
+      "id": "category:transport:createHttpSource",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "transport"
+      ],
+      "name": "createHttpSource",
+      "description": null,
+      "refs": [],
+      "target": "createHttpSource"
+    },
+    {
+      "id": "category:transport:createHttpTarget",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "transport"
+      ],
+      "name": "createHttpTarget",
+      "description": null,
+      "refs": [],
+      "target": "createHttpTarget"
+    },
+    {
+      "id": "category:validator:line-parity-linter",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "validator"
+      ],
+      "name": "line-parity-linter",
+      "description": null,
+      "refs": [],
+      "target": "line-parity-linter"
+    },
+    {
+      "id": "category:validator:book-compiler-validate",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "validator"
+      ],
+      "name": "book-compiler-validate",
+      "description": null,
+      "refs": [],
+      "target": "book-compiler-validate"
+    },
+    {
+      "id": "category:validator:forbidden-char-detector",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "validator"
+      ],
+      "name": "forbidden-char-detector",
+      "description": null,
+      "refs": [],
+      "target": "forbidden-char-detector"
+    },
+    {
+      "id": "category:validator:chapter-validator",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "validator"
+      ],
+      "name": "chapter-validator",
+      "description": null,
+      "refs": [],
+      "target": "chapter-validator"
+    },
+    {
+      "id": "category:validator:chapter-doc-linter",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "validator"
+      ],
+      "name": "chapter-doc-linter",
+      "description": null,
+      "refs": [],
+      "target": "chapter-doc-linter"
+    },
+    {
+      "id": "category:validator:languagetool-check",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "validator"
+      ],
+      "name": "languagetool-check",
+      "description": null,
+      "refs": [],
+      "target": "languagetool-check"
+    },
+    {
+      "id": "category:validator:chapter-pairs-linter",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "validator"
+      ],
+      "name": "chapter-pairs-linter",
+      "description": null,
+      "refs": [],
+      "target": "chapter-pairs-linter"
+    },
+    {
+      "id": "category:validator:collect-chapter-quality",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "validator"
+      ],
+      "name": "collect-chapter-quality",
+      "description": null,
+      "refs": [],
+      "target": "collect-chapter-quality"
+    },
+    {
+      "id": "category:validator|extractor:typo-finder",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "validator",
+        "extractor"
+      ],
+      "name": "typo-finder",
+      "description": null,
+      "refs": [],
+      "target": "typo-finder"
+    },
+    {
+      "id": "category:validator|llm:proofread",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "validator",
+        "llm"
+      ],
+      "name": "proofread",
+      "description": null,
+      "refs": [],
+      "target": "proofread"
+    },
+    {
+      "id": "category:validator|llm:proofread-xml",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "validator",
+        "llm"
+      ],
+      "name": "proofread-xml",
+      "description": null,
+      "refs": [],
+      "target": "proofread-xml"
+    },
+    {
+      "id": "category:validator|llm:proofread-properties",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "validator",
+        "llm"
+      ],
+      "name": "proofread-properties",
+      "description": null,
+      "refs": [],
+      "target": "proofread-properties"
+    },
+    {
+      "id": "category:workspace:createGitSource",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "workspace"
+      ],
+      "name": "createGitSource",
+      "description": null,
+      "refs": [],
+      "target": "createGitSource"
+    },
+    {
+      "id": "category:workspace:createGitTarget",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "workspace"
+      ],
+      "name": "createGitTarget",
+      "description": null,
+      "refs": [],
+      "target": "createGitTarget"
+    },
+    {
+      "id": "category:workspace:createGitWorktreeSource",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "workspace"
+      ],
+      "name": "createGitWorktreeSource",
+      "description": null,
+      "refs": [],
+      "target": "createGitWorktreeSource"
+    },
+    {
+      "id": "category:workspace:createGitWorktreeTarget",
+      "kind": "category",
+      "annotationId": "",
+      "categories": [
+        "workspace"
+      ],
+      "name": "createGitWorktreeTarget",
+      "description": null,
+      "refs": [],
+      "target": "createGitWorktreeTarget"
+    },
+    {
+      "id": "filter:FT001:odd",
+      "kind": "filter",
+      "annotationId": "FT001",
+      "categories": [],
+      "name": "odd",
+      "description": "Keeps odd integers; drops non-integer and non-numeric items",
+      "refs": [
+        "filter://odd"
+      ],
+      "target": "odd"
+    },
+    {
+      "id": "filter:FT002:even",
+      "kind": "filter",
+      "annotationId": "FT002",
+      "categories": [],
+      "name": "even",
+      "description": "Keeps even integers; drops non-integer and non-numeric items",
+      "refs": [
+        "filter://even"
+      ],
+      "target": "even"
+    },
+    {
+      "id": "filter:FT003:gt",
+      "kind": "filter",
+      "annotationId": "FT003",
+      "categories": [],
+      "name": "gt",
+      "description": "Keeps numbers greater than <n>; drops non-numeric items",
+      "refs": [
+        "filter://gt"
+      ],
+      "target": "gt"
+    },
+    {
+      "id": "filter:FT004:lt",
+      "kind": "filter",
+      "annotationId": "FT004",
+      "categories": [],
+      "name": "lt",
+      "description": "Keeps numbers less than <n>; drops non-numeric items",
+      "refs": [
+        "filter://lt"
+      ],
+      "target": "lt"
+    },
+    {
+      "id": "filter:FT005:between",
+      "kind": "filter",
+      "annotationId": "FT005",
+      "categories": [],
+      "name": "between",
+      "description": "Keeps numbers inside <a>..<b> (inclusive); drops non-numeric items",
+      "refs": [
+        "filter://between"
+      ],
+      "target": "between"
+    },
+    {
+      "id": "filter:FT006:non-empty",
+      "kind": "filter",
+      "annotationId": "FT006",
+      "categories": [],
+      "name": "non-empty",
+      "description": "Keeps non-empty values (drops null, blank strings and empty arrays)",
+      "refs": [
+        "filter://non-empty"
+      ],
+      "target": "non-empty"
+    },
+    {
+      "id": "filter:FT007:matches",
+      "kind": "filter",
+      "annotationId": "FT007",
+      "categories": [],
+      "name": "matches",
+      "description": "Keeps strings matching a regular expression; drops non-string items",
+      "refs": [
+        "filter://matches"
+      ],
+      "target": "matches"
+    },
+    {
+      "id": "filter:FT008:id-starts",
+      "kind": "filter",
+      "annotationId": "FT008",
+      "categories": [],
+      "name": "id-starts",
+      "description": "Keeps exchanges whose id starts with <prefix>",
+      "refs": [
+        "filter://id-starts"
+      ],
+      "target": "id-starts"
+    },
+    {
+      "id": "filter:FT009:non-blank",
+      "kind": "filter",
+      "annotationId": "FT009",
+      "categories": [],
+      "name": "non-blank",
+      "description": "Drops empty and whitespace-only strings; drops non-string items",
+      "refs": [
+        "filter://non-blank"
+      ],
+      "target": "non-blank"
+    },
+    {
+      "id": "filter:FT010:no-url",
+      "kind": "filter",
+      "annotationId": "FT010",
+      "categories": [],
+      "name": "no-url",
+      "description": "Drops URL lines (bare links, image links, invites, link-heavy lines); drops non-string items",
+      "refs": [
+        "filter://no-url"
+      ],
+      "target": "no-url"
+    },
+    {
+      "id": "filter:FT011:no-ads",
+      "kind": "filter",
+      "annotationId": "FT011",
+      "categories": [],
+      "name": "no-ads",
+      "description": "Drops ad/patronage banner lines (patreon, ko-fi, \"advanced chapters at\", \"visit our site\"); drops non-string items",
+      "refs": [
+        "filter://no-ads"
+      ],
+      "target": "no-ads"
+    },
+    {
+      "id": "filter:FT012:no-boilerplate",
+      "kind": "filter",
+      "annotationId": "FT012",
+      "categories": [],
+      "name": "no-boilerplate",
+      "description": "Drops site-reader boilerplate (\"chapter end\", \"report mistakes\", previous/TOC/next nav); drops non-string items",
+      "refs": [
+        "filter://no-boilerplate"
+      ],
+      "target": "no-boilerplate"
+    },
+    {
+      "id": "filter:FT013:no-repetition",
+      "kind": "filter",
+      "annotationId": "FT013",
+      "categories": [],
+      "name": "no-repetition",
+      "description": "Drops character-spam lines (tiny alphabet repeated, e.g. AAAAAAAA, AHAHAHAH, -------); min length defaults to 8; drops non-string items",
+      "refs": [
+        "filter://no-repetition"
+      ],
+      "target": "no-repetition"
+    },
+    {
+      "id": "filter:FT014:no-typo-symbols",
+      "kind": "filter",
+      "annotationId": "FT014",
+      "categories": [],
+      "name": "no-typo-symbols",
+      "description": "Drops lines made of mojibake, replacement characters, Zalgo marks or emoji/punctuation walls; drops non-string items",
+      "refs": [
+        "filter://no-typo-symbols"
+      ],
+      "target": "no-typo-symbols"
+    },
+    {
+      "id": "filter:FT015:min-length",
+      "kind": "filter",
+      "annotationId": "FT015",
+      "categories": [],
+      "name": "min-length",
+      "description": "Keeps strings at least <n> characters long (UTF-16 code units); drops non-string items",
+      "refs": [
+        "filter://min-length"
+      ],
+      "target": "min-length"
+    },
+    {
+      "id": "filter:FT016:max-length",
+      "kind": "filter",
+      "annotationId": "FT016",
+      "categories": [],
+      "name": "max-length",
+      "description": "Keeps strings at most <n> characters long (UTF-16 code units); drops non-string items",
+      "refs": [
+        "filter://max-length"
+      ],
+      "target": "max-length"
+    },
+    {
+      "id": "filter:FT017:chapter-longer-than-avg",
+      "kind": "filter",
+      "annotationId": "FT017",
+      "categories": [],
+      "name": "chapter-longer-than-avg",
+      "description": "Keeps chapters whose body exceeds <factor>x the average chapter length of the stream (default 1.5; series split); drops non-text items",
+      "refs": [
+        "filter://chapter-longer-than-avg"
+      ],
+      "target": "chapter-longer-than-avg"
+    },
+    {
+      "id": "filter:FT018:series-filter",
+      "kind": "filter",
+      "annotationId": "FT018",
+      "categories": [],
+      "name": "series-filter",
+      "description": "Keeps chapters longer than 1.5x the average length (series split)",
+      "refs": [
+        "filter://chapter-longer-than-avg?factor=1.5"
+      ],
+      "target": "series-filter"
+    },
+    {
+      "id": "filter:FT019:chapter-min-length",
+      "kind": "filter",
+      "annotationId": "FT019",
+      "categories": [],
+      "name": "chapter-min-length",
+      "description": "Keeps chapter strings at least the resolved minimum length; drops non-string items",
+      "refs": [
+        "filter://chapter-min-length"
+      ],
+      "target": "chapter-min-length"
+    },
+    {
+      "id": "filter:FT020:gate",
+      "kind": "filter",
+      "annotationId": "FT020",
+      "categories": [],
+      "name": "gate",
+      "description": "Keeps the whole stream when the gate artifact verdict equals <active> (or force is on); drops everything otherwise",
+      "refs": [
+        "filter://gate"
+      ],
+      "target": "gate"
+    },
+    {
+      "id": "tool:TL001:text-normalizer",
+      "kind": "tool",
+      "annotationId": "TL001",
+      "categories": [],
+      "name": "text-normalizer",
+      "description": "Normalizes quotes, dashes, whitespace and punctuation.",
+      "refs": [
+        "UC058"
+      ],
+      "target": "text-normalizer"
+    },
+    {
+      "id": "tool:TL004:typo-finder",
+      "kind": "tool",
+      "annotationId": "TL004",
+      "categories": [],
+      "name": "typo-finder",
+      "description": "Detects spelling typos with cspell-lib.",
+      "refs": [
+        "UC057"
+      ],
+      "target": "typo-finder"
+    },
+    {
+      "id": "tool:TL005:ru-grammar",
+      "kind": "tool",
+      "annotationId": "TL005",
+      "categories": [],
+      "name": "ru-grammar",
+      "description": "Validates Russian inflected forms against glossary grammar.",
+      "refs": [
+        "UC057"
+      ],
+      "target": "ru-grammar"
+    },
+    {
+      "id": "tool:TL008:markdown-strip-frontmatter",
+      "kind": "tool",
+      "annotationId": "TL008",
+      "categories": [],
+      "name": "markdown-strip-frontmatter",
+      "description": "Removes leading YAML frontmatter from markdown.",
+      "refs": [
+        "UC055"
+      ],
+      "target": "markdown-strip-frontmatter"
+    },
+    {
+      "id": "tool:TL012:word-counter",
+      "kind": "tool",
+      "annotationId": "TL012",
+      "categories": [],
+      "name": "word-counter",
+      "description": "Counts words and stores the wordCount variable.",
+      "refs": [],
+      "target": "word-counter"
+    },
+    {
+      "id": "tool:TL026:translate-text",
+      "kind": "tool",
+      "annotationId": "TL026",
+      "categories": [],
+      "name": "translate-text",
+      "description": "Translates text through the router or LLM backend.",
+      "refs": [
+        "UC059",
+        "UC060",
+        "UC061"
+      ],
+      "target": "translate-text"
+    },
+    {
+      "id": "tool:TL028:chat-completion",
+      "kind": "tool",
+      "annotationId": "TL028",
+      "categories": [],
+      "name": "chat-completion",
+      "description": "LLM chat completion through the MT router proxy.",
+      "refs": [
+        "UC033"
+      ],
+      "target": "chat-completion"
+    },
+    {
+      "id": "tool:TL030:vocabulary",
+      "kind": "tool",
+      "annotationId": "TL030",
+      "categories": [],
+      "name": "vocabulary",
+      "description": "Extracts key terms and dedupes them against known words.",
+      "refs": [],
+      "target": "vocabulary"
+    },
+    {
+      "id": "tool:TL034:summary",
+      "kind": "tool",
+      "annotationId": "TL034",
+      "categories": [],
+      "name": "summary",
+      "description": "Summarizes a chapter with loop-guarded LLM retries.",
+      "refs": [],
+      "target": "summary"
+    },
+    {
+      "id": "tool:TL038:stat-proofread",
+      "kind": "tool",
+      "annotationId": "TL038",
+      "categories": [],
+      "name": "stat-proofread",
+      "description": "Checks translated text for glossary and script consistency.",
+      "refs": [
+        "UC057"
+      ],
+      "target": "stat-proofread"
+    },
+    {
+      "id": "tool:TL051:llm-translate",
+      "kind": "tool",
+      "annotationId": "TL051",
+      "categories": [],
+      "name": "llm-translate",
+      "description": "Translates text with LLM prompt templates and optional chunking.",
+      "refs": [
+        "UC059",
+        "UC060",
+        "UC061"
+      ],
+      "target": "llm-translate"
+    },
+    {
+      "id": "tool:TL063:chapter-validator",
+      "kind": "tool",
+      "annotationId": "TL063",
+      "categories": [],
+      "name": "chapter-validator",
+      "description": "Validates markdown structure, heading levels, code fences, links and repeated paragraphs.",
+      "refs": [
+        "UC055"
+      ],
+      "target": "chapter-validator"
+    },
+    {
+      "id": "tool:TL064:chapter-doc-build",
+      "kind": "tool",
+      "annotationId": "TL064",
+      "categories": [],
+      "name": "chapter-doc-build",
+      "description": "Serializes chapter metadata into YAML-frontmatter markdown.",
+      "refs": [],
+      "target": "chapter-doc-build"
+    },
+    {
+      "id": "tool:TL070:stat-freq",
+      "kind": "tool",
+      "annotationId": "TL070",
+      "categories": [],
+      "name": "stat-freq",
+      "description": "Computes offline word, sentence and n-gram frequencies.",
+      "refs": [],
+      "target": "stat-freq"
+    },
+    {
+      "id": "tool:TL075:markdown-outline",
+      "kind": "tool",
+      "annotationId": "TL075",
+      "categories": [],
+      "name": "markdown-outline",
+      "description": "Extracts a flat heading outline with depth and line numbers.",
+      "refs": [],
+      "target": "markdown-outline"
+    },
+    {
+      "id": "tool:TL081:markdown-stats",
+      "kind": "tool",
+      "annotationId": "TL081",
+      "categories": [],
+      "name": "markdown-stats",
+      "description": "Collects structural markdown statistics.",
+      "refs": [],
+      "target": "markdown-stats"
+    },
+    {
+      "id": "tool:TL086:glossary-extractor",
+      "kind": "tool",
+      "annotationId": "TL086",
+      "categories": [],
+      "name": "glossary-extractor",
+      "description": "Extracts and enriches a glossary with heuristic and LLM stages.",
+      "refs": [],
+      "target": "glossary-extractor"
+    },
+    {
+      "id": "tool:TL106:token-splitter",
+      "kind": "tool",
+      "annotationId": "TL106",
+      "categories": [],
+      "name": "token-splitter",
+      "description": "Splits text into chunks under a token limit.",
+      "refs": [
+        "UC056"
+      ],
+      "target": "token-splitter"
+    },
+    {
+      "id": "tool:TL107:entities",
+      "kind": "tool",
+      "annotationId": "TL107",
+      "categories": [],
+      "name": "entities",
+      "description": "Extracts chapter entities as CSV rows with loop-guarded LLM retries.",
+      "refs": [],
+      "target": "entities"
+    },
+    {
+      "id": "tool:TL109:schema",
+      "kind": "tool",
+      "annotationId": "TL109",
+      "categories": [],
+      "name": "schema",
+      "description": "Generates a mermaid structure diagram for a chapter.",
+      "refs": [],
+      "target": "schema"
+    },
+    {
+      "id": "tool:TL201:analyze-outputs",
+      "kind": "tool",
+      "annotationId": "TL201",
+      "categories": [],
+      "name": "analyze-outputs",
+      "description": "Emits mdOutputs intents for summaries, tagged chapters, glossary and graph artifacts.",
+      "refs": [],
+      "target": "analyze-outputs"
+    },
+    {
+      "id": "tool:TL202:chapter-doc",
+      "kind": "tool",
+      "annotationId": "TL202",
+      "categories": [],
+      "name": "chapter-doc",
+      "description": "Serializes chapter metadata into YAML-frontmatter markdown.",
+      "refs": [],
+      "target": "chapter-doc"
+    },
+    {
+      "id": "tool:TL203:chapter-doc-emit",
+      "kind": "tool",
+      "annotationId": "TL203",
+      "categories": [],
+      "name": "chapter-doc-emit",
+      "description": "Appends chapter markdown to the mdOutputs variable.",
+      "refs": [],
+      "target": "chapter-doc-emit"
+    },
+    {
+      "id": "tool:TL204:chapter-indexer",
+      "kind": "tool",
+      "annotationId": "TL204",
+      "categories": [],
+      "name": "chapter-indexer",
+      "description": "Extracts the chapter number from frontmatter or heading.",
+      "refs": [],
+      "target": "chapter-indexer"
+    },
+    {
+      "id": "tool:TL205:chapter-pairs-linter",
+      "kind": "tool",
+      "annotationId": "TL205",
+      "categories": [],
+      "name": "chapter-pairs-linter",
+      "description": "Runs line parity checks over every EN/RU chapter pair.",
+      "refs": [
+        "UC057"
+      ],
+      "target": "chapter-pairs-linter"
+    },
+    {
+      "id": "tool:TL206:chapter-record-mapper",
+      "kind": "tool",
+      "annotationId": "TL206",
+      "categories": [],
+      "name": "chapter-record-mapper",
+      "description": "Maps a raw key/value line to a chapter record.",
+      "refs": [],
+      "target": "chapter-record-mapper"
+    },
+    {
+      "id": "tool:TL207:chapters-to-title-inputs",
+      "kind": "tool",
+      "annotationId": "TL207",
+      "categories": [],
+      "name": "chapters-to-title-inputs",
+      "description": "Emits one title input per chapter for batch translation.",
+      "refs": [
+        "UC059"
+      ],
+      "target": "chapters-to-title-inputs"
+    },
+    {
+      "id": "tool:TL208:chunk-clean",
+      "kind": "tool",
+      "annotationId": "TL208",
+      "categories": [],
+      "name": "chunk-clean",
+      "description": "Strips separator and decorative lines from fixated chunks.",
+      "refs": [
+        "UC058"
+      ],
+      "target": "chunk-clean"
+    },
+    {
+      "id": "tool:TL209:chunk-split",
+      "kind": "tool",
+      "annotationId": "TL209",
+      "categories": [],
+      "name": "chunk-split",
+      "description": "Splits text into token-bounded chunks fixated by separators.",
+      "refs": [
+        "UC056"
+      ],
+      "target": "chunk-split"
+    },
+    {
+      "id": "tool:TL211:context-window",
+      "kind": "tool",
+      "annotationId": "TL211",
+      "categories": [],
+      "name": "context-window",
+      "description": "Shrinks chat messages to a token budget.",
+      "refs": [],
+      "target": "context-window"
+    },
+    {
+      "id": "tool:TL211:context-shrink",
+      "kind": "tool",
+      "annotationId": "TL211",
+      "categories": [],
+      "name": "context-window",
+      "description": "Shrinks chat messages to a token budget.",
+      "refs": [],
+      "target": "context-shrink"
+    },
+    {
+      "id": "tool:TL212:forbidden-char-detector",
+      "kind": "tool",
+      "annotationId": "TL212",
+      "categories": [],
+      "name": "forbidden-char-detector",
+      "description": "Detects zero-width and forbidden control characters.",
+      "refs": [
+        "UC057"
+      ],
+      "target": "forbidden-char-detector"
+    },
+    {
+      "id": "tool:TL213:heuristic-summary",
+      "kind": "tool",
+      "annotationId": "TL213",
+      "categories": [],
+      "name": "heuristic-summary",
+      "description": "Builds an offline extractive summary from term frequencies.",
+      "refs": [],
+      "target": "heuristic-summary"
+    },
+    {
+      "id": "tool:TL214:line-parity-linter",
+      "kind": "tool",
+      "annotationId": "TL214",
+      "categories": [],
+      "name": "line-parity-linter",
+      "description": "Checks EN/RU line parity, scripts and leftover markup.",
+      "refs": [
+        "UC057"
+      ],
+      "target": "line-parity-linter"
+    },
+    {
+      "id": "tool:TL215:line-text-to-markdown",
+      "kind": "tool",
+      "annotationId": "TL215",
+      "categories": [],
+      "name": "line-text-to-markdown",
+      "description": "Turns line text into a markdown title and paragraphs.",
+      "refs": [],
+      "target": "line-text-to-markdown"
+    },
+    {
+      "id": "tool:TL216:llm-gate",
+      "kind": "tool",
+      "annotationId": "TL216",
+      "categories": [],
+      "name": "llm-gate",
+      "description": "Generic LLM gate with swappable prepare/fit/call/parse/emit slots.",
+      "refs": [
+        "UC033"
+      ],
+      "target": "llm-gate"
+    },
+    {
+      "id": "tool:TL217:markdown-formatter",
+      "kind": "tool",
+      "annotationId": "TL217",
+      "categories": [],
+      "name": "markdown-formatter",
+      "description": "Normalizes list bullets, tabs and code-fence spacing in markdown.",
+      "refs": [
+        "UC058"
+      ],
+      "target": "markdown-formatter"
+    },
+    {
+      "id": "tool:TL218:md-formatter",
+      "kind": "tool",
+      "annotationId": "TL218",
+      "categories": [],
+      "name": "md-formatter",
+      "description": "Reformats markdown with configurable width and wrapping.",
+      "refs": [
+        "UC058"
+      ],
+      "target": "md-formatter"
+    },
+    {
+      "id": "tool:TL219:metadata",
+      "kind": "tool",
+      "annotationId": "TL219",
+      "categories": [],
+      "name": "metadata",
+      "description": "Extracts and validates the schema-doc metadata row.",
+      "refs": [],
+      "target": "metadata"
+    },
+    {
+      "id": "tool:TL220:named-entity-recognizer",
+      "kind": "tool",
+      "annotationId": "TL220",
+      "categories": [],
+      "name": "named-entity-recognizer",
+      "description": "Recognizes named entities with pluggable backends.",
+      "refs": [],
+      "target": "named-entity-recognizer"
+    },
+    {
+      "id": "tool:TL221:summary-notes",
+      "kind": "tool",
+      "annotationId": "TL221",
+      "categories": [],
+      "name": "summary-notes",
+      "description": "Extracts bullet summary notes with loop-guarded LLM retries.",
+      "refs": [],
+      "target": "summary-notes"
+    },
+    {
+      "id": "tool:TL222:ollama",
+      "kind": "tool",
+      "annotationId": "TL222",
+      "categories": [],
+      "name": "ollama",
+      "description": "Ollama gate for local or remote GPU models.",
+      "refs": [
+        "UC063"
+      ],
+      "target": "ollama"
+    },
+    {
+      "id": "tool:TL223:openrouter-free",
+      "kind": "tool",
+      "annotationId": "TL223",
+      "categories": [],
+      "name": "openrouter-free",
+      "description": "Free-tier OpenRouter gate with an overridable default model.",
+      "refs": [
+        "UC061"
+      ],
+      "target": "openrouter-free"
+    },
+    {
+      "id": "tool:TL224:openrouter-pool",
+      "kind": "tool",
+      "annotationId": "TL224",
+      "categories": [],
+      "name": "openrouter-pool",
+      "description": "OpenRouter gate with sticky free-model pinning and key-pool rotation.",
+      "refs": [
+        "UC061",
+        "UC062"
+      ],
+      "target": "openrouter-pool"
+    },
+    {
+      "id": "tool:TL225:paragraph-translator",
+      "kind": "tool",
+      "annotationId": "TL225",
+      "categories": [],
+      "name": "paragraph-translator",
+      "description": "Translates chapter paragraphs while preserving structure.",
+      "refs": [
+        "UC060"
+      ],
+      "target": "paragraph-translator"
+    },
+    {
+      "id": "tool:TL226:proofread-properties",
+      "kind": "tool",
+      "annotationId": "TL226",
+      "categories": [],
+      "name": "proofread-properties",
+      "description": "Proofreads Java-properties formatted text.",
+      "refs": [
+        "UC058"
+      ],
+      "target": "proofread-properties"
+    },
+    {
+      "id": "tool:TL227:proofread",
+      "kind": "tool",
+      "annotationId": "TL227",
+      "categories": [],
+      "name": "proofread",
+      "description": "Proofreads plain text with paragraph-aware LLM prompts.",
+      "refs": [
+        "UC058"
+      ],
+      "target": "proofread"
+    },
+    {
+      "id": "tool:TL228:proofread-xml",
+      "kind": "tool",
+      "annotationId": "TL228",
+      "categories": [],
+      "name": "proofread-xml",
+      "description": "Proofreads raw paragraph XML and returns corrected XML.",
+      "refs": [
+        "UC058"
+      ],
+      "target": "proofread-xml"
+    },
+    {
+      "id": "tool:TL229:run-prompt",
+      "kind": "tool",
+      "annotationId": "TL229",
+      "categories": [],
+      "name": "run-prompt",
+      "description": "Runs a single user prompt through the LLM gate.",
+      "refs": [
+        "UC033"
+      ],
+      "target": "run-prompt"
+    },
+    {
+      "id": "tool:TL230:schema-doc-build",
+      "kind": "tool",
+      "annotationId": "TL230",
+      "categories": [],
+      "name": "schema-doc-build",
+      "description": "Builds schema-doc markdown from envelope metadata.",
+      "refs": [],
+      "target": "schema-doc-build"
+    },
+    {
+      "id": "tool:TL231:schema-doc-emit",
+      "kind": "tool",
+      "annotationId": "TL231",
+      "categories": [],
+      "name": "schema-doc-emit",
+      "description": "Appends schema-doc markdown to the mdOutputs variable.",
+      "refs": [],
+      "target": "schema-doc-emit"
+    },
+    {
+      "id": "tool:TL232:schema-doc-writer",
+      "kind": "tool",
+      "annotationId": "TL232",
+      "categories": [],
+      "name": "schema-doc-writer",
+      "description": "Builds and emits schema-doc markdown.",
+      "refs": [],
+      "target": "schema-doc-writer"
+    },
+    {
+      "id": "tool:TL233:series-split",
+      "kind": "tool",
+      "annotationId": "TL233",
+      "categories": [],
+      "name": "series-split",
+      "description": "Splits a large chapter document into numbered series parts.",
+      "refs": [
+        "UC056"
+      ],
+      "target": "series-split"
+    },
+    {
+      "id": "tool:TL234:stat-dict",
+      "kind": "tool",
+      "annotationId": "TL234",
+      "categories": [],
+      "name": "stat-dict",
+      "description": "Builds a ranked translation dictionary from frequency data.",
+      "refs": [],
+      "target": "stat-dict"
+    },
+    {
+      "id": "tool:TL235:stat-translate-dict",
+      "kind": "tool",
+      "annotationId": "TL235",
+      "categories": [],
+      "name": "stat-translate-dict",
+      "description": "Translates untranslated glossary entries in batches.",
+      "refs": [],
+      "target": "stat-translate-dict"
+    },
+    {
+      "id": "tool:TL236:stub-paragraph-translate-slot",
+      "kind": "tool",
+      "annotationId": "TL236",
+      "categories": [],
+      "name": "stub-paragraph-translate-slot",
+      "description": "Dry-run paragraph translation slot with mock markers.",
+      "refs": [],
+      "target": "stub-paragraph-translate-slot"
+    },
+    {
+      "id": "tool:TL237:stub-schema-emit",
+      "kind": "tool",
+      "annotationId": "TL237",
+      "categories": [],
+      "name": "stub-schema-emit",
+      "description": "Dry-run schema emit stub that redirects output.",
+      "refs": [],
+      "target": "stub-schema-emit"
+    },
+    {
+      "id": "tool:TL238:stub-title-translate-slot",
+      "kind": "tool",
+      "annotationId": "TL238",
+      "categories": [],
+      "name": "stub-title-translate-slot",
+      "description": "Dry-run title translation slot with mock markers.",
+      "refs": [],
+      "target": "stub-title-translate-slot"
+    },
+    {
+      "id": "tool:TL239:stub-translator",
+      "kind": "tool",
+      "annotationId": "TL239",
+      "categories": [],
+      "name": "stub-translator",
+      "description": "Dry-run translation stub with language markers.",
+      "refs": [],
+      "target": "stub-translator"
+    },
+    {
+      "id": "tool:TL240:term-tagger",
+      "kind": "tool",
+      "annotationId": "TL240",
+      "categories": [],
+      "name": "term-tagger",
+      "description": "Wraps glossary terms as non-nested term tags.",
+      "refs": [],
+      "target": "term-tagger"
+    },
+    {
+      "id": "tool:TL241:title-translator",
+      "kind": "tool",
+      "annotationId": "TL241",
+      "categories": [],
+      "name": "title-translator",
+      "description": "Translates chapter titles through composable slots.",
+      "refs": [
+        "UC059"
+      ],
+      "target": "title-translator"
+    },
+    {
+      "id": "tool:TL242:token-counter",
+      "kind": "tool",
+      "annotationId": "TL242",
+      "categories": [],
+      "name": "token-counter",
+      "description": "Counts tokens with a per-call tiktoken encoder.",
+      "refs": [],
+      "target": "token-counter"
+    },
+    {
+      "id": "tool:TL243:token-counter-batch",
+      "kind": "tool",
+      "annotationId": "TL243",
+      "categories": [],
+      "name": "token-counter-batch",
+      "description": "Counts tokens for a batch with one encoder per invoke.",
+      "refs": [],
+      "target": "token-counter-batch"
+    },
+    {
+      "id": "tool:TL244:token-counter-batch-cached",
+      "kind": "tool",
+      "annotationId": "TL244",
+      "categories": [],
+      "name": "token-counter-batch-cached",
+      "description": "Counts batch tokens with a process-wide cached encoder.",
+      "refs": [],
+      "target": "token-counter-batch-cached"
+    },
+    {
+      "id": "tool:TL245:to-markdown",
+      "kind": "tool",
+      "annotationId": "TL245",
+      "categories": [],
+      "name": "to-markdown",
+      "description": "Builds markdown from structured title and body input.",
+      "refs": [
+        "UC058"
+      ],
+      "target": "to-markdown"
+    },
+    {
+      "id": "tool:TL246:unwrap-markdown-text",
+      "kind": "tool",
+      "annotationId": "TL246",
+      "categories": [],
+      "name": "unwrap-markdown-text",
+      "description": "Unwraps markdown text and restores literal brackets.",
+      "refs": [],
+      "target": "unwrap-markdown-text"
+    },
+    {
+      "id": "tool:TL247:browser-translate",
+      "kind": "tool",
+      "annotationId": "TL247",
+      "categories": [],
+      "name": "browser-translate",
+      "description": "Translates text through headless Chrome and the Google Translate web endpoint.",
+      "refs": [],
+      "target": "browser-translate"
+    },
+    {
+      "id": "tool:TL248:book-compiler-build",
+      "kind": "tool",
+      "annotationId": "TL248",
+      "categories": [],
+      "name": "book-compiler-build",
+      "description": "Assembles chapter inputs into a BookDoc (title, chapters, TOC).",
+      "refs": [],
+      "target": "book-compiler-build"
+    },
+    {
+      "id": "tool:TL249:book-compiler-validate",
+      "kind": "tool",
+      "annotationId": "TL249",
+      "categories": [],
+      "name": "book-compiler-validate",
+      "description": "Reports chapter gaps, duplicates, ordering problems and empty bodies.",
+      "refs": [],
+      "target": "book-compiler-validate"
+    },
+    {
+      "id": "tool:TL250:book-compiler-emit",
+      "kind": "tool",
+      "annotationId": "TL250",
+      "categories": [],
+      "name": "book-compiler-emit",
+      "description": "Renders the book as markdown with frontmatter, TOC and chapter separators.",
+      "refs": [],
+      "target": "book-compiler-emit"
+    },
+    {
+      "id": "tool:TL251:book-compiler",
+      "kind": "tool",
+      "annotationId": "TL251",
+      "categories": [],
+      "name": "book-compiler",
+      "description": "Assembles chapters into one book with a table of contents and a completeness report.",
+      "refs": [],
+      "target": "book-compiler"
+    },
+    {
+      "id": "tool:TL252:wait-for-file",
+      "kind": "tool",
+      "annotationId": "TL252",
+      "categories": [],
+      "name": "wait-for-file",
+      "description": "Blocks until a latch file exists.",
+      "refs": [],
+      "target": "wait-for-file"
+    },
+    {
+      "id": "tool:TL253:chapter-doc-linter",
+      "kind": "tool",
+      "annotationId": "TL253",
+      "categories": [],
+      "name": "chapter-doc-linter",
+      "description": "Line-parity lint over parsed EN/RU chapter documents.",
+      "refs": [
+        "UC057"
+      ],
+      "target": "chapter-doc-linter"
+    },
+    {
+      "id": "tool:TL254:sft-triples",
+      "kind": "tool",
+      "annotationId": "TL254",
+      "categories": [],
+      "name": "sft-triples",
+      "description": "Normalises JSONL records into canonical chat triples for fine-tuning.",
+      "refs": [],
+      "target": "sft-triples"
+    },
+    {
+      "id": "tool:TL255:parallel-pairs",
+      "kind": "tool",
+      "annotationId": "TL255",
+      "categories": [],
+      "name": "parallel-pairs",
+      "description": "Emits paragraph-aligned EN/RU pairs as JSONL with stable sha1-prefix ids.",
+      "refs": [],
+      "target": "parallel-pairs"
+    },
+    {
+      "id": "tool:TL256:dataset-split",
+      "kind": "tool",
+      "annotationId": "TL256",
+      "categories": [],
+      "name": "dataset-split",
+      "description": "Splits JSONL into train/validation deterministically by record hash.",
+      "refs": [],
+      "target": "dataset-split"
+    },
+    {
+      "id": "tool:TL257:dataset-card",
+      "kind": "tool",
+      "annotationId": "TL257",
+      "categories": [],
+      "name": "dataset-card",
+      "description": "Renders a markdown dataset card with a fenced JSON stats block.",
+      "refs": [],
+      "target": "dataset-card"
+    },
+    {
+      "id": "tool:TL258:git-stage",
+      "kind": "tool",
+      "annotationId": "TL258",
+      "categories": [],
+      "name": "git-stage",
+      "description": "Stages repository changes, scoped by pathspecs when given.",
+      "refs": [],
+      "target": "git-stage"
+    },
+    {
+      "id": "tool:TL259:git-reset",
+      "kind": "tool",
+      "annotationId": "TL259",
+      "categories": [],
+      "name": "git-reset",
+      "description": "Resets the repository (soft/mixed/hard) to a ref, optionally pathspec-scoped.",
+      "refs": [],
+      "target": "git-reset"
+    },
+    {
+      "id": "tool:TL260:git-commit",
+      "kind": "tool",
+      "annotationId": "TL260",
+      "categories": [],
+      "name": "git-commit",
+      "description": "Stages and commits repository changes with a resolved commit message.",
+      "refs": [],
+      "target": "git-commit"
+    },
+    {
+      "id": "tool:TL262:collect-chapter-stats",
+      "kind": "tool",
+      "annotationId": "TL262",
+      "categories": [],
+      "name": "collect-chapter-stats",
+      "description": "Measures one chapter (words, body characters, tokens).",
+      "refs": [],
+      "target": "collect-chapter-stats"
+    },
+    {
+      "id": "tool:TL263:write-stats",
+      "kind": "tool",
+      "annotationId": "TL263",
+      "categories": [],
+      "name": "write-stats",
+      "description": "Emits the deterministic book chapter-size artefact.",
+      "refs": [
+        "UC056"
+      ],
+      "target": "write-stats"
+    },
+    {
+      "id": "tool:TL265:write-split-outputs",
+      "kind": "tool",
+      "annotationId": "TL265",
+      "categories": [],
+      "name": "write-split-outputs",
+      "description": "Renumbers the book and emits the full normalized chapter directory.",
+      "refs": [
+        "UC056"
+      ],
+      "target": "write-split-outputs"
+    },
+    {
+      "id": "tool:TL266:collect-chapter-quality",
+      "kind": "tool",
+      "annotationId": "TL266",
+      "categories": [],
+      "name": "collect-chapter-quality",
+      "description": "Measures one chapter’s offline quality signals.",
+      "refs": [
+        "UC057"
+      ],
+      "target": "collect-chapter-quality"
+    },
+    {
+      "id": "tool:TL267:write-quality",
+      "kind": "tool",
+      "annotationId": "TL267",
+      "categories": [],
+      "name": "write-quality",
+      "description": "Aggregates chapter quality fields and records the branch verdict.",
+      "refs": [
+        "UC057"
+      ],
+      "target": "write-quality"
+    },
+    {
+      "id": "tool:TL268:write-summaries",
+      "kind": "tool",
+      "annotationId": "TL268",
+      "categories": [],
+      "name": "write-summaries",
+      "description": "Emits one schema/chapter<N>.summary.md per chapter.",
+      "refs": [],
+      "target": "write-summaries"
+    },
+    {
+      "id": "tool:TL269:write-glossary",
+      "kind": "tool",
+      "annotationId": "TL269",
+      "categories": [],
+      "name": "write-glossary",
+      "description": "Emits the editable glossary.json.",
+      "refs": [
+        "UC060"
+      ],
+      "target": "write-glossary"
+    },
+    {
+      "id": "tool:TL270:write-titles",
+      "kind": "tool",
+      "annotationId": "TL270",
+      "categories": [],
+      "name": "write-titles",
+      "description": "Emits titles.json from the translated title batch.",
+      "refs": [
+        "UC059"
+      ],
+      "target": "write-titles"
+    },
+    {
+      "id": "tool:TL272:sort-chapters",
+      "kind": "tool",
+      "annotationId": "TL272",
+      "categories": [],
+      "name": "sort-chapters",
+      "description": "Sorts batched chapter markdown by chapter number.",
+      "refs": [],
+      "target": "sort-chapters"
+    },
+    {
+      "id": "tool:TL274:write-entities",
+      "kind": "tool",
+      "annotationId": "TL274",
+      "categories": [],
+      "name": "write-entities",
+      "description": "Projects glossary terms onto chapters and emits the book-wide and per-chapter entity artefacts.",
+      "refs": [],
+      "target": "write-entities"
+    },
+    {
+      "id": "tool:TL275:write-vocabulary",
+      "kind": "tool",
+      "annotationId": "TL275",
+      "categories": [],
+      "name": "write-vocabulary",
+      "description": "Ranks proper nouns, rare repeats and phrases with chapter frequencies and emits schema/vocabulary.json.",
+      "refs": [],
+      "target": "write-vocabulary"
+    },
+    {
+      "id": "tool:TL280:languagetool-install",
+      "kind": "tool",
+      "annotationId": "TL280",
+      "categories": [],
+      "name": "languagetool-install",
+      "description": "Composes and starts the local LanguageTool server, then probes readiness.",
+      "refs": [
+        "UC057"
+      ],
+      "target": "languagetool-install"
+    },
+    {
+      "id": "tool:TL281:languagetool-check",
+      "kind": "tool",
+      "annotationId": "TL281",
+      "categories": [],
+      "name": "languagetool-check",
+      "description": "Grammar/style report from the local LanguageTool server with global offsets.",
+      "refs": [
+        "UC057"
+      ],
+      "target": "languagetool-check"
+    },
+    {
+      "id": "tool:TL282:git-message-creator",
+      "kind": "tool",
+      "annotationId": "TL282",
+      "categories": [],
+      "name": "git-message-creator",
+      "description": "Derives a deterministic one-line commit subject from each envelope.",
+      "refs": [],
+      "target": "git-message-creator"
+    },
+    {
+      "id": "tool:TL285:titles-to-paste-inputs",
+      "kind": "tool",
+      "annotationId": "TL285",
+      "categories": [],
+      "name": "titles-to-paste-inputs",
+      "description": "Maps a translated title batch onto chapter-number/title pairs.",
+      "refs": [
+        "UC059"
+      ],
+      "target": "titles-to-paste-inputs"
+    },
+    {
+      "id": "tool:TL287:extract-search-doc",
+      "kind": "tool",
+      "annotationId": "TL287",
+      "categories": [],
+      "name": "extract-search-doc",
+      "description": "Normalises one payload into an indexable search document.",
+      "refs": [],
+      "target": "extract-search-doc"
+    },
+    {
+      "id": "tool:TL288:build-search-index",
+      "kind": "tool",
+      "annotationId": "TL288",
+      "categories": [],
+      "name": "build-search-index",
+      "description": "Builds and atomically writes the versioned offline search index.",
+      "refs": [],
+      "target": "build-search-index"
+    },
+    {
+      "id": "tool:TL289:write-chapter-quality-frontmatter",
+      "kind": "tool",
+      "annotationId": "TL289",
+      "categories": [],
+      "name": "write-chapter-quality-frontmatter",
+      "description": "Persists a chapter quality row in its markdown frontmatter.",
+      "refs": [
+        "UC057"
+      ],
+      "target": "write-chapter-quality-frontmatter"
+    },
+    {
+      "id": "tool:TL290:apply-preprocess-row",
+      "kind": "tool",
+      "annotationId": "TL290",
+      "categories": [],
+      "name": "apply-preprocess-row",
+      "description": "Swaps the chapter item for the preprocess row text.",
+      "refs": [
+        "UC058"
+      ],
+      "target": "apply-preprocess-row"
+    },
+    {
+      "id": "tool:TL291:summary-writer",
+      "kind": "tool",
+      "annotationId": "TL291",
+      "categories": [],
+      "name": "summary-writer",
+      "description": "Summarizes each chapter and writes its schema summary file.",
+      "refs": [],
+      "target": "summary-writer"
+    },
+    {
+      "id": "tool:TL292:write-chapter-quality-signals",
+      "kind": "tool",
+      "annotationId": "TL292",
+      "categories": [],
+      "name": "write-chapter-quality-signals",
+      "description": "Persists the CPU-only chapter quality rows as a schema sidecar.",
+      "refs": [
+        "UC057"
+      ],
+      "target": "write-chapter-quality-signals"
+    },
+    {
+      "id": "useCase:UC001:initCommand",
+      "kind": "useCase",
+      "annotationId": "UC001",
+      "categories": [],
+      "name": "Initialize project",
+      "description": "Scaffold mt.json, .mt/, and an optional sample pipeline.",
+      "refs": [],
+      "target": "initCommand"
+    },
+    {
+      "id": "useCase:UC005:start",
+      "kind": "useCase",
+      "annotationId": "UC005",
+      "categories": [],
+      "name": "Run a pipeline (foreground)",
+      "description": "Execute a pipeline from the CLI with live logs, writing artifacts and run state.",
+      "refs": [],
+      "target": "start"
+    },
+    {
+      "id": "useCase:UC005:runCommand",
+      "kind": "useCase",
+      "annotationId": "UC005",
+      "categories": [],
+      "name": "Run a pipeline (foreground)",
+      "description": "Execute a pipeline from the CLI with live console logs.",
+      "refs": [],
+      "target": "runCommand"
+    },
+    {
+      "id": "useCase:UC006:resume",
+      "kind": "useCase",
+      "annotationId": "UC006",
+      "categories": [],
+      "name": "Resume a paused/failed run",
+      "description": "Continue a run from the last completed checkpoint by walking the checkpoint tree.",
+      "refs": [],
+      "target": "resume"
+    },
+    {
+      "id": "useCase:UC006:resumeCommand",
+      "kind": "useCase",
+      "annotationId": "UC006",
+      "categories": [],
+      "name": "Resume a paused/failed Run",
+      "description": "Continue a Run from the last completed checkpoint.",
+      "refs": [],
+      "target": "resumeCommand"
+    },
+    {
+      "id": "useCase:UC007:pause",
+      "kind": "useCase",
+      "annotationId": "UC007",
+      "categories": [],
+      "name": "Pause a running run",
+      "description": "Stop a run gracefully at the next step boundary and persist its state.",
+      "refs": [],
+      "target": "pause"
+    },
+    {
+      "id": "useCase:UC008:listRunsCommand",
+      "kind": "useCase",
+      "annotationId": "UC008",
+      "categories": [],
+      "name": "List runs",
+      "description": "View all runs and their statuses.",
+      "refs": [],
+      "target": "listRunsCommand"
+    },
+    {
+      "id": "useCase:UC009:inspectCommand",
+      "kind": "useCase",
+      "annotationId": "UC009",
+      "categories": [],
+      "name": "Inspect a Run",
+      "description": "View state, checkpoint tree, and recent log entries for a Run.",
+      "refs": [],
+      "target": "inspectCommand"
+    },
+    {
+      "id": "useCase:UC010:toolCommand",
+      "kind": "useCase",
+      "annotationId": "UC010",
+      "categories": [],
+      "name": "Invoke a single Tool standalone",
+      "description": "Run one tool over a JSON Exchange without a full pipeline.",
+      "refs": [],
+      "target": "toolCommand"
+    },
+    {
+      "id": "useCase:UC011:runToolCli",
+      "kind": "useCase",
+      "annotationId": "UC011",
+      "categories": [],
+      "name": "Invoke a Tool via npx",
+      "description": "Expose a Tool as a standalone stdin/stdout JSON CLI from an npm bin script.",
+      "refs": [],
+      "target": "runToolCli"
+    },
+    {
+      "id": "useCase:UC013:batchScopeStream",
+      "kind": "useCase",
+      "annotationId": "UC013",
+      "categories": [],
+      "name": "Batch items (Item[])",
+      "description": "Group envelopes so tools receive items[] for window operations.",
+      "refs": [],
+      "target": "batchScopeStream"
+    },
+    {
+      "id": "useCase:UC013:createBatchScopeSource",
+      "kind": "useCase",
+      "annotationId": "UC013",
+      "categories": [],
+      "name": "createBatchScopeSource",
+      "description": null,
+      "refs": [],
+      "target": "createBatchScopeSource"
+    },
+    {
+      "id": "useCase:UC013:createBatchReturnTarget",
+      "kind": "useCase",
+      "annotationId": "UC013",
+      "categories": [],
+      "name": "createBatchReturnTarget",
+      "description": null,
+      "refs": [],
+      "target": "createBatchReturnTarget"
+    },
+    {
+      "id": "useCase:UC014:forkStream",
+      "kind": "useCase",
+      "annotationId": "UC014",
+      "categories": [],
+      "name": "Fork into a nested pipeline",
+      "description": "Run a sub-pipeline in a child Runner with a nested checkpoint subtree.",
+      "refs": [],
+      "target": "forkStream"
+    },
+    {
+      "id": "useCase:UC015:createRootCheckpoint",
+      "kind": "useCase",
+      "annotationId": "UC015",
+      "categories": [],
+      "name": "Auto-checkpoint at a step boundary",
+      "description": "Create and update checkpoint nodes that track run progress for resume.",
+      "refs": [],
+      "target": "createRootCheckpoint"
+    },
+    {
+      "id": "useCase:UC015:addChild",
+      "kind": "useCase",
+      "annotationId": "UC015",
+      "categories": [],
+      "name": "Auto-checkpoint at a step boundary",
+      "description": "Create and update checkpoint nodes that track run progress for resume.",
+      "refs": [],
+      "target": "addChild"
+    },
+    {
+      "id": "useCase:UC015:markDone",
+      "kind": "useCase",
+      "annotationId": "UC015",
+      "categories": [],
+      "name": "Auto-checkpoint at a step boundary",
+      "description": "Create and update checkpoint nodes that track run progress for resume.",
+      "refs": [],
+      "target": "markDone"
+    },
+    {
+      "id": "useCase:UC015:markFailed",
+      "kind": "useCase",
+      "annotationId": "UC015",
+      "categories": [],
+      "name": "Auto-checkpoint at a step boundary",
+      "description": "Create and update checkpoint nodes that track run progress for resume.",
+      "refs": [],
+      "target": "markFailed"
+    },
+    {
+      "id": "useCase:UC015:markInProgress",
+      "kind": "useCase",
+      "annotationId": "UC015",
+      "categories": [],
+      "name": "Auto-checkpoint at a step boundary",
+      "description": "Create and update checkpoint nodes that track run progress for resume.",
+      "refs": [],
+      "target": "markInProgress"
+    },
+    {
+      "id": "useCase:UC017:runToolItem",
+      "kind": "useCase",
+      "annotationId": "UC017",
+      "categories": [],
+      "name": "Retry a failing step",
+      "description": "Re-attempt a failing tool item under the configured retry policy.",
+      "refs": [],
+      "target": "runToolItem"
+    },
+    {
+      "id": "useCase:UC020:tryCacheGet",
+      "kind": "useCase",
+      "annotationId": "UC020",
+      "categories": [],
+      "name": "Cache tool outputs",
+      "description": "Look up cached output by content hash before invoking a cacheable tool.",
+      "refs": [],
+      "target": "tryCacheGet"
+    },
+    {
+      "id": "useCase:UC021:createJsonlSource",
+      "kind": "useCase",
+      "annotationId": "UC021",
+      "categories": [],
+      "name": "createJsonlSource",
+      "description": null,
+      "refs": [],
+      "target": "createJsonlSource"
+    },
+    {
+      "id": "useCase:UC022:writeTarget",
+      "kind": "useCase",
+      "annotationId": "UC022",
+      "categories": [],
+      "name": "Write to a Target",
+      "description": "Persist processed envelopes to the pipeline target.",
+      "refs": [],
+      "target": "writeTarget"
+    },
+    {
+      "id": "useCase:UC022:createJsonlTarget",
+      "kind": "useCase",
+      "annotationId": "UC022",
+      "categories": [],
+      "name": "createJsonlTarget",
+      "description": null,
+      "refs": [],
+      "target": "createJsonlTarget"
+    },
+    {
+      "id": "useCase:UC023:createHttpSource",
+      "kind": "useCase",
+      "annotationId": "UC023",
+      "categories": [],
+      "name": "createHttpSource",
+      "description": null,
+      "refs": [],
+      "target": "createHttpSource"
+    },
+    {
+      "id": "useCase:UC024:createGitSource",
+      "kind": "useCase",
+      "annotationId": "UC024",
+      "categories": [],
+      "name": "createGitSource",
+      "description": null,
+      "refs": [],
+      "target": "createGitSource"
+    },
+    {
+      "id": "useCase:UC024:createGitWorktreeSource",
+      "kind": "useCase",
+      "annotationId": "UC024",
+      "categories": [],
+      "name": "createGitWorktreeSource",
+      "description": null,
+      "refs": [],
+      "target": "createGitWorktreeSource"
+    },
+    {
+      "id": "useCase:UC025:createGitTarget",
+      "kind": "useCase",
+      "annotationId": "UC025",
+      "categories": [],
+      "name": "createGitTarget",
+      "description": null,
+      "refs": [],
+      "target": "createGitTarget"
+    },
+    {
+      "id": "useCase:UC025:createGitWorktreeTarget",
+      "kind": "useCase",
+      "annotationId": "UC025",
+      "categories": [],
+      "name": "createGitWorktreeTarget",
+      "description": null,
+      "refs": [],
+      "target": "createGitWorktreeTarget"
+    },
+    {
+      "id": "useCase:UC026:serveCommand",
+      "kind": "useCase",
+      "annotationId": "UC026",
+      "categories": [],
+      "name": "Start backend in-process",
+      "description": "Run the CLI with the backend bundled for the live UI.",
+      "refs": [],
+      "target": "serveCommand"
+    },
+    {
+      "id": "useCase:UC027:detachServe",
+      "kind": "useCase",
+      "annotationId": "UC027",
+      "categories": [],
+      "name": "Start backend detached",
+      "description": "Run the backend as a background process with logs under .mt.",
+      "refs": [],
+      "target": "detachServe"
+    },
+    {
+      "id": "useCase:UC031:unpause",
+      "kind": "useCase",
+      "annotationId": "UC031",
+      "categories": [],
+      "name": "Pause/resume a run from the UI",
+      "description": "Expose in-memory pause and unpause transitions for the admin UI/backend.",
+      "refs": [],
+      "target": "unpause"
+    },
+    {
+      "id": "useCase:UC032:workerCommand",
+      "kind": "useCase",
+      "annotationId": "UC032",
+      "categories": [],
+      "name": "Run a pull worker",
+      "description": "Register with a main mt serve, mirror its project, run routed signals.",
+      "refs": [],
+      "target": "workerCommand"
+    },
+    {
+      "id": "useCase:UC033:llm-gate",
+      "kind": "useCase",
+      "annotationId": "UC033",
+      "categories": [],
+      "name": "llm-gate",
+      "description": null,
+      "refs": [],
+      "target": "llm-gate"
+    },
+    {
+      "id": "useCase:UC033:chat-completion",
+      "kind": "useCase",
+      "annotationId": "UC033",
+      "categories": [],
+      "name": "chat-completion",
+      "description": null,
+      "refs": [],
+      "target": "chat-completion"
+    },
+    {
+      "id": "useCase:UC033:run-prompt",
+      "kind": "useCase",
+      "annotationId": "UC033",
+      "categories": [],
+      "name": "run-prompt",
+      "description": null,
+      "refs": [],
+      "target": "run-prompt"
+    },
+    {
+      "id": "useCase:UC033:routerCommand",
+      "kind": "useCase",
+      "annotationId": "UC033",
+      "categories": [],
+      "name": "Proxy LLM call via Router",
+      "description": "Send LLM requests through the OpenRouter proxy.",
+      "refs": [],
+      "target": "routerCommand"
+    },
+    {
+      "id": "useCase:UC055:markdown-strip-frontmatter",
+      "kind": "useCase",
+      "annotationId": "UC055",
+      "categories": [],
+      "name": "markdown-strip-frontmatter",
+      "description": null,
+      "refs": [],
+      "target": "markdown-strip-frontmatter"
+    },
+    {
+      "id": "useCase:UC055:chapter-validator",
+      "kind": "useCase",
+      "annotationId": "UC055",
+      "categories": [],
+      "name": "chapter-validator",
+      "description": null,
+      "refs": [],
+      "target": "chapter-validator"
+    },
+    {
+      "id": "useCase:UC056:chunk-split",
+      "kind": "useCase",
+      "annotationId": "UC056",
+      "categories": [],
+      "name": "chunk-split",
+      "description": null,
+      "refs": [],
+      "target": "chunk-split"
+    },
+    {
+      "id": "useCase:UC056:token-splitter",
+      "kind": "useCase",
+      "annotationId": "UC056",
+      "categories": [],
+      "name": "token-splitter",
+      "description": null,
+      "refs": [],
+      "target": "token-splitter"
+    },
+    {
+      "id": "useCase:UC056:series-split",
+      "kind": "useCase",
+      "annotationId": "UC056",
+      "categories": [],
+      "name": "series-split",
+      "description": null,
+      "refs": [],
+      "target": "series-split"
+    },
+    {
+      "id": "useCase:UC057:languagetool-install",
+      "kind": "useCase",
+      "annotationId": "UC057",
+      "categories": [],
+      "name": "languagetool-install",
+      "description": null,
+      "refs": [],
+      "target": "languagetool-install"
+    },
+    {
+      "id": "useCase:UC057:line-parity-linter",
+      "kind": "useCase",
+      "annotationId": "UC057",
+      "categories": [],
+      "name": "line-parity-linter",
+      "description": null,
+      "refs": [],
+      "target": "line-parity-linter"
+    },
+    {
+      "id": "useCase:UC057:ru-grammar",
+      "kind": "useCase",
+      "annotationId": "UC057",
+      "categories": [],
+      "name": "ru-grammar",
+      "description": null,
+      "refs": [],
+      "target": "ru-grammar"
+    },
+    {
+      "id": "useCase:UC057:forbidden-char-detector",
+      "kind": "useCase",
+      "annotationId": "UC057",
+      "categories": [],
+      "name": "forbidden-char-detector",
+      "description": null,
+      "refs": [],
+      "target": "forbidden-char-detector"
+    },
+    {
+      "id": "useCase:UC057:typo-finder",
+      "kind": "useCase",
+      "annotationId": "UC057",
+      "categories": [],
+      "name": "typo-finder",
+      "description": null,
+      "refs": [],
+      "target": "typo-finder"
+    },
+    {
+      "id": "useCase:UC057:chapter-doc-linter",
+      "kind": "useCase",
+      "annotationId": "UC057",
+      "categories": [],
+      "name": "chapter-doc-linter",
+      "description": null,
+      "refs": [],
+      "target": "chapter-doc-linter"
+    },
+    {
+      "id": "useCase:UC057:stat-proofread",
+      "kind": "useCase",
+      "annotationId": "UC057",
+      "categories": [],
+      "name": "stat-proofread",
+      "description": null,
+      "refs": [],
+      "target": "stat-proofread"
+    },
+    {
+      "id": "useCase:UC057:languagetool-check",
+      "kind": "useCase",
+      "annotationId": "UC057",
+      "categories": [],
+      "name": "languagetool-check",
+      "description": null,
+      "refs": [],
+      "target": "languagetool-check"
+    },
+    {
+      "id": "useCase:UC057:chapter-pairs-linter",
+      "kind": "useCase",
+      "annotationId": "UC057",
+      "categories": [],
+      "name": "chapter-pairs-linter",
+      "description": null,
+      "refs": [],
+      "target": "chapter-pairs-linter"
+    },
+    {
+      "id": "useCase:UC058:text-normalizer",
+      "kind": "useCase",
+      "annotationId": "UC058",
+      "categories": [],
+      "name": "text-normalizer",
+      "description": null,
+      "refs": [],
+      "target": "text-normalizer"
+    },
+    {
+      "id": "useCase:UC058:chunk-clean",
+      "kind": "useCase",
+      "annotationId": "UC058",
+      "categories": [],
+      "name": "chunk-clean",
+      "description": null,
+      "refs": [],
+      "target": "chunk-clean"
+    },
+    {
+      "id": "useCase:UC058:md-formatter",
+      "kind": "useCase",
+      "annotationId": "UC058",
+      "categories": [],
+      "name": "md-formatter",
+      "description": null,
+      "refs": [],
+      "target": "md-formatter"
+    },
+    {
+      "id": "useCase:UC058:to-markdown",
+      "kind": "useCase",
+      "annotationId": "UC058",
+      "categories": [],
+      "name": "to-markdown",
+      "description": null,
+      "refs": [],
+      "target": "to-markdown"
+    },
+    {
+      "id": "useCase:UC058:proofread",
+      "kind": "useCase",
+      "annotationId": "UC058",
+      "categories": [],
+      "name": "proofread",
+      "description": null,
+      "refs": [],
+      "target": "proofread"
+    },
+    {
+      "id": "useCase:UC058:proofread-xml",
+      "kind": "useCase",
+      "annotationId": "UC058",
+      "categories": [],
+      "name": "proofread-xml",
+      "description": null,
+      "refs": [],
+      "target": "proofread-xml"
+    },
+    {
+      "id": "useCase:UC058:proofread-properties",
+      "kind": "useCase",
+      "annotationId": "UC058",
+      "categories": [],
+      "name": "proofread-properties",
+      "description": null,
+      "refs": [],
+      "target": "proofread-properties"
+    },
+    {
+      "id": "useCase:UC058:markdown-formatter",
+      "kind": "useCase",
+      "annotationId": "UC058",
+      "categories": [],
+      "name": "markdown-formatter",
+      "description": null,
+      "refs": [],
+      "target": "markdown-formatter"
+    },
+    {
+      "id": "useCase:UC059:createChapterOutputTarget",
+      "kind": "useCase",
+      "annotationId": "UC059",
+      "categories": [],
+      "name": "createChapterOutputTarget",
+      "description": null,
+      "refs": [],
+      "target": "createChapterOutputTarget"
+    },
+    {
+      "id": "useCase:UC059:chapters-to-title-inputs",
+      "kind": "useCase",
+      "annotationId": "UC059",
+      "categories": [],
+      "name": "chapters-to-title-inputs",
+      "description": null,
+      "refs": [],
+      "target": "chapters-to-title-inputs"
+    },
+    {
+      "id": "useCase:UC059:title-translator",
+      "kind": "useCase",
+      "annotationId": "UC059",
+      "categories": [],
+      "name": "title-translator",
+      "description": null,
+      "refs": [],
+      "target": "title-translator"
+    },
+    {
+      "id": "useCase:UC060:translate-text",
+      "kind": "useCase",
+      "annotationId": "UC060",
+      "categories": [],
+      "name": "translate-text",
+      "description": null,
+      "refs": [],
+      "target": "translate-text"
+    },
+    {
+      "id": "useCase:UC060:llm-translate",
+      "kind": "useCase",
+      "annotationId": "UC060",
+      "categories": [],
+      "name": "llm-translate",
+      "description": null,
+      "refs": [],
+      "target": "llm-translate"
+    },
+    {
+      "id": "useCase:UC060:paragraph-translator",
+      "kind": "useCase",
+      "annotationId": "UC060",
+      "categories": [],
+      "name": "paragraph-translator",
+      "description": null,
+      "refs": [],
+      "target": "paragraph-translator"
+    },
+    {
+      "id": "useCase:UC061:openrouter-free",
+      "kind": "useCase",
+      "annotationId": "UC061",
+      "categories": [],
+      "name": "openrouter-free",
+      "description": null,
+      "refs": [],
+      "target": "openrouter-free"
+    },
+    {
+      "id": "useCase:UC061:openrouter-pool",
+      "kind": "useCase",
+      "annotationId": "UC061",
+      "categories": [],
+      "name": "openrouter-pool",
+      "description": null,
+      "refs": [],
+      "target": "openrouter-pool"
+    },
+    {
+      "id": "useCase:UC063:ollama",
+      "kind": "useCase",
+      "annotationId": "UC063",
+      "categories": [],
+      "name": "ollama",
+      "description": null,
+      "refs": [],
+      "target": "ollama"
+    },
+    {
+      "id": "useCase:UC066:keepassEnv",
+      "kind": "useCase",
+      "annotationId": "UC066",
+      "categories": [],
+      "name": "keepassEnv",
+      "description": null,
+      "refs": [],
+      "target": "keepassEnv"
+    },
+    {
+      "id": "useCase:UC066:keepassInitCommand",
+      "kind": "useCase",
+      "annotationId": "UC066",
+      "categories": [],
+      "name": "keepassInitCommand",
+      "description": null,
+      "refs": [],
+      "target": "keepassInitCommand"
+    },
+    {
+      "id": "useCase:UC066:keepassAddCommand",
+      "kind": "useCase",
+      "annotationId": "UC066",
+      "categories": [],
+      "name": "keepassAddCommand",
+      "description": null,
+      "refs": [],
+      "target": "keepassAddCommand"
+    },
+    {
+      "id": "useCase:UC066:keepassListCommand",
+      "kind": "useCase",
+      "annotationId": "UC066",
+      "categories": [],
+      "name": "keepassListCommand",
+      "description": null,
+      "refs": [],
+      "target": "keepassListCommand"
+    },
+    {
+      "id": "useCase:UC066:keepassStatusCommand",
+      "kind": "useCase",
+      "annotationId": "UC066",
+      "categories": [],
+      "name": "keepassStatusCommand",
+      "description": null,
+      "refs": [],
+      "target": "keepassStatusCommand"
+    },
+    {
+      "id": "useCase:UC067:secretsInitCommand",
+      "kind": "useCase",
+      "annotationId": "UC067",
+      "categories": [],
+      "name": "secretsInitCommand",
+      "description": null,
+      "refs": [],
+      "target": "secretsInitCommand"
+    },
+    {
+      "id": "useCase:UC067:secretsAddCommand",
+      "kind": "useCase",
+      "annotationId": "UC067",
+      "categories": [],
+      "name": "secretsAddCommand",
+      "description": null,
+      "refs": [],
+      "target": "secretsAddCommand"
+    },
+    {
+      "id": "useCase:UC067:secretsListCommand",
+      "kind": "useCase",
+      "annotationId": "UC067",
+      "categories": [],
+      "name": "secretsListCommand",
+      "description": null,
+      "refs": [],
+      "target": "secretsListCommand"
+    },
+    {
+      "id": "useCase:UC067:secretsStatusCommand",
+      "kind": "useCase",
+      "annotationId": "UC067",
+      "categories": [],
+      "name": "secretsStatusCommand",
+      "description": null,
+      "refs": [],
+      "target": "secretsStatusCommand"
+    },
+    {
+      "id": "useCase:UC068:addCommand",
+      "kind": "useCase",
+      "annotationId": "UC068",
+      "categories": [],
+      "name": "addCommand",
+      "description": null,
+      "refs": [],
+      "target": "addCommand"
+    },
+    {
+      "id": "useCase:UC069:moveKeysToSecretStore",
+      "kind": "useCase",
+      "annotationId": "UC069",
+      "categories": [],
+      "name": "moveKeysToSecretStore",
+      "description": null,
+      "refs": [],
+      "target": "moveKeysToSecretStore"
+    },
+    {
+      "id": "useCase:UC070:secretsKeyringCommand",
+      "kind": "useCase",
+      "annotationId": "UC070",
+      "categories": [],
+      "name": "secretsKeyringCommand",
+      "description": null,
+      "refs": [],
+      "target": "secretsKeyringCommand"
+    },
+    {
+      "id": "useCase:UC072:secretsRekeyCommand",
+      "kind": "useCase",
+      "annotationId": "UC072",
+      "categories": [],
+      "name": "secretsRekeyCommand",
+      "description": null,
+      "refs": [],
+      "target": "secretsRekeyCommand"
+    },
+    {
+      "id": "useCase:UC073:listCommand",
+      "kind": "useCase",
+      "annotationId": "UC073",
+      "categories": [],
+      "name": "listCommand",
+      "description": null,
+      "refs": [],
+      "target": "listCommand"
+    },
+    {
+      "id": "useCase:UC073:showCommand",
+      "kind": "useCase",
+      "annotationId": "UC073",
+      "categories": [],
+      "name": "showCommand",
+      "description": null,
+      "refs": [],
+      "target": "showCommand"
+    },
+    {
+      "id": "useCase:UC073:rmCommand",
+      "kind": "useCase",
+      "annotationId": "UC073",
+      "categories": [],
+      "name": "rmCommand",
+      "description": null,
+      "refs": [],
+      "target": "rmCommand"
+    },
+    {
+      "id": "useCase:UC073:pathCommand",
+      "kind": "useCase",
+      "annotationId": "UC073",
+      "categories": [],
+      "name": "pathCommand",
+      "description": null,
+      "refs": [],
+      "target": "pathCommand"
+    },
+    {
+      "id": "useCase:UC073:initCommand",
+      "kind": "useCase",
+      "annotationId": "UC073",
+      "categories": [],
+      "name": "initCommand",
+      "description": null,
+      "refs": [],
+      "target": "initCommand"
+    },
+    {
+      "id": "useCase:UC073:vltVersion",
+      "kind": "useCase",
+      "annotationId": "UC073",
+      "categories": [],
+      "name": "vltVersion",
+      "description": null,
+      "refs": [],
+      "target": "vltVersion"
+    },
+    {
+      "id": "useCase:UC073:vltInstallCommand",
+      "kind": "useCase",
+      "annotationId": "UC073",
+      "categories": [],
+      "name": "vltInstallCommand",
+      "description": null,
+      "refs": [],
+      "target": "vltInstallCommand"
+    },
+    {
+      "id": "useCase:UC073:vltStatusCommand",
+      "kind": "useCase",
+      "annotationId": "UC073",
+      "categories": [],
+      "name": "vltStatusCommand",
+      "description": null,
+      "refs": [],
+      "target": "vltStatusCommand"
+    },
+    {
+      "id": "useCase:UC073:vaultCommand",
+      "kind": "useCase",
+      "annotationId": "UC073",
+      "categories": [],
+      "name": "vaultCommand",
+      "description": null,
+      "refs": [],
+      "target": "vaultCommand"
+    },
+    {
+      "id": "useCase:UC074:secretsRotateCommand",
+      "kind": "useCase",
+      "annotationId": "UC074",
+      "categories": [],
+      "name": "secretsRotateCommand",
+      "description": null,
+      "refs": [],
+      "target": "secretsRotateCommand"
+    },
+    {
+      "id": "useCase:UC075:masterKeyTarget",
+      "kind": "useCase",
+      "annotationId": "UC075",
+      "categories": [],
+      "name": "masterKeyTarget",
+      "description": null,
+      "refs": [],
+      "target": "masterKeyTarget"
+    },
+    {
+      "id": "useCase:UC075:masterKeyStatusCommand",
+      "kind": "useCase",
+      "annotationId": "UC075",
+      "categories": [],
+      "name": "masterKeyStatusCommand",
+      "description": null,
+      "refs": [],
+      "target": "masterKeyStatusCommand"
+    },
+    {
+      "id": "useCase:UC075:masterKeyShowPathCommand",
+      "kind": "useCase",
+      "annotationId": "UC075",
+      "categories": [],
+      "name": "masterKeyShowPathCommand",
+      "description": null,
+      "refs": [],
+      "target": "masterKeyShowPathCommand"
+    },
+    {
+      "id": "useCase:UC075:masterKeyGenerateCommand",
+      "kind": "useCase",
+      "annotationId": "UC075",
+      "categories": [],
+      "name": "masterKeyGenerateCommand",
+      "description": null,
+      "refs": [],
+      "target": "masterKeyGenerateCommand"
+    },
+    {
+      "id": "useCase:UC076:skillCommand",
+      "kind": "useCase",
+      "annotationId": "UC076",
+      "categories": [],
+      "name": "Install the project skill into an agent folder",
+      "description": "Teach a coding agent how to use mt in a project.",
+      "refs": [],
+      "target": "skillCommand"
+    },
+    {
+      "id": "useCase:UC077:installCommand",
+      "kind": "useCase",
+      "annotationId": "UC077",
+      "categories": [],
+      "name": "Install mt without Docker",
+      "description": "Put the single-file mt binary on a machine with a verified download or build it from source.",
+      "refs": [],
+      "target": "installCommand"
+    },
+    {
+      "id": "useCase:UC081:infoCommand",
+      "kind": "useCase",
+      "annotationId": "UC081",
+      "categories": [],
+      "name": "Show project info",
+      "description": "Show effective mt.json (secrets masked) and .mt state/runs.",
+      "refs": [],
+      "target": "infoCommand"
+    },
+    {
+      "id": "useCase:UC082:createMdSource",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createMdSource",
+      "description": null,
+      "refs": [],
+      "target": "createMdSource"
+    },
+    {
+      "id": "useCase:UC082:createMdTarget",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createMdTarget",
+      "description": null,
+      "refs": [],
+      "target": "createMdTarget"
+    },
+    {
+      "id": "useCase:UC082:createHttpTarget",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createHttpTarget",
+      "description": null,
+      "refs": [],
+      "target": "createHttpTarget"
+    },
+    {
+      "id": "useCase:UC082:createSchemaDocSource",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createSchemaDocSource",
+      "description": null,
+      "refs": [],
+      "target": "createSchemaDocSource"
+    },
+    {
+      "id": "useCase:UC082:createSchemaDocTarget",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createSchemaDocTarget",
+      "description": null,
+      "refs": [],
+      "target": "createSchemaDocTarget"
+    },
+    {
+      "id": "useCase:UC082:createChapterInputSource",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createChapterInputSource",
+      "description": null,
+      "refs": [],
+      "target": "createChapterInputSource"
+    },
+    {
+      "id": "useCase:UC082:createEphemeralSource",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createEphemeralSource",
+      "description": null,
+      "refs": [],
+      "target": "createEphemeralSource"
+    },
+    {
+      "id": "useCase:UC082:createEphemeralTarget",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createEphemeralTarget",
+      "description": null,
+      "refs": [],
+      "target": "createEphemeralTarget"
+    },
+    {
+      "id": "useCase:UC082:createNamedEphemeralSource",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createNamedEphemeralSource",
+      "description": null,
+      "refs": [],
+      "target": "createNamedEphemeralSource"
+    },
+    {
+      "id": "useCase:UC082:createNamedEphemeralTarget",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createNamedEphemeralTarget",
+      "description": null,
+      "refs": [],
+      "target": "createNamedEphemeralTarget"
+    },
+    {
+      "id": "useCase:UC082:createEntityBufferSource",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createEntityBufferSource",
+      "description": null,
+      "refs": [],
+      "target": "createEntityBufferSource"
+    },
+    {
+      "id": "useCase:UC082:createEntityBufferTarget",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createEntityBufferTarget",
+      "description": null,
+      "refs": [],
+      "target": "createEntityBufferTarget"
+    },
+    {
+      "id": "useCase:UC082:createEventsSource",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createEventsSource",
+      "description": null,
+      "refs": [],
+      "target": "createEventsSource"
+    },
+    {
+      "id": "useCase:UC082:createEventsTarget",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createEventsTarget",
+      "description": null,
+      "refs": [],
+      "target": "createEventsTarget"
+    },
+    {
+      "id": "useCase:UC082:createEmitTarget",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createEmitTarget",
+      "description": null,
+      "refs": [],
+      "target": "createEmitTarget"
+    },
+    {
+      "id": "useCase:UC082:createRangeSource",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createRangeSource",
+      "description": null,
+      "refs": [],
+      "target": "createRangeSource"
+    },
+    {
+      "id": "useCase:UC082:createVoidTarget",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createVoidTarget",
+      "description": null,
+      "refs": [],
+      "target": "createVoidTarget"
+    },
+    {
+      "id": "useCase:UC082:createReviewTarget",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createReviewTarget",
+      "description": null,
+      "refs": [],
+      "target": "createReviewTarget"
+    },
+    {
+      "id": "useCase:UC082:createConsoleTarget",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createConsoleTarget",
+      "description": null,
+      "refs": [],
+      "target": "createConsoleTarget"
+    },
+    {
+      "id": "useCase:UC082:createBookTarget",
+      "kind": "useCase",
+      "annotationId": "UC082",
+      "categories": [],
+      "name": "createBookTarget",
+      "description": null,
+      "refs": [],
+      "target": "createBookTarget"
+    },
+    {
+      "id": "useCase:UC083:toolsCommand",
+      "kind": "useCase",
+      "annotationId": "UC083",
+      "categories": [],
+      "name": "Browse the tool catalogue and invoke one tool",
+      "description": "List the callable tools (built-ins of @mt/tools plus the tools of the declared pipelines) and invoke one of them standalone.",
+      "refs": [],
+      "target": "toolsCommand"
+    },
+    {
+      "id": "useCase:UC085:defineToolAlias",
+      "kind": "useCase",
+      "annotationId": "UC085",
+      "categories": [],
+      "name": "Define and use programmatic aliases",
+      "description": "Register transparent tool, waypoint and scheme aliases through builder APIs.",
+      "refs": [],
+      "target": "defineToolAlias"
+    },
+    {
+      "id": "useCase:UC085:defineWaypointAlias",
+      "kind": "useCase",
+      "annotationId": "UC085",
+      "categories": [],
+      "name": "Define and use programmatic aliases",
+      "description": "Register transparent tool, waypoint and scheme aliases through builder APIs.",
+      "refs": [],
+      "target": "defineWaypointAlias"
+    },
+    {
+      "id": "useCase:UC085:defineSchemeAlias",
+      "kind": "useCase",
+      "annotationId": "UC085",
+      "categories": [],
+      "name": "Define and use programmatic aliases",
+      "description": "Register transparent tool, waypoint and scheme aliases through builder APIs.",
+      "refs": [],
+      "target": "defineSchemeAlias"
+    },
+    {
+      "id": "useCase:UC086:agentCommand",
+      "kind": "useCase",
+      "annotationId": "UC086",
+      "categories": [],
+      "name": "Chat with the mt agent from the CLI",
+      "description": "Run one-shot or interactive agent turns over a project.",
+      "refs": [],
+      "target": "agentCommand"
+    },
+    {
+      "id": "useCase:UC087:filterStream",
+      "kind": "useCase",
+      "annotationId": "UC087",
+      "categories": [],
+      "name": "Drop items with filters",
+      "description": "Keep or drop envelopes in one order-preserving pass: named filter:// steps and inline predicates.",
+      "refs": [],
+      "target": "filterStream"
+    },
+    {
+      "id": "waypoint:WT001:createJsonlSource",
+      "kind": "waypoint",
+      "annotationId": "WT001",
+      "categories": [],
+      "name": "jsonl source",
+      "description": "Reads envelopes from a JSONL file or glob pattern, one envelope per line.",
+      "refs": [
+        "UC021"
+      ],
+      "target": "createJsonlSource"
+    },
+    {
+      "id": "waypoint:WT001:createJsonlTarget",
+      "kind": "waypoint",
+      "annotationId": "WT001",
+      "categories": [],
+      "name": "jsonl target",
+      "description": "Writes envelopes to a JSONL file, one JSON line per envelope.",
+      "refs": [
+        "UC022"
+      ],
+      "target": "createJsonlTarget"
+    },
+    {
+      "id": "waypoint:WT002:createMdSource",
+      "kind": "waypoint",
+      "annotationId": "WT002",
+      "categories": [],
+      "name": "md source",
+      "description": "Reads a markdown file or directory of markdown files as envelopes.",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createMdSource"
+    },
+    {
+      "id": "waypoint:WT002:createMdTarget",
+      "kind": "waypoint",
+      "annotationId": "WT002",
+      "categories": [],
+      "name": "md target",
+      "description": "Writes markdown to a single file or one atomic chapter file per envelope.",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createMdTarget"
+    },
+    {
+      "id": "waypoint:WT003:createHttpSource",
+      "kind": "waypoint",
+      "annotationId": "WT003",
+      "categories": [],
+      "name": "http source",
+      "description": "Reads envelopes via HTTP POST on a long-lived local server.",
+      "refs": [
+        "UC023"
+      ],
+      "target": "createHttpSource"
+    },
+    {
+      "id": "waypoint:WT003:createHttpTarget",
+      "kind": "waypoint",
+      "annotationId": "WT003",
+      "categories": [],
+      "name": "http target",
+      "description": "Sends envelopes to an HTTP endpoint, one request per exchange.",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createHttpTarget"
+    },
+    {
+      "id": "waypoint:WT004:createChapterOutputTarget",
+      "kind": "waypoint",
+      "annotationId": "WT004",
+      "categories": [],
+      "name": "chapter-output target",
+      "description": "Writes chapters to <base-dir>/<lang>/chapter<N>.md files atomically; `?prune=true` removes stale chapter files on a fresh run (never on resume).",
+      "refs": [
+        "UC059"
+      ],
+      "target": "createChapterOutputTarget"
+    },
+    {
+      "id": "waypoint:WT005:createSchemaDocSource",
+      "kind": "waypoint",
+      "annotationId": "WT005",
+      "categories": [],
+      "name": "schema-doc source",
+      "description": "Reads a schema document and parses its metadata, summary, entities and schema.",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createSchemaDocSource"
+    },
+    {
+      "id": "waypoint:WT005:createSchemaDocTarget",
+      "kind": "waypoint",
+      "annotationId": "WT005",
+      "categories": [],
+      "name": "schema-doc target",
+      "description": "Writes per-chapter schema documents to <dir>/chapter<N>.schema.md.",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createSchemaDocTarget"
+    },
+    {
+      "id": "waypoint:WT006:createGitSource",
+      "kind": "waypoint",
+      "annotationId": "WT006",
+      "categories": [],
+      "name": "git source",
+      "description": "Reads the inner source inside a git worktree (git://…?via=<scheme>) or in place (git://?inner=<endpoint>).",
+      "refs": [
+        "UC024"
+      ],
+      "target": "createGitSource"
+    },
+    {
+      "id": "waypoint:WT006:createGitTarget",
+      "kind": "waypoint",
+      "annotationId": "WT006",
+      "categories": [],
+      "name": "git target",
+      "description": "Writes through the inner target inside a git worktree (git://…?via=<scheme>) or in the working tree with a scoped commit (git://?inner=<endpoint>&commit=on-close).",
+      "refs": [
+        "UC025"
+      ],
+      "target": "createGitTarget"
+    },
+    {
+      "id": "waypoint:WT006:createGitWorktreeSource",
+      "kind": "waypoint",
+      "annotationId": "WT006",
+      "categories": [],
+      "name": "git worktree source",
+      "description": "Worktree-mode git source (git://<path>?via=<scheme>); the git scheme dispatches here.",
+      "refs": [
+        "UC024"
+      ],
+      "target": "createGitWorktreeSource"
+    },
+    {
+      "id": "waypoint:WT006:createGitWorktreeTarget",
+      "kind": "waypoint",
+      "annotationId": "WT006",
+      "categories": [],
+      "name": "git worktree target",
+      "description": "Worktree-mode git target (git://<path>?via=<scheme>&commit=on-close).",
+      "refs": [
+        "UC025"
+      ],
+      "target": "createGitWorktreeTarget"
+    },
+    {
+      "id": "waypoint:WT007:createRangeSource",
+      "kind": "waypoint",
+      "annotationId": "WT007",
+      "categories": [],
+      "name": "range source",
+      "description": "Generates an inclusive integer range from a range://start..end URI.",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createRangeSource"
+    },
+    {
+      "id": "waypoint:WT008:createVoidTarget",
+      "kind": "waypoint",
+      "annotationId": "WT008",
+      "categories": [],
+      "name": "void target",
+      "description": "Discards every envelope written to it, like /dev/null.",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createVoidTarget"
+    },
+    {
+      "id": "waypoint:WT009:createConsoleTarget",
+      "kind": "waypoint",
+      "annotationId": "WT009",
+      "categories": [],
+      "name": "console target",
+      "description": "Renders each envelope to stdout or stderr as it arrives.",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createConsoleTarget"
+    },
+    {
+      "id": "waypoint:WT010:createEventsSource",
+      "kind": "waypoint",
+      "annotationId": "WT010",
+      "categories": [],
+      "name": "events source",
+      "description": "Subscribes to a bus channel: run lifecycle events or custom events published with emitEvent().",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createEventsSource"
+    },
+    {
+      "id": "waypoint:WT010:createEventsTarget",
+      "kind": "waypoint",
+      "annotationId": "WT010",
+      "categories": [],
+      "name": "events target",
+      "description": "Logs run lifecycle events through the run logger via a subscription.",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createEventsTarget"
+    },
+    {
+      "id": "waypoint:WT011:createReviewTarget",
+      "kind": "waypoint",
+      "annotationId": "WT011",
+      "categories": [],
+      "name": "review target",
+      "description": "Renders the glossary pending-change review queue as a markdown worksheet.",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createReviewTarget"
+    },
+    {
+      "id": "waypoint:WT013:createEphemeralSource",
+      "kind": "waypoint",
+      "annotationId": "WT013",
+      "categories": [],
+      "name": "ephemeral source",
+      "description": "Reads envelopes from a process-local in-memory buffer.",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createEphemeralSource"
+    },
+    {
+      "id": "waypoint:WT013:createEphemeralTarget",
+      "kind": "waypoint",
+      "annotationId": "WT013",
+      "categories": [],
+      "name": "ephemeral target",
+      "description": "Writes envelopes to a process-local in-memory buffer.",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createEphemeralTarget"
+    },
+    {
+      "id": "waypoint:WT013:createNamedEphemeralSource",
+      "kind": "waypoint",
+      "annotationId": "WT013",
+      "categories": [],
+      "name": "named ephemeral source",
+      "description": "Reads envelopes from a process-local in-memory buffer.",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createNamedEphemeralSource"
+    },
+    {
+      "id": "waypoint:WT013:createNamedEphemeralTarget",
+      "kind": "waypoint",
+      "annotationId": "WT013",
+      "categories": [],
+      "name": "named ephemeral target",
+      "description": "Writes envelopes to a process-local in-memory buffer.",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createNamedEphemeralTarget"
+    },
+    {
+      "id": "waypoint:WT014:createBatchScopeSource",
+      "kind": "waypoint",
+      "annotationId": "WT014",
+      "categories": [],
+      "name": "batch scope source",
+      "description": "Reads the enclosing batch scope as one group exchange or as individual members.",
+      "refs": [
+        "UC013"
+      ],
+      "target": "createBatchScopeSource"
+    },
+    {
+      "id": "waypoint:WT014:createBatchReturnTarget",
+      "kind": "waypoint",
+      "annotationId": "WT014",
+      "categories": [],
+      "name": "batch return target",
+      "description": "Commits written envelopes back to the enclosing batch scope.",
+      "refs": [
+        "UC013"
+      ],
+      "target": "createBatchReturnTarget"
+    },
+    {
+      "id": "waypoint:WT015:createEntityBufferSource",
+      "kind": "waypoint",
+      "annotationId": "WT015",
+      "categories": [],
+      "name": "entity buffer source",
+      "description": "Reads/writes typed in-memory entity buffers (batches and Structure Ladder rungs).",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createEntityBufferSource"
+    },
+    {
+      "id": "waypoint:WT015:createEntityBufferTarget",
+      "kind": "waypoint",
+      "annotationId": "WT015",
+      "categories": [],
+      "name": "entity buffer target",
+      "description": "Reads/writes typed in-memory entity buffers (batches and Structure Ladder rungs).",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createEntityBufferTarget"
+    },
+    {
+      "id": "waypoint:WT016:createBookTarget",
+      "kind": "waypoint",
+      "annotationId": "WT016",
+      "categories": [],
+      "name": "book target",
+      "description": "Writes book.md + book.json (TOC, warnings) atomically under a directory.",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createBookTarget"
+    },
+    {
+      "id": "waypoint:WT017:createEmitTarget",
+      "kind": "waypoint",
+      "annotationId": "WT017",
+      "categories": [],
+      "name": "emit target",
+      "description": "Publishes every envelope as a custom event on the process-wide bus so an events:// source can subscribe.",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createEmitTarget"
+    },
+    {
+      "id": "waypoint:WT018:createChapterInputSource",
+      "kind": "waypoint",
+      "annotationId": "WT018",
+      "categories": [],
+      "name": "chapter-input source",
+      "description": "Reads a chapter corpus (directory or single `.md` file): numbered chapter files (normalized or authored naming) decide the corpus, with a heading fallback only when no name carries a number; non-chapter documents are skipped; `?split=chunks` fans each chapter out into its fixated `---` parts.",
+      "refs": [
+        "UC082"
+      ],
+      "target": "createChapterInputSource"
+    }
+  ]
+}

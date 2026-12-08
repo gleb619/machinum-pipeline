@@ -438,6 +438,42 @@ export async function listFilters(): Promise<FilterRegistry> {
   return (await res.json()) as FilterRegistry
 }
 
+/** Kinds carried by the annotation registry (`GET /api/annotations`, T404). */
+export const ANNOTATION_KINDS = ['tool', 'waypoint', 'useCase', 'category', 'filter'] as const
+
+export type AnnotationKind = (typeof ANNOTATION_KINDS)[number]
+
+/** One annotation registry row: a generated annotation plus its target. */
+export interface AnnotationRegistryRow {
+  /** Stable row key: `<kind>:<annotationId|categories>:<target>`. */
+  id: string
+  kind: AnnotationKind
+  /** `TL###` / `WT###` / `UC###` / `FT###`; empty for a category row. */
+  annotationId: string
+  categories: string[]
+  name: string
+  description: string | null
+  refs: string[]
+  /** Name of the annotated value. */
+  target: string
+}
+
+export interface AnnotationRegistry {
+  schemaVersion: number
+  /** False when the generated manifest is missing or malformed; `rows` is then empty. */
+  available: boolean
+  generatedAt: string | null
+  rows: AnnotationRegistryRow[]
+  warnings: string[]
+}
+
+/** Generated annotation manifest shared by the Annotations screen and sidebar panel. */
+export async function listAnnotations(): Promise<AnnotationRegistry> {
+  const res = await apiFetch('/api/annotations')
+  if (!res.ok) throw new Error(await httpError(res))
+  return (await res.json()) as AnnotationRegistry
+}
+
 async function runAction(runId: string, action: 'pause' | 'resume' | 'stop'): Promise<void> {
   const res = await apiFetch(`/api/runs/${runId}/${action}`, { method: 'POST' })
   if (!res.ok) throw new Error(await httpError(res))

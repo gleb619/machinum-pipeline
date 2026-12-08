@@ -1,7 +1,8 @@
 // Repo-dev-only annotation listing. Requires `pnpm build` first; never shipped in the mt binary.
 // Dynamic imports keep one @mt/core instance when tsx runs this file as CommonJS.
 import { readdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { AnnotationKind, AnnotationRecord } from '../packages/core/dist/index.js'
 
@@ -18,9 +19,10 @@ Lists annotations registered by built @mt/core, @mt/waypoint, @mt/tools, @mt/fil
 Print a Markdown table (default), or JSON with --json.
 
 Options:
-  --kind <kind>   Filter by kind: tool | waypoint | useCase | category | filter
-  --json          Print a JSON array instead of Markdown
-  -h, --help      Show this help
+  --kind <kind>       Filter by kind: tool | waypoint | useCase | category | filter
+  --json              Print a JSON array instead of Markdown
+  --manifest <path>   Write the webui annotation manifest to <path> (T404)
+  -h, --help          Show this help
 `
 
 const CLI_COMMANDS_DIST = join('packages', 'cli', 'dist', 'commands')
@@ -85,6 +87,51 @@ function escapeCell(value: string): string {
   return value.replaceAll('|', '\\|').replace(/\r\n?|\n/g, '<br>')
 }
 
+/** One `GET /api/annotations` row; the webui reads it from the checked-in manifest (T404). */
+interface ManifestRow {
+  id: string
+  kind: AnnotationKind
+  annotationId: string
+  categories: string[]
+  name: string
+  description: string | null
+  refs: string[]
+  target: string
+}
+
+/**
+ * Registry rows flattened for the webui. The key keeps the annotation label and target so two
+ * use cases that share a `UC###` (deliberate) stay distinct rows.
+ */
+function buildManifestRows(rows: readonly AnnotationRow[]): ManifestRow[] {
+  return rows.map((row) => ({
+    id: `${row.kind}:${row.id || row.categories.join('|')}:${row.targetName}`,
+    kind: row.kind,
+    annotationId: row.id,
+    categories: row.categories,
+    name: row.name,
+    description: row.description === '' ? null : row.description,
+    refs: row.refs,
+    target: row.targetName,
+  }))
+}
+
+async function writeManifest(
+  path: string,
+  records: readonly AnnotationRecord[],
+): Promise<void> {
+  const rows = buildManifestRows(buildRows(records))
+  const document = {
+    schemaVersion: 1,
+    generatedAt: new Date().toISOString(),
+    source: 'scripts/annotations.ts',
+    rows,
+  }
+  await mkdir(dirname(path), { recursive: true })
+  await writeFile(path, `${JSON.stringify(document, null, 2)}\n`, 'utf8')
+  console.error(`Wrote ${rows.length} annotation rows to ${path}`)
+}
+
 function renderMarkdown(rows: readonly AnnotationRow[]): string {
   const headers = ['KIND', 'ID', 'NAME', 'REFS', 'TARGET']
   const lines = [`| ${headers.join(' | ')} |`, `| ${headers.map(() => '---').join(' | ')} |`]
@@ -97,8 +144,11 @@ function renderMarkdown(rows: readonly AnnotationRow[]): string {
   return lines.join('\n')
 }
 
-async function main(): Promise<void> {
-  const { ANNOTATION_KINDS, listAnnotations } = await import('../packages/core/dist/index.js')
+type CoreAnnotations = typeof import('../packages/core/dist/index.js')
+
+/** Load core and every package that registers annotations at module scope. */
+async function loadCoreAnnotations(): Promise<CoreAnnotations> {
+  const core = await import('../packages/core/dist/index.js')
   // Import for side effects: register every tool, waypoint and builtin filter annotation.
   await import('../packages/waypoint/dist/index.js')
   await import('../packages/tools/dist/index.js')
@@ -108,6 +158,11 @@ async function main(): Promise<void> {
   for (const modulePath of cliCommandModules(process.cwd())) {
     await import(pathToFileURL(modulePath).href)
   }
+  return core
+}
+
+async function main(): Promise<void> {
+  const { ANNOTATION_KINDS, listAnnotations } = await loadCoreAnnotations()
 
   const parseKind = (value: string | undefined): AnnotationKind => {
     if (!value) {
@@ -126,6 +181,7 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2)
   let kind: AnnotationKind | undefined
   let json = false
+  let manifestPath: string | undefined
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] as string
@@ -145,8 +201,25 @@ async function main(): Promise<void> {
       kind = parseKind(arg.slice('--kind='.length))
       continue
     }
+    if (arg === '--manifest') {
+      manifestPath = args[++i]
+      if (!manifestPath) {
+        console.error('Error: --manifest requires a path')
+        process.exit(1)
+      }
+      continue
+    }
+    if (arg.startsWith('--manifest=')) {
+      manifestPath = arg.slice('--manifest='.length)
+      continue
+    }
     console.error(`Error: Unknown option for pnpm annotations: ${arg}`)
     process.exit(1)
+  }
+
+  if (manifestPath !== undefined) {
+    await writeManifest(manifestPath, listAnnotations(kind))
+    return
   }
 
   const rows = buildRows(listAnnotations(kind))

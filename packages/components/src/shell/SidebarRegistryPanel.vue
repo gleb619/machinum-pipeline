@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import {
+  ANNOTATION_KINDS,
+  type AnnotationKind,
+  type AnnotationRegistryRow,
   type FilterRegistryEntry,
   type ToolRegistryEntry,
   type WaypointInfo,
+  listAnnotations,
   listFilters,
   listTools,
   listWaypoints,

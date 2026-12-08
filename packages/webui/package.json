@@ -6,7 +6,7 @@
   "scripts": {
     "clean": "rm -rf dist .turbo *.tsbuildinfo",
     "dev": "nitro dev",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp server/utils/annotation-manifest.json dist/utils/annotation-manifest.json",
     "build:nitro": "nitro build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
