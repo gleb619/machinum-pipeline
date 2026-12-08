@@ -45,3 +45,11 @@ export const SECRET_CONTAINER_KEYS = new Set(['secrets'])
 export const PATH_VALUE_KEYS = new Set(['envfile'])
 
 export const MAX_BATCH_LINES = 500
+
+/** `mt serve --detach` waits at most this long for the child `/api/health` probe. */
+export const HEALTH_TIMEOUT_MS = 5_000
+
+export const HEALTH_POLL_INTERVAL_MS = 100
+
+/** On a failed detach start, print this many trailing `server.log` lines. */
+export const LOG_TAIL_LINES = 40

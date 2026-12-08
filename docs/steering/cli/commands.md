@@ -140,7 +140,8 @@ pipeline's `id` differs from the recorded run.
 - `serveCommand()` lazy-imports `@mt/webui/standalone` and calls `startBackend()` (plain h3 on `node:http`; no Nitro
   at runtime). SIGINT/SIGTERM close the server. UI dir: `$MT_UI_DIR` > `<pkg>/dist/ui` > `packages/components/dist`;
   in the Bun binary the UI is bundled (`globalThis.__MT_UI__`).
-- `detachServe()` re-spawns `process.execPath` (the binary itself when compiled) in the foreground mode, detached
+- `detachServe()` re-spawns `process.execPath` (the binary when compiled) detached, waits for `spawn` and a 5 s
+  loopback `GET /api/health`, writes the pid on success, and otherwise prints the last 40 `server.log` lines, exit 1.
 - `parseArgs()` handles `--port`, `--host`, `--token-ref`, `--no-router`, `--detach`
 - `--token-ref <ENV_OR_REF>` is the only token input (there is **no** plaintext `--token`): a bare value names an
   environment variable, `env:NAME` does the same explicitly, and `vlt:` / `keepass:` / `secrets:` refs resolve

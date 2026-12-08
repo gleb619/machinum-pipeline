@@ -1,9 +1,10 @@
-import { spawn } from 'node:child_process'
+import { type ChildProcess, spawn } from 'node:child_process'
 import { createWriteStream, existsSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { annotate, atomicWriteFile, useCase } from '@mt/core'
+import { HEALTH_POLL_INTERVAL_MS, HEALTH_TIMEOUT_MS, LOG_TAIL_LINES } from '../constants.js'
 
 interface ServeOptions {
   port: number
@@ -46,11 +47,67 @@ function findUiDir(): string | undefined {
   return candidates.find((c): c is string => !!c && existsSync(join(c, 'index.html')))
 }
 
+/** A wildcard bind has no dialable address of its own; loopback reaches the same listener. */
+function healthUrl(host: string, port: number): string {
+  const loopbackHost = host === 'localhost' || host === '0.0.0.0' ? '127.0.0.1' : host
+  const dialHost = loopbackHost === '::' ? '[::1]' : loopbackHost
+  return `http://${dialHost}:${port}/api/health`
+}
+
+function trackExit(child: ChildProcess): () => boolean {
+  let exited = false
+  child.once('exit', () => {
+    exited = true
+  })
+  return () => exited
+}
+
+/** `--port 0` picks a free port in the child; its "Backend listening on" line reveals it. */
+async function listeningPort(logPath: string, offset: number): Promise<number | undefined> {
+  try {
+    const text = (await readFile(logPath)).subarray(offset).toString('utf8')
+    const port = [...text.matchAll(/Backend listening on https?:\/\/\S+:(\d+)/g)].at(-1)?.[1]
+    return port === undefined ? undefined : Number.parseInt(port, 10)
+  } catch {
+    return undefined
+  }
+}
+
+async function waitForHealth(
+  resolveUrl: () => Promise<string | undefined>,
+  hasExited: () => boolean,
+): Promise<boolean> {
+  const deadline = Date.now() + HEALTH_TIMEOUT_MS
+  while (Date.now() < deadline) {
+    if (hasExited()) return false
+    const url = await resolveUrl()
+    if (url !== undefined) {
+      const response = await fetch(url, { signal: AbortSignal.timeout(1_000) }).catch(
+        () => undefined,
+      )
+      if (response?.ok) return true
+    }
+    await new Promise((resolve) => setTimeout(resolve, HEALTH_POLL_INTERVAL_MS))
+  }
+  return false
+}
+
+async function logTail(path: string): Promise<string> {
+  try {
+    const lines = (await readFile(path, 'utf8')).split('\n').filter(Boolean)
+    return lines.slice(-LOG_TAIL_LINES).join('\n')
+  } catch {
+    return ''
+  }
+}
+
 async function detachServe(options: ServeOptions): Promise<void> {
   const backendDir = join(process.cwd(), '.mt', 'backend')
   await mkdir(backendDir, { recursive: true })
-  const logStream = createWriteStream(join(backendDir, 'server.log'), { flags: 'a' })
+  const logPath = join(backendDir, 'server.log')
+  const logStream = createWriteStream(logPath, { flags: 'a' })
   await new Promise<void>((r) => logStream.once('open', () => r()))
+  const logOffset = (await stat(logPath)).size
 
   // Re-run this same program in the foreground. Compiled Bun binary: execPath is the binary itself
   // (argv[1] is a virtual /$bunfs path); otherwise execPath is node/bun and argv[1] the script.
@@ -65,6 +122,32 @@ async function detachServe(options: ServeOptions): Promise<void> {
     stdio: ['ignore', logStream, logStream],
     env: process.env,
   })
+  const hasExited = trackExit(child)
+  const spawnError = await new Promise<Error | undefined>((resolve) => {
+    child.once('spawn', () => resolve(undefined))
+    child.once('error', (error) => resolve(error))
+  })
+  const resolveUrl = async (): Promise<string | undefined> => {
+    if (options.port !== 0) return healthUrl(options.host, options.port)
+    const port = await listeningPort(logPath, logOffset)
+    return port === undefined ? undefined : healthUrl(options.host, port)
+  }
+  const healthy = spawnError === undefined && (await waitForHealth(resolveUrl, hasExited))
+
+  if (!healthy) {
+    child.kill()
+    child.unref()
+    logStream.end()
+    const tail = await logTail(logPath)
+    console.error(
+      spawnError === undefined
+        ? `Backend did not answer /api/health within ${HEALTH_TIMEOUT_MS / 1_000}s; see ${logPath}`
+        : `Backend failed to start: ${spawnError.message}`,
+    )
+    if (tail !== '') console.error(tail)
+    process.exitCode = 1
+    return
+  }
 
   await atomicWriteFile(join(backendDir, 'pid'), String(child.pid ?? 0))
   child.unref()
