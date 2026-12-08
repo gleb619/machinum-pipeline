@@ -333,4 +333,24 @@ describe('resume command', () => {
       .join('\n')
     expect(lines).not.toContain('chapter selection:')
   })
+
+  it('reads the selection from the non-env context field', async () => {
+    const pipelinePath = join(testDir, 'pipeline.ts')
+    await writeFile(pipelinePath, 'export default { id: "test-pipeline" }')
+    await writeState()
+    const runDir = join(testDir, '.mt', 'runs', 'test-run-id')
+    await mkdir(runDir, { recursive: true })
+    await writeFile(
+      join(runDir, 'context.json'),
+      JSON.stringify({ runId: 'test-run-id', chapterSelection: '3,4' }),
+    )
+    vi.doMock(pipelinePath, () => ({ default: { id: 'test-pipeline' } }))
+    process.env.MT_ONLY_CHAPTERS = '9'
+
+    await resumeCommand(['test-run-id', 'pipeline.ts'])
+
+    expect(vi.mocked(Runner).mock.calls.at(-1)?.[1]).toMatchObject({
+      env: { MT_ONLY_CHAPTERS: '3,4' },
+    })
+  })
 })

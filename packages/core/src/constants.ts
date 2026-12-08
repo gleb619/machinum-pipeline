@@ -275,6 +275,19 @@ export const PACKAGE_RESOLUTION_PATTERNS = [/Cannot find package/i, /Cannot find
 
 export const CREDENTIAL_PATTERN = /(?:key|token|secret|password|passwd|credential|auth)/i
 
+/** Config keys that name a credential; matches normalized `api_key`-style names. */
+export const CREDENTIAL_KEY_PATTERN =
+  /(?:^|_)(api_?keys?|tokens?|secrets?|passwords?|passwd|credentials?|private_key|auth|authorization|bearer|access_key|client_secret|(?:[a-z0-9]+_)*keys?)(?:_|$)/i
+
+/** `secrets` is a config container, not a value; its env-file path stays readable. */
+export const CREDENTIAL_CONTAINER_KEY = 'secrets'
+
+/** Path-valued config keys: never treat the value itself as a credential. */
+export const CREDENTIAL_PATH_KEY = 'envfile'
+
+/** Replacement written over every redacted value. */
+export const REDACTED = '***'
+
 // -- Chapters ----------------------------------------------------------------
 
 export const CHAPTER_FILE_RE = /^chapter[-_ ]?(\d+)(?:[._-]([a-z]{2,3}))?\.md$/i

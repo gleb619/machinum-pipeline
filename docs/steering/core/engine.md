@@ -188,6 +188,20 @@ after the last completed source item, and `cursorWrites` records that count. Hoo
   targets that only publish on `close()` omit the hook; the engine keeps their cursors at the
   pre-run position and resume replays.
 
+### `context.json` — persisted run context
+
+`persistState()` writes `.mt/runs/<id>/context.json` next to `state.json`. The payload is an
+explicit allowlist (`engine/runner/persisted-context.ts`): `runId`, `pipelineId`, `startedAt`,
+`checkpoint`, `artifactsDir`, `chapterSelection`, and a reduced `global` with `project`,
+`defaults` and `settings`. Live handles (`logger`, `metrics`, `vault`, `filters`) and
+`global.env` are never written. The env holds every `secrets.envFile` value and the merged
+process environment, so persisting it would write provider keys and passwords in plaintext.
+`settings` values with credential-looking keys are replaced by `***`; `secrets.envFile` stays
+readable. The only env value kept is `MT_ONLY_CHAPTERS`, as the dedicated
+`chapterSelection` field. `mt resume` reads that field, so a narrowed preview run stays
+narrowed. Historical runs keep their old `context.json`; resume still falls back to
+`global.env.MT_ONLY_CHAPTERS` for them. Nothing rewrites existing run directories.
+
 ### Source cursor (`CheckpointNode.cursor`)
 
 Each pipeline level keeps its source position on its own checkpoint node (root for the top-level

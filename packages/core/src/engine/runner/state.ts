@@ -41,6 +41,7 @@ import {
 import type { RunLockHandle } from '../run-lock.js'
 import { RunStateMachine } from '../state-machine.js'
 import { createRunnerLogger, formatRunnerLine } from './logging.js'
+import { persistedRunContext } from './persisted-context.js'
 import { applyEnvDefaults } from './streams-helpers.js'
 import type { EnvelopeStream, OpenTarget } from './types.js'
 
@@ -224,10 +225,12 @@ export abstract class RunnerState {
     await this.store.ensureDir('runs', this.runId)
     await this.store.ensureDir('runs', this.runId, 'artifacts')
     await this.store.writeJson(stateData, 'runs', this.runId, 'state.json')
-    // The recorder is live (timers, buffers) — never serialize it into context.json.
-    const persistedContext: Record<string, unknown> = { ...(this.runContext ?? {}) }
-    persistedContext.metrics = undefined
-    await this.store.writeJson(persistedContext, 'runs', this.runId, 'context.json')
+    await this.store.writeJson(
+      this.runContext ? persistedRunContext(this.runContext) : {},
+      'runs',
+      this.runId,
+      'context.json',
+    )
   }
 
   /**

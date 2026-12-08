@@ -305,12 +305,12 @@ async function readPersistedChapterSelection(
   runId: string,
 ): Promise<string | undefined> {
   try {
-    const context = await store.readJson<{ global?: { env?: Record<string, string | undefined> } }>(
-      'runs',
-      runId,
-      'context.json',
-    )
-    const value = context.global?.env?.MT_ONLY_CHAPTERS
+    const context = await store.readJson<{
+      chapterSelection?: string
+      global?: { env?: Record<string, string | undefined> }
+    }>('runs', runId, 'context.json')
+    // Runs persisted before context.json stopped carrying env keep their selection there.
+    const value = context.chapterSelection ?? context.global?.env?.MT_ONLY_CHAPTERS
     return value === undefined || value === '' ? undefined : value
   } catch {
     return undefined
