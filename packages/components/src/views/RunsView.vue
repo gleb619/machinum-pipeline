@@ -40,12 +40,38 @@ const runs = ref<RunInfo[]>([])
 
 const PAGE_SIZE = 20
 const runFilter = ref('')
-const page = ref(1)
+/** Id pinned to the first row of the current page; `null` is the top of the list. */
+const pageStartId = ref<string | null>(null)
+
+function effectiveStarted(run: RunInfo): number {
+  const parsed = run.started === undefined ? Number.NaN : Date.parse(run.started)
+  return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY
+}
+
+function compareRuns(a: RunInfo, b: RunInfo): number {
+  const aStarted = effectiveStarted(a)
+  const bStarted = effectiveStarted(b)
+  if (aStarted !== bStarted) return aStarted < bStarted ? 1 : -1
+  if (a.id === b.id) return 0
+  return a.id < b.id ? -1 : 1
+}
+
+/** Newest first, id ascending on equal (or missing) start times; duplicate ids collapse. */
+const orderedRuns = computed(() => {
+  const seen = new Set<string>()
+  const unique: RunInfo[] = []
+  for (const run of runs.value) {
+    if (seen.has(run.id)) continue
+    seen.add(run.id)
+    unique.push(run)
+  }
+  return unique.sort(compareRuns)
+})
 
 const filteredRuns = computed(() => {
   const query = runFilter.value.trim().toLowerCase()
-  if (!query) return runs.value
-  return runs.value.filter(
+  if (!query) return orderedRuns.value
+  return orderedRuns.value.filter(
     (run) =>
       run.id.toLowerCase().includes(query) ||
       run.state.toLowerCase().includes(query) ||
@@ -55,22 +81,58 @@ const filteredRuns = computed(() => {
 
 const pageCount = computed(() => Math.max(1, Math.ceil(filteredRuns.value.length / PAGE_SIZE)))
 
-const currentPage = computed(() => Math.min(page.value, pageCount.value))
+function indexOfRun(id: string | null): number {
+  if (id === null) return -1
+  return filteredRuns.value.findIndex((run) => run.id === id)
+}
 
-const visibleRuns = computed(() =>
-  filteredRuns.value.slice((currentPage.value - 1) * PAGE_SIZE, currentPage.value * PAGE_SIZE),
+const pageStart = computed(() => {
+  const index = indexOfRun(pageStartId.value)
+  return index >= 0 ? index : 0
+})
+
+const currentPage = computed(() =>
+  Math.min(pageCount.value, Math.floor(pageStart.value / PAGE_SIZE) + 1),
 )
 
+const canGoPrevious = computed(() => pageStart.value > 0)
+const canGoNext = computed(() => pageStart.value + PAGE_SIZE < filteredRuns.value.length)
+
+const visibleRuns = computed(() =>
+  filteredRuns.value.slice(pageStart.value, pageStart.value + PAGE_SIZE),
+)
+
+/** Re-anchor a page whose first run disappeared (shrink) so a later regrow cannot jump back. */
+function clampPage(): void {
+  if (pageStartId.value === null || indexOfRun(pageStartId.value) >= 0) return
+  const lastPageStart = (pageCount.value - 1) * PAGE_SIZE
+  pageStartId.value = filteredRuns.value[lastPageStart]?.id ?? null
+}
+
 function resetPage(): void {
-  page.value = 1
+  pageStartId.value = null
 }
 
 function previousPage(): void {
-  page.value = Math.max(1, currentPage.value - 1)
+  const start = Math.max(0, pageStart.value - PAGE_SIZE)
+  pageStartId.value = start === 0 ? null : (filteredRuns.value[start]?.id ?? null)
 }
 
 function nextPage(): void {
-  page.value = Math.min(pageCount.value, currentPage.value + 1)
+  pageStartId.value = filteredRuns.value[pageStart.value + PAGE_SIZE]?.id ?? null
+}
+
+function onRowKeydown(event: KeyboardEvent, runId: string): void {
+  if (event.target !== event.currentTarget) return
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  event.preventDefault()
+  emit('open-run', runId)
+}
+
+function clearFilter(): void {
+  if (runFilter.value === '') return
+  runFilter.value = ''
+  resetPage()
 }
 // §6 has no Runs loading string, so the body stays blank until the first fetch settles: showing the
 // empty state while in flight would flash "No runs yet" at every tab switch.
@@ -117,6 +179,7 @@ async function refresh(): Promise<void> {
       staleAt.value = cached.at
     }
   }
+  clampPage()
   loaded.value = true
   schedule()
 }
@@ -127,12 +190,18 @@ async function refresh(): Promise<void> {
  * (T449/T464) instead of leaving the row unlabelled until the next mount.
  */
 function applyLive(next: LiveRun[]): void {
+  // Page 1 keeps showing the newest run; deeper pages pin their first row so a prepend cannot
+  // slide the window the reader is on (T591).
+  const wasPaged = currentPage.value > 1
+  const anchorId = wasPaged ? visibleRuns.value[0]?.id : undefined
   const known = new Set(runs.value.map((run) => run.id))
   runs.value = mergeLiveRuns(runs.value, next, (run) => ({
     id: run.id,
     state: run.state,
     ...(run.started === undefined ? {} : { started: run.started }),
   }))
+  pageStartId.value = anchorId ?? null
+  clampPage()
   loaded.value = true
   if (next.some((run) => !known.has(run.id))) void refresh()
   schedule()
@@ -202,15 +271,22 @@ onBeforeUnmount(() => {
           data-testid="runs-filter"
           class="h-8 w-full rounded-md border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-400"
           @input="resetPage"
+          @keydown.escape.prevent="clearFilter"
         />
       </div>
       <ul v-if="filteredRuns.length > 0" class="space-y-1" data-testid="runs-list">
         <li
           v-for="run in visibleRuns"
           :key="run.id"
-          :class="[ROW_CLASS, '[content-visibility:auto] [contain-intrinsic-size:auto_36px]']"
+          role="button"
+          tabindex="0"
+          :class="[
+            ROW_CLASS,
+            '[content-visibility:auto] [contain-intrinsic-size:auto_36px] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400',
+          ]"
           :data-testid="`run-row-${slug(run.id)}`"
           @click="emit('open-run', run.id)"
+          @keydown="onRowKeydown($event, run.id)"
         >
         <div class="flex min-w-0 flex-1 flex-col justify-center">
           <div class="flex min-w-0 items-center gap-1.5">
@@ -267,17 +343,17 @@ onBeforeUnmount(() => {
         <button
           type="button"
           data-testid="runs-prev"
-          :disabled="currentPage <= 1"
+          :disabled="!canGoPrevious"
           class="rounded-md border border-gray-300 bg-white px-2 py-1 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
           @click="previousPage"
         >
           Previous
         </button>
-        <span data-testid="runs-page-indicator">Page {{ currentPage }} of {{ pageCount }}</span>
+        <span data-testid="runs-page-indicator" aria-live="polite">Page {{ currentPage }} of {{ pageCount }}</span>
         <button
           type="button"
           data-testid="runs-next"
-          :disabled="currentPage >= pageCount"
+          :disabled="!canGoNext"
           class="rounded-md border border-gray-300 bg-white px-2 py-1 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
           @click="nextPage"
         >
