@@ -35,4 +35,4 @@ Estimated: 1h30m
 - Flow always names a pipeline that contains the selected tool, or shows the missing state.
 - `scripts/heavy-run.sh pnpm --filter=@mt/components exec vitest run src/views/LabView.test.ts src/panes/ExplainPanel.test.ts` exits 0.
 - `pnpm lint:vue-watch` and `pnpm --filter=@mt/components run typecheck` exit 0.
-<!-- provenance: row=7d225f6615b2 -->
+<!-- provenance: row=2b3be88154e1 -->
