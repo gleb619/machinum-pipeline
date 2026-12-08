@@ -18,7 +18,7 @@ only advice, and the user cannot copy an install command.
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 45m
-Estimated: -
+Estimated: 11m15s
 
 ## Steps
 
