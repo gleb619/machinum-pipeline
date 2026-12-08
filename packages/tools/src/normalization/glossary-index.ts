@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { category, defineTool, tool, variableArg } from '@mt/core'
+import { annotate, category, defineTool, tool, variableArg } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { appendMdOutput } from '../core/md-outputs.js'
 import { cmpTerm } from './stat-freq.js'
@@ -218,6 +218,12 @@ export interface CreateGlossaryIndexToolOptions extends ChaptersDirOptions {
   indexFile?: string
 }
 
+const glossaryIndexToolAnnotation = tool('TL261', {
+  name: 'write-glossary-index',
+  description: 'Emits a per-term chapter occurrence index from the glossary and chapter files.',
+  refs: ['UC084'],
+})
+
 /**
  * Pipeline step: builds the index from the chapter files and the glossary and appends it to the
  * `mdOutputs` write intents (the `md://` target owns the destination). A missing `glossary.json`
@@ -231,15 +237,7 @@ export function createGlossaryIndexTool(options: CreateGlossaryIndexToolOptions 
     version: '1.0.0',
     description:
       'Emits glossary-index.json (per-term occurrence chapters) from chapters/normalized and glossary.json; no LLM.',
-    annotations: [
-      tool('TL261', {
-        name: 'write-glossary-index',
-        description:
-          'Emits a per-term chapter occurrence index from the glossary and chapter files.',
-        refs: ['UC084'],
-      }),
-      category(['analyzer']),
-    ],
+    annotations: [glossaryIndexToolAnnotation, category(['analyzer'])],
     args: [
       variableArg({
         name: 'mdOutputs',
@@ -272,6 +270,8 @@ export function createGlossaryIndexTool(options: CreateGlossaryIndexToolOptions 
     },
   })
 }
+
+annotate(createGlossaryIndexTool, glossaryIndexToolAnnotation)
 
 /** Back-compat wrapper: index under the default {@link GLOSSARY_INDEX_FILE}. */
 export function writeGlossaryIndexTool(chaptersDir: string) {

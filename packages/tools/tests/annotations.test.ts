@@ -49,6 +49,22 @@ function exportedToolIds(): Set<string> {
   return ids
 }
 
+/**
+ * TL ids reachable from the package exports: tool objects plus the exported factory functions
+ * that carry the annotation of the tool they create.
+ */
+function exportedAnnotatedToolIds(): Set<string> {
+  const ids = new Set<string>()
+  for (const value of Object.values(tools)) {
+    if ((typeof value !== 'object' && typeof value !== 'function') || value === null) continue
+    const annotation = annotationOf(value, 'tool')
+    if (annotation) {
+      ids.add(annotation.id)
+    }
+  }
+  return ids
+}
+
 interface DeclaredToolIds {
   /** Every TL id passed to a `tool(...)` annotation anywhere in the sources. */
   readonly all: ReadonlySet<string>
@@ -150,13 +166,13 @@ describe('tool annotations', () => {
     ).toEqual([])
   })
 
-  it('exports a tool for every TL id declared at module scope', () => {
+  it('exports an annotated tool or factory for every TL id declared at module scope', () => {
     const { moduleScope } = collectDeclaredToolIds()
-    const exported = exportedToolIds()
+    const exported = exportedAnnotatedToolIds()
     const orphaned = [...moduleScope].filter((id) => !exported.has(id)).sort()
     expect(
       orphaned,
-      `TL ids declared at module scope without an exported tool: ${orphaned.join(', ')}`,
+      `TL ids declared at module scope without an exported tool or factory: ${orphaned.join(', ')}`,
     ).toEqual([])
   })
 

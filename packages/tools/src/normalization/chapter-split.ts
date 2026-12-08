@@ -1,5 +1,6 @@
 import { splitTargetChars } from '@mt/common'
 import {
+  annotate,
   batchMembersOf,
   category,
   defineStage,
@@ -126,6 +127,12 @@ interface SplitChapterParts extends SplitChapterHead {
   parts: string[]
 }
 
+const splitChapterToolAnnotation = tool('TL264', {
+  name: 'split-chapter',
+  description: 'Splits one oversized chapter into series parts.',
+  refs: ['UC056'],
+})
+
 /**
  * Per-chapter stage: run the series splitter pinned to the book threshold and record
  * `{ orig, title, parts }`. The chain names the three phases: `detect` (chapter number and
@@ -186,14 +193,7 @@ export function createSplitChapterTool(options: SplitChapterToolOptions = {}) {
         description: '{ orig, title, parts } split unit read by write-split-outputs',
       }),
     ],
-    annotations: [
-      tool('TL264', {
-        name: 'split-chapter',
-        description: 'Splits one oversized chapter into series parts.',
-        refs: ['UC056'],
-      }),
-      category(['splitter']),
-    ],
+    annotations: [splitChapterToolAnnotation, category(['splitter'])],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string[]>> {
       const chain = toolStageChain<Exchange<string>, Exchange<string[]>, ToolContext>(
         'split-chapter',
@@ -205,6 +205,8 @@ export function createSplitChapterTool(options: SplitChapterToolOptions = {}) {
     },
   })
 }
+
+annotate(createSplitChapterTool, splitChapterToolAnnotation)
 
 /** Batch envelope plus the split units collected from its members. */
 interface SplitUnits {
@@ -407,6 +409,12 @@ interface ChapterChunks extends ChapterBody {
   reused: boolean
 }
 
+const chapterPartSplitterToolAnnotation = tool('TL283', {
+  name: 'chapter-part-splitter',
+  description: 'Fixates a chapter body into --- separated budget-sized chunks.',
+  refs: ['UC056'],
+})
+
 /**
  * Chunk-flow fixator: writes the chapter's budget-sized parts back into its body as
  * `---`-separated chunks, so the next run reuses the same boundaries instead of re-splitting.
@@ -478,14 +486,7 @@ export function createChapterPartSplitter(options: ChapterPartSplitterOptions = 
         description: 'written: number of non-empty chunks in the fixated body',
       }),
     ],
-    annotations: [
-      tool('TL283', {
-        name: 'chapter-part-splitter',
-        description: 'Fixates a chapter body into --- separated budget-sized chunks.',
-        refs: ['UC056'],
-      }),
-      category(['splitter']),
-    ],
+    annotations: [chapterPartSplitterToolAnnotation, category(['splitter'])],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
       const chain = toolStageChain<Exchange<string>, Exchange<string>, ToolContext>(
         'chapter-part-splitter',
@@ -497,3 +498,5 @@ export function createChapterPartSplitter(options: ChapterPartSplitterOptions = 
     },
   })
 }
+
+annotate(createChapterPartSplitter, chapterPartSplitterToolAnnotation)

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-08T03:29:11.766Z",
+  "generatedAt": "2026-12-08T07:40:38.349Z",
   "source": "scripts/annotations.ts",
   "rows": [
     {
@@ -2314,6 +2314,16 @@
       "target": "git-commit"
     },
     {
+      "id": "tool:TL261:createGlossaryIndexTool",
+      "kind": "tool",
+      "annotationId": "TL261",
+      "categories": [],
+      "name": "write-glossary-index",
+      "description": "Emits a per-term chapter occurrence index from the glossary and chapter files.",
+      "refs": ["UC084"],
+      "target": "createGlossaryIndexTool"
+    },
+    {
       "id": "tool:TL262:collect-chapter-stats",
       "kind": "tool",
       "annotationId": "TL262",
@@ -2332,6 +2342,16 @@
       "description": "Emits the deterministic book chapter-size artefact.",
       "refs": ["UC056"],
       "target": "write-stats"
+    },
+    {
+      "id": "tool:TL264:createSplitChapterTool",
+      "kind": "tool",
+      "annotationId": "TL264",
+      "categories": [],
+      "name": "split-chapter",
+      "description": "Splits one oversized chapter into series parts.",
+      "refs": ["UC056"],
+      "target": "createSplitChapterTool"
     },
     {
       "id": "tool:TL265:write-split-outputs",
@@ -2394,6 +2414,16 @@
       "target": "write-titles"
     },
     {
+      "id": "tool:TL271:tagWithGlossary",
+      "kind": "tool",
+      "annotationId": "TL271",
+      "categories": [],
+      "name": "tag-with-glossary",
+      "description": "Wraps glossary terms of every chapter in <term> tags.",
+      "refs": ["UC060"],
+      "target": "tagWithGlossary"
+    },
+    {
       "id": "tool:TL272:sort-chapters",
       "kind": "tool",
       "annotationId": "TL272",
@@ -2422,6 +2452,46 @@
       "description": "Ranks proper nouns, rare repeats and phrases with chapter frequencies and emits schema/vocabulary.json.",
       "refs": [],
       "target": "write-vocabulary"
+    },
+    {
+      "id": "tool:TL276:createPreprocessChapterTool",
+      "kind": "tool",
+      "annotationId": "TL276",
+      "categories": [],
+      "name": "preprocess-chapter",
+      "description": "Cleans one failed chapter with the merged typo/proofread/gender prompt.",
+      "refs": ["UC058"],
+      "target": "createPreprocessChapterTool"
+    },
+    {
+      "id": "tool:TL277:createEmitCleanChapter",
+      "kind": "tool",
+      "annotationId": "TL277",
+      "categories": [],
+      "name": "emit-clean-chapter",
+      "description": "Writes one cleaned chapter to chapters/clean/.",
+      "refs": ["UC058"],
+      "target": "createEmitCleanChapter"
+    },
+    {
+      "id": "tool:TL278:createWritePreprocessReport",
+      "kind": "tool",
+      "annotationId": "TL278",
+      "categories": [],
+      "name": "write-preprocess-report",
+      "description": "Emits the deterministic preprocess report for every chapter.",
+      "refs": ["UC058"],
+      "target": "createWritePreprocessReport"
+    },
+    {
+      "id": "tool:TL279:createBatchTitleTranslator",
+      "kind": "tool",
+      "annotationId": "TL279",
+      "categories": [],
+      "name": "batch-title-translator",
+      "description": "Translates a batch of chapter titles with one xml request.",
+      "refs": ["UC059"],
+      "target": "createBatchTitleTranslator"
     },
     {
       "id": "tool:TL280:languagetool-install",
@@ -2454,6 +2524,26 @@
       "target": "git-message-creator"
     },
     {
+      "id": "tool:TL283:createChapterPartSplitter",
+      "kind": "tool",
+      "annotationId": "TL283",
+      "categories": [],
+      "name": "chapter-part-splitter",
+      "description": "Fixates a chapter body into --- separated budget-sized chunks.",
+      "refs": ["UC056"],
+      "target": "createChapterPartSplitter"
+    },
+    {
+      "id": "tool:TL284:createPasteChapterTitle",
+      "kind": "tool",
+      "annotationId": "TL284",
+      "categories": [],
+      "name": "paste-chapter-title",
+      "description": "Pastes a translated title into the ru chapter doc.",
+      "refs": [],
+      "target": "createPasteChapterTitle"
+    },
+    {
       "id": "tool:TL285:titles-to-paste-inputs",
       "kind": "tool",
       "annotationId": "TL285",
@@ -2462,6 +2552,16 @@
       "description": "Maps a translated title batch onto chapter-number/title pairs.",
       "refs": ["UC059"],
       "target": "titles-to-paste-inputs"
+    },
+    {
+      "id": "tool:TL286:createRuTitleFromChapterDoc",
+      "kind": "tool",
+      "annotationId": "TL286",
+      "categories": [],
+      "name": "ru-title-from-chapter-doc",
+      "description": "Reads the RU title from an existing ru chapter doc into meta.titleRu.",
+      "refs": ["UC060"],
+      "target": "createRuTitleFromChapterDoc"
     },
     {
       "id": "tool:TL287:extract-search-doc",

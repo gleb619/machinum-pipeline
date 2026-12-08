@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { category, defineTool, itemArg, itemOf, tool, withItem } from '@mt/core'
+import { annotate, category, defineTool, itemArg, itemOf, tool, withItem } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { FRONTMATTER, HEADING_LINE, TITLE_LINE } from '../constants.js'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
@@ -44,6 +44,12 @@ export function pasteTitleIntoChapter(markdown: string, titleRu: string): string
   return out.replace(HEADING_LINE, `# ${titleRu}`)
 }
 
+const pasteChapterTitleToolAnnotation = tool('TL284', {
+  name: 'paste-chapter-title',
+  description: 'Pastes a translated title into the ru chapter doc.',
+  refs: [],
+})
+
 export function createPasteChapterTitle(options: CreatePasteChapterTitleOptions) {
   const pasteOne = async (
     input: PasteChapterTitleInput,
@@ -77,14 +83,7 @@ export function createPasteChapterTitle(options: CreatePasteChapterTitleOptions)
           '`{ chapterNum, titleRu }` (or a batch of them) naming the ru chapter and its title',
       }),
     ],
-    annotations: [
-      tool('TL284', {
-        name: 'paste-chapter-title',
-        description: 'Pastes a translated title into the ru chapter doc.',
-        refs: [],
-      }),
-      category(['translator']),
-    ],
+    annotations: [pasteChapterTitleToolAnnotation, category(['translator'])],
     async invoke(
       env: Exchange<PasteChapterTitleInput>,
       ctx: ToolContext,
@@ -99,3 +98,5 @@ export function createPasteChapterTitle(options: CreatePasteChapterTitleOptions)
     },
   })
 }
+
+annotate(createPasteChapterTitle, pasteChapterTitleToolAnnotation)

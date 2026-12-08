@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { category, defineTool, itemArg, metaArg, tool } from '@mt/core'
+import { annotate, category, defineTool, itemArg, metaArg, tool } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { readChapterDoc } from './chapter-doc.js'
@@ -12,6 +12,12 @@ export interface RuTitleFromChapterDocOptions extends ChaptersDirOptions {
   /** Chapter directory URI/alias; used when `chaptersDir` is absent. Default `@chapters`. */
   chaptersUri?: string
 }
+
+const ruTitleFromChapterDocToolAnnotation = tool('TL286', {
+  name: 'ru-title-from-chapter-doc',
+  description: 'Reads the RU title from an existing ru chapter doc into meta.titleRu.',
+  refs: ['UC060'],
+})
 
 /**
  * Reads the RU title of an already written `chapters/ru/chapter<N>.md` (frontmatter `title`,
@@ -40,14 +46,7 @@ export function createRuTitleFromChapterDoc(options: RuTitleFromChapterDocOption
         description: 'written: RU title read from the existing ru chapter doc',
       }),
     ],
-    annotations: [
-      tool('TL286', {
-        name: 'ru-title-from-chapter-doc',
-        description: 'Reads the RU title from an existing ru chapter doc into meta.titleRu.',
-        refs: ['UC060'],
-      }),
-      category(['translator']),
-    ],
+    annotations: [ruTitleFromChapterDocToolAnnotation, category(['translator'])],
     async invoke(env, ctx: ToolContext) {
       const chapterNum = Number(env.meta.chapterNum ?? 0)
       if (chapterNum < 1) return env
@@ -66,3 +65,5 @@ export function createRuTitleFromChapterDoc(options: RuTitleFromChapterDocOption
     },
   })
 }
+
+annotate(createRuTitleFromChapterDoc, ruTitleFromChapterDocToolAnnotation)

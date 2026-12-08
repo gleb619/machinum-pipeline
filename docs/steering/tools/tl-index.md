@@ -13,7 +13,7 @@ exists in `@mt/tools`, `covered by …` when another shipped tool covers it via 
 `meta.alsoCovers`, `—` when the tool is still planned. The runtime registry is the source of truth:
 `pnpm annotations --kind tool`.
 
-**26 of the 116 planned tools are already realized** — 21 shipped under their own TL id, 5 covered by
+**25 of the 116 planned tools are already realized** — 20 shipped under their own TL id, 5 covered by
 another shipped tool (TL002, TL011, TL016, TL062, TL071). The remaining 91 are unimplemented.
 
 | ID     | Tool                                   | UCs                                                                      | Implemented as                               |

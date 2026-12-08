@@ -1,4 +1,5 @@
 import {
+  annotate,
   category,
   defineTool,
   getVariable,
@@ -212,6 +213,12 @@ export const writeTitles = defineTool<unknown, string>({
   },
 })
 
+const tagWithGlossaryToolAnnotation = tool('TL271', {
+  name: 'tag-with-glossary',
+  description: 'Wraps glossary terms of every chapter in <term> tags.',
+  refs: ['UC060'],
+})
+
 /**
  * Tags every batched chapter with the glossary terms (the translator reads the tags).
  * Pass a directory, or `{ chaptersDir?, chaptersUri? }` so the directory can come from an
@@ -228,14 +235,7 @@ export function tagWithGlossary(chapters: string | { chaptersDir?: string; chapt
         description: 'chapter markdown, or a batch of it, whose glossary terms are tagged',
       }),
     ],
-    annotations: [
-      tool('TL271', {
-        name: 'tag-with-glossary',
-        description: 'Wraps glossary terms of every chapter in <term> tags.',
-        refs: ['UC060'],
-      }),
-      category(['translator']),
-    ],
+    annotations: [tagWithGlossaryToolAnnotation, category(['translator'])],
     async invoke(env, ctx: ToolContext) {
       const options: ChaptersDirOptions =
         typeof chapters === 'string' ? { chaptersDir: chapters } : chapters
@@ -250,6 +250,8 @@ export function tagWithGlossary(chapters: string | { chaptersDir?: string; chapt
     },
   })
 }
+
+annotate(tagWithGlossary, tagWithGlossaryToolAnnotation)
 
 /** Chapter number of an EN or RU heading (`# Chapter 10` / `# Глава 10`). */
 function headingNumber(markdown: string): number {

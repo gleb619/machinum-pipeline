@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import {
   type Exchange,
   type ToolContext,
+  annotate,
   batchMembersOf,
   category,
   createExchange,
@@ -288,6 +289,12 @@ export const applyPreprocessRow = defineTool<string, string>({
   },
 })
 
+const preprocessChapterToolAnnotation = tool('TL276', {
+  name: 'preprocess-chapter',
+  description: 'Cleans one failed chapter with the merged typo/proofread/gender prompt.',
+  refs: ['UC058'],
+})
+
 /** Per-chapter stage: copy the chapter, or run the merged typo/gender pass when it failed. */
 export function createPreprocessChapterTool(options: PreprocessChapterToolOptions = {}) {
   return defineTool<string, string>({
@@ -309,14 +316,7 @@ export function createPreprocessChapterTool(options: PreprocessChapterToolOption
         description: 'report row `{ n, text, llmFixed, linesChanged, digitsEqual, calls }`',
       }),
     ],
-    annotations: [
-      tool('TL276', {
-        name: 'preprocess-chapter',
-        description: 'Cleans one failed chapter with the merged typo/proofread/gender prompt.',
-        refs: ['UC058'],
-      }),
-      category(['normalizer']),
-    ],
+    annotations: [preprocessChapterToolAnnotation, category(['normalizer'])],
     async invoke(env, ctx) {
       const n = Number(env.meta.chapterNum ?? 0)
       const gate = options.gate ?? 'preprocess'
@@ -345,6 +345,14 @@ export function createPreprocessChapterTool(options: PreprocessChapterToolOption
   })
 }
 
+annotate(createPreprocessChapterTool, preprocessChapterToolAnnotation)
+
+const emitCleanChapterToolAnnotation = tool('TL277', {
+  name: 'emit-clean-chapter',
+  description: 'Writes one cleaned chapter to chapters/clean/.',
+  refs: ['UC058'],
+})
+
 /** Per-chapter stage (outside the batch scope): writes this member's clean chapter file. */
 export function createEmitCleanChapter() {
   return defineTool<unknown, unknown>({
@@ -368,14 +376,7 @@ export function createEmitCleanChapter() {
         description: '`clean/chapter<N>.md` md:// write intent',
       }),
     ],
-    annotations: [
-      tool('TL277', {
-        name: 'emit-clean-chapter',
-        description: 'Writes one cleaned chapter to chapters/clean/.',
-        refs: ['UC058'],
-      }),
-      category(['serializer']),
-    ],
+    annotations: [emitCleanChapterToolAnnotation, category(['serializer'])],
     async invoke(env) {
       const row = getVariable<PreprocessRow>(env, VAR_PREPROCESS_ROW)
       if (!row) return env
@@ -388,6 +389,14 @@ export function createEmitCleanChapter() {
     },
   })
 }
+
+annotate(createEmitCleanChapter, emitCleanChapterToolAnnotation)
+
+const writePreprocessReportToolAnnotation = tool('TL278', {
+  name: 'write-preprocess-report',
+  description: 'Emits the deterministic preprocess report for every chapter.',
+  refs: ['UC058'],
+})
 
 /** Aggregation stage: writes `chapters/schema/preprocess-report.json` from the batch rows. */
 export function createWritePreprocessReport(gate = 'preprocess') {
@@ -412,14 +421,7 @@ export function createWritePreprocessReport(gate = 'preprocess') {
         description: '`schema/preprocess-report.json` md:// write intent',
       }),
     ],
-    annotations: [
-      tool('TL278', {
-        name: 'write-preprocess-report',
-        description: 'Emits the deterministic preprocess report for every chapter.',
-        refs: ['UC058'],
-      }),
-      category(['analyzer']),
-    ],
+    annotations: [writePreprocessReportToolAnnotation, category(['analyzer'])],
     async invoke(env, ctx) {
       const plan = readGatePlan(gate, env, ctx)
       const members = batchMembersOf<unknown>(env) ?? []
@@ -449,3 +451,5 @@ export function createWritePreprocessReport(gate = 'preprocess') {
     },
   })
 }
+
+annotate(createWritePreprocessReport, writePreprocessReportToolAnnotation)

@@ -223,6 +223,12 @@ function applyGlossaryRus(line: string, glossary: Glossary): string {
   return line.replace(regex, (match) => ruOf.get(idOf.get(match) ?? '') ?? match)
 }
 
+const batchTitleTranslatorToolAnnotation = tool('TL279', {
+  name: 'batch-title-translator',
+  description: 'Translates a batch of chapter titles with one xml request.',
+  refs: ['UC059'],
+})
+
 /**
  * Translates the whole title batch of a `batch://?size=5` subflow in ONE `xml` request instead
  * of one request per chapter (~21 title calls per book otherwise). The prompt keeps the title
@@ -340,11 +346,9 @@ export function createBatchTitleTranslator(options: BatchTitleTranslatorOptions)
         return withItem(env, (env.items ? outs : outs[0]) as { text: string })
       },
     }),
-    tool('TL279', {
-      name: 'batch-title-translator',
-      description: 'Translates a batch of chapter titles with one xml request.',
-      refs: ['UC059'],
-    }),
+    batchTitleTranslatorToolAnnotation,
     category(['translator']),
   )
 }
+
+annotate(createBatchTitleTranslator, batchTitleTranslatorToolAnnotation)
