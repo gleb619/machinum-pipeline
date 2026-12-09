@@ -12,6 +12,7 @@ import '@mt/plugins'
 // lazily imported server modules, so the entry point wires the builtin set for them.
 import '@mt/filters'
 
+import { doctorCommand } from './commands/doctor.js'
 import { explainCommand } from './commands/explain.js'
 import { infoCommand } from './commands/info.js'
 import { initCommand } from './commands/init.js'
@@ -60,6 +61,9 @@ export async function main(): Promise<void> {
       break
     case 'info':
       await infoCommand(args.slice(1))
+      break
+    case 'doctor':
+      await doctorCommand(args.slice(1))
       break
     case 'tool':
       await toolCommand(args.slice(1))
@@ -126,6 +130,7 @@ Commands:
   ls runs                List all runs
   inspect <runId>        Show run details (events, step logs, failures) [--events <n>] [--steps <n>]
   info                   Show effective mt.json (secrets masked) and .mt state/runs [--json] [--runs <n>]
+  doctor                 Preflight config, backend, vault refs and stages [--json] [--probe]
   tool <name>            Invoke a tool standalone [--pipeline <file>] (JSON envelope on stdin/stdout)
   tools <list|call>      Tool catalogue (list) or single-tool invocation (call) [--json]
   worker [opts]           Run a pull worker for a main mt serve (--main <url> [--token-ref] [--tag])

@@ -375,6 +375,21 @@ export {
   type PickLlmToolOptions,
 } from '../core/llm-picker.js'
 export {
+  LLM_PROBE_MAX_TOKENS,
+  LLM_PROBE_PROMPT,
+  LLM_PROBE_TIMEOUT_MS,
+  candidateLayer,
+  listModelIds,
+  modelListTarget,
+  probeCandidate,
+  probeLlmConfig,
+  redactProbeText,
+  type CandidateProbe,
+  type LlmProbeOptions,
+  type LlmProbeResult,
+  type ModelListTarget,
+} from '../core/llm-probe.js'
+export {
   mockLlm,
   installLlmProvider,
   uninstallLlmProvider,

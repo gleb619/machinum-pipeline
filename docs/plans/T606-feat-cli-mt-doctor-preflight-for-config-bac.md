@@ -21,12 +21,12 @@ Estimated: 2h
 
 ## Steps
 
-- [ ] Design `mt doctor [--json] [--probe]`: resolve `mt.json` + imports + env, list every stage, model, candidate and secret ref, and flag unresolved refs without printing values.
-- [ ] Extract the probe core from `check-llm.ts` into a reusable module; leave the sample as a thin wrapper.
-- [ ] Probe only with `--probe`: one short completion per distinct backend/model, 10 s timeout, redacted error text.
-- [ ] Print one line per check with ok/warn/fail and exit 1 on any fail; `--json` returns a versioned document.
+- [x] Design `mt doctor [--json] [--probe]`: resolve `mt.json` + imports + env, list every stage, model, candidate and secret ref, and flag unresolved refs without printing values.
+- [x] Extract the probe core from `check-llm.ts` into a reusable module; leave the sample as a thin wrapper.
+- [x] Probe only with `--probe`: one short completion per distinct backend/model, 10 s timeout, redacted error text.
+- [x] Print one line per check with ok/warn/fail and exit 1 on any fail; `--json` returns a versioned document.
 - [x] Approved by the user on 2026-12-09: this adds a CLI command, so the API-change gate is cleared.
-- [ ] Tests: mock ok, connection refused, missing model, unresolved `secrets:` ref, malformed `mt.json`, `--json` schema.
+- [x] Tests: mock ok, connection refused, missing model, unresolved `secrets:` ref, malformed `mt.json`, `--json` schema.
 
 ## Done when
 

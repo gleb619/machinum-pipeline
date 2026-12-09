@@ -369,3 +369,10 @@ export const TRIPLE_BRACE_RE = /\{\{\{[^{}]*\}\}\}?/g
 export const SINGLE_BRACE_VAR_RE = /\{[a-zA-Z][a-zA-Z0-9._-]*\}/g
 
 export const LATIN = /[a-zA-Z]/g
+
+/** Credential shapes scrubbed from probe error text before it is printed or logged. */
+export const PROBE_REDACTIONS: readonly RegExp[] = [
+  /Bearer\s+\S+/gi,
+  /\b(?:sk|or|key)-[A-Za-z0-9._-]{8,}/gi,
+  /\b[A-Za-z0-9_-]{32,}\b/g,
+]

@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (secrets/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.59.3 | 2026-12-08 -->
+<!-- skill-version: 1.60.0 | 2026-12-09 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters, translation-reply), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 
@@ -340,6 +340,7 @@ All commands run from the project root. Exit code 0 ok, 1 error/usage (messages 
 | `mt ls runs` | table of runs (id, pipeline, state, start) |
 | `mt inspect <runId> [--events <n>] [--steps <n>]` | checkpoint tree, run metadata, the last events (`events.jsonl`, default 20), and the tail of every `logs/<stepId>.log` (default 5 lines each); failed steps print first with their last error line. A legacy run with only `run.log` still shows its last five lines |
 | `mt info [--json] [--runs <n>]` | read-only project/state report: effective `mt.json` (imports + defaults, credential-looking values masked), `.mt` sizes/run health/slow steps, runtime + secrets-presence booleans; no pipeline import or writes |
+| `mt doctor [--json] [--probe]` | preflight before a run: parses `mt.json` + imports, resolves the backend, lists every stage (named exports of the `mt.json` pipelines, deduped by name) with its model and scored candidates, and flags unresolved vault/`secrets:` refs without printing values; `--probe` sends one short completion per distinct backend/model (10 s timeout); exit 1 on any fail, `{ schemaVersion: 1 }` with `--json` |
 | `mt tool <name> [--pipeline <file>]` | run one tool standalone: JSON Exchange on stdin, JSON on stdout |
 | `mt tools list [--json] [--pipeline <file>]` | catalogue of the callable tools: `@mt/tools` built-ins plus every tool used by the pipelines in `mt.json`; Markdown table by default, `{ schemaVersion: 1, tools }` JSON with `--json` (includes `args` per tool) |
 | `mt tools call <name> [--info] [--pipeline <file>] [--item <string\|json>] [--meta <json>] [--var k=v]... [--json]` | run one tool standalone or inspect its arguments: `--info` prints metadata, cacheable/idempotent and declared args table without invoking; otherwise piped stdin is the JSON Exchange or flags build it; prints `item` by default, the whole Exchange with `--json`; logs on stderr |
@@ -364,6 +365,9 @@ mt explain ./pipelines/example.ts --json      # same, machine-readable
 mt info                                       # effective config (secrets masked) + .mt state
 mt info --json                                # stable schemaVersion: 1 document
 mt info --runs 0                              # every run in the report
+mt doctor                                     # preflight config, vault refs and stage models
+mt doctor --probe                             # + one short completion per backend/model
+mt doctor --json                              # stable schemaVersion: 1 document
 mt ls runs
 mt resume 8f3a1c2e                      # after a crash or Ctrl-C
 echo '{"item":"hello"}' | mt tool <name>      # name from a tool step of a pipeline in mt.json
@@ -830,6 +834,8 @@ Do:
 
 - Use `mt explain <pipeline.ts>` to inspect the declared flow, effective policy and output paths before a real run.
 - Use `mt info` to check the effective config and state-dir size before/after runs.
+- Use `mt doctor` before the first real run (add `--probe` to test the backend) to catch an
+  unresolved vault ref or a missing model before a long pipeline starts.
 - Read `mt.json` and an existing pipeline before writing a new one; copy its imports.
 - Keep pipelines deterministic and idempotent; use `cacheable` tools for LLM-heavy steps.
 - Test offline first (`MT_LLM_TOOL=mock` or `mockLlm`), then switch the backend by env.
