@@ -17,7 +17,7 @@ There is no `mt doctor`. A user must copy a sample script to learn why a project
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 2h
-Estimated: -
+Estimated: 2h
 
 ## Steps
 
