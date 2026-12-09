@@ -15,7 +15,7 @@ present inspect as the way to see what a run did and to watch it live.
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 1h
-Estimated: 15m
+Estimated: 1h
 
 ## Steps
 
