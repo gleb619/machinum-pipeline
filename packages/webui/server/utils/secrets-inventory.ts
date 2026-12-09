@@ -14,6 +14,7 @@ import {
   listKeepassEntries,
   vltResolutionDisabled,
 } from '@mt/plugins'
+import { VLT_SESSION_PATTERN } from '../constants.js'
 import {
   type CollectedRef,
   type PlaintextKeyLocation,
@@ -22,7 +23,7 @@ import {
   collectSecretReferences,
   displayPath,
 } from './secrets-references.js'
-import { listVltNames } from './secrets-vlt.js'
+import { VltFindError, listVltNames } from './secrets-vlt.js'
 
 /**
  * Read-only vault inventory behind `GET /api/secrets` (T379).
@@ -160,8 +161,8 @@ async function vltBackend(
     try {
       listed = await listVltNames(binary, env)
       listing = 'listed'
-    } catch {
-      warning = 'vlt session locked or expired. Run `vlt login` and retry.'
+    } catch (error) {
+      warning = vltFindWarning(error, binary, projectRoot)
     }
   }
 
@@ -175,6 +176,30 @@ async function vltBackend(
     keys: mergeSimpleKeys(prefix, references, listed, listing),
     warning,
   }
+}
+
+function vltFindWarning(error: unknown, binary: string, projectRoot: string): string {
+  if (!(error instanceof VltFindError)) {
+    return `Cannot list vlt secrets: ${messageOf(error)}`
+  }
+  if (error.timedOut) {
+    return 'vlt find timed out after 5 s. Check the vlt CLI and retry.'
+  }
+  if (error.code === 'ENOENT' || error.code === 'EACCES') {
+    const executable = displayPath(projectRoot, binary)
+    return `Cannot execute ${executable} (${error.code}). Reinstall it with \`mt vault vlt-install\`.`
+  }
+  if (VLT_SESSION_PATTERN.test(error.stderr)) {
+    return 'vlt session locked or expired. Run `vlt login` and retry.'
+  }
+  const exitDetail =
+    error.exitCode !== null
+      ? ` (exit code ${error.exitCode})`
+      : error.signal !== null
+        ? ` (signal ${error.signal})`
+        : ''
+  const summary = error.stderr === '' ? '' : `: ${error.stderr}`
+  return `vlt find failed${exitDetail}${summary}.`
 }
 
 async function keepassBackend(

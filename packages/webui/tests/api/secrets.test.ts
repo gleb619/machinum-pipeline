@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DEFAULT_SECRET_WARNING, setSecret } from '@mt/core'
+import { resetVltCache } from '@mt/plugins'
 import { afterEach, describe, expect, it } from 'vitest'
 import { type BackendHandle, startBackend } from '../../server/standalone.js'
 
@@ -41,6 +42,7 @@ function setEnv(key: string, value: string | undefined): void {
 }
 
 afterEach(async () => {
+  resetVltCache()
   for (const cleanup of cleanups.splice(0)) await cleanup()
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) Reflect.deleteProperty(process.env, key)
@@ -75,6 +77,8 @@ async function startProject(
     /** `null` removes every env password/file and isolates the user key path. */
     masterPassword?: string | null
     token?: string
+    /** Writes a fake `vlt` binary into `<root>/bin` and puts it first on PATH. */
+    vlt?: (binDir: string) => Promise<void>
   } = {},
 ): Promise<TestProject> {
   const root = await mkdtemp(join(tmpdir(), 'mt-webui-secrets-'))
@@ -85,8 +89,17 @@ async function startProject(
   setEnv('MT_VAULT', join(root, '.mt', 'vault.json'))
   setEnv('MT_SECRETS_PATH', join(root, '.mt', 'secrets.json'))
   setEnv('MT_KEEPASS_PATH', join(root, '.mt', 'secrets.kdbx'))
-  setEnv('MT_VLT', 'false')
   setEnv('MT_SECRETS', options.secrets === false ? 'false' : undefined)
+
+  if (options.vlt === undefined) {
+    setEnv('MT_VLT', 'false')
+  } else {
+    const binDir = join(root, 'bin')
+    await options.vlt(binDir)
+    setEnv('MT_VLT', undefined)
+    setEnv('PATH', `${binDir}:${process.env.PATH ?? ''}`)
+    resetVltCache()
+  }
 
   if (options.masterKey !== undefined) {
     await writeFile(join(root, '.mt', 'master.key'), `${options.masterKey}\n`, { mode: 0o600 })
@@ -342,5 +355,65 @@ describe('GET /api/secrets', () => {
     const body = await inventory(handle)
 
     expect(body.warnings).toContain(DEFAULT_SECRET_WARNING)
+  })
+})
+
+describe('GET /api/secrets vlt find diagnostics', () => {
+  async function writeVlt(binDir: string, script: string): Promise<void> {
+    await mkdir(binDir, { recursive: true })
+    await writeFile(join(binDir, 'vlt'), script, { mode: 0o755 })
+  }
+
+  it('warns that vlt find timed out', async () => {
+    const { handle } = await startProject({
+      vlt: (binDir) => writeVlt(binDir, '#!/bin/sh\nexec sleep 30\n'),
+    })
+    const vlt = backend(await inventory(handle), 'vlt:')
+
+    expect(vlt.warning).toContain('timed out')
+  })
+
+  it('warns when the vlt binary is missing its interpreter', async () => {
+    const { handle } = await startProject({
+      vlt: (binDir) => writeVlt(binDir, `#!${join(binDir, 'missing')}\n`),
+    })
+    const vlt = backend(await inventory(handle), 'vlt:')
+
+    expect(vlt.warning).toContain('Cannot execute bin/vlt (ENOENT)')
+  })
+
+  it('warns when the vlt binary cannot be executed', async () => {
+    const { handle } = await startProject({
+      vlt: async (binDir) => {
+        await mkdir(binDir, { recursive: true })
+        await writeFile(join(binDir, 'interpreter'), 'not executable', { mode: 0o644 })
+        await writeVlt(binDir, `#!${join(binDir, 'interpreter')}\n`)
+      },
+    })
+    const vlt = backend(await inventory(handle), 'vlt:')
+
+    expect(vlt.warning).toContain('Cannot execute bin/vlt (EACCES)')
+  })
+
+  it('warns with the exit code and stderr summary for any other failure', async () => {
+    const { handle } = await startProject({
+      vlt: (binDir) =>
+        writeVlt(binDir, '#!/bin/sh\nprintf "vault is unreachable\\n" >&2\nexit 3\n'),
+    })
+    const vlt = backend(await inventory(handle), 'vlt:')
+
+    expect(vlt.warning).toContain('vlt find failed (exit code 3)')
+    expect(vlt.warning).toContain('vault is unreachable')
+  })
+
+  it('warns that the vlt session is locked or expired', async () => {
+    const { handle } = await startProject({
+      vlt: (binDir) =>
+        writeVlt(binDir, '#!/bin/sh\nprintf "session locked or expired\\n" >&2\nexit 1\n'),
+    })
+    const vlt = backend(await inventory(handle), 'vlt:')
+
+    expect(vlt.warning).toContain('vlt session locked or expired')
+    expect(vlt.warning).toContain('vlt login')
   })
 })

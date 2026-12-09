@@ -148,6 +148,17 @@ export const MAX_HEADER_BYTES = 64 * 1024
 
 export const WORKER_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 
+/** Bound on `vlt find`; a stalled CLI yields a timeout warning instead of an open request. */
+export const VLT_FIND_TIMEOUT_MS = 5_000
+
+/** Longest first stderr line kept in a `vlt find` failure summary. */
+export const VLT_STDERR_SUMMARY_LIMIT = 200
+
+// biome-ignore lint/suspicious/noControlCharactersInRegex: stripping terminal escapes is the point
+export const VLT_ANSI_ESCAPE = /\x1b\[[0-9;]*m/g
+
+export const VLT_SESSION_PATTERN = /session|locked|unauthor|not logged|authentication/i
+
 // ---------------------------------------------------------------------------
 // Search index query scoring
 // ---------------------------------------------------------------------------
