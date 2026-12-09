@@ -41,6 +41,10 @@ export const BASE_ENV = {
   // operator's mt.local.json resolves offline and a plaintext-key vault in the operator's
   // home/project is never read (a test that needs another entry passes its own MT_VAULT).
   MT_VAULT: KEYLESS_VAULT,
+  // An operator's mt.local.json may carry `llm.candidates.<stage>`; the mock path probes them
+  // and exits non-zero when one is down, which failed the merge gate. The empty object pins
+  // every spawned run to "no candidates"; a test that needs candidates sets its own override.
+  MT_CANDIDATES_JSON: '{}',
 }
 
 export interface RunOptions {
