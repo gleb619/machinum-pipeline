@@ -97,7 +97,7 @@ never reach meta/logs/errors.
 | timeoutMs | `MT_LLM_TIMEOUT_MS` | 120000 |
 | retry | (layers) then `ctx.defaults.retry` | `{max:3, backoffMs:1000, strategy:'exp'}` |
 | cache | `MT_LLM_CACHE` | off |
-| transport | `MT_LLM_TRANSPORT`, settings `llm.transport` | `sdk` when the provider SDK is resolvable, else `fetch`; `router` always `fetch` |
+| transport | `MT_LLM_TRANSPORT`, settings `llm.transport` | `sdk` when the provider SDK is resolvable, else `fetch`; `router` and `ollama` always `fetch` (both are keyless, and the OpenAI SDK refuses to construct without a key) |
 
 ### Prompt precedence (`resolvePrompt(name, vars, sources, env)`)
 
@@ -175,14 +175,19 @@ merged in, and the full-JSON env override `MT_CANDIDATES_JSON` (`{"translate": [
 the file. Entry shape:
 
 ```json
-{ "tool": "router", "model": "particle-ai/particle-1:free", "use": "vault://openrouter-loop/<id>" }
-{ "tool": "ollama", "model": "machinum:4b", "baseUrl": "http://<gpu-host>:<port>/v1" }
+{ "tool": "router", "model": "particle-ai/particle-1:free" }
+{ "tool": "ollama", "model": "machinum:4b" }
 ```
 
-Values carry references only — a vault `use` ref and a `/v1` base URL, never a key (inline
-`apiKey`/`apiKeys` are rejected), so the file stays script-writable. A paid `router` model id (no
-`:free` suffix) without `MT_ALLOW_PAID=1` is refused; `ollama` is a local server and exempt. An
-absent key is an empty list (nothing changes); a malformed one is a loud error naming the stage and
+Values carry references only — never a key (inline `apiKey`/`apiKeys` are rejected), so the file
+stays script-writable. A `router` candidate is keyless: it calls the local proxy at `MT_ROUTER_URL`,
+and that proxy holds the upstream keys. Do not put a `use` vault ref on a `router` candidate: a
+vault entry of provider `openrouter` and the pinned provider `router` fail the provider-pin check.
+An `ollama` candidate reads `MT_OLLAMA_URL` (with `/v1`) and `MT_OLLAMA_MODEL`; set
+`MT_LLM_REASONING_EFFORT=none` for a thinking-family model, and check `contentChars > 0` (not just
+HTTP 200) because a thinking model can spend the whole budget on `reasoning`. A paid `router` model
+id (no `:free` suffix) without `MT_ALLOW_PAID=1` is refused; `ollama` is a local server and exempt.
+An absent key is an empty list (nothing changes); a malformed one is a loud error naming the stage and
 the array index (`candidates.translate[1]: tool 'x' is not router|ollama`) — a silent skip would
 quietly turn scoring back into a single call. `createChapterBodyTranslator` resolves its default
 `scoredCandidates` through it, and the sample's `check-llm` prints one probe row per candidate

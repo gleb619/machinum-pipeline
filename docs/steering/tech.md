@@ -185,7 +185,7 @@ bun packages/mt/scripts/build-bin.ts --target bun-linux-arm64   # cross build ->
 | `MT_OLLAMA_MODEL` | `gemma4:latest` (`ollamaTool` preset) | Ollama model id; provider `ollama` only, beats the generic `MT_LLM_MODEL` |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | — | Provider keys |
 | `MT_LLM_TIMEOUT_MS` | `120000` | Per-call timeout |
-| `MT_LLM_TRANSPORT` | `sdk` when the provider SDK is installed, else `fetch` | `sdk` \| `fetch`; router provider always uses `fetch` |
+| `MT_LLM_TRANSPORT` | `sdk` when the provider SDK is installed, else `fetch` | `sdk` \| `fetch`; the keyless `router` and `ollama` providers always use `fetch` |
 | `MT_LLM_CACHE` | `false` | Cache LLM responses in `.mt/cache` |
 | `MT_QUOTA_GUARD` | on | Pre-flight `GET /api/v1/key` check before an `openrouter-free` / `openrouter-pool` run; `0` / `false` / `no` / `off` disables it |
 | `MT_QUOTA_EXPECTED_REQUESTS` | `1` | Requests the remaining run will send (e.g. chapters x requests per chapter); the guard refuses when the key pool cannot cover it; `0` disables the guard |

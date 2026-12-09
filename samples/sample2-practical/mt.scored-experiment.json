@@ -1,0 +1,11 @@
+{
+  "settings": {
+    "llm.tool": "router",
+    "llm.model": "particle-ai/particle-1:free",
+    "llm.cache": true,
+    "llm.candidates.translate": [
+      { "tool": "router", "model": "particle-ai/particle-1:free" },
+      { "tool": "ollama", "model": "machinum:4b" }
+    ]
+  }
+}

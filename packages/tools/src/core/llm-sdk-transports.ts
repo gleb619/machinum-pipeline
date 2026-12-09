@@ -136,12 +136,16 @@ async function loadAnthropicSdk(): Promise<AnthropicSdkModule> {
   return (await import('@anthropic-ai/sdk')) as unknown as AnthropicSdkModule
 }
 
-/** Default transport per provider: SDK when the package is resolvable, else fetch. */
+/**
+ * Default transport per provider: SDK when the package is resolvable, else fetch.
+ * `router` and `ollama` are keyless backends: the OpenAI SDK refuses to construct without a key,
+ * so they stay on the fetch adapters.
+ */
 export function defaultTransportKind(
   provider: LlmProvider,
   available: (pkg: SdkPackage) => boolean = isSdkPackageAvailable,
 ): 'sdk' | 'fetch' {
-  if (provider === 'router') return 'fetch' // router proxy stays on the fetch adapter
+  if (provider === 'router' || provider === 'ollama') return 'fetch'
   const pkg: SdkPackage = provider === 'anthropic' ? '@anthropic-ai/sdk' : 'openai'
   return available(pkg) ? 'sdk' : 'fetch'
 }

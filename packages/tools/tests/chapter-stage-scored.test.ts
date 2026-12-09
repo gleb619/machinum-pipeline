@@ -5,8 +5,9 @@ import { createExchange, variable } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
+import { buildScoredCandidateCall } from '../src/normalization/scored-stage.js'
 import { createChapterBodyTranslator } from '../src/normalization/translation-stage.js'
-import { chaptersDir, ctx, noop, xmlReply } from './chapter-stage-helpers.js'
+import { chaptersDir, ctx, ctxWith, noop, xmlReply } from './chapter-stage-helpers.js'
 
 describe('block translation', () => {
   function scoredCtx(logs: string[]): ToolContext {
@@ -100,5 +101,49 @@ describe('block translation', () => {
     expect(logs.some((line) => line.startsWith('[scored]') && line.includes('winner=none'))).toBe(
       true,
     )
+  })
+
+  it('a scored candidate forwards MT_LLM_REASONING_EFFORT to the provider request', async () => {
+    const originalFetch = globalThis.fetch
+    const seen: Array<{ url: string; body: Record<string, unknown> }> = []
+    globalThis.fetch = (async (url: string, init: RequestInit) => {
+      seen.push({ url: String(url), body: JSON.parse(String(init.body)) })
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }],
+          model: 'machinum:4b',
+          usage: { total_tokens: 3, prompt_tokens: 2, completion_tokens: 1 },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    }) as typeof fetch
+    try {
+      const candidateCtx = ctxWith({
+        project: { root: mkdtempSync(join(tmpdir(), 'mt-scored-candidate-')) },
+        settings: {},
+        env: { MT_LLM_REASONING_EFFORT: 'none' },
+      })
+      const call = buildScoredCandidateCall(
+        {
+          id: 'ollama/machinum:4b',
+          provider: 'ollama',
+          model: 'machinum:4b',
+          baseUrl: 'http://gpu:7869/v1',
+        },
+        async () => {
+          throw new Error('base call must not run for an explicit candidate')
+        },
+        candidateCtx,
+      )
+      const out = await call(
+        { messages: [{ role: 'user', content: 'hello' }], maxTokens: 32 },
+        candidateCtx,
+      )
+      expect(out.content).toBe('ok')
+      expect(seen[0]?.url).toBe('http://gpu:7869/v1/chat/completions')
+      expect(seen[0]?.body.reasoning_effort).toBe('none')
+    } finally {
+      globalThis.fetch = originalFetch
+    }
   })
 })

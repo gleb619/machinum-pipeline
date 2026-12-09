@@ -284,6 +284,10 @@ dropped; the script prints `pairs=… dropped=…` plus per-stage counts. Each l
 `schema: 1` so a shape change is visible to the consumer instead of silently breaking a training
 run.
 
+### Two-candidate experiment
+
+`mt.scored-experiment.json` is a ready two-candidate profile; see [scored-experiment.md](scored-experiment.md).
+
 ## Running manually (packed local deps)
 
 ```bash

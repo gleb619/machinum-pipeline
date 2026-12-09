@@ -332,7 +332,11 @@ function withDeadline<T>(
   })
 }
 
-function schemaCallFromClient(client: LlmClient, model: string): SchemaDocLlmCall {
+function schemaCallFromClient(
+  client: LlmClient,
+  model: string,
+  reasoningEffort?: string,
+): SchemaDocLlmCall {
   return async (input: ChatCompletionInput): Promise<ChatCompletionOutput> => {
     const messages = input.systemPrompt
       ? [{ role: 'system' as const, content: input.systemPrompt }, ...input.messages]
@@ -343,6 +347,7 @@ function schemaCallFromClient(client: LlmClient, model: string): SchemaDocLlmCal
       ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
       ...(input.maxTokens !== undefined ? { maxTokens: input.maxTokens } : {}),
       ...(input.responseFormat !== undefined ? { responseFormat: input.responseFormat } : {}),
+      ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
     })
     return {
       content: response.content,
@@ -385,7 +390,7 @@ export function buildScoredCandidateCall(
   // The scored stage owns response caching (keyed by candidate id); the inner client cache
   // would key only on provider/model/prompt and could serve A's reply to B.
   cfg.cache = false
-  return schemaCallFromClient(createLlmClient(cfg, ctx), cfg.model)
+  return schemaCallFromClient(createLlmClient(cfg, ctx), cfg.model, cfg.reasoningEffort)
 }
 
 interface CachedReply {

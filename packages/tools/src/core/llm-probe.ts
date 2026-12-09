@@ -1,6 +1,7 @@
 import type { ToolContext } from '@mt/core'
 import { PROBE_REDACTIONS } from '../constants.js'
 import type { CandidateSpec } from '../normalization/scored-stage.js'
+import { chatPathFor } from './llm-client.js'
 import {
   DEFAULT_ROUTER_URL,
   type LlmConfigLayer,
@@ -111,7 +112,7 @@ export async function probeLlmConfig(
   } catch (error) {
     return failure(started, reasonOf(error))
   }
-  const url = `${resolved.baseUrl.replace(/\/+$/, '')}/chat/completions`
+  const url = `${resolved.baseUrl.replace(/\/+$/, '')}${chatPathFor(resolved.provider)}`
   const headers: Record<string, string> = { 'content-type': 'application/json' }
   if (resolved.apiKey) headers.authorization = `Bearer ${resolved.apiKey}`
   const fetchImpl = options.fetch ?? globalThis.fetch
@@ -123,6 +124,11 @@ export async function probeLlmConfig(
         model: resolved.model,
         messages: [{ role: 'user', content: options.prompt ?? LLM_PROBE_PROMPT }],
         max_tokens: options.maxTokens ?? LLM_PROBE_MAX_TOKENS,
+        // A thinking model otherwise spends the whole budget on `reasoning`; the probe must
+        // measure the same request the stage sends.
+        ...(resolved.reasoningEffort !== undefined
+          ? { reasoning_effort: resolved.reasoningEffort }
+          : {}),
       }),
       signal: AbortSignal.timeout(options.timeoutMs ?? LLM_PROBE_TIMEOUT_MS),
     })

@@ -38,6 +38,53 @@ describe('redactProbeText', () => {
 })
 
 describe('probeLlmConfig', () => {
+  it('uses the provider chat path: the router proxy serves /api/chat/completions', async () => {
+    const urls: string[] = []
+    const result = await probeLlmConfig(
+      ctx,
+      { provider: 'router', model: 'm:free', baseUrl: 'http://router' },
+      {
+        fetch: async (input) => {
+          urls.push(String(input))
+          return response('{"choices":[{"message":{"content":"pong"}}]}')
+        },
+      },
+    )
+    expect(result.ok).toBe(true)
+    expect(urls).toEqual(['http://router/api/chat/completions'])
+  })
+
+  it('keeps the OpenAI-compatible path for non-router providers', async () => {
+    const urls: string[] = []
+    await probeLlmConfig(
+      ctx,
+      { provider: 'openai', model: 'm', baseUrl: 'http://openai' },
+      {
+        fetch: async (input) => {
+          urls.push(String(input))
+          return response('{"choices":[{"message":{"content":"pong"}}]}')
+        },
+      },
+    )
+    expect(urls).toEqual(['http://openai/chat/completions'])
+  })
+
+  it('forwards the resolved reasoning effort so a thinking model is not probed blind', async () => {
+    let body: Record<string, unknown> = {}
+    const result = await probeLlmConfig(
+      ctx,
+      { provider: 'ollama', model: 'm', baseUrl: 'http://gpu/v1', reasoningEffort: 'none' },
+      {
+        fetch: async (_input, init) => {
+          body = JSON.parse(String(init?.body)) as Record<string, unknown>
+          return response('{"choices":[{"message":{"content":"pong"}}]}')
+        },
+      },
+    )
+    expect(result.ok).toBe(true)
+    expect(body.reasoning_effort).toBe('none')
+  })
+
   it('redacts a credential echoed in an HTTP error body', async () => {
     const secret = 'sk-live-ABCDEFGHIJKLMNOP'
     const result = await probeLlmConfig(

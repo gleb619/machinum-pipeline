@@ -138,13 +138,15 @@ describe('mapSdkError', () => {
 // ---------------------------------------------------------------------------
 
 describe('transport selection', () => {
-  it('router stays on fetch; others use the SDK only when resolvable', () => {
+  it('keyless backends stay on fetch; others use the SDK only when resolvable', () => {
     expect(defaultTransportKind('router', () => true)).toBe('fetch')
     expect(defaultTransportKind('openai', () => true)).toBe('sdk')
     expect(defaultTransportKind('openai', () => false)).toBe('fetch')
     expect(defaultTransportKind('anthropic', () => true)).toBe('sdk')
     expect(defaultTransportKind('anthropic', () => false)).toBe('fetch')
+    // An ollama server has no key, so the SDK cannot be constructed even when installed.
     expect(defaultTransportKind('ollama', () => false)).toBe('fetch')
+    expect(defaultTransportKind('ollama', () => true)).toBe('fetch')
   })
 
   it('resolveLlmConfig: env + settings + default', () => {
@@ -157,6 +159,10 @@ describe('transport selection', () => {
     // openai provider with the installed SDK -> sdk default; router -> fetch
     expect(resolveLlmConfig({ tool: { provider: 'openai' } }).transport).toBe('sdk')
     expect(resolveLlmConfig().transport).toBe('fetch')
+    // An ollama candidate resolves its own config (scored fan-out): still keyless fetch.
+    expect(
+      resolveLlmConfig({ input: { provider: 'ollama', baseUrl: 'http://gpu:11434/v1' } }).transport,
+    ).toBe('fetch')
     expect(() => resolveLlmConfig({ env: { MT_LLM_TRANSPORT: 'bogus' } })).toThrow(
       /Unknown LLM transport/,
     )

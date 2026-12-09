@@ -352,6 +352,11 @@ function routerHeaders(
   return { 'X-MT-Client': id, ...headers }
 }
 
+/** OpenAI-compatible chat completion path of a provider's endpoint. */
+export function chatPathFor(provider: ResolvedLlmConfig['provider']): string {
+  return provider === 'router' ? '/api/chat/completions' : '/chat/completions'
+}
+
 /** Build the bare provider adapter for a resolved config. */
 export function createAdapter(cfg: ResolvedLlmConfig, transport?: LlmTransport): LlmClient {
   switch (cfg.provider) {
@@ -365,7 +370,7 @@ export function createAdapter(cfg: ResolvedLlmConfig, transport?: LlmTransport):
     case 'router':
       return new OpenAiCompatClient({
         baseUrl: cfg.baseUrl,
-        chatPath: '/api/chat/completions',
+        chatPath: chatPathFor('router'),
         // Keyless gateway: apiKey is only the optional router token (MT_ROUTER_TOKEN / vault).
         apiKey: cfg.apiKey,
         headers: routerHeaders(cfg.headers),
