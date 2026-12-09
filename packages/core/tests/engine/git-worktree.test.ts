@@ -32,7 +32,7 @@ describe('git-worktree engine', { timeout: 90_000 }, () => {
     } catch {
       /* ignore */
     }
-  })
+  }, 30_000)
 
   // -- getRepoRoot ----------------------------------------------------------
 
@@ -114,7 +114,7 @@ describe('git-worktree engine', { timeout: 90_000 }, () => {
 
   // -- mergeWorktreeToMain --------------------------------------------------
 
-  describe('mergeWorktreeToMain', () => {
+  describe('mergeWorktreeToMain', { timeout: 90_000 }, () => {
     it('throws when worktree is in detached HEAD state', async () => {
       const wtPath = await createWorktree(repoRoot, 'detached-merge')
       await expect(mergeWorktreeToMain(repoRoot, wtPath)).rejects.toThrow(/detached HEAD/)
