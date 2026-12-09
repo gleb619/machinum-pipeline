@@ -154,6 +154,10 @@ The read-only `file:<path>` tab (`views/FileView.vue`) selects its modes from th
 
 - Markdown renders through `MarkdownDocument` (YAML frontmatter as a collapsible `file-yaml-header`
   block, then `MarkdownLog`) and offers Rendered / Source modes.
+- `MarkdownLog` renders this subset: `#`–`###` headings, paragraphs, unordered lists, fenced code,
+  GFM pipe tables, blockquotes, thematic rules, `**bold**`, inline code and `[label](target)` links.
+  An anchor renders only for `http:`, `https:`, `#` and relative targets. Source HTML stays escaped:
+  the renderer never uses `v-html`.
 - Chapter markdown (`chapters/{en,ru,normalized,prepared}/chapter<N>.md`) exposes two actions.
   **Compare** loads the EN/RU counterpart through `/api/fs/file`, opens `ChapterComparePane`, and
   keeps the two scroll positions proportional while **Sync scroll** is on. **Compare EN/RU** resolves
