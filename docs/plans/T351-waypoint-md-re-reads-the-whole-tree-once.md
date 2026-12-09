@@ -24,13 +24,30 @@ Estimated: 15m
 
 ## Steps
 
-- [ ] Measure first: instrument or count walk/read calls in a sample2-like two-stage run to record the
+- [x] Measure first: instrument or count walk/read calls in a sample2-like two-stage run to record the
       current 13x number (command + figure for the report).
-- [ ] Add the `(path, mtimeMs)` discovery cache with an LRU bound in `@mt/waypoint` (internal module),
+- [x] Add the `(path, mtimeMs)` discovery cache with an LRU bound in `@mt/waypoint` (internal module),
       wired into the `walkFiles`/corpus-discovery path used by `md://` sources.
-- [ ] Property tests: (a) repeated resolution reads the tree once; (b) editing a file between
+- [x] Property tests: (a) repeated resolution reads the tree once; (b) editing a file between
       resolutions (mtime bump) yields the new content; (c) cache stays bounded at the cap.
-- [ ] Re-measure: same instrumented run shows the reduced read count; record before/after numbers.
+- [x] Re-measure: same instrumented run shows the reduced read count; record before/after numbers.
+
+## Result
+
+Corpus: 23 chapter files, 106,136 bytes; 13 resolutions of `chapter://<dir>` and `md://<dir>`.
+
+Command: `strace -f -e trace=openat node measure.mjs <scheme> <corpus> 13`.
+
+| Scheme | Before (content + dir opens) | After (content + dir opens) |
+|---|---|---|
+| `chapter://` | 299 + 13 | 23 + 1 |
+| `md://` | 299 + 13 | 23 + 1 |
+
+After the change every resolution issues one `statx` per file and per directory. The 299 `statx`
+calls replace the 276 avoided content reads; the file text is read once per unchanged mtime.
+
+Tests: `pnpm --filter=@mt/waypoint exec vitest run tests/discovery-cache.test.ts` → 5 passed.
+Package suite: `pnpm --filter=@mt/waypoint exec vitest run` → 326 passed.
 
 ## Done when
 

@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { basename, sep } from 'node:path'
 import type { ExchangeInput, ParsedUri, Source, SourceContext } from '@mt/core'
 import {
@@ -12,6 +12,7 @@ import {
 } from '@mt/core'
 import { chapterNumFromFileName } from './chapter-files.js'
 import { AUTHORED_CHAPTER_RE, FRONTMATTER_RE } from './constants.js'
+import { readFileCached } from './discovery-cache.js'
 import type { WalkedFile } from './file-walk.js'
 import { walkFiles } from './file-walk.js'
 import { registerWaypointPair } from './registration.js'
@@ -151,7 +152,7 @@ async function numberedByHeading(
   const docs: ChapterDoc[] = []
   for (const file of files) {
     // Only a body heading can number this file, so it has to be read.
-    const text = await readFile(file.path, 'utf-8')
+    const text = await readFileCached(file.path)
     const chapterNum = chapterHeadingNumber(text)
     if (chapterNum === undefined || (only !== undefined && !only.has(chapterNum))) continue
     docs.push({ path: file.path, chapterNum, lang: langOfDir(file.relativeDir), text })
@@ -215,7 +216,7 @@ async function* readChapterEnvelopes<T>(
   split: ChapterSplitValue | undefined,
 ): AsyncIterable<ExchangeInput<T>> {
   for (const doc of await discoverChapters(baseDir, only)) {
-    const text = doc.text ?? (await readFile(doc.path, 'utf-8'))
+    const text = doc.text ?? (await readFileCached(doc.path))
     const meta: Record<string, unknown> = { chapterNum: doc.chapterNum, filePath: doc.path }
     if (doc.lang !== undefined) meta.lang = doc.lang
     if (split === undefined) {

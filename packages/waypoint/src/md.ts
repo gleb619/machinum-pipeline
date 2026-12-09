@@ -30,6 +30,7 @@ import {
   writeChapterFile,
 } from './chapter-files.js'
 import { PATH_SEPARATOR_RE } from './constants.js'
+import { readFileCached } from './discovery-cache.js'
 import { exchangeField } from './fields.js'
 import { walkFiles } from './file-walk.js'
 import { mdOutputsRejectionError } from './md-outputs.js'
@@ -162,7 +163,7 @@ async function* readMdEnvelopes<T>(
   const stats = await stat(filePath)
   const files = stats.isFile() ? [filePath] : await discoverMarkdownFiles(filePath)
   for (const f of files) {
-    const content = await readFile(f, 'utf-8')
+    const content = await readFileCached(f)
     const base = createExchange(content, { id: `md:${f}`, meta: { filePath: f } })
     if (!splitter) {
       yield base as ExchangeInput<T>

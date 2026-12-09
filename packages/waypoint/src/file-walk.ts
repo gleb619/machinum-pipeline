@@ -1,6 +1,6 @@
-import type { Dirent } from 'node:fs'
-import { readdir, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { join, relative } from 'node:path'
+import { type CachedDirectoryEntry, readDirectoryCached } from './discovery-cache.js'
 
 /**
  * Shared recursive directory walker for waypoint sources.
@@ -53,9 +53,9 @@ export async function walkFiles(
   const results: WalkedFile[] = []
 
   async function walk(currentDir: string, relativeDir: string): Promise<void> {
-    let entries: Dirent[]
+    let entries: CachedDirectoryEntry[]
     try {
-      entries = await readdir(currentDir, { withFileTypes: true, encoding: 'utf8' })
+      entries = await readDirectoryCached(currentDir)
     } catch (error) {
       if (options.onMissingDir === 'ignore' && isMissingDirError(error)) return
       throw error
@@ -63,9 +63,9 @@ export async function walkFiles(
 
     for (const entry of entries) {
       const fullPath = join(currentDir, entry.name)
-      let isDirectory = entry.isDirectory()
-      let isFile = entry.isFile()
-      if (entry.isSymbolicLink()) {
+      let isDirectory = entry.isDirectory
+      let isFile = entry.isFile
+      if (entry.isSymbolicLink) {
         // Follow symlinks the way a stat()-based walk does.
         try {
           const info = await stat(fullPath)
