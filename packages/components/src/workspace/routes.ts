@@ -20,12 +20,15 @@ export interface TabRef {
 export interface WorkspaceState {
   tabs: TabRef[]
   activeId: string
+  /** Second document slot shown beside the active `file:`/`run:` tab. */
+  rightTabId?: string | null
 }
 
 /** `localStorage['mt-workspace']` shape: ids only, titles are re-resolved on load. */
 export interface PersistedWorkspace {
   tabs: string[]
   activeId: string
+  rightTabId?: string | null
 }
 
 /** Singleton view tabs (layout.md §2). Rail order is this order; tab order is open order. */
@@ -61,7 +64,7 @@ export const DEFAULT_TAB_ID = 'view:pipelines'
 const DEFAULT_HASH = '#/pipelines'
 
 export function defaultWorkspaceState(): WorkspaceState {
-  return { tabs: [viewTab('pipelines')], activeId: DEFAULT_TAB_ID }
+  return { tabs: [viewTab('pipelines')], activeId: DEFAULT_TAB_ID, rightTabId: null }
 }
 
 function isViewName(value: string): value is ViewName {
@@ -298,6 +301,22 @@ export function isKnownTab(tab: TabRef, known?: WorkspaceKnown): boolean {
   return knownPredicate(known)(tab)
 }
 
+/**
+ * Persisted right-slot id, only when it still names an open, resolvable tab. A slot that lost its
+ * tab (closed, pruned) is dropped instead of resurrecting a document the strip no longer shows.
+ */
+function restoredRightTabId(
+  restored: PersistedWorkspace | null | undefined,
+  tabs: TabRef[],
+  isKnown: (tab: TabRef) => boolean,
+): string | null {
+  const raw = restored?.rightTabId
+  if (typeof raw !== 'string' || raw.length === 0) return null
+  const tab = tabFromId(raw)
+  if (!tab || !isKnown(tab)) return null
+  return tabs.some((candidate) => candidate.id === tab.id) ? tab.id : null
+}
+
 function restoredState(
   restored: PersistedWorkspace | null | undefined,
   isKnown: (tab: TabRef) => boolean,
@@ -316,7 +335,8 @@ function restoredState(
   const activeId = tabs.some((tab) => tab.id === restored.activeId)
     ? restored.activeId
     : (tabs[0]?.id ?? DEFAULT_TAB_ID)
-  return { tabs, activeId }
+  const rightTabId = restoredRightTabId(restored, tabs, isKnown)
+  return rightTabId === null ? { tabs, activeId } : { tabs, activeId, rightTabId }
 }
 
 function hashOfState(state: WorkspaceState): string {
@@ -343,7 +363,11 @@ export function resolveRoute(input: ResolveRouteInput): ResolvedRoute {
     const tabs = existing
       ? base.tabs.map((tab) => (tab.id === route.id ? pinnedCopy(tab) : tab))
       : [...base.tabs, route]
-    const state: WorkspaceState = { tabs, activeId: route.id }
+    const restoredRight = restored?.rightTabId ?? null
+    const rightTabId =
+      restoredRight !== null && tabs.some((tab) => tab.id === restoredRight) ? restoredRight : null
+    const state: WorkspaceState =
+      rightTabId === null ? { tabs, activeId: route.id } : { tabs, activeId: route.id, rightTabId }
     return { state, hash: tabToHash(route), rewrite: tabToHash(route) !== input.hash }
   }
 

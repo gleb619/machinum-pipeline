@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fsFile } from '../lib/api'
+import { resolveChapterCounterpart } from '../lib/file-view'
 import FileView from './FileView.vue'
 
 vi.mock('../lib/api', () => ({ fsFile: vi.fn() }))
@@ -137,6 +138,39 @@ describe('FileView chapter comparison', () => {
     await wrapper.get('[data-testid="file-view-compare-close"]').trigger('click')
     expect(wrapper.find('[data-testid="file-view-compare-pane"]').exists()).toBe(false)
     wrapper.unmount()
+  })
+
+  it('emits the resolved counterpart for the workspace compare action', async () => {
+    const wrapper = mount(FileView, {
+      props: { path: 'chapters/normalized/chapter1.md' },
+    })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="file-view-compare-workspace"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.emitted('open-compare')).toEqual([
+      [{ path: 'chapters/ru/chapter1.md', label: 'RU' }],
+    ])
+    wrapper.unmount()
+  })
+
+  it('resolves counterparts in preference order and reports none', async () => {
+    const exists = vi.fn(async (path: string) => {
+      if (path === 'chapters/ru/chapter1.md') return { path }
+      throw new Error('Missing')
+    })
+
+    await expect(
+      resolveChapterCounterpart('chapters/normalized/chapter1.md', exists),
+    ).resolves.toEqual({ path: 'chapters/ru/chapter1.md', label: 'RU' })
+    expect(exists).toHaveBeenCalledTimes(1)
+
+    await expect(
+      resolveChapterCounterpart('chapters/prepared/chapter9.md', async () => {
+        throw new Error('Missing')
+      }),
+    ).resolves.toBeNull()
   })
 
   it('shows an inline error when no counterpart loads', async () => {

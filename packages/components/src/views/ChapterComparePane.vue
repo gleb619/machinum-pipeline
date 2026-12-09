@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { syncProportionalScroll } from '../lib/scroll-sync'
 import MarkdownDocument from './MarkdownDocument.vue'
 
 interface ChapterPaneSide {
@@ -18,14 +19,7 @@ function syncFrom(source: 'left' | 'right'): void {
   if (!syncScroll.value) return
   const from = source === 'left' ? leftPane.value : rightPane.value
   const to = source === 'left' ? rightPane.value : leftPane.value
-  if (!from || !to) return
-  const fromRange = from.scrollHeight - from.clientHeight
-  const toRange = to.scrollHeight - to.clientHeight
-  if (fromRange <= 0 || toRange <= 0) return
-  const ratio = Math.min(1, Math.max(0, from.scrollTop / fromRange))
-  const target = ratio * toRange
-  if (Math.abs(to.scrollTop - target) < 1) return
-  to.scrollTop = target
+  syncProportionalScroll(from, to)
 }
 </script>
 

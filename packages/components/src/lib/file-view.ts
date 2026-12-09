@@ -228,3 +228,26 @@ export function chapterCounterparts(path: string): ChapterCounterpart[] {
     label: directoryLabel(directory),
   }))
 }
+
+/** `RU` for the Russian tree, `EN` for every other chapter directory. */
+export function chapterSideLabel(path: string): string {
+  const chapter = chapterPath(path)
+  return chapter ? directoryLabel(chapter.directory) : 'EN'
+}
+
+/**
+ * First counterpart that `exists` accepts, in preference order. The loader returns nothing: only
+ * its rejection matters, so the caller can open the path without loading the text twice.
+ */
+export async function resolveChapterCounterpart(
+  path: string,
+  exists: (candidate: string) => Promise<unknown>,
+): Promise<ChapterCounterpart | null> {
+  for (const candidate of chapterCounterparts(path)) {
+    try {
+      await exists(candidate.path)
+      return candidate
+    } catch {}
+  }
+  return null
+}

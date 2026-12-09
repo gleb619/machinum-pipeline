@@ -19,7 +19,11 @@ interface TabRef {
   title: string
   preview?: boolean // single transient tab, see rule 4
 }
-interface WorkspaceState { tabs: TabRef[]; activeId: string }
+interface WorkspaceState {
+  tabs: TabRef[]
+  activeId: string
+  rightTabId?: string | null // second document slot, see rule 10
+}
 ```
 
 | kind | `id` | title | instances |
@@ -63,11 +67,17 @@ Rules:
    `sse` then `poll`, and the §6 cadence (3 s active, 30 s idle) exists only as the `offline` fallback. A view
    refetches when a pushed snapshot's `rev` for its run changed, so an unchanged run costs nothing. Background tabs
    pause. Exactly one SSE subscription per open `run:` id, owned by that tab.
-8. **Restore.** Web persists `{ tabs: string[], activeId }` under `localStorage` key `mt-workspace` (try/catch). Only
-   ids are stored; titles are re-resolved on load. Unknown ids (renamed pipeline, pruned run) are dropped; if nothing
-   remains, `view:pipelines` opens. TUI keeps workspace state in memory for now.
+8. **Restore.** Web persists `{ tabs: string[], activeId, rightTabId? }` under `localStorage` key `mt-workspace`
+   (try/catch). Only ids are stored; titles are re-resolved on load. Unknown ids (renamed pipeline, pruned run) are
+   dropped; if nothing remains, `view:pipelines` opens. The right slot is restored only when its id resolves to a tab
+   that is still open. TUI keeps workspace state in memory for now.
 9. **No nesting.** One tab strip per window. In the TUI the views column and the workspace accordion are the same
    control; never render a second strip inside a pane.
+10. **Second document slot.** `rightTabId` names a `file:` or `run:` tab rendered beside the active document in a
+    second workspace pane. Opening the slot adds the tab when missing but never steals the active tab; the same
+    document in both panes collapses to one reader. Closing the slot's tab (one by one, in a batch, or by the tab
+    limit) clears the slot. A pipeline tab keeps the editor/graph layout; the slot is hidden, not closed, while a
+    pipeline or view tab is active. Proportional scroll sync follows the same helper as the in-tab chapter compare.
 
 #### Web: tab strip
 

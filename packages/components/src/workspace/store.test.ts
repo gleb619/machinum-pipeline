@@ -356,6 +356,83 @@ describe('workspace store', () => {
     expect(ids(workspace.getState())).toEqual(['pipeline:e', 'pipeline:f'])
   })
 
+  it('openRightTab shows a second document without stealing the active tab', () => {
+    const workspace = useWorkspace()
+    workspace.openTab(tab('file:chapters/normalized/chapter1.md'))
+
+    const state = workspace.openRightTab(tab('file:chapters/ru/chapter1.md'))
+
+    expect(ids(state)).toEqual([
+      'view:pipelines',
+      'file:chapters/normalized/chapter1.md',
+      'file:chapters/ru/chapter1.md',
+    ])
+    expect(state.activeId).toBe('file:chapters/normalized/chapter1.md')
+    expect(state.rightTabId).toBe('file:chapters/ru/chapter1.md')
+  })
+
+  it('openRightTab reuses the open tab, pins a preview, and is a no-op when already right', () => {
+    const workspace = useWorkspace()
+    workspace.openTab(tab('file:chapters/normalized/chapter1.md'))
+    workspace.openTab(previewTab('file:chapters/ru/chapter1.md'))
+
+    const state = workspace.openRightTab(tab('file:chapters/ru/chapter1.md'))
+
+    expect(ids(state)).toEqual([
+      'view:pipelines',
+      'file:chapters/normalized/chapter1.md',
+      'file:chapters/ru/chapter1.md',
+    ])
+    expect(state.tabs[2]?.preview).toBeUndefined()
+    expect(state.rightTabId).toBe('file:chapters/ru/chapter1.md')
+    expect(workspace.openRightTab(tab('file:chapters/ru/chapter1.md'))).toBe(state)
+  })
+
+  it('closeRightTab clears the slot but keeps the tab open', () => {
+    const workspace = useWorkspace()
+    workspace.openTab(tab('file:chapters/normalized/chapter1.md'))
+    workspace.openRightTab(tab('file:chapters/ru/chapter1.md'))
+
+    const state = workspace.closeRightTab()
+
+    expect(state.rightTabId).toBeNull()
+    expect(ids(state)).toContain('file:chapters/ru/chapter1.md')
+  })
+
+  it('closing the right-slot tab clears the slot', () => {
+    const workspace = useWorkspace()
+    workspace.openTab(tab('file:chapters/normalized/chapter1.md'))
+    workspace.openRightTab(tab('file:chapters/ru/chapter1.md'))
+
+    const state = workspace.closeTab('file:chapters/ru/chapter1.md')
+
+    expect(state.rightTabId).toBeNull()
+    expect(ids(state)).toEqual(['view:pipelines', 'file:chapters/normalized/chapter1.md'])
+  })
+
+  it('batch close and tab trimming clear a right slot that lost its tab', () => {
+    const workspace = useWorkspace()
+    workspace.openTab(tab('file:chapters/normalized/chapter1.md'))
+    workspace.openRightTab(tab('file:chapters/ru/chapter1.md'))
+
+    const closed = workspace.closeTabs([
+      'file:chapters/normalized/chapter1.md',
+      'file:chapters/ru/chapter1.md',
+    ])
+    expect(closed.rightTabId).toBeNull()
+
+    const trimmed = trimTabs(
+      {
+        tabs: [tab('file:a.md'), tab('file:b.md')],
+        activeId: 'file:a.md',
+        rightTabId: 'file:b.md',
+      },
+      1,
+    )
+    expect(ids(trimmed)).toEqual(['file:a.md'])
+    expect(trimmed.rightTabId).toBeNull()
+  })
+
   it('useWorkspace trims a restored state to maxTabs and honours canEvict', () => {
     const workspace = useWorkspace({
       maxTabs: 2,

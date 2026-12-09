@@ -74,6 +74,11 @@ vi.mock('./lib/api', () => ({
     .mockResolvedValue([{ path: 'samples/demo.ts', declared: 'samples/demo.ts' }]),
   listRuns: vi.fn().mockResolvedValue([{ id: 'abcdef12-3456', state: 'running' }]),
   listWorkers: vi.fn().mockResolvedValue([]),
+  fsFile: vi.fn().mockImplementation(async (path: string) => ({
+    path,
+    text: `# ${path}\n\nbody\n`,
+    truncated: false,
+  })),
   startRun: vi.fn().mockResolvedValue({ runId: 'run-1' }),
   savePipelineSource: vi.fn().mockResolvedValue({
     declared: 'samples/demo.ts',
@@ -203,6 +208,52 @@ describe('App workspace tabs', () => {
     // View tabs carry the generic view glyph; only doc tabs are typed by their target.
     expect(tabTitles(wrapper)).toEqual(['Pipelines', 'Runs'])
     expect(activeTitle(wrapper)).toBe('Runs')
+    wrapper.unmount()
+  })
+
+  it('renders the persisted right document pane and syncs its scroll with the main pane', async () => {
+    window.localStorage.setItem(
+      'mt-workspace',
+      JSON.stringify({
+        tabs: [
+          'view:pipelines',
+          'file:chapters/normalized/chapter1.md',
+          'file:chapters/ru/chapter1.md',
+        ],
+        activeId: 'file:chapters/normalized/chapter1.md',
+        rightTabId: 'file:chapters/ru/chapter1.md',
+      }),
+    )
+    const wrapper = mount(App)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="right-document-pane"]').exists()).toBe(true)
+    const left = wrapper.get('[data-testid="main-pane"] [data-testid="file-view-scroll"]')
+    const right = wrapper.get(
+      '[data-testid="right-document-pane"] [data-testid="file-view-scroll"]',
+    )
+    Object.defineProperty(left.element, 'scrollHeight', { configurable: true, value: 1_000 })
+    Object.defineProperty(left.element, 'clientHeight', { configurable: true, value: 200 })
+    Object.defineProperty(right.element, 'scrollHeight', { configurable: true, value: 500 })
+    Object.defineProperty(right.element, 'clientHeight', { configurable: true, value: 100 })
+
+    left.element.scrollTop = 400
+    await left.trigger('scroll')
+    expect(right.element.scrollTop).toBe(200)
+
+    const sync = wrapper.get('[data-testid="workspace-sync-scroll"]')
+    expect(sync.attributes('aria-pressed')).toBe('true')
+    await sync.trigger('click')
+    expect(sync.attributes('aria-pressed')).toBe('false')
+
+    left.element.scrollTop = 600
+    await left.trigger('scroll')
+    expect(right.element.scrollTop).toBe(200)
+
+    await wrapper.get('[data-testid="right-document-close"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="right-document-pane"]').exists()).toBe(false)
+    expect(tabTitles(wrapper)).toContain('chapter1.md')
     wrapper.unmount()
   })
 

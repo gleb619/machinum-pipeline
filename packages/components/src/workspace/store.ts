@@ -80,6 +80,10 @@ export interface WorkspaceStore {
   closeTabs(ids: string[]): WorkspaceState
   reorderTabs(ids: string[]): WorkspaceState
   activate(id: string): WorkspaceState
+  /** Show `ref` beside the active document without changing the active tab. */
+  openRightTab(ref: TabRef): WorkspaceState
+  /** Clear the second document slot; the tab stays open in the strip. */
+  closeRightTab(): WorkspaceState
 }
 
 function pinnedCopy(tab: TabRef): TabRef {
@@ -127,7 +131,18 @@ export function trimTabs(
   const evicted = planTabTrim(state, max, canEvict)
   if (evicted.length === 0) return state
   const gone = new Set(evicted)
-  return { tabs: state.tabs.filter((tab) => !gone.has(tab.id)), activeId: state.activeId }
+  const tabs = state.tabs.filter((tab) => !gone.has(tab.id))
+  const rightTabId =
+    state.rightTabId && gone.has(state.rightTabId) ? null : (state.rightTabId ?? null)
+  return { tabs, activeId: state.activeId, rightTabId }
+}
+
+/** Drop a right slot whose tab is no longer open; returns the same object when it still is. */
+function dropDanglingRightTab(state: WorkspaceState): WorkspaceState {
+  const right = state.rightTabId ?? null
+  if (right === null) return state
+  if (state.tabs.some((tab) => tab.id === right)) return state
+  return { ...state, rightTabId: null }
 }
 
 /** True when `ids` is a permutation of the tab ids in `tabs`. */
@@ -160,7 +175,11 @@ export function useWorkspace(options: WorkspaceOptions = {}): WorkspaceStore {
   }
 
   function commit(next: WorkspaceState, mode: 'push' | 'replace'): WorkspaceState {
-    const fitted = fit(next)
+    const previous = holder.get()
+    // A mutation that does not mention the second slot keeps the one already on screen.
+    const merged: WorkspaceState =
+      next.rightTabId === undefined ? { ...next, rightTabId: previous.rightTabId ?? null } : next
+    const fitted = fit(merged)
     holder.set(fitted)
     const active = fitted.tabs.find((tab) => tab.id === fitted.activeId) ?? fitted.tabs[0]
     if (active) {
@@ -187,7 +206,7 @@ export function useWorkspace(options: WorkspaceOptions = {}): WorkspaceStore {
     getState: () => holder.get(),
 
     setState(state) {
-      const fitted = fit(state)
+      const fitted = fit(dropDanglingRightTab(state))
       holder.set(fitted)
       options.onChange?.(fitted)
       return fitted
@@ -251,7 +270,8 @@ export function useWorkspace(options: WorkspaceOptions = {}): WorkspaceStore {
         const left = remaining[index - 1]
         activeId = (right ?? left)?.id ?? DEFAULT_TAB_ID
       }
-      return commit({ tabs: remaining, activeId }, 'push')
+      const rightTabId = state.rightTabId === id ? null : (state.rightTabId ?? null)
+      return commit({ tabs: remaining, activeId, rightTabId }, 'push')
     },
 
     /**
@@ -280,7 +300,9 @@ export function useWorkspace(options: WorkspaceOptions = {}): WorkspaceStore {
         if (!neighbour) return commit(defaultWorkspaceState(), 'push')
         activeId = neighbour.id
       }
-      return commit({ tabs, activeId }, 'push')
+      const rightTabId =
+        state.rightTabId && closed.has(state.rightTabId) ? null : (state.rightTabId ?? null)
+      return commit({ tabs, activeId, rightTabId }, 'push')
     },
 
     /** Reorder tabs to a permutation of the current ids; invalid input is a no-op. */
@@ -303,6 +325,30 @@ export function useWorkspace(options: WorkspaceOptions = {}): WorkspaceStore {
       if (!state.tabs.some((tab) => tab.id === id)) return state
       if (state.activeId === id) return state
       return commit({ tabs: state.tabs, activeId: id }, 'push')
+    },
+
+    /**
+     * Second document slot: adds the tab when missing but never steals the active tab. A preview
+     * incarnation is pinned, because the slot now holds an explicit document.
+     */
+    openRightTab(ref) {
+      const state = holder.get()
+      const incoming = normalizeTab(ref)
+      if (state.rightTabId === incoming.id && state.tabs.some((tab) => tab.id === incoming.id)) {
+        return state
+      }
+      const tabs = state.tabs.some((tab) => tab.id === incoming.id)
+        ? state.tabs.map((tab) =>
+            tab.id === incoming.id && tab.preview === true ? pinnedCopy(tab) : tab,
+          )
+        : [...state.tabs, incoming]
+      return commit({ tabs, activeId: state.activeId, rightTabId: incoming.id }, 'push')
+    },
+
+    closeRightTab() {
+      const state = holder.get()
+      if (!state.rightTabId) return state
+      return commit({ tabs: state.tabs, activeId: state.activeId, rightTabId: null }, 'push')
     },
   }
 }

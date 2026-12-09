@@ -154,9 +154,13 @@ The read-only `file:<path>` tab (`views/FileView.vue`) selects its modes from th
 
 - Markdown renders through `MarkdownDocument` (YAML frontmatter as a collapsible `file-yaml-header`
   block, then `MarkdownLog`) and offers Rendered / Source modes.
-- Chapter markdown (`chapters/{en,ru,normalized,prepared}/chapter<N>.md`) exposes **Compare**. It
-  loads the EN/RU counterpart through `/api/fs/file`, opens `ChapterComparePane`, and keeps the two
-  scroll positions proportional while **Sync scroll** is on.
+- Chapter markdown (`chapters/{en,ru,normalized,prepared}/chapter<N>.md`) exposes two actions.
+  **Compare** loads the EN/RU counterpart through `/api/fs/file`, opens `ChapterComparePane`, and
+  keeps the two scroll positions proportional while **Sync scroll** is on. **Compare EN/RU** resolves
+  the same counterpart and opens it in the workspace's second document pane
+  (`rightTabId`, workspace §10.9 rule 10), so the main tab stays free for other documents. Both
+  panes share the `lib/scroll-sync.ts` proportional helper; the workspace pane adds its own
+  **Sync scroll** toggle in the pane header.
 - JSON and JSONL offer Table / Tree / Pretty / Raw. Table is the default when the document carries
   a tabular section: a root array of objects, a known array (`terms`, `entities`, `chapters`, `toc`,
   `people`, ...), or an object map such as `chapter-map.json` / `titles.json`. Columns are sortable.

@@ -101,6 +101,52 @@ describe('mt-workspace persistence', () => {
     ).toEqual(DEFAULT)
   })
 
+  it('round-trips the right document slot and restores it with its tab', () => {
+    const workspace = useWorkspace()
+    workspace.openTab(tab('file:chapters/normalized/chapter1.md'))
+    workspace.openRightTab(tab('file:chapters/ru/chapter1.md'))
+    const { storage } = memoryStorage()
+
+    saveWorkspace(workspace.getState(), storage)
+    expect(loadWorkspace(storage).rightTabId).toBe('file:chapters/ru/chapter1.md')
+
+    const result = resolveRoute({
+      hash: '#/file/chapters/normalized/chapter1.md',
+      restored: loadWorkspace(storage),
+    })
+    expect(result.state.rightTabId).toBe('file:chapters/ru/chapter1.md')
+  })
+
+  it('drops a persisted right slot whose id is malformed or whose tab is gone', () => {
+    const malformed = memoryStorage({
+      [WORKSPACE_STORAGE_KEY]: JSON.stringify({
+        tabs: ['file:a.md'],
+        activeId: 'file:a.md',
+        rightTabId: 'bogus',
+      }),
+    })
+    expect(loadWorkspace(malformed.storage).rightTabId).toBeUndefined()
+
+    const orphaned = memoryStorage({
+      [WORKSPACE_STORAGE_KEY]: JSON.stringify({
+        tabs: ['file:a.md'],
+        activeId: 'file:a.md',
+        rightTabId: 'file:b.md',
+      }),
+    })
+    const restored = resolveRoute({ hash: '', restored: loadWorkspace(orphaned.storage) })
+    expect(restored.state.rightTabId).toBeUndefined()
+  })
+
+  it('omits the right slot from storage while it is empty', () => {
+    const { storage, data } = memoryStorage()
+    saveWorkspace({ tabs: [tab('file:a.md')], activeId: 'file:a.md', rightTabId: null }, storage)
+    expect(JSON.parse(data.get(WORKSPACE_STORAGE_KEY) ?? 'null')).toEqual({
+      tabs: ['file:a.md'],
+      activeId: 'file:a.md',
+    })
+  })
+
   it('drops malformed and duplicate ids and repairs a missing active id', () => {
     const { storage } = memoryStorage({
       [WORKSPACE_STORAGE_KEY]: JSON.stringify({

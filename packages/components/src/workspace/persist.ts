@@ -31,7 +31,7 @@ function resolveStorage(storage: WorkspaceStorage | null | undefined): Workspace
 
 function normalizePersisted(value: unknown): PersistedWorkspace {
   if (value === null || typeof value !== 'object') return defaultWorkspace()
-  const record = value as { tabs?: unknown; activeId?: unknown }
+  const record = value as { tabs?: unknown; activeId?: unknown; rightTabId?: unknown }
   const rawTabs = Array.isArray(record.tabs) ? record.tabs : []
   const seen = new Set<string>()
   const tabs: string[] = []
@@ -46,7 +46,9 @@ function normalizePersisted(value: unknown): PersistedWorkspace {
     typeof record.activeId === 'string' && tabs.includes(record.activeId)
       ? record.activeId
       : (tabs[0] ?? 'view:pipelines')
-  return { tabs, activeId }
+  const rightTabId =
+    typeof record.rightTabId === 'string' && tabFromId(record.rightTabId) ? record.rightTabId : null
+  return rightTabId === null ? { tabs, activeId } : { tabs, activeId, rightTabId }
 }
 
 /** Read `mt-workspace`; corrupted JSON, denied storage or garbage → the pipelines floor. */
@@ -70,6 +72,7 @@ export function saveWorkspace(state: WorkspaceState, storage?: WorkspaceStorage 
     tabs: state.tabs.map((tab) => tab.id),
     activeId: state.activeId,
   }
+  if (state.rightTabId) persisted.rightTabId = state.rightTabId
   try {
     target.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(persisted))
   } catch {

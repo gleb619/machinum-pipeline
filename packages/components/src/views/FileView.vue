@@ -5,11 +5,13 @@ import {
   type JsonParseResult,
   type JsonTableData,
   chapterCounterparts,
+  chapterSideLabel,
   fileViewKind,
   isChapterMarkdown,
   jsonTableData,
   parseJsonText,
   parseJsonlText,
+  resolveChapterCounterpart,
 } from '../lib/file-view'
 import { documentTheme, editorTheme, observeDocumentTheme } from '../panes/editor-theme'
 import ChapterComparePane from './ChapterComparePane.vue'
@@ -27,6 +29,11 @@ interface ChapterSide {
 }
 
 const props = defineProps<{ path: string }>()
+
+const emit = defineEmits<{
+  scroll: []
+  'open-compare': [payload: { path: string; label: string }]
+}>()
 
 const FileCodeViewer = defineAsyncComponent(() => import('../panes/FileCodeViewer.vue'))
 
@@ -74,6 +81,13 @@ const compareError = ref<string | null>(null)
 const compareLeft = ref<ChapterSide | null>(null)
 const compareRight = ref<ChapterSide | null>(null)
 const requestId = ref(0)
+const contentScroll = ref<HTMLElement | null>(null)
+
+defineExpose({ scrollElement: contentScroll })
+
+function onContentScroll(): void {
+  emit('scroll')
+}
 
 const kind = computed(() => fileViewKind(props.path))
 const chapterMarkdown = computed(() => isChapterMarkdown(props.path))
@@ -125,10 +139,6 @@ function selectMode(mode: FileViewMode): void {
   selectedMode.value = mode
 }
 
-function chapterSideLabel(path: string): string {
-  return /(?:^|\/)chapters\/ru\//.test(path) ? 'RU' : 'EN'
-}
-
 function resetCompare(): void {
   compareOpen.value = false
   compareLoading.value = false
@@ -166,6 +176,21 @@ async function openCompare(): Promise<void> {
   if (request !== requestId.value) return
   compareError.value = 'No chapter counterpart found.'
   compareLoading.value = false
+}
+
+async function openWorkspaceCompare(): Promise<void> {
+  if (compareLoading.value) return
+  compareLoading.value = true
+  compareError.value = null
+  const request = requestId.value
+  const counterpart = await resolveChapterCounterpart(props.path, fsFile)
+  if (request !== requestId.value) return
+  compareLoading.value = false
+  if (!counterpart) {
+    compareError.value = 'No chapter counterpart found.'
+    return
+  }
+  emit('open-compare', counterpart)
 }
 
 async function load(path: string): Promise<void> {
@@ -246,16 +271,26 @@ onBeforeUnmount(() => {
           >
             {{ MODE_LABELS[option] }}
           </button>
-          <button
-            v-if="chapterMarkdown"
-            type="button"
-            data-testid="file-view-compare"
-            :disabled="compareLoading"
-            class="ml-auto rounded border border-gray-300 bg-white px-2 py-0.5 text-[10px] text-gray-600 hover:bg-gray-100 disabled:cursor-wait disabled:opacity-60"
-            @click="openCompare"
-          >
-            Compare
-          </button>
+          <div v-if="chapterMarkdown" class="ml-auto flex items-center gap-1">
+            <button
+              type="button"
+              data-testid="file-view-compare"
+              :disabled="compareLoading"
+              class="rounded border border-gray-300 bg-white px-2 py-0.5 text-[10px] text-gray-600 hover:bg-gray-100 disabled:cursor-wait disabled:opacity-60"
+              @click="openCompare"
+            >
+              Compare
+            </button>
+            <button
+              type="button"
+              data-testid="file-view-compare-workspace"
+              :disabled="compareLoading"
+              class="rounded border border-gray-300 bg-white px-2 py-0.5 text-[10px] text-gray-600 hover:bg-gray-100 disabled:cursor-wait disabled:opacity-60"
+              @click="openWorkspaceCompare"
+            >
+              Compare EN/RU
+            </button>
+          </div>
         </template>
         <button
           v-else
@@ -298,7 +333,13 @@ onBeforeUnmount(() => {
       >
         <ChapterComparePane :left="compareLeft" :right="compareRight" />
       </div>
-      <div v-else-if="activeMode === 'rendered'" class="h-full overflow-auto p-3">
+      <div
+        v-else-if="activeMode === 'rendered'"
+        ref="contentScroll"
+        data-testid="file-view-scroll"
+        class="h-full overflow-auto p-3"
+        @scroll="onContentScroll"
+      >
         <MarkdownDocument :text="text" />
       </div>
       <div v-else-if="activeMode === 'source'" class="h-full">
@@ -315,21 +356,35 @@ onBeforeUnmount(() => {
       <div v-else-if="activeMode === 'table'" class="min-h-0 flex-1">
         <JsonDataTable v-if="tableData" :data="tableData" />
       </div>
-      <div v-else-if="activeMode === 'tree'" class="h-full overflow-auto p-3">
+      <div
+        v-else-if="activeMode === 'tree'"
+        ref="contentScroll"
+        class="h-full overflow-auto p-3"
+        @scroll="onContentScroll"
+      >
         <JsonTreeView :value="jsonValue" />
       </div>
-      <div v-else-if="activeMode === 'pretty'" class="h-full overflow-auto p-3">
+      <div
+        v-else-if="activeMode === 'pretty'"
+        ref="contentScroll"
+        class="h-full overflow-auto p-3"
+        @scroll="onContentScroll"
+      >
         <JsonPrettyView :value="jsonValue" />
       </div>
       <pre
         v-else-if="activeMode === 'raw'"
+        ref="contentScroll"
         data-testid="file-view-raw"
         class="h-full overflow-auto p-3 font-mono text-xs text-gray-800"
+        @scroll="onContentScroll"
       >{{ text }}</pre>
       <pre
         v-else
+        ref="contentScroll"
         data-testid="file-view-text"
         class="h-full overflow-auto p-3 font-mono text-xs text-gray-800"
+        @scroll="onContentScroll"
       >{{ text }}</pre>
     </div>
   </div>

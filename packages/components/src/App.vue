@@ -38,6 +38,7 @@ import {
 } from './lib/project'
 import { type ProjectOption, fetchProjects } from './lib/projects-api'
 import { type ScriptRunRef, startScript } from './lib/scripts-api'
+import { type ScrollMetrics, syncProportionalScroll } from './lib/scroll-sync'
 import type { SearchResult } from './lib/search-api'
 import { searchResultTab } from './lib/search-nav'
 import { readCachedToolRun, readToolRunRequest, rememberToolRun } from './lib/tool-run-cache'
@@ -97,6 +98,7 @@ import {
   type ViewName,
   type WorkspaceState,
   defaultWorkspaceState,
+  fileTab,
   isKnownTab,
   parseHash,
   pipelineTab,
@@ -267,8 +269,7 @@ const lastToolError = ref<string | null>(null)
 /** Tool name handed off from the Lab sidebar; the Lab screen preselects it. */
 const labSelectedTool = ref<string | null>(null)
 
-const activeComponent = computed<Component>(() => {
-  const tab = activeTab.value
+function componentForTab(tab: TabRef | null): Component {
   if (!tab) return PipelinesView
   if (tab.kind === 'view') return VIEW_COMPONENTS[tab.id] ?? PlaceholderPane
   if (tab.id.startsWith('run:')) return RunDetailView
@@ -276,7 +277,9 @@ const activeComponent = computed<Component>(() => {
   if (tab.id.startsWith('script:')) return ScriptsRunView
   if (tab.id.startsWith('file:')) return FileView
   return PlaceholderPane
-})
+}
+
+const activeComponent = computed<Component>(() => componentForTab(activeTab.value))
 
 /** Remount the Lab screen when a sidebar row hands off a different tool. */
 const activeTabKey = computed(() => {
@@ -284,8 +287,7 @@ const activeTabKey = computed(() => {
   return id === 'view:lab' && labSelectedTool.value ? `${id}:${labSelectedTool.value}` : id
 })
 
-const activeProps = computed<Record<string, unknown>>(() => {
-  const tab = activeTab.value
+function propsForTab(tab: TabRef | null): Record<string, unknown> {
   if (!tab) return {}
   if (tab.id.startsWith('pipeline:')) return { label: 'Editor pane loads in T267.' }
   if (tab.id.startsWith('run:')) return { runId: tab.id.slice('run:'.length) }
@@ -325,7 +327,9 @@ const activeProps = computed<Record<string, unknown>>(() => {
   }
   const placeholder = VIEW_PLACEHOLDERS[tab.id]
   return placeholder ? { label: placeholder } : {}
-})
+}
+
+const activeProps = computed<Record<string, unknown>>(() => propsForTab(activeTab.value))
 
 const activeTitle = computed(() => activeTab.value?.title ?? '')
 const activeView = computed<ViewName | null>(() =>
@@ -359,6 +363,67 @@ const activeRunTabId = computed<string | null>(() => {
   const tab = activeTab.value
   return tab?.id.startsWith('run:') ? tab.id.slice('run:'.length) : null
 })
+
+/** `file:` and `run:` documents can share the workspace with the second document slot. */
+function isDocumentPaneTab(tab: TabRef | null): tab is TabRef {
+  if (!tab || tab.kind !== 'doc') return false
+  return tab.id.startsWith('file:') || tab.id.startsWith('run:')
+}
+
+const rightTabId = computed<string | null>(() => workspace.state.rightTabId ?? null)
+const rightTab = computed<TabRef | null>(() => {
+  const id = rightTabId.value
+  return id === null ? null : (tabs.value.find((tab) => tab.id === id) ?? null)
+})
+
+/**
+ * The right slot renders only next to another document; a pipeline/view tab keeps its existing
+ * editor/graph layout. The same document in both panes is one reader, so it collapses.
+ */
+const rightDocumentTab = computed<TabRef | null>(() => {
+  const right = rightTab.value
+  if (!isDocumentPaneTab(right)) return null
+  const active = activeTab.value
+  if (!isDocumentPaneTab(active) || active.id === right.id) return null
+  return right
+})
+
+const rightRunTabId = computed<string | null>(() => {
+  const tab = rightDocumentTab.value
+  return tab?.id.startsWith('run:') ? tab.id.slice('run:'.length) : null
+})
+
+interface DocumentScrollHandle {
+  scrollElement: HTMLElement | null
+}
+
+const mainDocumentRef = ref<DocumentScrollHandle | null>(null)
+const rightDocumentRef = ref<DocumentScrollHandle | null>(null)
+const documentSyncScroll = ref(true)
+
+function scrollMetricsOf(handle: DocumentScrollHandle | null): ScrollMetrics | null {
+  return handle?.scrollElement ?? null
+}
+
+/** Keep the two document panes at the same relative scroll position while sync is on. */
+function onDocumentScroll(source: 'left' | 'right'): void {
+  if (!documentSyncScroll.value) return
+  const from = scrollMetricsOf(source === 'left' ? mainDocumentRef.value : rightDocumentRef.value)
+  const to =
+    source === 'left'
+      ? (rightDocumentRef.value?.scrollElement ?? null)
+      : (mainDocumentRef.value?.scrollElement ?? null)
+  syncProportionalScroll(from, to)
+}
+
+/** "Compare EN/RU": the resolved counterpart opens in the second document slot. */
+function onDocumentCompare(payload: { path: string }): void {
+  workspace.openRightTab(fileTab(payload.path))
+}
+
+function onCloseRightDocument(): void {
+  workspace.closeRightTab()
+}
 
 /** Ids started from this shell: known before the next `/api/runs` refresh lands (`startPipeline`). */
 const startedRunIds = new Set<string>()
@@ -1369,11 +1434,15 @@ function onHashChange(): void {
   const existing = current.tabs.find((tab) => tab.id === route.id)
   if (existing) {
     if (current.activeId === route.id) return
-    workspace.setState({ tabs: current.tabs, activeId: route.id })
+    workspace.setState({ tabs: current.tabs, activeId: route.id, rightTabId: current.rightTabId })
     return
   }
   const tab: TabRef = { id: route.id, kind: route.kind, title: route.title }
-  workspace.setState({ tabs: [...current.tabs, tab], activeId: route.id })
+  workspace.setState({
+    tabs: [...current.tabs, tab],
+    activeId: route.id,
+    rightTabId: current.rightTabId,
+  })
 }
 
 /**
@@ -1391,7 +1460,7 @@ function pruneUnknown(): void {
   const activeKept = kept.some((tab) => tab.id === current.activeId)
   const nextTabs = kept.length > 0 ? kept : [fallback]
   const nextActive = activeKept ? current.activeId : fallback.id
-  workspace.setState({ tabs: nextTabs, activeId: nextActive })
+  workspace.setState({ tabs: nextTabs, activeId: nextActive, rightTabId: current.rightTabId })
   if (!activeKept) browserHistory.replace(tabToHash(fallback))
 }
 
@@ -1712,7 +1781,7 @@ onBeforeUnmount(() => {
           >
             <Pane
               v-if="ui.mode !== 'flow' || !activePipeline"
-              :size="ui.mode === 'split' && activePipeline ? ui.split : 100"
+              :size="rightDocumentTab ? 50 : ui.mode === 'split' && activePipeline ? ui.split : 100"
               :min-size="25"
             >
               <div data-testid="main-pane" class="h-full overflow-hidden">
@@ -1756,11 +1825,14 @@ onBeforeUnmount(() => {
                     <component
                       :is="activeComponent"
                       :key="activeTabKey"
+                      ref="mainDocumentRef"
                       v-bind="activeProps"
                       @toast="onToast"
                       @open-pipeline="onOpenPipeline"
                       @open-run="onOpenRun"
                       @open-pipelines="onOpenPipelines"
+                      @open-compare="onDocumentCompare"
+                      @scroll="onDocumentScroll('left')"
                       @run-state="(state: string) => onTabRunState(activeRunTabId, state)"
                       @change="onSettingsChange"
                       @reset="onSettingsReset"
@@ -1794,6 +1866,51 @@ onBeforeUnmount(() => {
                 />
                 <div v-else class="h-full overflow-auto p-4 text-sm text-gray-500">
                   Open a pipeline to see its step graph.
+                </div>
+              </div>
+            </Pane>
+            <Pane v-if="rightDocumentTab" :size="50" :min-size="25">
+              <div
+                data-testid="right-document-pane"
+                class="flex h-full flex-col overflow-hidden border-l border-gray-300"
+              >
+                <div
+                  data-testid="right-document-header"
+                  class="flex h-7 shrink-0 items-center gap-2 border-b border-gray-300 bg-gray-50 px-3 text-[11px] text-gray-500"
+                >
+                  <span class="min-w-0 flex-1 truncate font-mono">
+                    {{ rightDocumentTab.title }}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="workspace-sync-scroll"
+                    :aria-pressed="documentSyncScroll"
+                    class="shrink-0 rounded border border-gray-300 bg-white px-2 py-0.5 text-[10px] text-gray-600 hover:bg-gray-100"
+                    @click="documentSyncScroll = !documentSyncScroll"
+                  >
+                    Sync scroll
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="right-document-close"
+                    aria-label="Close split pane"
+                    class="shrink-0 rounded border border-gray-300 bg-white px-2 py-0.5 text-[10px] text-gray-600 hover:bg-gray-100"
+                    @click="onCloseRightDocument"
+                  >
+                    Close
+                  </button>
+                </div>
+                <div class="min-h-0 flex-1">
+                  <component
+                    :is="componentForTab(rightDocumentTab)"
+                    :key="rightDocumentTab.id"
+                    ref="rightDocumentRef"
+                    v-bind="propsForTab(rightDocumentTab)"
+                    @toast="onToast"
+                    @open-compare="onDocumentCompare"
+                    @scroll="onDocumentScroll('right')"
+                    @run-state="(state: string) => onTabRunState(rightRunTabId, state)"
+                  />
                 </div>
               </div>
             </Pane>
