@@ -15,7 +15,7 @@ pane and the RU chapter in the right pane while switching other tabs.
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 1h30m
-Estimated: -
+Estimated: 1h30m
 
 ## Steps
 
