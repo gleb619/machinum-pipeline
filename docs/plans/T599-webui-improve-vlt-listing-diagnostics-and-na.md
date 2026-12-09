@@ -16,7 +16,7 @@ a permission error, a corrupt config and a locked session are therefore indistin
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 45m
-Estimated: -
+Estimated: 11m15s
 
 ## Steps
 
