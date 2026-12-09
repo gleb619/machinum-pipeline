@@ -38,7 +38,7 @@ host, the ollama lane, the docker containers or the sample configs.
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 25m
-Estimated: 6m32s
+Estimated: 25m
 
 ## Steps
 
