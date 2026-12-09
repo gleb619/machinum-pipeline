@@ -188,6 +188,7 @@ pnpm run runner:fixate-chunks
 pnpm run runner:chapters
 pnpm run lint:parity      # standalone EN/RU line-parity table (fixated EN, else the book)
 pnpm run check-llm        # which backend/model the pipes will use
+pnpm run smoke:real       # opt-in real-model gate: one chapter, four stages
 ```
 
 Run a subset while iterating:
@@ -246,6 +247,18 @@ The endpoint can also come from a vault entry (`MT_LLM_USE` / `settings.llm.use`
 `vault://<entry>[/<model>]`). `mt run` searches this directory and its ancestors up to the git
 top-level, so the entry can live in the repository's `.mt/vault.json`; it does not need to be
 copied to `~/.mt/`. A `samples/sample2-practical/.mt/vault.json` would override the repository one.
+
+### Real-model smoke gate
+
+`pnpm run smoke:real` drives one chapter through the four LLM stages. It asserts the structural
+invariants that mock tests miss: a non-empty summary under 25 % of the body, grounded entities,
+the source line count and digits after preprocess, and 1:1 non-blank Cyrillic RU lines. The
+default `pnpm test` skips the gate, and so does a `mock` backend, so neither uses the network.
+
+```bash
+MT_LLM_TOOL=ollama MT_LLM_MODEL=gemma4:latest MT_OLLAMA_URL=http://127.0.0.1:11434/v1 \
+pnpm run smoke:real
+```
 
 ## Outputs
 

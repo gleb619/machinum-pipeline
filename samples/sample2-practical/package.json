@@ -27,6 +27,7 @@
     "runner:assemble": "NODE_OPTIONS='--import tsx' mt run ./pipelines/04-translation.ts --pipeline assemble",
     "runner": "pnpm run runner:normalization && pnpm run runner:preparation && pnpm run runner:translation",
     "check-llm": "tsx check-llm.ts",
+    "smoke:real": "MT_SMOKE_REAL=1 ../../scripts/heavy-run.sh pnpm exec vitest run tests/real-model-smoke.test.ts --no-file-parallelism",
     "lint:parity": "tsx lint-parity.ts",
     "backup": "tsx scripts/backup-run.ts",
     "book": "tsx scripts/run-book.ts",
