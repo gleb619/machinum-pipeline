@@ -25,7 +25,7 @@ Estimated: 2h
 - [ ] Extract the probe core from `check-llm.ts` into a reusable module; leave the sample as a thin wrapper.
 - [ ] Probe only with `--probe`: one short completion per distinct backend/model, 10 s timeout, redacted error text.
 - [ ] Print one line per check with ok/warn/fail and exit 1 on any fail; `--json` returns a versioned document.
-- [ ] This adds a CLI command, so get explicit approval of this plan before implementation (API-change gate).
+- [x] Approved by the user on 2026-12-09: this adds a CLI command, so the API-change gate is cleared.
 - [ ] Tests: mock ok, connection refused, missing model, unresolved `secrets:` ref, malformed `mt.json`, `--json` schema.
 
 ## Done when
