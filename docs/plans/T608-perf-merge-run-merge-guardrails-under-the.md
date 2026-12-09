@@ -15,7 +15,7 @@ two full suites at once, outside the lock, and saturate the host for every other
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 45m
-Estimated: -
+Estimated: 11m15s
 
 ## Steps
 
