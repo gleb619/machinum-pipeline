@@ -425,7 +425,7 @@ describe('prompt callers honour MT_TRANSLATE_TERMS', () => {
     concurrency: 1,
   }
   const blockJob = { index: 0, text: 'Hello there.' }
-  const stats = () => ({ lines: 1, calls: 0, fallbackLines: 0 })
+  const stats = () => ({ lines: 1, calls: 0, cacheHits: 0, fallbackLines: 0 })
 
   afterEach(() => {
     vi.unstubAllEnvs()

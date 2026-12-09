@@ -15,7 +15,12 @@ const baseOptions = (ask: TranslateLinesOptions['ask']): TranslateLinesOptions =
   ask,
 })
 
-const stats = (): TranslateChapterStats => ({ lines: 1, calls: 0, fallbackLines: 0 })
+const stats = (): TranslateChapterStats => ({
+  lines: 1,
+  calls: 0,
+  cacheHits: 0,
+  fallbackLines: 0,
+})
 
 describe('translateLine plain mode', () => {
   it('keeps a multi-line unit and its multi-line reply line for line', async () => {
@@ -36,6 +41,28 @@ describe('translateLine plain mode', () => {
       stats(),
     )
     expect(ru).toBe('Привет, мой старый друг.')
+  })
+
+  it('counts a memo hit instead of a request', async () => {
+    const job: LineJob = { index: 0, text: 'Hello there.' }
+    const memo = new Map<string, string>()
+    let requests = 0
+    const opts = {
+      ...baseOptions(async () => {
+        requests += 1
+        return 'Привет, мир.'
+      }),
+      memo,
+    }
+
+    const first = stats()
+    await translateLine(job, opts, first)
+    const second = stats()
+    await translateLine(job, opts, second)
+
+    expect(requests).toBe(1)
+    expect(first).toEqual({ lines: 1, calls: 1, cacheHits: 0, fallbackLines: 0 })
+    expect(second).toEqual({ lines: 1, calls: 0, cacheHits: 1, fallbackLines: 0 })
   })
 
   it('plain prompt blocks state the 1:1 rule instead of collapsing to ONE line', () => {

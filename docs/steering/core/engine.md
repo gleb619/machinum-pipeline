@@ -128,14 +128,13 @@ async-generator chain.
 ### `metrics.ts` / `metrics-store.ts` — run metrics (SQLite, WAL)
 
 Per-run timing metrics for step invocations, persisted to SQLite (`better-sqlite3` under Node,
-`bun:sqlite` under Bun — same dynamic-require driver trick as the webui backend, so the single-file
-binary works and a broken native addon is non-fatal). This is the one deliberate exception to the
-"core has zero external runtime dependencies" rule; the driver is loaded lazily at open time.
+`bun:sqlite` under Bun — same dynamic-require driver trick as the webui backend, so the single-file binary works and a broken native addon is non-fatal). The one deliberate exception to the "core has zero external runtime dependencies" rule; the driver loads lazily at open time.
 
 - **Event shape** (`MetricsEvent`, exporter-facing — Prometheus/OTel consumers read this, not SQL):
-  `{ runId, pipelineId, stepType: 'tool'|'stage'|'run', stepName (engine step id), toolName,
+  `{ runId, pipelineId, stepType: 'tool'|'stage'|'usage'|'run', stepName (engine step id), toolName,
   exchangeId, startedAt (ISO), durationMs, outcome: 'ok'|'error', errorMessage?, stagePath?,
-  tokens?, score? }`. The Runner emits `'tool'`; `wrap()` chains emit `'stage'`.
+  tokens?, score?, llmCalls?, llmCacheHits? }`. Runner `'tool'`, `wrap()` `'stage'`,
+  `recordStageLlmUsage()` `'usage'` (never in `okCount`).
 - **Where it hooks in**: the Runner creates a recorder in `start()`/`resume()` and closes it on
   `done`/`failed`. Each tool invoke inside `withRetry` is timed (params + interceptors + invoke +
   retries); cached invocations return before timing, so only real work is measured. Works with zero
@@ -143,8 +142,8 @@ binary works and a broken native addon is non-fatal). This is the one deliberate
 - **Recorder** (`BufferedMetricsRecorder` via `createMetricsRecorder`): events buffer in memory and
   flush in batches — the driver is sync, so a flush yields once through `setImmediate` to collapse
   bursts, runs on a 1s unref'd timer, at a 500-event high-water mark, and always on `close()`.
-  Flush/close failures are warn-logged and dropped; metrics never fail or block a run. On close a
-  run summary (`metrics_runs`: counts + wall duration) is upserted.
+  Flush/close failures are warn-logged and dropped; metrics never fail or block a run. It rolls
+  `llmCalls`/`llmCacheHits` up per stage (`usageByStage()`) into `metrics_runs.stage_usage`; the Runner logs one line.
 - **Store** (`SqliteMetricsStore.open(dbPath)`): `PRAGMA journal_mode=WAL`, `synchronous=NORMAL`,
   `CREATE TABLE IF NOT EXISTS` at open. Tables: `metrics_events` (one row per event, indexes on
   `run_id`, `tool_name`, `started_at`) and `metrics_runs` (per-run aggregate, PK `run_id`). Each

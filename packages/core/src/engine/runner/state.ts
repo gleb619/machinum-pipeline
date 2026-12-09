@@ -143,11 +143,25 @@ export abstract class RunnerState {
     const metrics = this.metrics
     this.metrics = null
     if (!metrics) return
+    this.logStageUsage(metrics)
     try {
       await metrics.close()
     } catch (error) {
       this.logger().warn(`Failed to flush metrics, run state is unaffected: ${error}`)
     }
+  }
+
+  /** Print the per-stage LLM request rollup as one line, so free-tier usage is one line away. */
+  private logStageUsage(metrics: MetricsRecorder): void {
+    const usage = metrics.usageByStage?.() ?? []
+    if (usage.length === 0) return
+    const stages = usage
+      .map(
+        (stage) =>
+          `${stage.stagePath.join('/')} calls=${stage.llmCalls} cacheHits=${stage.llmCacheHits}`,
+      )
+      .join('; ')
+    this.logger().info(`llm requests by stage ${stages}`)
   }
 
   /**

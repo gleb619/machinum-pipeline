@@ -38,7 +38,7 @@ describe('block translation content loss', () => {
     })
     expect(lineCalls).toBe(1)
     expect(ru).toBe(FULL_RU)
-    expect(stats).toEqual({ lines: 1, calls: 2, fallbackLines: 1 })
+    expect(stats).toEqual({ lines: 1, calls: 2, cacheHits: 0, fallbackLines: 1 })
   })
 
   it('rejects with ContentLossError when the per-line re-ask is also short', async () => {
@@ -75,7 +75,7 @@ describe('block translation content loss', () => {
       },
     })
     expect(ru).toBe('Кот спит на юге')
-    expect(stats).toEqual({ lines: 1, calls: 1, fallbackLines: 0 })
+    expect(stats).toEqual({ lines: 1, calls: 1, cacheHits: 0, fallbackLines: 0 })
   })
 
   it('leaves a source whose translation kept enough content unflagged', async () => {
@@ -99,6 +99,6 @@ describe('block translation content loss', () => {
       },
     })
     expect(ru).toBe(translated)
-    expect(stats).toEqual({ lines: 1, calls: 1, fallbackLines: 0 })
+    expect(stats).toEqual({ lines: 1, calls: 1, cacheHits: 0, fallbackLines: 0 })
   })
 })

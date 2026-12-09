@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import { SCHEMA } from './constants.js'
-import type { MetricsEvent, MetricsRunSummary, MetricsStore } from './metrics.js'
+import type { MetricsEvent, MetricsRunSummary, MetricsStore, StageUsageRollup } from './metrics.js'
 
 /**
  * Minimal driver surface for the metrics DB; satisfied by `better-sqlite3` (Node)
@@ -39,6 +39,9 @@ interface MetricsEventRow {
   candidate_id: string | null
   tokens: number | null
   score: number | null
+  stage_path: string | null
+  llm_calls: number | null
+  llm_cache_hits: number | null
 }
 
 interface MetricsRunRow {
@@ -49,6 +52,7 @@ interface MetricsRunRow {
   duration_ms: number | null
   ok_count: number
   error_count: number
+  stage_usage: string | null
 }
 
 /**
@@ -85,21 +89,24 @@ export class SqliteMetricsStore implements MetricsStore {
     db.exec('PRAGMA foreign_keys = ON')
     db.exec(SCHEMA)
     ensureScoredColumns(db)
+    ensureStageUsageColumn(db)
     this.insertEvent = db.prepare(
       `INSERT INTO metrics_events
          (run_id, pipeline_id, step_type, step_name, tool_name, exchange_id,
-          started_at, duration_ms, outcome, error_message, candidate_id, tokens, score)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          started_at, duration_ms, outcome, error_message, candidate_id, tokens, score,
+          stage_path, llm_calls, llm_cache_hits)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     this.insertRun = db.prepare(
       `INSERT INTO metrics_runs
-         (run_id, pipeline_id, started_at, ended_at, duration_ms, ok_count, error_count)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+         (run_id, pipeline_id, started_at, ended_at, duration_ms, ok_count, error_count, stage_usage)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(run_id) DO UPDATE SET
          ended_at = excluded.ended_at,
          duration_ms = excluded.duration_ms,
          ok_count = excluded.ok_count,
-         error_count = excluded.error_count`,
+         error_count = excluded.error_count,
+         stage_usage = excluded.stage_usage`,
     )
   }
 
@@ -138,6 +145,9 @@ export class SqliteMetricsStore implements MetricsStore {
           event.candidateId ?? null,
           event.tokens ?? null,
           event.score ?? null,
+          event.stagePath ? JSON.stringify(event.stagePath) : null,
+          event.llmCalls ?? null,
+          event.llmCacheHits ?? null,
         )
       }
       this.db.exec('COMMIT')
@@ -156,6 +166,9 @@ export class SqliteMetricsStore implements MetricsStore {
       summary.durationMs,
       summary.okCount,
       summary.errorCount,
+      summary.stageUsage && summary.stageUsage.length > 0
+        ? JSON.stringify(summary.stageUsage)
+        : null,
     )
   }
 
@@ -177,7 +190,8 @@ export class SqliteMetricsStore implements MetricsStore {
     }
     const sql = [
       'SELECT run_id, pipeline_id, step_type, step_name, tool_name, exchange_id,',
-      '       started_at, duration_ms, outcome, error_message, candidate_id, tokens, score',
+      '       started_at, duration_ms, outcome, error_message, candidate_id, tokens, score,',
+      '       stage_path, llm_calls, llm_cache_hits',
       'FROM metrics_events',
       ...(where.length > 0 ? [`WHERE ${where.join(' AND ')}`] : []),
       'ORDER BY id',
@@ -199,6 +213,9 @@ export class SqliteMetricsStore implements MetricsStore {
       ...(row.candidate_id !== null ? { candidateId: row.candidate_id } : {}),
       ...(row.tokens !== null ? { tokens: row.tokens } : {}),
       ...(row.score !== null ? { score: row.score } : {}),
+      ...(row.stage_path !== null ? { stagePath: parseStagePath(row.stage_path) } : {}),
+      ...(row.llm_calls !== null ? { llmCalls: row.llm_calls } : {}),
+      ...(row.llm_cache_hits !== null ? { llmCacheHits: row.llm_cache_hits } : {}),
     }))
   }
 
@@ -215,6 +232,7 @@ export class SqliteMetricsStore implements MetricsStore {
       durationMs: row.duration_ms ?? 0,
       okCount: row.ok_count,
       errorCount: row.error_count,
+      ...(row.stage_usage !== null ? { stageUsage: parseStageUsage(row.stage_usage) } : {}),
     }
   }
 
@@ -223,7 +241,7 @@ export class SqliteMetricsStore implements MetricsStore {
   }
 }
 
-/** Additive migration for metrics DBs created before scored candidates existed. */
+/** Additive migration for metrics DBs created before scored candidates and LLM counters existed. */
 function ensureScoredColumns(db: MetricsDatabase): void {
   const rows = db.prepare('PRAGMA table_info(metrics_events)').all() as Array<{ name?: unknown }>
   const names = new Set(
@@ -233,10 +251,52 @@ function ensureScoredColumns(db: MetricsDatabase): void {
     ['candidate_id', 'TEXT'],
     ['tokens', 'REAL'],
     ['score', 'REAL'],
+    ['stage_path', 'TEXT'],
+    ['llm_calls', 'INTEGER'],
+    ['llm_cache_hits', 'INTEGER'],
   ] as const
   for (const [name, type] of extras) {
     if (!names.has(name)) db.exec(`ALTER TABLE metrics_events ADD COLUMN ${name} ${type}`)
   }
+}
+
+/** Additive migration for metrics DBs whose run summary predates the stage usage rollup. */
+function ensureStageUsageColumn(db: MetricsDatabase): void {
+  const rows = db.prepare('PRAGMA table_info(metrics_runs)').all() as Array<{ name?: unknown }>
+  const hasStageUsage = rows.some((row) => row.name === 'stage_usage')
+  if (!hasStageUsage) db.exec('ALTER TABLE metrics_runs ADD COLUMN stage_usage TEXT')
+}
+
+function parseStagePath(raw: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed)
+      ? parsed.filter((segment): segment is string => typeof segment === 'string')
+      : []
+  } catch {
+    return []
+  }
+}
+
+function parseStageUsage(raw: string): StageUsageRollup[] {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(isStageUsageRollup)
+  } catch {
+    return []
+  }
+}
+
+function isStageUsageRollup(value: unknown): value is StageUsageRollup {
+  if (typeof value !== 'object' || value === null) return false
+  const entry = value as Record<string, unknown>
+  return (
+    Array.isArray(entry.stagePath) &&
+    entry.stagePath.every((segment) => typeof segment === 'string') &&
+    typeof entry.llmCalls === 'number' &&
+    typeof entry.llmCacheHits === 'number'
+  )
 }
 
 /**

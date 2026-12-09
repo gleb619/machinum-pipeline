@@ -1,5 +1,14 @@
 import { join } from 'node:path'
-import { defineTool, itemArg, itemOf, metaArg, setVariables, variableArg, withItem } from '@mt/core'
+import {
+  defineTool,
+  itemArg,
+  itemOf,
+  metaArg,
+  recordStageLlmUsage,
+  setVariables,
+  variableArg,
+  withItem,
+} from '@mt/core'
 import type { ReportedTerm, ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../../core/chapters-uri.js'
 import { readCtx } from '../../core/llm-config.js'
@@ -391,9 +400,21 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
               }
             : {}),
           onStats: (stats) => {
+            recordStageLlmUsage(
+              ctx.run.metrics,
+              ['chapter-body-translator'],
+              { calls: stats.calls, cacheHits: stats.cacheHits },
+              {
+                runId: ctx.run.runId,
+                pipelineId: ctx.run.pipelineId,
+                stepName: ctx.step?.stepId ?? 'chapter-body-translator',
+                toolName: 'chapter-body-translator',
+                exchangeId: env.id,
+              },
+            )
             if (options.log === false) return
             ctx.run.logger.info(
-              `[translate] chapter=${n} lines=${stats.lines} calls=${stats.calls} fallbackLines=${stats.fallbackLines} retries=${retries}`,
+              `[translate] chapter=${n} lines=${stats.lines} calls=${stats.calls} cacheHits=${stats.cacheHits} fallbackLines=${stats.fallbackLines} retries=${retries}`,
             )
           },
         })

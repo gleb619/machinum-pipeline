@@ -76,6 +76,53 @@ describe('createMetricsRecorder', () => {
     store.close()
   })
 
+  it('rolls LLM counters up per stage path and writes them into the run summary', async () => {
+    const dbPath = join(dir, 'metrics.db')
+    const { logger } = captureLogger()
+    const recorder = await createMetricsRecorder({
+      runId: 'run-1',
+      pipelineId: 'pipe',
+      dbPath,
+      logger,
+      flushIntervalMs: 0,
+    })
+    if (!recorder) throw new Error('recorder expected')
+
+    recorder.record(
+      event({
+        stepType: 'usage',
+        stagePath: ['chapter-body-translator'],
+        llmCalls: 4,
+        llmCacheHits: 1,
+      }),
+    )
+    recorder.record(
+      event({
+        stepType: 'usage',
+        stagePath: ['chapter-body-translator'],
+        llmCalls: 2,
+        llmCacheHits: 3,
+      }),
+    )
+    recorder.record(
+      event({ stepType: 'usage', stagePath: ['chapter-title-translator'], llmCalls: 1 }),
+    )
+    expect(recorder.usageByStage?.()).toEqual([
+      { stagePath: ['chapter-body-translator'], llmCalls: 6, llmCacheHits: 4 },
+      { stagePath: ['chapter-title-translator'], llmCalls: 1, llmCacheHits: 0 },
+    ])
+
+    await recorder.close()
+    const store = SqliteMetricsStore.open(dbPath)
+    // Usage rows report requests, not step invocations: okCount stays 0.
+    expect(store.getRunSummary('run-1')?.okCount).toBe(0)
+    expect(store.getRunSummary('run-1')?.stageUsage).toEqual([
+      { stagePath: ['chapter-body-translator'], llmCalls: 6, llmCacheHits: 4 },
+      { stagePath: ['chapter-title-translator'], llmCalls: 1, llmCacheHits: 0 },
+    ])
+    store.close()
+  })
+
   it('returns null and logs exactly one warn line when the DB cannot be opened', async () => {
     const { logger, warns } = captureLogger()
     const blocker = join(dir, 'blocker')

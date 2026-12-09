@@ -200,7 +200,7 @@ describe('block reply closed with a mistyped </related> (gemma-4-12B, 2026-12-07
     })
     expect(blocks).toBe(1)
     expect(decisions).toEqual([])
-    expect(stats).toEqual({ lines: 4, calls: 1, fallbackLines: 0 })
+    expect(stats).toEqual({ lines: 4, calls: 1, cacheHits: 0, fallbackLines: 0 })
     expect(ru.split('\n')).toHaveLength(6)
   })
 })
@@ -244,7 +244,7 @@ describe('block stage when the reply repeats an id', () => {
     )
     expect(decisions).toEqual([])
     expect(linePrompts).toEqual([])
-    expect(stats).toEqual({ lines: 4, calls: 1, fallbackLines: 0 })
+    expect(stats).toEqual({ lines: 4, calls: 1, cacheHits: 0, fallbackLines: 0 })
     expect(ru.split('\n')).toEqual(['# Глава 13', '', 'Текст 1', 'Текст 2', 'Текст 3', 'Текст 4'])
   })
 
@@ -257,7 +257,7 @@ describe('block stage when the reply repeats an id', () => {
     expect(decisions).toEqual([])
     expect(linePrompts).toHaveLength(1)
     expect(linePrompts[0]).toContain('Body line 2.')
-    expect(stats).toEqual({ lines: 3, calls: 2, fallbackLines: 1 })
+    expect(stats).toEqual({ lines: 3, calls: 2, cacheHits: 0, fallbackLines: 1 })
     expect(ru.split('\n')).toEqual(['# Глава 13', '', 'Текст 1', 'Перевод 2.', 'Текст 3'])
   })
 
@@ -270,7 +270,7 @@ describe('block stage when the reply repeats an id', () => {
     expect(decisions).toEqual([])
     expect(linePrompts).toHaveLength(1)
     expect(linePrompts[0]).toContain('Body line 4.')
-    expect(stats).toEqual({ lines: 4, calls: 2, fallbackLines: 1 })
+    expect(stats).toEqual({ lines: 4, calls: 2, cacheHits: 0, fallbackLines: 1 })
     expect(ru.split('\n')).toEqual([
       '# Глава 13',
       '',
@@ -290,7 +290,7 @@ describe('block stage when the reply repeats an id', () => {
     )
     expect(decisions).toEqual([])
     expect(linePrompts).toHaveLength(1)
-    expect(stats).toEqual({ lines: 4, calls: 2, fallbackLines: 1 })
+    expect(stats).toEqual({ lines: 4, calls: 2, cacheHits: 0, fallbackLines: 1 })
     const lines = ru.split('\n')
     expect(lines[0]).toBe('# Глава 13')
     expect(lines[2]).toBe(entries[0]?.value.trim())
@@ -329,7 +329,7 @@ describe('block stage on a rejected reply', () => {
     expect(blocks).toBe(1)
     expect(decisions).toEqual(['skip:block-id-set'])
     expect(linePrompts).toHaveLength(15)
-    expect(stats).toEqual({ lines: 15, calls: 16, fallbackLines: 15 })
+    expect(stats).toEqual({ lines: 15, calls: 16, cacheHits: 0, fallbackLines: 15 })
     expect(ru.split('\n')).toEqual([
       '# Глава 11',
       '',
@@ -392,7 +392,7 @@ describe('block stage on a rejected reply', () => {
     })
     expect(blocks).toBe(4)
     expect(decisions).toEqual(['skip:block-id-set'])
-    expect(stats).toEqual({ lines: 16, calls: 8, fallbackLines: 4 })
+    expect(stats).toEqual({ lines: 16, calls: 8, cacheHits: 0, fallbackLines: 4 })
     expect(ru.split('\n')).toHaveLength(18)
     expect(ru).not.toContain('<result>')
   })

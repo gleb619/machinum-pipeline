@@ -244,7 +244,10 @@ CREATE TABLE IF NOT EXISTS metrics_events (
   error_message TEXT,
   candidate_id  TEXT,
   tokens        REAL,
-  score         REAL
+  score         REAL,
+  stage_path    TEXT,
+  llm_calls     INTEGER,
+  llm_cache_hits INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_metrics_events_run_id ON metrics_events (run_id);
 CREATE INDEX IF NOT EXISTS idx_metrics_events_tool_name ON metrics_events (tool_name);
@@ -257,7 +260,8 @@ CREATE TABLE IF NOT EXISTS metrics_runs (
   ended_at    TEXT,
   duration_ms REAL,
   ok_count    INTEGER NOT NULL DEFAULT 0,
-  error_count INTEGER NOT NULL DEFAULT 0
+  error_count INTEGER NOT NULL DEFAULT 0,
+  stage_usage TEXT
 );
 `
 

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Runner } from '../../src/engine/runner.js'
 import { createExchange } from '../../src/exchange.js'
+import { recordStageLlmUsage } from '../../src/metrics-stage.js'
 import { SqliteMetricsStore } from '../../src/metrics-store.js'
 import type { Envelope, GlobalContext, Pipeline, Tool } from '../../src/types.js'
 import { registry } from '../../src/uri.js'
@@ -137,6 +138,49 @@ describe('Runner metrics', () => {
     await runner.start()
 
     await expect(access(metricsDb)).rejects.toThrow()
+  })
+
+  it('prints one per-stage LLM request rollup line when the run finishes', async () => {
+    const usageTool: Tool<unknown, unknown> = {
+      name: 'usage',
+      version: '1.0.0',
+      description: 'Reports LLM request accounting for its stage path.',
+      invoke: async (_env, ctx) => {
+        recordStageLlmUsage(
+          ctx.run.metrics,
+          ['chapter-body-translator'],
+          { calls: 7, cacheHits: 2 },
+          {
+            runId: ctx.run.runId,
+            pipelineId: ctx.run.pipelineId,
+            stepName: ctx.step.stepId,
+            toolName: 'chapter-body-translator',
+            exchangeId: 'ex-1',
+          },
+        )
+        return _env
+      },
+    }
+    const lines: string[] = []
+    const spy = vi.spyOn(console, 'log').mockImplementation((line: unknown) => {
+      lines.push(String(line))
+    })
+    const runner = new Runner(pipeline('usage-pipe', usageTool, 'fail-run'), context())
+    try {
+      await runner.start()
+    } finally {
+      spy.mockRestore()
+    }
+
+    const rollups = lines.filter((line) => line.includes('llm requests by stage'))
+    expect(rollups).toHaveLength(1)
+    expect(rollups[0]).toContain('chapter-body-translator calls=7 cacheHits=2')
+
+    const store = SqliteMetricsStore.open(metricsDb)
+    expect(store.getRunSummary(runner.getRunId() ?? '')?.stageUsage).toEqual([
+      { stagePath: ['chapter-body-translator'], llmCalls: 7, llmCacheHits: 2 },
+    ])
+    store.close()
   })
 
   it('honours MT_METRICS_DB for the DB location', async () => {

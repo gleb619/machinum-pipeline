@@ -46,7 +46,7 @@ describe('block translation', () => {
       },
     })
     expect(calls).toHaveLength(2)
-    expect(stats).toEqual({ lines: 6, calls: 2, fallbackLines: 0 })
+    expect(stats).toEqual({ lines: 6, calls: 2, cacheHits: 0, fallbackLines: 0 })
     expect(ru.split('\n').slice(0, 2)).toEqual(['# Глава 1', ''])
     expect(ru.split('\n').slice(2)).toEqual([
       'Блок 1-1',
@@ -97,7 +97,7 @@ describe('block translation', () => {
     expect(lineCalls[0]).toContain('First line of the chapter.')
     expect(lineCalls[2]).toContain('Third line of the chapter.')
     expect(lineCalls[0]).not.toContain('<context>')
-    expect(stats).toEqual({ lines: 6, calls: 5, fallbackLines: 3 })
+    expect(stats).toEqual({ lines: 6, calls: 5, cacheHits: 0, fallbackLines: 3 })
     expect(ru.split('\n').slice(2, 5)).toEqual([
       'Отдельный перевод',
       'Отдельный перевод',
@@ -209,7 +209,7 @@ describe('block translation', () => {
     )
     expect(blocks).toBe(2)
     expect(decisions).toEqual(['retry:llm-error'])
-    expect(stats).toEqual({ lines: 3, calls: 2, fallbackLines: 0 })
+    expect(stats).toEqual({ lines: 3, calls: 2, cacheHits: 0, fallbackLines: 0 })
     expect(ru).toBe('# Глава 1\n\nПервый\nВторой\nТретий')
   })
 
@@ -392,6 +392,8 @@ describe('block translation', () => {
       toolCtx,
     )
     expect(logs).toContain('[translate] chapter=1 retry=skip:block-id-set')
-    expect(logs).toContain('[translate] chapter=1 lines=3 calls=4 fallbackLines=3 retries=0')
+    expect(logs).toContain(
+      '[translate] chapter=1 lines=3 calls=4 cacheHits=0 fallbackLines=3 retries=0',
+    )
   })
 })

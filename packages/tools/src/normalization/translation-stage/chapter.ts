@@ -49,7 +49,12 @@ export async function translateTaggedChapter(
     jobs.push({ index, text: line })
   })
 
-  const stats: TranslateChapterStats = { lines: jobs.length, calls: 0, fallbackLines: 0 }
+  const stats: TranslateChapterStats = {
+    lines: jobs.length,
+    calls: 0,
+    cacheHits: 0,
+    fallbackLines: 0,
+  }
   const blockLines = Math.max(1, Math.floor(opts.blockLines ?? 1))
   try {
     if (blockLines <= 1) {
@@ -62,8 +67,12 @@ export async function translateTaggedChapter(
       const pending: LineJob[] = []
       for (const job of jobs) {
         const hit = opts.memo?.get(promptKey(linePrompt(job, opts)))
-        if (hit !== undefined) out[job.index] = hit
-        else pending.push(job)
+        if (hit !== undefined) {
+          out[job.index] = hit
+          stats.cacheHits += 1
+        } else {
+          pending.push(job)
+        }
       }
       const done = mapConcurrent(lines(chunk(pending, blockLines)), opts.concurrency, (block) =>
         translateBlock(block, opts, stats),

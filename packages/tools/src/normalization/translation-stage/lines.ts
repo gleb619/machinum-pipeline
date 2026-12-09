@@ -31,6 +31,8 @@ export interface TranslateChapterStats {
   lines: number
   /** LLM requests actually sent: memo hits, skipped and replayed lines are not counted. */
   calls: number
+  /** Lines served from the per-line memo instead of a request. */
+  cacheHits: number
   /** Lines recovered with a per-line request after their block failed. */
   fallbackLines: number
 }
@@ -146,7 +148,10 @@ export async function translateLine(
   const prompt = linePrompt(job, opts)
   const key = promptKey(prompt)
   const hit = opts.memo?.get(key)
-  if (hit !== undefined) return hit
+  if (hit !== undefined) {
+    stats.cacheHits += 1
+    return hit
+  }
   stats.calls += 1
   // plain mode: the model sometimes splits a long line: join it back (empty/bracket/other
   // faults still fail); other modes and multi-line units keep the reply's own line structure

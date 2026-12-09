@@ -57,6 +57,29 @@ describe('SqliteMetricsStore', () => {
     store.close()
   })
 
+  it('persists per-stage LLM request counters', () => {
+    const store = SqliteMetricsStore.open(join(dir, 'metrics.db'))
+    store.recordEvents([
+      event({
+        stepType: 'usage',
+        stagePath: ['chapter-body-translator'],
+        llmCalls: 12,
+        llmCacheHits: 3,
+      }),
+      event(),
+    ])
+
+    const [usage, plain] = store.queryEvents({ runId: 'run-1' })
+    expect(usage).toMatchObject({
+      stagePath: ['chapter-body-translator'],
+      llmCalls: 12,
+      llmCacheHits: 3,
+    })
+    expect(plain?.llmCalls).toBeUndefined()
+    expect(plain?.llmCacheHits).toBeUndefined()
+    store.close()
+  })
+
   it('keeps data across reopen', () => {
     const path = join(dir, 'metrics.db')
     const store = SqliteMetricsStore.open(path)
@@ -110,6 +133,26 @@ describe('SqliteMetricsStore', () => {
     expect(summary?.errorCount).toBe(2)
     expect(summary?.durationMs).toBe(120_000)
     expect(store.getRunSummary('nope')).toBeNull()
+    store.close()
+  })
+
+  it('round-trips the per-stage LLM rollup in the run summary', () => {
+    const store = SqliteMetricsStore.open(join(dir, 'metrics.db'))
+    store.upsertRunSummary({
+      runId: 'run-1',
+      pipelineId: 'pipe',
+      startedAt: '2026-11-10T00:00:00.000Z',
+      endedAt: '2026-11-10T00:01:00.000Z',
+      durationMs: 60_000,
+      okCount: 3,
+      errorCount: 0,
+      stageUsage: [{ stagePath: ['chapter-body-translator'], llmCalls: 12, llmCacheHits: 3 }],
+    })
+
+    const summary = store.getRunSummary('run-1')
+    expect(summary?.stageUsage).toEqual([
+      { stagePath: ['chapter-body-translator'], llmCalls: 12, llmCacheHits: 3 },
+    ])
     store.close()
   })
 

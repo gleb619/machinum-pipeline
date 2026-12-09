@@ -65,6 +65,43 @@ export function stageErrorToMetrics(
   }
 }
 
+/** LLM request accounting observed inside one stage path. */
+export interface StageLlmUsage {
+  /** Requests actually sent. */
+  readonly calls: number
+  /** Requests avoided by a memo or prompt cache. */
+  readonly cacheHits: number
+}
+
+/**
+ * Record LLM request accounting for one stage path as a `stepType: 'usage'` event.
+ * A tool whose stage loop sends prompts (the chapter body translator) reports here: its
+ * requests have no `wrap()` hook to carry the counters, and a dedicated row keeps the
+ * request rollup independent of stage timings. No-op when metrics are off or nothing ran.
+ */
+export function recordStageLlmUsage(
+  recorder: MetricsRecorder | undefined,
+  stagePath: readonly string[],
+  usage: StageLlmUsage,
+  info: StageMetricInfo,
+): void {
+  if (!recorder || (usage.calls === 0 && usage.cacheHits === 0)) return
+  recorder.record({
+    runId: info.runId,
+    pipelineId: info.pipelineId,
+    stepType: 'usage',
+    stepName: info.stepName,
+    toolName: info.toolName,
+    exchangeId: info.exchangeId ?? '',
+    startedAt: new Date().toISOString(),
+    durationMs: 0,
+    outcome: 'ok',
+    stagePath,
+    llmCalls: usage.calls,
+    llmCacheHits: usage.cacheHits,
+  })
+}
+
 /** Record one successful stage result on a recorder (no-op when metrics are off). */
 export function recordStageResult(
   recorder: MetricsRecorder | undefined,

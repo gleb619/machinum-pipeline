@@ -9,10 +9,11 @@ export type MetricsOutcome = 'ok' | 'error'
 
 /**
  * Kind of pipeline step a metric event belongs to. The Runner measures
- * `'tool'`; `'stage'` events come from `wrap()` chains, `'run'` from exporters
- * that summarize a whole run.
+ * `'tool'`; `'stage'` events come from `wrap()` chains, `'usage'` rows carry
+ * LLM request accounting for a stage path, `'run'` from exporters that
+ * summarize a whole run.
  */
-export type MetricsStepType = 'tool' | 'stage' | 'run'
+export type MetricsStepType = 'tool' | 'stage' | 'usage' | 'run'
 
 /**
  * One metric event — a single measured step invocation. This is the
@@ -39,8 +40,22 @@ export interface MetricsEvent {
   readonly tokens?: number
   /** Candidate score (0..1) when the invocation was scored. */
   readonly score?: number
-  /** Full `wrap()` stage path (`chain/stage/...`), for `stepType: 'stage'`. */
+  /** Full `wrap()` stage path (`chain/stage/...`), for `stepType: 'stage'` and `'usage'`. */
   readonly stagePath?: readonly string[]
+  /** LLM requests this stage actually sent. */
+  readonly llmCalls?: number
+  /** LLM requests this stage skipped because the reply was already known (memo / prompt cache). */
+  readonly llmCacheHits?: number
+}
+
+/**
+ * LLM request accounting for one stage path, rolled up over a whole run.
+ * `llmCalls` counts requests sent; `llmCacheHits` counts requests avoided by a memo.
+ */
+export interface StageUsageRollup {
+  readonly stagePath: readonly string[]
+  readonly llmCalls: number
+  readonly llmCacheHits: number
 }
 
 /**
@@ -54,6 +69,8 @@ export interface MetricsRunSummary {
   readonly durationMs: number
   readonly okCount: number
   readonly errorCount: number
+  /** Per-stage LLM request accounting; absent when no stage reported any. */
+  readonly stageUsage?: readonly StageUsageRollup[]
 }
 
 /**
@@ -73,6 +90,8 @@ export interface MetricsStore {
 export interface MetricsRecorder {
   readonly runId: string
   record(event: MetricsEvent): void
+  /** Per-stage LLM request rollup so far, sorted by stage path; empty when none. */
+  usageByStage?(): readonly StageUsageRollup[]
   close(): Promise<void>
 }
 
@@ -337,6 +356,10 @@ export class BufferedMetricsRecorder implements MetricsRecorder {
   private buffer: MetricsEvent[] = []
   private okCount = 0
   private errorCount = 0
+  private readonly stageUsage = new Map<
+    string,
+    { path: readonly string[]; calls: number; hits: number }
+  >()
   private flushInFlight: Promise<void> | null = null
   private timer: NodeJS.Timeout | null = null
   private closed = false
@@ -368,10 +391,42 @@ export class BufferedMetricsRecorder implements MetricsRecorder {
   record(event: MetricsEvent): void {
     if (this.closed) return
     this.buffer.push(event)
-    if (event.outcome === 'ok') this.okCount++
-    else this.errorCount++
+    // A usage row reports request counts, not a step invocation, so it never moves okCount.
+    if (event.stepType !== 'usage') {
+      if (event.outcome === 'ok') this.okCount++
+      else this.errorCount++
+    }
+    if (event.llmCalls !== undefined || event.llmCacheHits !== undefined) this.addStageUsage(event)
     this.deliver(event)
     if (this.buffer.length >= this.highWaterMark) this.flush()
+  }
+
+  /** Fold one event's LLM counters into its stage-path bucket. */
+  private addStageUsage(event: MetricsEvent): void {
+    const path = event.stagePath ?? [event.toolName]
+    const key = path.join('/')
+    const bucket = this.stageUsage.get(key)
+    if (bucket) {
+      bucket.calls += event.llmCalls ?? 0
+      bucket.hits += event.llmCacheHits ?? 0
+      return
+    }
+    this.stageUsage.set(key, {
+      path: [...path],
+      calls: event.llmCalls ?? 0,
+      hits: event.llmCacheHits ?? 0,
+    })
+  }
+
+  /** Per-stage LLM request rollup so far, one bucket per stage path, sorted by path. */
+  usageByStage(): readonly StageUsageRollup[] {
+    return [...this.stageUsage.values()]
+      .map((bucket) => ({
+        stagePath: bucket.path,
+        llmCalls: bucket.calls,
+        llmCacheHits: bucket.hits,
+      }))
+      .sort((a, b) => a.stagePath.join('/').localeCompare(b.stagePath.join('/')))
   }
 
   /** Fire-and-forget fan-out: a slow or broken exporter never blocks the run. */
@@ -438,6 +493,7 @@ export class BufferedMetricsRecorder implements MetricsRecorder {
       this.timer = null
     }
     const endedAt = new Date()
+    const stageUsage = this.usageByStage()
     const summary: MetricsRunSummary = {
       runId: this.options.runId,
       pipelineId: this.options.pipelineId,
@@ -446,6 +502,7 @@ export class BufferedMetricsRecorder implements MetricsRecorder {
       durationMs: endedAt.getTime() - this.startedAt.getTime(),
       okCount: this.okCount,
       errorCount: this.errorCount,
+      ...(stageUsage.length > 0 ? { stageUsage } : {}),
     }
     try {
       await this.flushNow()
