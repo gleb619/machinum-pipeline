@@ -32,7 +32,10 @@ expanded paths in `settings.ui.sidebar.explorer.expanded` through `/api/ui/setti
 capped at 200 server-side and client-side). Opening a row emits a document tab: a declared pipeline opens
 `pipeline:<declared>`, `.mt/runs/<id>/logs/*` opens `run:<id>`, everything else opens the read-only
 `file:<path>` viewer tab (hash `#/file/<path>`). The Pipelines sidebar panel (`shell/SidebarPipelinesTree.vue`)
-uses the same tree API and merges the registered pipeline rows with project folders.
+uses the same tree API and merges the registered pipeline rows with project folders. It keeps
+expansion per project in `localStorage['mt-pipelines-tree:<projectId>']` (200-path cap) and, while a
+filter is active, loads depth-1 listings sequentially for at most 50 folders to find matches in
+unloaded folders. A project switch clears cached children before loading the new project root.
 
 `views/FileView.vue` selects a view by extension: markdown renders with a YAML frontmatter header and a
 Rendered/Source switch; JSON/JSONL offer Table/Tree/Pretty/Raw; log/text/code files offer Source/Text.

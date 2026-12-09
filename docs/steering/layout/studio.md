@@ -66,7 +66,12 @@ Pipelines tab active, sidebar expanded, first pipeline loaded.
   `PipelineInfo[]` rows with the `/api/fs/tree` folders, so `chapters/`, its subfolders (`normalized/`,
   `prepared/`, `ru/`, `schema/`, `book/`) and run artifacts are reachable without switching to Explorer.
   `pipelines` and `chapters` auto-expand; every other directory loads its depth-1 children on demand.
-  Filtering is flat and case-insensitive over the full path and basename.
+  Expanded paths persist per project in `localStorage['mt-pipelines-tree:<projectId>']` (default root
+  uses `default`), capped at 200; a project switch drops cached children and restores that project's
+  expansion. Filtering is flat and case-insensitive over the full path and basename. An active filter
+  discovers matching children in unloaded folders by loading depth-1 listings sequentially for at most
+  50 folders, shows a searching row while it walks, and notes `Filter stopped at 50 folders.` when the
+  budget is reached. Discovery never expands a directory.
 - Rail click = `openTab({ id: 'view:<screen>' })` (§10.9): first click opens the tab, every later click only focuses
   it. The rail is navigation chrome, never a tab itself — every screen must also be reachable without the sidebar
   (TUI has none, deep links exist).

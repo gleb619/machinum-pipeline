@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUpdated, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUpdate, onMounted, onUpdated, reactive, ref } from 'vue'
 import { type FsTreeEntry, type PipelineInfo, fsTree } from '../lib/api'
+import { activeProjectRef } from '../lib/project'
 import { type TabRef, fileTab, pipelineTab } from '../workspace/routes'
 
 const props = defineProps<{
@@ -31,6 +32,10 @@ const DOC_ROW_ACTIVE = 'border-blue-400 bg-blue-50/70 font-medium text-blue-700'
 const DOC_ROW_IDLE = 'border-transparent text-gray-700'
 const ROOT = ''
 const AUTO_EXPAND = ['pipelines', 'chapters'] as const
+const STORAGE_PREFIX = 'mt-pipelines-tree:'
+const DEFAULT_PROJECT = 'default'
+const EXPANDED_LIMIT = 200
+const DISCOVERY_DIR_LIMIT = 50
 
 const filter = ref('')
 const expanded = ref(new Set<string>())
@@ -41,6 +46,56 @@ const loadError = ref<string | null>(null)
 const treeEl = ref<HTMLElement | null>(null)
 const fsChildren = reactive<Record<string, FsTreeEntry[]>>({})
 const loading = reactive<Record<string, boolean>>({})
+const discovering = ref(false)
+const discoveryCapped = ref(false)
+
+let projectGeneration = 0
+let discoveryRun = 0
+let currentProject = activeProjectRef.value
+
+function treeStorage(): Storage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage
+  } catch {
+    return null
+  }
+}
+
+function storageKey(): string {
+  return `${STORAGE_PREFIX}${activeProjectRef.value ?? DEFAULT_PROJECT}`
+}
+
+function readStoredExpanded(): string[] {
+  const storage = treeStorage()
+  if (!storage) return []
+  try {
+    const raw = storage.getItem(storageKey())
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter((entry): entry is string => typeof entry === 'string')
+      .slice(0, EXPANDED_LIMIT)
+  } catch {
+    return []
+  }
+}
+
+function persistExpanded(): void {
+  const storage = treeStorage()
+  if (!storage) return
+  try {
+    const paths = [...expanded.value].sort().slice(0, EXPANDED_LIMIT)
+    storage.setItem(storageKey(), JSON.stringify(paths))
+  } catch {
+    // Storage full or denied: expansion still works for this session.
+  }
+}
+
+function setExpandedPaths(next: Set<string>): void {
+  expanded.value = next
+  persistExpanded()
+}
 
 function normalizePath(value: string): string {
   return value.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
@@ -173,21 +228,24 @@ const emptyLabel = computed<string | null>(() => {
 
 async function loadDir(path: string): Promise<void> {
   if (fsChildren[path] !== undefined || loading[path]) return
+  const generation = projectGeneration
   loading[path] = true
   try {
     const result = await fsTree(path)
+    if (generation !== projectGeneration) return
     fsChildren[path] = result.entries
     loadError.value = null
   } catch (error) {
+    if (generation !== projectGeneration) return
     loadError.value = error instanceof Error ? error.message : 'Failed to load directory'
   } finally {
-    loading[path] = false
+    if (generation === projectGeneration) loading[path] = false
   }
 }
 
 function expand(path: string): void {
   if (!expanded.value.has(path)) {
-    expanded.value = new Set([...expanded.value, path])
+    setExpandedPaths(new Set([...expanded.value, path]))
     void loadDir(path)
   }
 }
@@ -199,7 +257,7 @@ function toggleDir(path: string): void {
   }
   const next = new Set(expanded.value)
   next.delete(path)
-  expanded.value = next
+  setExpandedPaths(next)
 }
 
 function isActive(node: PipelineNode): boolean {
@@ -281,10 +339,7 @@ function onTreeKeydown(event: KeyboardEvent): void {
 function clearFilter(): void {
   filter.value = ''
   focusIndex.value = -1
-}
-
-function onFilterInput(): void {
-  focusIndex.value = -1
+  startDiscovery()
 }
 
 function openFirstMatch(): void {
@@ -312,28 +367,116 @@ function expandPipelineRoots(): void {
       root.some((node) => node.path === path && node.type === 'dir'),
   )
   if (auto.length === 0) return
-  expanded.value = new Set([...expanded.value, ...auto])
+  setExpandedPaths(new Set([...expanded.value, ...auto]))
   for (const path of auto) {
     autoExpanded.add(path)
     void loadDir(path)
   }
 }
 
-onMounted(async () => {
+function depthOf(path: string): number {
+  return path.split('/').length
+}
+
+async function hydrateExpansion(): Promise<void> {
+  const generation = projectGeneration
+  expanded.value = new Set(readStoredExpanded())
   await loadDir(ROOT)
+  if (generation !== projectGeneration) return
   rootLoaded.value = true
   expandPipelineRoots()
+  const restored = [...expanded.value].sort((left, right) => depthOf(left) - depthOf(right))
+  for (const path of restored) {
+    if (generation !== projectGeneration) return
+    if (path === ROOT) continue
+    await loadDir(path)
+  }
+}
+
+function clearTreeState(): void {
+  for (const path of Object.keys(fsChildren)) delete fsChildren[path]
+  for (const path of Object.keys(loading)) delete loading[path]
+}
+
+function startDiscovery(): void {
+  discoveryRun += 1
+  discovering.value = false
+  discoveryCapped.value = false
+  if (filter.value.trim().length === 0) return
+  void discover(discoveryRun)
+}
+
+async function discover(run: number): Promise<void> {
+  discovering.value = true
+  const queue: string[] = [ROOT]
+  const seen = new Set<string>()
+  let loadedDirs = 0
+  try {
+    while (queue.length > 0) {
+      if (run !== discoveryRun) return
+      const dir = queue.shift()
+      if (dir === undefined) break
+      if (seen.has(dir)) continue
+      seen.add(dir)
+      if (fsChildren[dir] === undefined) {
+        if (loadedDirs >= DISCOVERY_DIR_LIMIT) {
+          discoveryCapped.value = true
+          return
+        }
+        await loadDir(dir)
+        loadedDirs += 1
+        if (run !== discoveryRun) return
+      }
+      for (const node of mergedChildren(dir)) {
+        if (node.type === 'dir' && !seen.has(node.path)) queue.push(node.path)
+      }
+    }
+  } finally {
+    if (run === discoveryRun) discovering.value = false
+  }
+}
+
+function onFilterInput(event: Event): void {
+  const target = event.target as HTMLInputElement | null
+  filter.value = target?.value ?? ''
+  focusIndex.value = -1
+  startDiscovery()
+}
+
+function syncProject(): void {
+  const next = activeProjectRef.value
+  if (next === currentProject) return
+  currentProject = next
+  const generation = ++projectGeneration
+  discoveryRun += 1
+  discovering.value = false
+  discoveryCapped.value = false
+  clearTreeState()
+  loadError.value = null
+  rootLoaded.value = false
+  autoExpanded.clear()
+  expanded.value = new Set()
+  void hydrateExpansion().then(() => {
+    if (generation !== projectGeneration) return
+    if (filter.value.trim().length > 0) startDiscovery()
+  })
+}
+
+onBeforeUpdate(syncProject)
+
+onMounted(async () => {
+  await hydrateExpansion()
 })
 
 onUpdated(expandPipelineRoots)
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col">
+  <div :data-project="activeProjectRef ?? ''" class="flex min-h-0 flex-1 flex-col">
     <div class="shrink-0 border-b border-gray-300 px-3 py-2">
       <div class="relative">
         <input
-          v-model="filter"
+          :value="filter"
           type="text"
           placeholder="Filter pipelines…"
           aria-label="Filter pipelines"
@@ -357,6 +500,20 @@ onUpdated(expandPipelineRoots)
     </div>
 
     <p v-if="loadError" class="shrink-0 px-3 py-1 text-xs text-red-600">{{ loadError }}</p>
+    <p
+      v-if="discovering"
+      data-testid="sidebar-pipelines-discovering"
+      class="shrink-0 px-3 py-1 text-xs text-gray-500"
+    >
+      Searching folders…
+    </p>
+    <p
+      v-if="discoveryCapped"
+      data-testid="sidebar-pipelines-discovery-capped"
+      class="shrink-0 px-3 py-1 text-xs text-gray-500"
+    >
+      Filter stopped at {{ DISCOVERY_DIR_LIMIT }} folders.
+    </p>
 
     <div data-testid="sidebar-pipelines-list" class="min-h-0 flex-1 overflow-y-auto">
       <ul
