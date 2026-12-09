@@ -54,6 +54,9 @@ NEW WORKTREE ──► BRANCH ──► CODE ──► TEST/LINT ──► COMMI
    (`samples/*/tests/`) **and** the GPU gate `pnpm test:gpu` has been **run**. Red → stay on
    branch, fix, re-run. Also run the **wrkflw guard** `pnpm ci:local` (see below; includes the docs
    md/mermaid gate `pnpm lint:md`) and paste its summary line.
+   `scripts/merge-worktree.sh` runs the build and test guardrails as `pnpm build:heavy` and
+   `pnpm test:heavy`, so concurrent merges share the `scripts/heavy-run.sh` lock instead of
+   stacking full suites. `AT_MERGE_GUARDRAILS` overrides the list for CI or a one-off.
 6. **Rebase + FF-merge + cleanup** — rebase the feature branch onto `main` (`git rebase main`),
    then merge → FF only (`git merge --ff-only`) → delete branch + worktree.
    **Regular merge commits are forbidden.** Never use `git merge --no-ff` or merge without rebase.

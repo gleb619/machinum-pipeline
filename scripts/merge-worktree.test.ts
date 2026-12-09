@@ -351,6 +351,96 @@ describe('merge-worktree.sh', () => {
     expect(sh('git log --oneline', repo)).toContain('feature')
   })
 
+  it('queues concurrent merges through the shared heavy-run lock (T608)', async () => {
+    const a = setup()
+    const b = setup()
+    for (const { wt } of [a, b]) {
+      writeFileSync(join(wt, 'package.json'), '{}')
+      sh('git add package.json && git commit -qm package', wt)
+      mkdirSync(join(wt, 'node_modules'))
+    }
+
+    const scratch = mkdtempSync(join(tmpdir(), 'mw-heavy-'))
+    roots.push(scratch)
+    const state = join(scratch, 'state')
+    mkdirSync(state)
+    const workload = join(scratch, 'workload.sh')
+    writeFileSync(
+      workload,
+      `#!/usr/bin/env bash
+state="${state}"
+{
+  flock 9
+  active=$(cat "$state/active" 2>/dev/null || echo 0)
+  active=$((active + 1))
+  printf '%s\\n' "$active" >"$state/active"
+  max=$(cat "$state/max" 2>/dev/null || echo 0)
+  if [ "$active" -gt "$max" ]; then printf '%s\\n' "$active" >"$state/max"; fi
+} 9>"$state/lock"
+sleep 0.4
+{
+  flock 9
+  active=$(cat "$state/active" 2>/dev/null || echo 0)
+  printf '%s\\n' $((active - 1)) >"$state/active"
+} 9>"$state/lock"
+`,
+    )
+    chmodSync(workload, 0o755)
+
+    const bin = join(scratch, 'bin')
+    mkdirSync(bin)
+    const fakePnpm = join(bin, 'pnpm')
+    const heavyRun = resolve(import.meta.dirname, 'heavy-run.sh')
+    writeFileSync(
+      fakePnpm,
+      `#!/usr/bin/env bash
+case "$1" in
+  build:heavy | test:heavy) exec "${heavyRun}" "${workload}" ;;
+  *) exit 0 ;;
+esac
+`,
+    )
+    chmodSync(fakePnpm, 0o755)
+
+    const env: NodeJS.ProcessEnv = {
+      ...GIT_ENV,
+      PATH: `${bin}:${process.env.PATH ?? ''}`,
+      HEAVY_SLOTS: '1',
+      HEAVY_LOCK_DIR: join(scratch, 'lock'),
+      HEAVY_WAIT_SECS: '120',
+    }
+    // An outer heavy-run.sh or compose job must not bypass the lock this test asserts on.
+    env.HEAVY_RUN_HELD = undefined
+    env.AT_MERGE_GUARDRAILS = undefined
+
+    const merged = await Promise.all(
+      [a, b].map(
+        ({ repo, wt }) =>
+          new Promise<{ code: number | null; out: string }>((resolveClose) => {
+            const child = spawn('bash', [script, wt, 'feature'], { cwd: repo, env })
+            let out = ''
+            child.stdout.on('data', (d) => {
+              out += String(d)
+            })
+            child.stderr.on('data', (d) => {
+              out += String(d)
+            })
+            child.on('close', (code) => resolveClose({ code, out }))
+          }),
+      ),
+    )
+
+    for (const { code, out } of merged) {
+      expect(code).toBe(0)
+      expect(out).toContain('[guard] pnpm build:heavy')
+      expect(out).toContain('[guard] pnpm test:heavy')
+      expect(out).toContain('MERGED')
+    }
+    expect(readFileSync(join(state, 'max'), 'utf8').trim()).toBe('1')
+    expect(existsSync(a.wt)).toBe(false)
+    expect(existsSync(b.wt)).toBe(false)
+  })
+
   it('emits MERGE_RACE and keeps the worktree when the base keeps advancing (T557)', () => {
     const { repo, wt } = setup()
     const scratch = mkdtempSync(join(tmpdir(), 'mw-race-loop-'))

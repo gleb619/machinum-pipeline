@@ -11,7 +11,9 @@
 #   AT_BASE_BRANCH       base branch override (else origin/HEAD, main, master, or main checkout HEAD)
 #   AT_MERGE_GUARDRAILS  semicolon-separated guardrail commands run in the rebased worktree
 #                        (default when package.json + node_modules exist:
-#                         pnpm exec biome ci .; pnpm build; pnpm typecheck; pnpm test)
+#                         pnpm exec biome ci .; pnpm build:heavy; pnpm typecheck; pnpm test:heavy)
+#                        build:heavy/test:heavy share the scripts/heavy-run.sh lock (HEAVY_SLOTS,
+#                        /tmp/heavy-tests), so concurrent merges queue instead of stacking.
 # Signals: MERGE_RETRY (base advanced during the gate; rebasing) and MERGE_RACE (retry budget spent).
 set -euo pipefail
 
@@ -42,7 +44,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h | --help)
-      sed -n '2,15p' "$0"
+      sed -n '2,17p' "$0"
       exit 0
       ;;
     --)
@@ -171,7 +173,7 @@ if [[ -z "$NO_GUARDRAILS" ]]; then
   if [[ -n "${AT_MERGE_GUARDRAILS:-}" ]]; then
     IFS=';' read -r -a GUARDRAIL_CMDS <<< "$AT_MERGE_GUARDRAILS"
   elif [[ -f package.json && -d node_modules ]]; then
-    GUARDRAIL_CMDS=("pnpm exec biome ci ." "pnpm build" "pnpm typecheck" "pnpm test")
+    GUARDRAIL_CMDS=("pnpm exec biome ci ." "pnpm build:heavy" "pnpm typecheck" "pnpm test:heavy")
   else
     GUARDRAIL_CMDS=()
     echo "[guard] no package.json/node_modules in the worktree — guardrails skipped"
