@@ -125,6 +125,33 @@ describe('GET /api/runs/:id/inspect', () => {
     expect(runDir.endsWith('run-inspect')).toBe(true)
   })
 
+  it('surfaces filter step kept/dropped counters from events.jsonl', async () => {
+    const events = [
+      {
+        type: 'step-done',
+        ts: '2026-01-01T00:00:01.000Z',
+        runId: 'run-inspect',
+        stepId: 'filter-1',
+        stats: { filter: 'filter://keep-long', kept: 8, dropped: 2 },
+      },
+      // A non-filter step-done carries no stats and must be ignored.
+      { type: 'step-done', ts: '2026-01-01T00:00:02.000Z', runId: 'run-inspect', stepId: 'tool-1' },
+    ]
+    const { handle } = await startProject({
+      '.mt/runs/run-inspect/state.json': stateJson(),
+      '.mt/runs/run-inspect/events.jsonl': events.map((entry) => JSON.stringify(entry)).join('\n'),
+    })
+
+    const response = await fetch(`${handle.url}/api/runs/run-inspect/inspect`)
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as {
+      filterStats: Array<{ stepId: string; filter: string; kept: number; dropped: number }>
+    }
+    expect(body.filterStats).toEqual([
+      { stepId: 'filter-1', filter: 'filter://keep-long', kept: 8, dropped: 2 },
+    ])
+  })
+
   it('tolerates a run without log or dead letters and applies state fallbacks', async () => {
     const { handle } = await startProject({
       '.mt/runs/run-inspect/state.json': JSON.stringify({ state: 'running' }),

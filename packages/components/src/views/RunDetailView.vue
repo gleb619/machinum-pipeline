@@ -389,6 +389,11 @@ const stepTrace = computed<RunStepTrace | null>(() => {
   const stepId = selectedStepId.value
   return stepId ? (traceRowFor(doc.value, stepId) ?? null) : null
 })
+const stepFilterStat = computed(() => {
+  const stepId = selectedStepId.value
+  if (!stepId) return null
+  return (doc.value?.filterStats ?? []).find((stat) => stat.stepId === stepId) ?? null
+})
 const stepSides = computed<{ before?: DebugExchange; after?: DebugExchange }>(() => {
   const row = stepTrace.value
   if (!row) return {}
@@ -1594,6 +1599,20 @@ onBeforeUnmount(() => {
                   {{ stepTimingLabel }}
                 </dd>
               </div>
+              <template v-if="stepFilterStat">
+                <div class="min-w-0">
+                  <dt class="text-[10px] uppercase tracking-wide text-gray-400">Kept</dt>
+                  <dd data-testid="run-step-kept" class="font-mono tabular-nums">
+                    {{ stepFilterStat.kept }}
+                  </dd>
+                </div>
+                <div class="min-w-0">
+                  <dt class="text-[10px] uppercase tracking-wide text-gray-400">Dropped</dt>
+                  <dd data-testid="run-step-dropped" class="font-mono tabular-nums">
+                    {{ stepFilterStat.dropped }}
+                  </dd>
+                </div>
+              </template>
             </dl>
             <p v-if="stepTrace.error" class="mt-2 rounded border border-red-300 bg-red-50 px-2 py-1 text-red-600">
               {{ stepTrace.error }}

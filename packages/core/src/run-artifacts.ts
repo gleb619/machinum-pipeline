@@ -3,6 +3,18 @@ import { join } from 'node:path'
 import type { DeadLetterEntry } from './types/engine/dead-letter.js'
 import type { RunEvent } from './types/run-events.js'
 
+/** One filter step's counters, recovered from the `step-done` events of a run. */
+export interface RunFilterStat {
+  /** Checkpoint step id the `step-done` carried. */
+  readonly stepId: string
+  /** Filter identity: the authored `filter://…` URI, or `inline:<pipelineId>#<ordinal>`. */
+  readonly filter: string
+  /** Envelopes (or batch members) the filter kept. */
+  readonly kept: number
+  /** Envelopes (or batch members) the filter dropped. */
+  readonly dropped: number
+}
+
 /** Default number of `events.jsonl` lines `mt inspect` renders. */
 export const RUN_EVENT_TAIL = 20
 
@@ -70,6 +82,38 @@ export async function readRunEventTail(
     return []
   }
   return parseRunEventLines(content).slice(-limit)
+}
+
+/**
+ * Filter step counters from a run's events: the latest `step-done` per step wins.
+ *
+ * A resumed run re-runs the filter step, so an earlier attempt's counters are superseded by
+ * the later one. Non-filter steps and events without `stats` are ignored.
+ */
+export function collectFilterStats(events: readonly RunEvent[]): RunFilterStat[] {
+  const byStep = new Map<string, RunFilterStat>()
+  for (const event of events) {
+    if (event.type !== 'step-done' || event.stats === undefined) continue
+    if (event.stepId === undefined) continue
+    byStep.set(event.stepId, {
+      stepId: event.stepId,
+      filter: event.stats.filter,
+      kept: event.stats.kept,
+      dropped: event.stats.dropped,
+    })
+  }
+  return [...byStep.values()]
+}
+
+/** Read every filter step's counters from a run's `events.jsonl`; a missing file reads as none. */
+export async function readRunFilterStats(runDir: string): Promise<RunFilterStat[]> {
+  let content: string
+  try {
+    content = await readFile(join(runDir, 'events.jsonl'), 'utf-8')
+  } catch {
+    return []
+  }
+  return collectFilterStats(parseRunEventLines(content))
 }
 
 /**

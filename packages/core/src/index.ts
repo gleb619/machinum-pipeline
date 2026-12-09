@@ -407,12 +407,14 @@ export { RUN_ID_COLORS, crc32Hex, createRunId, familyFromSource } from './run-id
 export type { RunIdColor } from './run-id.js'
 export {
   RUN_EVENT_TAIL,
+  collectFilterStats,
   listRunLogSources,
   parseDeadLetterLines,
   parseRunEventLines,
   readRunEventTail,
+  readRunFilterStats,
 } from './run-artifacts.js'
-export type { RunLogSource } from './run-artifacts.js'
+export type { RunFilterStat, RunLogSource } from './run-artifacts.js'
 export { runToolCli } from './tool-cli.js'
 export type { ToolCliOptions } from './tool-cli.js'
 export { registry, UriRegistry, MAX_URI_ALIAS_DEPTH } from './uri.js'

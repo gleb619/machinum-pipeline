@@ -84,6 +84,15 @@ export interface InspectStepTiming {
   logFile?: string
 }
 
+/** Filter step counters (`inspect.filterStats`, newer backend only). */
+export interface InspectFilterStat {
+  stepId: string
+  /** Filter identity: the authored `filter://…` URI, or `inline:<pipelineId>#<ordinal>`. */
+  filter: string
+  kept: number
+  dropped: number
+}
+
 /**
  * One executed step in the runtime trace (`inspect.trace`, newer backend only).
  *
@@ -124,6 +133,8 @@ export interface InspectDocument {
   steps?: InspectStepTiming[]
   /** Per-step runtime trace (`startedAt`/`endedAt`/before/after); newer backends only. */
   trace?: RunStepTrace[]
+  /** Filter step counters (`kept`/`dropped`) recovered from the run's events. */
+  filterStats?: InspectFilterStat[]
   deadLetters: InspectDeadLetter[]
   files: string[]
 }

@@ -2,6 +2,7 @@ import type {
   DebugExchange,
   InspectCheckpointNode,
   InspectDocument,
+  InspectFilterStat,
   InspectLogFile,
   InspectStepTiming,
   RunStepTrace,
@@ -119,6 +120,15 @@ function traceFor(rows: readonly RunStepTrace[], stepId: string): RunStepTrace |
   )
 }
 
+/** Filter counters for a step, matching the same id/suffix rule as {@link traceFor}. */
+function filterStatFor(doc: InspectDocument | null, stepId: string): InspectFilterStat | undefined {
+  const rows = doc?.filterStats ?? []
+  return (
+    rows.find((row) => row.stepId === stepId) ??
+    rows.find((row) => stepId.endsWith(`::${row.stepId}`))
+  )
+}
+
 /**
  * Per-step blocks: `## Step <n> - <name>` for top-level steps, indented bullets for children.
  *
@@ -166,6 +176,10 @@ function renderStep(
   if (after) lines.push(`${detail}${exchangeLine('output', after)}`)
   if (!before && !after) lines.push(`${detail}- exchange: not captured`)
   if (node.error) lines.push(`${detail}- error: ${oneLine(node.error)}`)
+  const filterStat = filterStatFor(doc, node.stepId)
+  if (filterStat) {
+    lines.push(`${detail}- filter: kept ${filterStat.kept} · dropped ${filterStat.dropped}`)
+  }
   const log = logFileFor(doc, node)
   if (log) lines.push(`${detail}${logLine(log)}`)
   if (depth === 0) lines.push('')

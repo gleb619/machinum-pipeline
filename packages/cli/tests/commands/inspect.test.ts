@@ -232,6 +232,49 @@ describe('inspectCommand', () => {
     expect(failedIndex).toBeLessThan(treeIndex)
   })
 
+  it('should show filter step kept/dropped counters', async () => {
+    const mockState = {
+      runId: 'engine-run',
+      pipelineId: 'test-pipeline',
+      state: 'done',
+      startedAt: '2026-04-30T10:00:00.000Z',
+      updatedAt: '2026-04-30T10:05:00.000Z',
+      checkpoint: {
+        stepId: 'root',
+        state: 'done',
+        children: [{ stepId: 'filter-1', state: 'done' }],
+      },
+    }
+    const events = [
+      { type: 'started', ts: '2026-04-30T10:00:00.000Z', runId: 'engine-run' },
+      {
+        type: 'step-done',
+        ts: '2026-04-30T10:01:00.000Z',
+        runId: 'engine-run',
+        stepId: 'filter-1',
+        stats: { filter: 'filter://keep-long', kept: 8, dropped: 2 },
+      },
+      { type: 'done', ts: '2026-04-30T10:02:00.000Z', runId: 'engine-run' },
+    ]
+
+    vi.mocked(readFile).mockImplementation(async (path) => {
+      const filePath = (path as PathLike | URL).toString()
+      if (filePath.endsWith('state.json')) return JSON.stringify(mockState)
+      if (filePath.endsWith('events.jsonl')) {
+        return events.map((entry) => JSON.stringify(entry)).join('\n')
+      }
+      throw { code: 'ENOENT' }
+    })
+
+    await inspectCommand(['engine-run'])
+
+    expect(consoleSpy).toHaveBeenCalledWith('Filter stats (1):')
+    expect(consoleSpy).toHaveBeenCalledWith(
+      expect.stringContaining('filter://keep-long (filter-1): kept 8, dropped 2'),
+    )
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('kept 8 dropped 2'))
+  })
+
   it('should cap events and step logs with --events and --steps', async () => {
     const mockState = {
       runId: 'engine-run',

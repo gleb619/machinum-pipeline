@@ -4,6 +4,7 @@ import type {
   CheckpointNode,
   DeadLetterEntry,
   RunEvent,
+  RunFilterStat,
   RunLogSource,
   RunStateData,
 } from '@mt/core'
@@ -13,6 +14,7 @@ import {
   listRunLogSources,
   parseDeadLetterLines,
   readRunEventTail,
+  readRunFilterStats,
   useCase,
 } from '@mt/core'
 import { INSPECT_LEGACY_LINES, INSPECT_STEP_LINES } from '../constants.js'
@@ -78,6 +80,9 @@ export async function inspectCommand(args: string[]): Promise<void> {
 
     console.log('Checkpoint Tree:')
     printCheckpointTree(stateData.checkpoint)
+
+    const filterStats = await readRunFilterStats(runDir)
+    if (filterStats.length > 0) printFilterStats(filterStats)
 
     if (events.length > 0) printEvents(events)
     if (stepLogs.length > 0) printStepLogs(stepLogs)
@@ -192,6 +197,14 @@ function printFailures(failed: CheckpointNode[], stepLogs: StepLog[]): void {
   console.log('')
 }
 
+function printFilterStats(stats: RunFilterStat[]): void {
+  console.log(`Filter stats (${stats.length}):`)
+  for (const stat of stats) {
+    console.log(`  ${stat.filter} (${stat.stepId}): kept ${stat.kept}, dropped ${stat.dropped}`)
+  }
+  console.log('')
+}
+
 function printEvents(events: RunEvent[]): void {
   console.log(`Events (last ${events.length}):`)
   for (const event of events) {
@@ -204,7 +217,7 @@ function formatEvent(event: RunEvent): string {
   const parts = [`[${event.ts}]`, event.type]
   if (event.stepId) parts.push(event.stepId)
   if (event.error) parts.push(`- ${event.error}`)
-  if (event.stats) parts.push(JSON.stringify(event.stats))
+  if (event.stats) parts.push(`kept ${event.stats.kept} dropped ${event.stats.dropped}`)
   return parts.join(' ')
 }
 

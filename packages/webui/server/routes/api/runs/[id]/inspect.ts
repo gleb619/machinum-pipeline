@@ -1,7 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CheckpointNode } from '@mt/core'
-import { listRunLogSources, parseDeadLetterLines } from '@mt/core'
+import { listRunLogSources, parseDeadLetterLines, readRunFilterStats } from '@mt/core'
 import type { DebugSnapshot } from '@mt/core/types.js'
 import { createError, defineEventHandler, getQuery, getRouterParam } from 'h3'
 import { projectRootFor, runDirOf } from '../../../../utils/run-dir.js'
@@ -79,6 +79,7 @@ export default defineEventHandler(async (event) => {
     trace: await readRunTrace(runDir),
     logTail: logs.logTail,
     logFiles: logs.logFiles,
+    filterStats: await readRunFilterStats(runDir),
     deadLetters: await readDeadLetters(join(runDir, 'dead-letter.jsonl')),
     files: await listFiles(runDir),
   }
