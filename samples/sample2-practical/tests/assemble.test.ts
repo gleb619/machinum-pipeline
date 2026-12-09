@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { assertBookWordCount, checkBookWordCount } from '@mt/tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { CHAPTERS, SAMPLE_DIR, clean, run, writeFileAt } from './helpers.js'
 
@@ -60,5 +61,22 @@ describe('assemble', () => {
     ])
     expect(book.warnings).toEqual([])
     expect(markdown).not.toContain('quality:')
+  })
+
+  it('declares a wordCount that a fresh recount of the assembled chapters confirms', async () => {
+    const markdown = await readFile(join(BOOK_DIR, 'book.md'), 'utf-8')
+
+    const { declared, actual } = checkBookWordCount(markdown)
+
+    expect(declared).toBe(actual)
+    expect(actual).toBeGreaterThan(0)
+    expect(assertBookWordCount(markdown)).toBe(actual)
+  })
+
+  it('fails when the frontmatter wordCount drifts from the chapters', async () => {
+    const markdown = await readFile(join(BOOK_DIR, 'book.md'), 'utf-8')
+    const tampered = markdown.replace(/^wordCount: \d+$/m, 'wordCount: 1')
+
+    expect(() => assertBookWordCount(tampered)).toThrow(/wordCount 1 does not match/)
   })
 })

@@ -2,11 +2,14 @@ import { Chapter, createExchange, getVariable, itemOf } from '@mt/core'
 import type { ToolContext } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 import {
+  BookWordCountError,
   VAR_BOOK,
+  assertBookWordCount,
   bookCompiler,
   bookCompilerBuild,
   bookCompilerEmit,
   bookCompilerValidate,
+  checkBookWordCount,
 } from './book-compiler.js'
 import type { BookDoc } from './book-compiler.js'
 import type { ChapterDoc } from './chapter-doc.js'
@@ -133,5 +136,38 @@ describe('book-compiler', () => {
     expect(itemOf(result)).toContain('---')
     expect(itemOf(result)).toContain('## Table of Contents')
     expect(itemOf(result).endsWith('\n')).toBe(true)
+  })
+
+  it('writes a wordCount that a fresh recount of the chapters confirms', async () => {
+    const chapters = [
+      makeChapter(1, 'Chapter One', 'First paragraph here.'),
+      makeChapter(2, 'Chapter Two', 'Second paragraph with four words.'),
+    ]
+
+    const result = await bookCompiler.invoke(createExchange({ title: 'T', chapters }), ctx)
+    const markdown = itemOf(result)
+
+    expect(markdown).toContain('wordCount: 8')
+    expect(checkBookWordCount(markdown)).toEqual({ declared: 8, actual: 8 })
+  })
+
+  it('fails loudly when the frontmatter wordCount drifts from the chapters', async () => {
+    const chapters = [makeChapter(1, 'Chapter One', 'First paragraph here.')]
+    const result = await bookCompiler.invoke(createExchange({ title: 'T', chapters }), ctx)
+    const tampered = itemOf(result).replace(/^wordCount: \d+$/m, 'wordCount: 1')
+
+    expect(() => assertBookWordCount(tampered)).toThrow(BookWordCountError)
+    expect(() => assertBookWordCount(tampered)).toThrow(
+      'book.md wordCount 1 does not match the assembled chapters (3)',
+    )
+  })
+
+  it('reports a missing frontmatter wordCount as drift', async () => {
+    const markdown = '---\ntitle: "T"\n---\n\n## Table of Contents\n\n---\n\n# One\n\nTwo words.\n'
+
+    expect(() => assertBookWordCount(markdown)).toThrow(BookWordCountError)
+    expect(() => assertBookWordCount(markdown)).toThrow(
+      'book.md declares no wordCount; its chapters hold 2 words',
+    )
   })
 })

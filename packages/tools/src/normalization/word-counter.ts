@@ -4,9 +4,13 @@ import type { Exchange, ToolContext } from '@mt/core'
 /** Variable holding the word count. */
 export const VAR_WORD_COUNT = 'wordCount'
 
+/** Words in `text`: split on whitespace, drop empty segments. The one counting rule. */
+export function countWords(text: string): number {
+  return text.split(/\s+/).filter(Boolean).length
+}
+
 /**
- * Counts words in a string envelope item (split by whitespace, filter empty).
- * Adds `wordCount` to the envelope variables.
+ * Counts words in a string envelope item. Adds `wordCount` to the envelope variables.
  */
 export const wordCounter = defineTool<string, string>({
   name: 'word-counter',
@@ -30,7 +34,6 @@ export const wordCounter = defineTool<string, string>({
     }),
   ],
   async invoke(env: Exchange<string>, _ctx: ToolContext): Promise<Exchange<string>> {
-    const wordCount = itemOf(env).split(/\s+/).filter(Boolean).length
-    return setVariable(env, VAR_WORD_COUNT, wordCount)
+    return setVariable(env, VAR_WORD_COUNT, countWords(itemOf(env)))
   },
 })

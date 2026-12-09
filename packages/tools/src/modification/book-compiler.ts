@@ -14,8 +14,10 @@ import {
   wrap,
 } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
+import matter from 'gray-matter'
 import { FNV64_MASK, FNV64_OFFSET, FNV64_PRIME } from '../constants.js'
 import { readNumber as finiteNumber } from '../core/values.js'
+import { countWords } from '../normalization/word-counter.js'
 import { readChapterDoc, termsOfBody, toChapterBody } from './chapter-doc.js'
 import type { ChapterBodyInput, ChapterDoc } from './chapter-doc.js'
 import { withDeclaredArgs } from './composable-args.js'
@@ -194,12 +196,56 @@ function readInput(env: Exchange<BookCompilerInput>): { chapters: ChapterDoc[]; 
   return { chapters, title }
 }
 
-function countWords(chapters: ChapterDoc[]): number {
+function chapterWordTotal(chapters: ChapterDoc[]): number {
   let count = 0
-  for (const chapter of chapters) {
-    count += chapter.chapter.content.split(/\s+/).filter((word) => word.length > 0).length
-  }
+  for (const chapter of chapters) count += countWords(chapter.chapter.content)
   return count
+}
+
+/** Frontmatter `wordCount` of a rendered book vs. the words of its chapter bodies. */
+export interface BookWordCountCheck {
+  declared: number | undefined
+  actual: number
+}
+
+/** Thrown when a `book.md` frontmatter `wordCount` disagrees with its chapters. */
+export class BookWordCountError extends Error {
+  constructor(
+    readonly declared: number | undefined,
+    readonly actual: number,
+  ) {
+    super(
+      declared === undefined
+        ? `book.md declares no wordCount; its chapters hold ${actual} words`
+        : `book.md wordCount ${declared} does not match the assembled chapters (${actual})`,
+    )
+    this.name = 'BookWordCountError'
+  }
+}
+
+/** Words of one rendered chapter section, excluding its `# heading` line. */
+function chapterSectionWords(section: string): number {
+  return countWords(section.replace(/^\s*#\s.*(?:\n|$)/, ''))
+}
+
+/**
+ * Recount a rendered book from its own text: the frontmatter `wordCount` against the words of
+ * the chapter sections that follow the table of contents.
+ */
+export function checkBookWordCount(markdown: string): BookWordCountCheck {
+  const { data, content } = matter(markdown)
+  const sections = content.split(/^---$/m).slice(1)
+  return {
+    declared: finiteNumber(data.wordCount),
+    actual: sections.reduce((sum, section) => sum + chapterSectionWords(section), 0),
+  }
+}
+
+/** Throw {@link BookWordCountError} unless the frontmatter matches a fresh recount. */
+export function assertBookWordCount(markdown: string): number {
+  const { declared, actual } = checkBookWordCount(markdown)
+  if (declared !== actual) throw new BookWordCountError(declared, actual)
+  return actual
 }
 
 /** Deterministic checks — no LLM, no side effects. */
@@ -314,7 +360,7 @@ function renderBook(doc: BookDoc): string {
     '---',
     `title: ${JSON.stringify(doc.title)}`,
     `chapterCount: ${doc.chapters.length}`,
-    `wordCount: ${countWords(doc.chapters)}`,
+    `wordCount: ${chapterWordTotal(doc.chapters)}`,
     '---',
     '',
     '## Table of Contents',
@@ -333,7 +379,9 @@ function renderBook(doc: BookDoc): string {
       lines.push(paragraph)
     }
   }
-  return `${lines.join('\n')}\n`
+  const markdown = `${lines.join('\n')}\n`
+  assertBookWordCount(markdown)
+  return markdown
 }
 
 /** Stage payload shared by the `book-compiler` chains: the envelope plus the BookDoc to record. */

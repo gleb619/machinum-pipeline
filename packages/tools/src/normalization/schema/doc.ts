@@ -4,6 +4,7 @@ import { readCount } from '../../core/values.js'
 import { parseCsvRows, readDoc, writeDoc } from '../../modification/schema-doc.js'
 import type { SchemaDocEnvelope, SchemaDocMetadata } from '../../modification/schema-doc.js'
 import { exField } from '../fields.js'
+import { countWords } from '../word-counter.js'
 
 /** The chapter as an extraction tool sees it: title, full body text, parsed document. */
 export interface ChapterSource {
@@ -203,9 +204,7 @@ export function metadataGroundTruth(
   }
 }
 
-export function countWords(text: string): number {
-  return text.split(/\s+/).filter(Boolean).length
-}
+export { countWords }
 
 /**
  * The most frequent substantive words of a text, used to check that an LLM answer

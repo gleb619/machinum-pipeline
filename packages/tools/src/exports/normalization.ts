@@ -69,7 +69,7 @@ export {
   type ExtractorSpec,
   type ExtractorRun,
 } from '../normalization/schema/extractor.js'
-export { wordCounter } from '../normalization/word-counter.js'
+export { wordCounter, countWords } from '../normalization/word-counter.js'
 export {
   textNormalizer,
   createTextNormalizer,
