@@ -187,6 +187,8 @@ bun packages/mt/scripts/build-bin.ts --target bun-linux-arm64   # cross build ->
 | `MT_LLM_TIMEOUT_MS` | `120000` | Per-call timeout |
 | `MT_LLM_TRANSPORT` | `sdk` when the provider SDK is installed, else `fetch` | `sdk` \| `fetch`; router provider always uses `fetch` |
 | `MT_LLM_CACHE` | `false` | Cache LLM responses in `.mt/cache` |
+| `MT_QUOTA_GUARD` | on | Pre-flight `GET /api/v1/key` check before an `openrouter-free` / `openrouter-pool` run; `0` / `false` / `no` / `off` disables it |
+| `MT_QUOTA_EXPECTED_REQUESTS` | `1` | Requests the remaining run will send (e.g. chapters x requests per chapter); the guard refuses when the key pool cannot cover it; `0` disables the guard |
 | `MT_SCORED` | `false` | `1` runs every block prompt against the scored candidates (`createChapterBodyTranslator` block path) and keeps the winner; per-line mode stays single-call. Each call also appends a `.mt/scored-candidates.jsonl` line (prompt + every reply) for the offline preference-pair export |
 | `MT_SCORED_MAX_CANDIDATES` | `2` | Scored fan-out width, hard cap `3` |
 | `MT_SCORED_MIN_GAP` | `0.05` | Score gap below which the winner is a coin flip; the first candidate is kept and `gapTooSmall` is recorded |

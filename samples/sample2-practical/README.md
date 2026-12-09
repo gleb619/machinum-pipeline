@@ -215,6 +215,11 @@ pnpm run example
 MT_LLM_TOOL=router MT_LLM_MODEL=openai/gpt-4o-mini pnpm run example
 ```
 
+A full book is about 129 requests. On `openrouter-free` / `openrouter-pool`, the pre-flight
+quota check reads `GET /api/v1/key` and refuses before the first chapter when the key pool is
+short. Set `MT_QUOTA_EXPECTED_REQUESTS=129` (or chapters x requests per chapter) to check the
+whole run; `MT_QUOTA_GUARD=0` skips the check.
+
 Or put the same keys in `settings` of a gitignored `mt.local.json` (imported by `mt.json`):
 
 ```json

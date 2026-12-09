@@ -17,6 +17,7 @@
  * typo fix, line translation) goes through the returned {@link LlmChoice}.
  * Pass `configPath` (the project's mt.json); the default is `./mt.json` of the cwd.
  */
+import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import {
   createExchange,
@@ -30,7 +31,12 @@ import type { ComposableTool, Exchange, Tool, ToolContext } from '@mt/core'
 import { CANDIDATE_ALLOW_PAID_ENV, CANDIDATE_FREE_SUFFIX } from '../constants.js'
 import type { SchemaDocLlmCall } from '../normalization/schema/llm.js'
 import type { CandidateSpec } from '../normalization/scored-stage.js'
-import type { LlmProvider } from './llm-config.js'
+import {
+  type LlmProvider,
+  exchangeConfigBag,
+  readCtx,
+  resolveLlmConfigFromCtx,
+} from './llm-config.js'
 import {
   type GateInput,
   type GateOutput,
@@ -43,6 +49,13 @@ import {
 import { OLLAMA_MODEL, ollamaTool } from './ollama-tool.js'
 import { openrouterFree } from './openrouter-free.js'
 import { openrouterPool } from './openrouter-pool-tool.js'
+import {
+  type QuotaPlan,
+  assertQuota,
+  checkOpenrouterQuota,
+  expectedRequestsFromEnv,
+  quotaGuardEnabled,
+} from './openrouter-quota.js'
 import type { ChatCompletionInput, ChatCompletionOutput } from './openrouter-tool.js'
 import {
   type TranslateInput,
@@ -111,6 +124,13 @@ export interface PickLlmToolOptions {
   mockSource?: MockSource
   /** mt.json to read `settings.llm.*` from. Default: `./mt.json` of the cwd. */
   configPath?: string
+  /**
+   * Requests the run is expected to send (e.g. chapters x requests per chapter). Default:
+   * `MT_QUOTA_EXPECTED_REQUESTS`, then the smallest pre-flight. `0` disables the guard.
+   */
+  expectedRequests?: number
+  /** Replace HTTP for the pre-flight quota check (tests). */
+  quotaFetch?: typeof fetch
 }
 
 /** Default mt.json: the one in the working directory. */
@@ -254,16 +274,108 @@ export function readCandidates(
   return raw.map((entry, index) => parseCandidate(stage, index, entry, env))
 }
 
+interface QuotaGuardOptions {
+  expectedRequests: number
+  fetchImpl?: typeof fetch
+}
+
+const quotaPlans = new Map<string, Promise<QuotaPlan>>()
+const fetchIds = new WeakMap<typeof fetch, number>()
+let nextFetchId = 1
+
+/** Forget memoized pre-flight quota checks (tests). */
+export function resetQuotaPreflight(): void {
+  quotaPlans.clear()
+}
+
+function fetchIdentity(fetchImpl: typeof fetch | undefined): string {
+  if (!fetchImpl) return 'default'
+  let id = fetchIds.get(fetchImpl)
+  if (id === undefined) {
+    id = nextFetchId++
+    fetchIds.set(fetchImpl, id)
+  }
+  return String(id)
+}
+
+function cachedQuotaPlan(
+  apiKeys: readonly string[],
+  baseUrl: string,
+  expectedRequests: number,
+  fetchImpl: typeof fetch | undefined,
+): Promise<QuotaPlan> {
+  const keySet = createHash('sha256')
+    .update(`${baseUrl}\n${apiKeys.join('\n')}\n${expectedRequests}`)
+    .digest('hex')
+  const id = `${keySet}\n${fetchIdentity(fetchImpl)}`
+  let plan = quotaPlans.get(id)
+  if (!plan) {
+    plan = checkOpenrouterQuota(apiKeys, expectedRequests, {
+      apiUrl: baseUrl,
+      ...(fetchImpl ? { fetchImpl } : {}),
+    })
+    quotaPlans.set(id, plan)
+    void plan.catch(() => quotaPlans.delete(id))
+  }
+  return plan
+}
+
+/**
+ * Run the free-tier quota pre-flight once per key-set before the first request: refuse a short
+ * pool, otherwise proceed (the existing OpenRouterPool round-robins when one key is not enough).
+ */
+function withQuotaGuard(
+  gate: ComposableTool<GateInput, GateOutput, GateSlot>,
+  options: QuotaGuardOptions,
+): ComposableTool<GateInput, GateOutput, GateSlot> {
+  const prepare = gate.slots.prepare as Tool<GateInput, GateState>
+  const guarded = defineTool<GateInput, GateState>({
+    name: `${gate.name}:quota-guard`,
+    version: '1.0.0',
+    description: 'Pre-flight OpenRouter free-tier quota check before the first request.',
+    async invoke(env, ctx) {
+      const input = itemOf(env)
+      const config = resolveLlmConfigFromCtx(ctx, {
+        input: { ...input.llm, ...(input.model ? { model: input.model } : {}) },
+        tool: { provider: 'openrouter' },
+        meta: exchangeConfigBag(env),
+      })
+      if (config.provider === 'openrouter') {
+        const plan = await cachedQuotaPlan(
+          config.apiKeys,
+          config.baseUrl,
+          options.expectedRequests,
+          options.fetchImpl,
+        )
+        assertQuota(plan)
+        const remaining =
+          plan.remainingRequests === Number.POSITIVE_INFINITY
+            ? 'unlimited'
+            : String(plan.remainingRequests)
+        const line = `[quota] expected=${plan.expectedRequests} remaining=${remaining} keys=${plan.keys.length} verdict=${plan.verdict}`
+        const logger = readCtx(ctx).logger
+        const unreadable = plan.keys.filter((key) => key.error !== undefined).length
+        if (unreadable > 0) logger?.warn(`[quota] ${unreadable} key(s) unreadable, counted as 0`)
+        if (plan.verdict === 'shard') logger?.warn(line)
+        else logger?.info(line)
+      }
+      return prepare.invoke(env, ctx)
+    },
+  }) as Tool<unknown, unknown>
+  return gate.with({ prepare: guarded })
+}
+
 /** The gate of the picked backend. `mock` swaps the `call` slot for a scripted answer. */
 function gateFor(
   tool: LlmTool,
   mockSource: MockSource,
+  quota?: QuotaGuardOptions,
 ): ComposableTool<GateInput, GateOutput, GateSlot> {
   switch (tool) {
     case 'openrouter-free':
-      return openrouterFree
+      return quota ? withQuotaGuard(openrouterFree, quota) : openrouterFree
     case 'openrouter-pool':
-      return openrouterPool
+      return quota ? withQuotaGuard(openrouterPool, quota) : openrouterPool
     case 'ollama':
       return ollamaTool
     case 'mock':
@@ -387,9 +499,14 @@ export function pickLlmTool(options: PickLlmToolOptions = {}): LlmChoice {
   )
   const env = options.env ?? process.env
   const configPath = options.configPath ?? defaultConfigPath()
+  const expectedRequests = options.expectedRequests ?? expectedRequestsFromEnv(env)
+  const quota =
+    expectedRequests > 0 && quotaGuardEnabled(env)
+      ? { expectedRequests, ...(options.quotaFetch ? { fetchImpl: options.quotaFetch } : {}) }
+      : undefined
   const pinModel = Boolean(env.MT_LLM_MODEL ?? text(readProjectSettings(configPath)['llm.model']))
   const gate = withModel(
-    gateFor(config.tool, options.mockSource ?? ['mock']),
+    gateFor(config.tool, options.mockSource ?? ['mock'], quota),
     config.model,
     config.use ? { use: config.use, pinModel, provider: TOOL_PROVIDERS[config.tool] } : undefined,
   )

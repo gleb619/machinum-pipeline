@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (secrets/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.60.0 | 2026-12-09 -->
+<!-- skill-version: 1.61.0 | 2026-12-09 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters, translation-reply), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 
@@ -663,6 +663,10 @@ One pick configures every LLM tool: env `MT_LLM_TOOL` (or `settings.llm.tool`) =
 `MT_LLM_MODEL`, `MT_LLM_PROVIDER`, `MT_LLM_BASE_URL`, `MT_ROUTER_URL` (default `http://localhost:7777`),
 `MT_ROUTER_TOKEN`, `MT_SERVE_TOKEN` (admin API bearer; a non-loopback `mt serve --host` requires it),
 `OPENROUTER_API_KEYS` (comma pool), `MT_OLLAMA_URL` also apply.
+Before the first request, `openrouter-free` / `openrouter-pool` run a quota pre-flight:
+`GET /api/v1/key` per key, then `ok` (one key covers the run), `shard` (the pool total covers it),
+or a refusal naming the shortfall. `MT_QUOTA_EXPECTED_REQUESTS` sets the expected request count
+(default `1`); `MT_QUOTA_GUARD=0` skips the check (offline / mock runs never reach it).
 `MT_INGEST_PARENT` (internal) puts a spawned `hs://` source in child mode: it registers its ingest
 path with the parent `mt serve` (`POST /api/ingest/register`) instead of binding the declared port.
 
