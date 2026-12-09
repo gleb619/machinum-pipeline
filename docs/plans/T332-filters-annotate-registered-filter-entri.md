@@ -25,14 +25,14 @@ Estimated: 11m15s
 
 ## Steps
 
-- [ ] Audit the current path: run `pnpm build && pnpm annotations --kind filter` and `pnpm filters`;
+- [x] Audit the current path: run `pnpm build && pnpm annotations --kind filter` and `pnpm filters`;
       record what lists FT### today and what reads the wrapper `annotation` vs the `id` field.
-- [ ] Close the gap: make the annotation collector (scripts behind `pnpm annotations`) and/or the
+- [x] Close the gap: make the annotation collector (scripts behind `pnpm annotations`) and/or the
       `pnpm filters` catalogue read the `filterAnnotation` attached by `defineBuiltinFilter` /
       `defineBuiltinFilterAlias`, so FT### needs no separate `id` lookup.
-- [ ] Deduplicate: one FT### per filter/alias across catalogue and annotations output; a missing or
+- [x] Deduplicate: one FT### per filter/alias across catalogue and annotations output; a missing or
       duplicate FT### is a loud error, not silence.
-- [ ] Tests: extend the annotations/filters catalogue tests to assert every FT### from
+- [x] Tests: extend the annotations/filters catalogue tests to assert every FT### from
       `packages/filters/src` appears exactly once in `pnpm annotations --kind filter --json`; green via
       `pnpm vitest:heavy <touched test files>`.
 

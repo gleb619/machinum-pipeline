@@ -87,6 +87,21 @@ function escapeCell(value: string): string {
   return value.replaceAll('|', '\\|').replace(/\r\n?|\n/g, '<br>')
 }
 
+/** Loud check: one `FT###` per filter or alias, never a silently duplicated id. */
+export function assertUniqueFilterIds(records: readonly AnnotationRecord[]): void {
+  const byId = new Map<string, string>()
+  for (const { annotation, targetName } of records) {
+    if (annotation.kind !== 'filter' || !('id' in annotation)) continue
+    const previous = byId.get(annotation.id)
+    if (previous !== undefined) {
+      throw new Error(
+        `duplicate filter annotation ${annotation.id}: '${previous}' and '${targetName}'`,
+      )
+    }
+    byId.set(annotation.id, targetName)
+  }
+}
+
 /** One `GET /api/annotations` row; the webui reads it from the checked-in manifest (T404). */
 interface ManifestRow {
   id: string
@@ -214,12 +229,15 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
+  const records = listAnnotations(kind)
+  assertUniqueFilterIds(records)
+
   if (manifestPath !== undefined) {
-    await writeManifest(manifestPath, listAnnotations(kind))
+    await writeManifest(manifestPath, records)
     return
   }
 
-  const rows = buildRows(listAnnotations(kind))
+  const rows = buildRows(records)
   if (json) {
     console.log(JSON.stringify(rows, null, 2))
   } else {

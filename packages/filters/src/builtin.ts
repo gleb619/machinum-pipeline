@@ -1,5 +1,4 @@
 import type {
-  Annotation,
   Exchange,
   Filter,
   FilterAliasEntry,
@@ -57,15 +56,14 @@ export interface BuiltinFilterAliasOptions {
 /**
  * A registered builtin plus the metadata the catalogue reads.
  *
- * The annotation is attached to this definition record rather than the registry entry:
- * `@mt/core` freezes every registered filter, and annotations cannot be attached to a
- * frozen object.
+ * The `FT###` annotation is attached to this definition record with `annotate()`, not to the
+ * registry entry: `@mt/core` freezes every registered filter, and annotations cannot be
+ * attached to a frozen object. Read it back with `annotationOf(definition, 'filter')`.
  */
 export interface BuiltinFilterDefinition {
   readonly name: string
   readonly uri: string
   readonly filter: Filter
-  readonly annotation: Annotation
 }
 
 /** A registered builtin alias plus the metadata the catalogue reads. */
@@ -75,7 +73,6 @@ export interface BuiltinFilterAliasDefinition {
   readonly uri: string
   readonly target: string
   readonly entry: FilterAliasEntry
-  readonly annotation: Annotation
 }
 
 /**
@@ -106,10 +103,7 @@ export function defineBuiltinFilter(options: BuiltinFilterOptions): BuiltinFilte
       })),
     },
   })
-  const definition = annotate(
-    { name: options.name, uri, filter: registered, annotation },
-    annotation,
-  )
+  const definition = annotate({ name: options.name, uri, filter: registered }, annotation)
   return Object.freeze(definition)
 }
 
@@ -139,7 +133,6 @@ export function defineBuiltinFilterAlias(
       uri,
       target: options.target,
       entry,
-      annotation,
     },
     annotation,
   )

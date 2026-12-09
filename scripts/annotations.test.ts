@@ -2,7 +2,13 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { cliCommandModules } from './annotations'
+import type { AnnotationRecord, IdAnnotation } from '../packages/core/dist/index.js'
+import { assertUniqueFilterIds, cliCommandModules } from './annotations'
+
+function filterRecord(id: string, targetName: string): AnnotationRecord {
+  const annotation: IdAnnotation = Object.freeze({ kind: 'filter', id, refs: [], meta: {} })
+  return { annotation, targetName, target: {} }
+}
 
 const ROOT = resolve(__dirname, '..')
 const COMMANDS_DIST = join(ROOT, 'packages', 'cli', 'dist', 'commands')
@@ -55,5 +61,35 @@ describe('cliCommandModules', () => {
       expect(existsSync(modulePath)).toBe(true)
     }
     expect(modules.some((modulePath) => modulePath.includes('/vault/'))).toBe(true)
+  })
+})
+
+describe('assertUniqueFilterIds', () => {
+  it('accepts distinct FT ids', () => {
+    expect(() =>
+      assertUniqueFilterIds([filterRecord('FT001', 'odd'), filterRecord('FT002', 'even')]),
+    ).not.toThrow()
+  })
+
+  it('rejects a duplicated FT id with both targets', () => {
+    expect(() =>
+      assertUniqueFilterIds([filterRecord('FT001', 'odd'), filterRecord('FT001', 'even')]),
+    ).toThrow("duplicate filter annotation FT001: 'odd' and 'even'")
+  })
+
+  it('ignores non-filter annotations', () => {
+    const useCase: IdAnnotation = Object.freeze({
+      kind: 'useCase',
+      id: 'UC001',
+      refs: [],
+      meta: {},
+    })
+    expect(() =>
+      assertUniqueFilterIds([
+        filterRecord('FT001', 'odd'),
+        { annotation: useCase, targetName: 'run', target: {} },
+        { annotation: useCase, targetName: 'resume', target: {} },
+      ]),
+    ).not.toThrow()
   })
 })

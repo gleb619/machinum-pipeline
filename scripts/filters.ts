@@ -35,21 +35,31 @@ interface ParamEntry {
 
 /**
  * A builtin definition record as exported by `packages/filters/src/<name>.ts`: the output of
- * `defineBuiltinFilter()`, carrying its name, registered filter and sealed `FT###` annotation.
- * The annotation lives on this record, not on the frozen registry entry (`@mt/core` freezes
- * every registered filter, so annotations cannot be attached to it).
+ * `defineBuiltinFilter()`. The `FT###` annotation is attached to this record with `annotate()`
+ * (read it with `annotationOf`), not to the frozen registry entry.
  */
 interface FilterView {
   readonly name: string
   readonly uri: string
-  readonly annotation: IdAnnotation
+  readonly filter: object
 }
 
-/** Where a filter was found: source path and exported symbol name. */
-interface FilterFound {
+/** A builtin alias definition record: the output of `defineBuiltinFilterAlias()`. */
+interface FilterAliasView {
+  readonly alias: string
+  readonly uri: string
+  readonly target: string
+}
+
+/** Where a definition was found: source path, exported symbol name and its FT annotation. */
+interface DefinitionFound {
   source: string
   exportName: string
+  annotation: IdAnnotation
 }
+
+/** Reads the `FT###` annotation attached to a definition record. */
+type FilterAnnotationReader = (target: object) => IdAnnotation | undefined
 
 interface FilterRow {
   id: string
@@ -65,6 +75,7 @@ interface FilterRow {
 }
 
 interface AliasRow {
+  id: string
   alias: string
   target: string
   description: string
@@ -74,17 +85,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isIdAnnotation(value: unknown): value is IdAnnotation {
-  return isRecord(value) && value.kind === 'filter' && typeof value.id === 'string'
-}
-
 function isFilterView(value: unknown): value is FilterView {
   return (
     isRecord(value) &&
     typeof value.name === 'string' &&
     typeof value.uri === 'string' &&
-    isRecord(value.filter) &&
-    isIdAnnotation(value.annotation)
+    isRecord(value.filter)
+  )
+}
+
+function isFilterAliasView(value: unknown): value is FilterAliasView {
+  return (
+    isRecord(value) &&
+    typeof value.alias === 'string' &&
+    typeof value.uri === 'string' &&
+    typeof value.target === 'string'
   )
 }
 
@@ -129,23 +144,92 @@ function packageSourceOf(modulePath: string): string {
   return `${FILTER_SRC.replaceAll('\\', '/')}/${rel.replace(/\.js$/, '.ts')}`
 }
 
-async function collectFilters(seen: Map<FilterView, FilterFound>): Promise<void> {
+function requireFilterAnnotation(
+  definition: object,
+  label: string,
+  readFilterAnnotation: FilterAnnotationReader,
+): IdAnnotation {
+  const annotation = readFilterAnnotation(definition)
+  if (annotation === undefined) {
+    throw new Error(
+      `filter definition '${label}' has no FT annotation — call annotate(record, filter('FT###'))`,
+    )
+  }
+  return annotation
+}
+
+function recordDefinition<T extends object>(
+  seen: Map<T, DefinitionFound>,
+  value: T,
+  found: DefinitionFound,
+  modulePath: string,
+  rootBarrel: string,
+  rootBarrelSource: string,
+): void {
+  const existing = seen.get(value)
+  if (existing === undefined) {
+    seen.set(value, found)
+    return
+  }
+  // The root barrel only re-exports definitions; prefer the defining module's source path.
+  if (existing.source === rootBarrelSource && modulePath !== rootBarrel) {
+    seen.set(value, found)
+  }
+}
+
+async function collectDefinitions(readFilterAnnotation: FilterAnnotationReader): Promise<{
+  filters: Map<FilterView, DefinitionFound>
+  aliases: Map<FilterAliasView, DefinitionFound>
+}> {
+  const filters = new Map<FilterView, DefinitionFound>()
+  const aliases = new Map<FilterAliasView, DefinitionFound>()
   const rootBarrel = join(FILTER_DIST, 'index.js')
   const rootBarrelSource = packageSourceOf(rootBarrel)
   for (const modulePath of walkJsModules(FILTER_DIST)) {
     const mod = await import(pathToFileURL(resolve(modulePath)).href)
+    const source = packageSourceOf(modulePath)
     for (const [exportName, value] of Object.entries(mod)) {
-      if (!isFilterView(value)) continue
-      const found = seen.get(value)
-      if (found) {
-        // The root barrel only re-exports definitions; prefer the defining module's source path.
-        if (found.source === rootBarrelSource && modulePath !== rootBarrel) {
-          seen.set(value, { source: packageSourceOf(modulePath), exportName })
-        }
-        continue
+      if (isFilterView(value)) {
+        recordDefinition(
+          filters,
+          value,
+          {
+            source,
+            exportName,
+            annotation: requireFilterAnnotation(value, value.name, readFilterAnnotation),
+          },
+          modulePath,
+          rootBarrel,
+          rootBarrelSource,
+        )
+      } else if (isFilterAliasView(value)) {
+        recordDefinition(
+          aliases,
+          value,
+          {
+            source,
+            exportName,
+            annotation: requireFilterAnnotation(value, value.alias, readFilterAnnotation),
+          },
+          modulePath,
+          rootBarrel,
+          rootBarrelSource,
+        )
       }
-      seen.set(value, { source: packageSourceOf(modulePath), exportName })
     }
+  }
+  return { filters, aliases }
+}
+
+/** Loud check: one `FT###` per filter or alias, never a silently duplicated id. */
+export function assertUniqueFilterIds(identities: readonly { id: string; label: string }[]): void {
+  const byId = new Map<string, string>()
+  for (const { id, label } of identities) {
+    const previous = byId.get(id)
+    if (previous !== undefined) {
+      throw new Error(`duplicate FT id ${id}: '${previous}' and '${label}'`)
+    }
+    byId.set(id, label)
   }
 }
 
@@ -168,10 +252,10 @@ function paramCell(params: readonly ParamEntry[]): string {
   return params.map((param) => `${param.name}:${param.type}`).join(', ')
 }
 
-function buildRows(seen: ReadonlyMap<FilterView, FilterFound>): FilterRow[] {
+function buildRows(seen: ReadonlyMap<FilterView, DefinitionFound>): FilterRow[] {
   const rows: FilterRow[] = []
   for (const [definition, found] of seen) {
-    const annotation = definition.annotation
+    const annotation = found.annotation
     const params = paramsOf(annotation)
     rows.push({
       id: annotation.id,
@@ -187,6 +271,30 @@ function buildRows(seen: ReadonlyMap<FilterView, FilterFound>): FilterRow[] {
     })
   }
   return rows.sort((a, b) => idNumber(a.id) - idNumber(b.id) || a.id.localeCompare(b.id))
+}
+
+function buildAliasRows(
+  registered: readonly { alias: string; target: string; description?: string }[],
+  seen: ReadonlyMap<FilterAliasView, DefinitionFound>,
+): AliasRow[] {
+  const annotationByAlias = new Map<string, IdAnnotation>()
+  for (const [definition, found] of seen) {
+    annotationByAlias.set(definition.alias, found.annotation)
+  }
+  return registered.map((entry) => {
+    const annotation = annotationByAlias.get(entry.alias)
+    if (annotation === undefined) {
+      throw new Error(
+        `registered filter alias '${entry.alias}' has no FT annotation — call annotate(record, filter('FT###'))`,
+      )
+    }
+    return {
+      id: annotation.id,
+      alias: entry.alias,
+      target: entry.target,
+      description: entry.description ?? '',
+    }
+  })
 }
 
 function escapeCell(value: string): string {
@@ -237,9 +345,11 @@ function renderMarkdown(rows: readonly FilterRow[], aliases: readonly AliasRow[]
     '',
   ]
   if (aliases.length === 0) return lines.join('\n')
-  lines.push('| Alias | Target | Description |', '|---|---|---|')
+  lines.push('| FT | Alias | Target | Description |', '|---|---|---|---|')
   for (const alias of aliases) {
-    lines.push(`| ${cell(alias.alias)} | ${cell(alias.target)} | ${cell(alias.description)} |`)
+    lines.push(
+      `| ${cell(alias.id)} | ${cell(alias.alias)} | ${cell(alias.target)} | ${cell(alias.description)} |`,
+    )
   }
   return lines.join('\n')
 }
@@ -259,24 +369,28 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
-  const { listFilterAliases } = await import('../packages/core/dist/index.js')
-  // Import for side effects: register every builtin filter and seal its FT### annotation.
+  const core = await import('../packages/core/dist/index.js')
+  // Import for side effects: register every builtin filter and alias, sealing their FT### annotations.
   await import('../packages/filters/dist/index.js')
 
-  const seen = new Map<FilterView, FilterFound>()
-  await collectFilters(seen)
+  const readFilterAnnotation: FilterAnnotationReader = (target) =>
+    core.annotationOf(target, 'filter')
+  const { filters: seen, aliases: seenAliases } = await collectDefinitions(readFilterAnnotation)
   const rows = buildRows(seen)
-  const aliases: AliasRow[] = listFilterAliases().map((entry) => ({
-    alias: entry.alias,
-    target: entry.target,
-    description: entry.description ?? '',
-  }))
+  const aliases = buildAliasRows(core.listFilterAliases(), seenAliases)
+  assertUniqueFilterIds([
+    ...rows.map((row) => ({ id: row.id, label: row.filter })),
+    ...aliases.map((row) => ({ id: row.id, label: row.alias })),
+  ])
   console.log(
     json ? JSON.stringify({ filters: rows, aliases }, null, 2) : renderMarkdown(rows, aliases),
   )
 }
 
-main().catch((error: unknown) => {
-  console.error(error)
-  process.exit(1)
-})
+const invokedAsScript = process.argv[1]?.endsWith('filters.ts') ?? false
+if (invokedAsScript) {
+  main().catch((error: unknown) => {
+    console.error(error)
+    process.exit(1)
+  })
+}

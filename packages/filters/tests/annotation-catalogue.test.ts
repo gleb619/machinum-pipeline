@@ -41,6 +41,18 @@ function registeredIds(): Set<string> {
   return ids
 }
 
+/** Each registered FT id and the targets that carry it; a retry keeps every duplicate visible. */
+function registeredTargetsById(): Map<string, string[]> {
+  const targetsById = new Map<string, string[]>()
+  for (const { annotation, targetName } of listAnnotations('filter')) {
+    if (!('id' in annotation)) continue
+    const targets = targetsById.get(annotation.id) ?? []
+    targets.push(targetName)
+    targetsById.set(annotation.id, targets)
+  }
+  return targetsById
+}
+
 describe('FT annotation catalogue', () => {
   it('registers every declared FT id', () => {
     const registered = registeredIds()
@@ -48,6 +60,19 @@ describe('FT annotation catalogue', () => {
     expect(
       missing,
       `FT ids declared in packages/filters/src but absent from \`pnpm annotations --kind filter\`: ${missing.join(', ')}`,
+    ).toEqual([])
+  })
+
+  it('registers every declared FT id exactly once', () => {
+    const targetsById = registeredTargetsById()
+    const missingOrDuplicated = [...declaredIds()]
+      .map((id) => ({ id, targets: targetsById.get(id) ?? [] }))
+      .filter(({ targets }) => targets.length !== 1)
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map(({ id, targets }) => `${id} (${targets.length === 0 ? 'missing' : targets.join(', ')})`)
+    expect(
+      missingOrDuplicated,
+      `FT ids declared in packages/filters/src must have exactly one annotation record: ${missingOrDuplicated.join('; ')}`,
     ).toEqual([])
   })
 

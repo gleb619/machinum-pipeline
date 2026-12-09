@@ -128,5 +128,6 @@ name in two projects is isolated by their own `GlobalContext`.
 | `pnpm filters --json` | Same data as `{ filters, aliases }` JSON. |
 | `pnpm annotations --kind filter` | Every `FT###` record from the annotation registry (core, waypoint, tools, filters and CLI command modules are imported for side effects). |
 
-`scripts/filters.ts` reads annotations off the definition records because registry entries are frozen;
-`scripts/annotations.ts` lists them by kind.
+`scripts/filters.ts` reads each definition's `filter` annotation with `annotationOf()`, because
+registry entries are frozen. `scripts/annotations.ts` lists the records by kind. Both catalogues fail
+loudly on a missing or duplicate `FT###` id.

@@ -1,14 +1,18 @@
-import type { Annotation, Filter } from '@mt/core'
+import type { Filter } from '@mt/core'
 import { annotationOf, listAnnotations, listFilterAliases, listFilters } from '@mt/core'
 import { describe, expect, it } from 'vitest'
+import type { BuiltinFilterAliasDefinition, BuiltinFilterDefinition } from '../src/index.js'
 import { BUILTIN_FILTERS, BUILTIN_FILTER_ALIASES } from '../src/index.js'
 
 const FT_PATTERN = /^FT\d{3,}$/
 
-/** Builtins always carry an FT id; the shared `Annotation` union also allows categories. */
-function ftIdOf(annotation: Annotation): string {
-  if (annotation.kind === 'category') {
-    throw new Error('builtin filter annotations must carry an FT id, not categories')
+type BuiltinDefinition = BuiltinFilterDefinition | BuiltinFilterAliasDefinition
+
+/** Builtins always carry an FT id on the attached `filter` annotation. */
+function ftIdOf(definition: BuiltinDefinition): string {
+  const annotation = annotationOf(definition, 'filter')
+  if (annotation === undefined) {
+    throw new Error(`${definition.uri} has no filter annotation`)
   }
   return annotation.id
 }
@@ -30,7 +34,8 @@ describe('builtin filter annotations', () => {
       )
       expect(annotations, `${definition.name} should have one filter annotation`).toHaveLength(1)
       const annotation = annotationOf(definition, 'filter')
-      expect(annotation?.id).toBe(ftIdOf(definition.annotation))
+      expect(annotation?.id).toBe(ftIdOf(definition))
+      expect(annotation?.id).toMatch(FT_PATTERN)
       expect(annotation?.name).toBe(definition.name)
       expect(annotation?.description).toBe(definition.filter.description)
       expect(annotation?.refs).toEqual([definition.uri])
@@ -39,7 +44,7 @@ describe('builtin filter annotations', () => {
 
   it('uses unique ids matching the FT### namespace', () => {
     const ids = [...BUILTIN_FILTERS, ...BUILTIN_FILTER_ALIASES].map((definition) =>
-      ftIdOf(definition.annotation),
+      ftIdOf(definition),
     )
     expect(new Set(ids).size).toBe(ids.length)
     for (const id of ids) {
@@ -66,7 +71,7 @@ describe('builtin filter annotations', () => {
       )
       expect(annotations, `${definition.alias} should have one filter annotation`).toHaveLength(1)
       const annotation = annotationOf(definition, 'filter')
-      expect(annotation?.id).toBe(ftIdOf(definition.annotation))
+      expect(annotation?.id).toBe(ftIdOf(definition))
       expect(annotation?.refs).toEqual([definition.target])
     }
   })
