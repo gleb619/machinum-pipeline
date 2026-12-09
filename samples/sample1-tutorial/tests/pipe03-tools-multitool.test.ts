@@ -27,7 +27,7 @@ afterAll(async () => {
 })
 
 describe('pipe03 multi-tool chain', () => {
-  it('passes one chapter through six tools and writes verified markdown', async () => {
+  it('passes one chapter through five tools and writes verified markdown', async () => {
     const stdout = run('pipe03-tools-multitool.ts')
     expect(await mdFiles(VERIFIED)).toEqual([
       'chapter1.md',

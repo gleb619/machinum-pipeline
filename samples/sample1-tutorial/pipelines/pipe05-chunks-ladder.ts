@@ -11,7 +11,6 @@ import {
   VAR_CHUNK_COUNT,
   VAR_CHUNK_SEPARATOR,
   chapterDocBuild,
-  chapterDocEmit,
   chapterIndexer,
   chunkSplit,
   mdOutputEmitter,
@@ -149,7 +148,6 @@ const documentStage = definePipeline({ id: 'pipe05-documents' })
   })
   .use(chapterDocBuild)
   .use(chapterIndexer)
-  .use(chapterDocEmit)
   .tap(countRung('documents'))
   .to('md://./chapters/ladder-chapters')
 

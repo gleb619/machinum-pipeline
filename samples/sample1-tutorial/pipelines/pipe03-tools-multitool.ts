@@ -13,7 +13,6 @@ import {
   chapterIndexer,
   chapterValidator,
   forbiddenCharDetector,
-  mdOutputEmitter,
   statFreq,
   tokenCounter,
   wordCounter,
@@ -27,7 +26,7 @@ import '@mt/waypoint'
  * returns a new one. Nothing is global: the tools communicate through the envelope
  * (the item) and its variables.
  *
- *   Flow A  a long tool chain — six tools, one markdown chapter in, one file out
+ *   Flow A  a long tool chain — five tools, one markdown chapter in, one file out
  *   Flow B  `.subflow('batch://...', pipe)` — group the stream, so one tool call sees the
  *           whole package
  *   Flow C  `.subflow(...)` — compose whole pipelines, not just tools
@@ -42,7 +41,9 @@ import '@mt/waypoint'
  *   `chapterIndexer`       → `meta.chapterNum`
  *   `chapterValidator`     → variables `valid` / `errors`
  *   `forbiddenCharDetector` → variable `forbidden`
- *   `mdOutputEmitter`      → the `mdOutputs` intent the `md://` target writes
+ *
+ * No emit step: the `md://` directory target names the file `chapter<N>.md` from
+ * `meta.chapterNum` itself.
  */
 export const toolChainPipeline = definePipeline({ id: 'pipe03-tool-chain' })
   .from('jsonl://./input/entities.jsonl')
@@ -60,9 +61,6 @@ export const toolChainPipeline = definePipeline({ id: 'pipe03-tool-chain' })
       forbidden: getVariable<unknown[]>(env, 'forbidden')?.length ?? 0,
     })
   })
-  .use(
-    mdOutputEmitter({ name: 'verified', filename: (meta) => `chapter${meta.chapterNum ?? 0}.md` }),
-  )
   .to('md://./chapters/verified')
 
 /**
@@ -98,9 +96,6 @@ export const batchPipeline = definePipeline({ id: 'pipe03-batch' })
 const writeStage = definePipeline({ id: 'pipe03-write-stage' })
   .from('jsonl://./input/entities.jsonl')
   .use(chapterIndexer)
-  .use(
-    mdOutputEmitter({ name: 'subflow', filename: (meta) => `chapter${meta.chapterNum ?? 0}.md` }),
-  )
   .to('md://./chapters/subflow')
 
 const readStage = definePipeline({ id: 'pipe03-read-stage' })

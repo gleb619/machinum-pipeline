@@ -58,6 +58,25 @@ describe('md target — mdOutputs intents', () => {
     expect(readFileSync(join(tempDir, 'chapters', 'schema', 'a.md'), 'utf-8')).toBe('A')
   })
 
+  it('wins over the default chapter numbering', async () => {
+    const target = createMdTarget<string>(uri())
+    await target.open(ctx)
+    await target.write(
+      exchange({
+        item: 'should be ignored',
+        meta: {
+          chapterNum: 3,
+          mdOutputs: [{ name: 'tagged', subdir: 'tagged', filename: 'chapter3.md', content: 'T' }],
+        },
+      }),
+      ctx,
+    )
+    await target.close(ctx)
+
+    expect(readFileSync(join(tempDir, 'chapters', 'tagged', 'chapter3.md'), 'utf-8')).toBe('T')
+    expect(existsSync(join(tempDir, 'chapters', 'chapter3.md'))).toBe(false)
+  })
+
   it('treats subdir "" as the target root', async () => {
     const target = createMdTarget<string>(uri())
     await target.open(ctx)

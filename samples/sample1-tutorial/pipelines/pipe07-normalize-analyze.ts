@@ -20,7 +20,6 @@ import {
   heuristicSummaryTool,
   lineTextToMarkdown,
   markdownFormatter,
-  mdOutputEmitter,
   readGlossaryFile,
   termTagger,
   textNormalizer,
@@ -82,9 +81,6 @@ export function buildNormalizeFlow(
     })
     .use(markdownFormatter)
     .use(unwrapMarkdownText)
-    .use(
-      mdOutputEmitter({ name: 'normalized', filename: (meta) => `chapter${meta.chapterNum}.md` }),
-    )
     .to(target)
 }
 
