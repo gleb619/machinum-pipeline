@@ -22,6 +22,24 @@ The `ollama` candidate reads `MT_OLLAMA_URL` and `MT_OLLAMA_MODEL`. Check `conte
 `check-llm` row. A thinking model can spend the whole token budget on `reasoning` and return an
 empty `content`.
 
+## Prerequisites: router credentials
+
+The router leg fails before it sends a request when the proxy holds no OpenRouter key. The
+symptom is HTTP `503` with body `{"error":"No available OpenRouter clients"}`. The `check-llm` row
+then reads `reachable=yes status=503 contentChars=0`.
+
+Check the pool before the run:
+
+```bash
+curl -s $MT_ROUTER_URL/api/pool    # totalKeys must be greater than 0
+```
+
+The router reads keys from `OPENROUTER_API_KEYS` and from vault entries of provider `openrouter`.
+A vault `apiKey` must be a `secrets:<name>` ref into a version-3 secrets store. A legacy
+`embed:<name>` ref, or a version-2 store, is rejected as plaintext (`plaintext apiKey is not
+allowed`). Re-add the key with `mt vault secrets-add <name>` and point the entry at the ref.
+The router never logs the key value.
+
 ## One GPU, two ollama candidates
 
 Two ollama candidates on one GPU need VRAM for both models. When they do not fit, ollama reloads a
