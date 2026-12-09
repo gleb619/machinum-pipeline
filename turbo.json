@@ -1,6 +1,11 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalDependencies": ["**/.env.*local"],
+  "globalDependencies": [
+    "**/.env.*local",
+    "vitest.shared.ts",
+    "tsconfig.base.json",
+    "samples/tsconfig.base.json"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build", "clean"],
@@ -16,11 +21,11 @@
     "lint": {},
     "test": {
       "dependsOn": ["build"],
-      "inputs": ["src/**/*.ts", "test/**/*.ts", "tests/**/*.ts", "tsconfig.json"]
+      "inputs": ["$TURBO_DEFAULT$"]
     },
     "test:coverage": {
       "dependsOn": ["build"],
-      "inputs": ["src/**/*.ts", "tests/**/*.ts", "tsconfig.json"]
+      "inputs": ["$TURBO_DEFAULT$"]
     },
     "clean": {
       "cache": false

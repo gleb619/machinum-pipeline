@@ -51,9 +51,10 @@ NEW WORKTREE ──► BRANCH ──► CODE ──► TEST/LINT ──► COMMI
    `@mt/core` + `@mt/tools` with thresholds; paste the report in the merge note).
 4. **Commit** — only when the pre-commit gate is green.
 5. **Pre-merge gate** — rebase/FF-merge **only after** integration tests for `samples/` pass
-   (`samples/*/tests/`) **and** the GPU gate `pnpm test:gpu` has been **run**. Red → stay on
-   branch, fix, re-run. Also run the **wrkflw guard** `pnpm ci:local` (see below; includes the docs
-   md/mermaid gate `pnpm lint:md`) and paste its summary line.
+   (`samples/*/tests/` run inside the cached `turbo test` graph, so they repeat only when a sample
+   or a package it depends on changes) **and** the GPU gate `pnpm test:gpu` has been **run**. Red →
+   stay on branch, fix, re-run. Also run the **wrkflw guard** `pnpm ci:local` (see below; includes
+   the docs md/mermaid gate `pnpm lint:md`) and paste its summary line.
    `scripts/merge-worktree.sh` runs the build and test guardrails as `pnpm build:heavy` and
    `pnpm test:heavy`, so concurrent merges share the `scripts/heavy-run.sh` lock instead of
    stacking full suites. `AT_MERGE_GUARDRAILS` overrides the list for CI or a one-off.

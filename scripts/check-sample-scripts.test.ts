@@ -25,13 +25,14 @@ function samplesWithTestScript(): string[] {
 }
 
 describe('root test script parity', () => {
-  it('invokes every sample that has a test script', () => {
+  it('gates every sample through the cached turbo graph, not a direct rerun', () => {
     const testScript = rootPackageJson.scripts.test
     expect(testScript).toBeDefined()
-    const samples = samplesWithTestScript()
-    expect(samples.length).toBeGreaterThan(0)
-    for (const sample of samples) {
-      expect(testScript).toContain(`pnpm -C samples/${sample} run test`)
-    }
+    expect(samplesWithTestScript().length).toBeGreaterThan(0)
+    expect(testScript).toContain('turbo test')
+    expect(testScript).not.toContain('--filter')
+    expect(testScript).not.toMatch(/pnpm -C samples\//)
+    const workspace = readFileSync(join(rootDir, 'pnpm-workspace.yaml'), 'utf8')
+    expect(workspace).toContain('samples/*')
   })
 })

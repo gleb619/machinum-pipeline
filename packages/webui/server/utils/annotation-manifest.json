@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-08T07:40:38.349Z",
+  "generatedAt": "2026-12-09T06:50:40.767Z",
   "source": "scripts/annotations.ts",
   "rows": [
     {
@@ -2699,7 +2699,7 @@
       "annotationId": "UC009",
       "categories": [],
       "name": "Inspect a Run",
-      "description": "View state, checkpoint tree, and recent log entries for a Run.",
+      "description": "View state, checkpoint tree, events, step logs and dead letters for a Run.",
       "refs": [],
       "target": "inspectCommand"
     },
@@ -3862,6 +3862,16 @@
       "description": "Keep or drop envelopes in one order-preserving pass: named filter:// steps and inline predicates.",
       "refs": [],
       "target": "filterStream"
+    },
+    {
+      "id": "useCase:UC088:doctorCommand",
+      "kind": "useCase",
+      "annotationId": "UC088",
+      "categories": [],
+      "name": "Preflight a project",
+      "description": "Check config, backend, vault refs and pipeline stages before a run.",
+      "refs": [],
+      "target": "doctorCommand"
     },
     {
       "id": "waypoint:WT001:createJsonlSource",
