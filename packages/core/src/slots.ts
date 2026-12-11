@@ -204,6 +204,62 @@ function templateTail(steps: readonly PipelineStep[]): PipelineStep[] {
   return steps.slice(start, end)
 }
 
+interface SubflowTarget {
+  readonly index: number
+  readonly child: Pipeline
+  readonly childTargetIndex: number
+}
+
+/** The child owning the target of a host whose last root step is a subflow/batch step. */
+function subflowTarget(
+  steps: readonly PipelineStep[],
+  targetHole: Hole,
+  defaultSlot: string,
+): SubflowTarget | undefined {
+  const index = steps.length - 1
+  const step = steps[index]
+  if (!step || (step.type !== 'subflow' && step.type !== 'batch')) return undefined
+  const child = step.config.pipeline
+  if (!isPipeline(child)) return undefined
+  const childTargetIndex = child.steps.findIndex((candidate) => candidate.type === 'target')
+  if (child.steps[childTargetIndex]?.config.uri === 'batch://return') return undefined
+  if (!hostEndpointSlotMatches(child.steps, 'target', targetHole.slot, defaultSlot))
+    return undefined
+  return { index, child, childTargetIndex }
+}
+
+function bindSubflowTarget(
+  op: string,
+  child: Pipeline,
+  template: Pipeline,
+  hole: Hole,
+  targetIndex: number,
+  defaultSlot: string,
+): Pipeline {
+  const targetStep: PipelineStep = {
+    type: 'target',
+    config: fillHole(op, child, template, 'target', hole, child.steps[targetIndex], defaultSlot),
+  }
+  const steps: PipelineStep[] = [
+    ...child.steps.slice(0, targetIndex),
+    ...templateTail(template.steps),
+    targetStep,
+    ...child.steps.slice(targetIndex + 1),
+  ]
+  const interceptors: PipelineInterceptor[] = [
+    ...(template.interceptors ?? []),
+    ...(child.interceptors ?? []),
+  ]
+  return {
+    id: child.id,
+    retry: child.retry,
+    onError: child.onError,
+    steps,
+    interceptors: interceptors.length > 0 ? interceptors : undefined,
+    envDefaults: child.envDefaults,
+  }
+}
+
 /**
  * Run `host` inside `template` — pure and definition-time.
  *
@@ -212,6 +268,9 @@ function templateTail(steps: readonly PipelineStep[]): PipelineStep[] {
  * - A non-bare hole becomes the template URI plus the reserved `inner=<encoded host URI>`
  *   param; a bare `slot://` hole becomes the host URI itself.
  * - Template tail steps are spliced immediately before the host's root target.
+ * - A host with no root target whose last root step is a `subflow`/`batch` step binds the
+ *   child's target instead: the child gets the tail before its target and the template
+ *   interceptors first; the host's own source is kept (the source hole is not applied).
  * - Template `before`/`after`/`around` interceptors are prepended to the host's.
  * - The host's `id`, `retry` and `onError` win.
  */
@@ -244,6 +303,32 @@ export function applyTemplate(
   const hostSteps = host.steps
   const hostSourceIndex = hostSteps.findIndex((step) => step.type === 'source')
   const hostTargetIndex = hostSteps.findIndex((step) => step.type === 'target')
+
+  const subflow =
+    targetHole && hostTargetIndex < 0
+      ? subflowTarget(hostSteps, targetHole, defaultSlot)
+      : undefined
+  if (subflow && targetHole) {
+    const child = bindSubflowTarget(
+      op,
+      subflow.child,
+      view,
+      targetHole,
+      subflow.childTargetIndex,
+      defaultSlot,
+    )
+    const steps = hostSteps.map((step, index) =>
+      index === subflow.index ? { ...step, config: { ...step.config, pipeline: child } } : step,
+    )
+    return {
+      id: host.id,
+      retry: host.retry,
+      onError: host.onError,
+      steps,
+      interceptors: host.interceptors,
+      envDefaults: host.envDefaults,
+    }
+  }
 
   const sourceStep: PipelineStep | undefined = sourceHole
     ? {
@@ -329,10 +414,22 @@ export function canBindTemplate(
   if (!sourceHole && !targetHole) throw noHoleError(op, view.id)
 
   const hostSteps = host.steps
-  if (sourceHole && !hostEndpointSlotMatches(hostSteps, 'source', sourceHole.slot, defaultSlot)) {
-    return false
+  const hostTargetIndex = hostSteps.findIndex((step) => step.type === 'target')
+  const subflow =
+    targetHole && hostTargetIndex < 0
+      ? subflowTarget(hostSteps, targetHole, defaultSlot)
+      : undefined
+  if (targetHole) {
+    if (hostTargetIndex >= 0) {
+      if (!hostEndpointSlotMatches(hostSteps, 'target', targetHole.slot, defaultSlot)) {
+        return false
+      }
+    } else if (!subflow) {
+      return false
+    }
   }
-  if (targetHole && !hostEndpointSlotMatches(hostSteps, 'target', targetHole.slot, defaultSlot)) {
+  if (subflow) return true
+  if (sourceHole && !hostEndpointSlotMatches(hostSteps, 'source', sourceHole.slot, defaultSlot)) {
     return false
   }
   return true

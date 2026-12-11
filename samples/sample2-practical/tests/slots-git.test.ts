@@ -53,8 +53,9 @@ const CLEANUP: PipeRun = {
 
 /**
  * The pipes whose root `.to()` the slot template wraps. Pipes that end in a subflow whose
- * child writes (`summary`, `ner`, `glossary`, `glossaryIndex`, all of `translation`) have no
- * root target, so the v1 interpreter leaves them plain — no hole to fill, no commit.
+ * child writes (`summary`, `ner`, `vocabulary`, `glossary`, `glossaryIndex`, `assemble`) have
+ * no root target; the binding wraps the terminal subflow child's target. `translateTitles`
+ * has no output target and stays plain.
  */
 const PIPE_RUNS: readonly PipeRun[] = [STATS, SPLIT, SIGNALS, QUALITY, CLEANUP]
 

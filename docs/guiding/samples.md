@@ -101,7 +101,9 @@ No sample2 pipeline file mentions git. `mt.json` binds one template module to ev
 `git://?slot=main` holes with each pipe's real endpoints and splices the commit-message tool before the
 target; on close the in-place `git://` target commits only that pipe's output root with
 `mt(<pipelineId>): …`. Pipes that end in a subflow whose child owns the target (`summary`, `ner`,
-`glossary`, `glossaryIndex`, all of `translation`) have no root `.to()`, so v1 leaves them plain.
+`vocabulary`, `glossary`, `glossaryIndex`, `assemble`) have no root `.to()`, so the binding wraps the
+terminal subflow child's target instead. `translateTitles` has no output target (its child writes
+through tools and ends in `batch://return`), so it stays plain.
 `enabled` ships `false` because the sample's outputs are gitignored here; `tests/slots-git.test.ts`
 flips it on in a throwaway git repo (one scoped commit per pipe, chained reads, `.mt/history.jsonl`
 fallback outside a repo). The explicit single-file form is sample1's `pipe13-slots.ts`.

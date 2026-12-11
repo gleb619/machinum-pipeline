@@ -225,6 +225,82 @@ describe('applySlotBinding — slots', () => {
   })
 })
 
+describe('applySlotBinding — subflow targets', () => {
+  const gitTemplate = (): Pipeline => ({
+    id: 'git-tpl',
+    retry: RETRY,
+    onError: 'fail-run',
+    steps: [
+      { type: 'source', config: { uri: 'git://?tag=outer&slot=main' } },
+      { type: 'tool', config: { name: 'outer-tool' } },
+      { type: 'target', config: { uri: 'git://?commit=on-close&slot=main' } },
+    ],
+    interceptors: [{ kind: 'before', fn: async (ex) => ex }],
+  })
+
+  const batchHost = (child: Pipeline): Pipeline =>
+    definePipeline({ id: 'summary' }).from('@normalized').subflow('batch://', child).build()
+
+  it('binds the child target, keeping the host source and root step count', () => {
+    const child = definePipeline({ id: 'summary-child' })
+      .after(async (ex) => ex)
+      .tap(async () => {})
+      .to('@chapters')
+      .build()
+    const host = batchHost(child)
+
+    const result = applySlotBinding(host, bindingsOf(loaded('git', gitTemplate())))
+
+    expect(result.steps).toHaveLength(host.steps.length)
+    expect(sourceUri(result)).toBe('@normalized')
+    const batch = result.steps.at(-1)
+    expect(batch?.type).toBe('batch')
+    const boundChild = batch?.config.pipeline as Pipeline
+    expect(targetUri(boundChild)).toBe('git://?commit=on-close&slot=main&inner=%40chapters')
+    expect(decodeInner(targetUri(boundChild))).toBe('@chapters')
+    expect(boundChild.steps.map((step) => step.type)).toEqual(['tap', 'tool', 'target'])
+    expect(boundChild.steps[1]?.config.name).toBe('outer-tool')
+    expect(boundChild.interceptors?.map((interceptor) => interceptor.kind)).toEqual([
+      'before',
+      'after',
+    ])
+  })
+
+  it('leaves the host plain when the child target selects another slot', () => {
+    const child = definePipeline({ id: 'summary-child' }).to('@chapters?slot=review').build()
+    const host = batchHost(child)
+    expect(applySlotBinding(host, bindingsOf(loaded('git', gitTemplate())))).toBe(host)
+  })
+
+  it('leaves a host whose last root step is a tool plain', () => {
+    const host: Pipeline = {
+      id: 'summary',
+      retry: RETRY,
+      onError: 'fail-run',
+      steps: [
+        { type: 'source', config: { uri: '@normalized' } },
+        { type: 'tool', config: { name: 'writer' } },
+      ],
+    }
+    expect(applySlotBinding(host, bindingsOf(loaded('git', gitTemplate())))).toBe(host)
+  })
+
+  it('leaves a URI-only subflow (no child pipeline) plain', () => {
+    const host = definePipeline({ id: 'summary' })
+      .from('@normalized')
+      .subflow('filter://gate/summary')
+      .build()
+    expect(applySlotBinding(host, bindingsOf(loaded('git', gitTemplate())))).toBe(host)
+  })
+
+  it('still binds a host with a root target as before', () => {
+    const host = pipeline('translate')
+    const result = applySlotBinding(host, bindingsOf(loaded('git', gitTemplate())))
+    expect(sourceUri(result)).toBe('git://?tag=outer&slot=main&inner=%40book2')
+    expect(targetUri(result)).toBe('git://?commit=on-close&slot=main&inner=%40chapters')
+  })
+})
+
 describe('loadRunnable — mt.json auto-binding', () => {
   let dir: string
 
@@ -321,6 +397,36 @@ export default {
     const collected = collectPipelines({ a: pipeline('alpha'), b: pipeline('beta') }, { bindings })
     expect(sourceUri(collected[0] as Pipeline)).toContain('tag=w')
     expect(sourceUri(collected[1] as Pipeline)).toBe('@book2')
+  })
+
+  it('binds the target of a subflow-ending host', async () => {
+    const subflowHost = `
+const child = {
+  id: 'summary-child',
+  retry: { max: 3, backoffMs: 1000, strategy: 'exp' },
+  onError: 'fail-run',
+  steps: [{ type: 'target', config: { uri: '@chapters' } }],
+}
+export default {
+  id: 'summary',
+  retry: { max: 3, backoffMs: 1000, strategy: 'exp' },
+  onError: 'fail-run',
+  steps: [
+    { type: 'source', config: { uri: '@normalized' } },
+    { type: 'batch', config: { slide: false, pipeline: child } },
+  ],
+}
+`
+    await writeProject(
+      { project: { name: 'p' }, slots: { git: './slots/git.ts' } },
+      { 'slots/git.ts': templateSource('w'), 'pipelines/summary.ts': subflowHost },
+    )
+    const runnable = await loadRunnable(join(dir, 'pipelines/summary.ts'), undefined, {
+      projectRoot: dir,
+    })
+    const batch = (runnable as Pipeline).steps.find((step) => step.type === 'batch')
+    const child = batch?.config.pipeline as Pipeline
+    expect(child.steps.at(-1)?.config.uri).toBe('git://?tag=w-out&slot=main&inner=%40chapters')
   })
 
   it('rejects a malformed slots block', async () => {

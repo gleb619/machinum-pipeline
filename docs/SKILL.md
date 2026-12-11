@@ -2,7 +2,7 @@
 name: mt
 description: Use when a project contains mt.json, a .mt/ directory or pipelines/*.ts built with `definePipeline`, or when the user asks to build, run, resume, debug or test a machinum-pipeline (`mt`) ETL pipeline for long-form text (books, chapters, translation), chat with the `mt agent`, manage LLM secrets in the mt vault (secrets/vlt/keepass refs, master key), start `mt serve` / `mt router`, or install this skill with `mt skill`.
 ---
-<!-- skill-version: 1.62.0 | 2026-12-11 -->
+<!-- skill-version: 1.63.0 | 2026-12-11 -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters, translation-reply), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 <!-- last reviewed against: packages/cli (commands, index.ts), packages/core (annotation, dsl, config, vault, secrets, engine, domain-tree, tool-cli, filters, filter-uri, agent), packages/plugins (vlt/keepass secret backends), packages/integrations (metrics sinks/exporters), packages/waypoint (URI schemes), packages/tools (llm-picker, mock LLM, splitters), packages/filters (builtins), packages/common (shared helpers), packages/mcp (agent tools), docs/guiding/{lifecycle,vault,installation,mock-tools,remote-browser-translate,remote-run}.md, docs/steering/{cli,core,mcp,webui,waypoint,tools,filters,plugins,integrations}.md -->
 
@@ -192,8 +192,9 @@ export default definePipeline({ id: 'translate', retry: { max: 3, backoffMs: 100
   param at definition time and returns an ordinary pipeline. `mt.json` `slots{}` binds templates to pipes
   without a source change (`loadRunnable`), applied outermost-first; `enabled: false` opts out. `mt init`
   writes `slots/git.ts` (in-place `git://`, scoped commit) and `slots/metrics.ts` (`metrics` bus event).
-  Distinct from `defineComposableTool` `slots` (those compose tools, not pipelines). v1 wraps only a root
-  `.to()` (pipes ending in a target-owning subflow stay plain).
+  Distinct from `defineComposableTool` `slots` (those compose tools, not pipelines). A host with a root
+  `.to()` wraps that target; a host with no root target whose last root step is a subflow/batch step
+  binds the child's target instead (the host source and root steps stay).
 - mt.json `filters` declares project-scoped names, resolved into `GlobalContext.filters` (never the
   process-wide code registry), so two projects served by one process cannot collide:
   `{ "short": { "kind": "builtin", "use": "min-length", "n": 200 } }` (binds an already-registered
