@@ -1,13 +1,9 @@
 import type { ToolContext } from '@mt/core'
-import type { DoctorProbe, DoctorStage } from './types.js'
-
-type ToolsModule = typeof import('@mt/tools')
-type ResolveParts = NonNullable<Parameters<ToolsModule['resolveLlmConfigFromCtx']>[1]>
-type LlmLayer = NonNullable<ResolveParts['input']>
+import type { DoctorLlmLayer, DoctorProbe, DoctorStage, DoctorTools } from './types.js'
 
 /** Tool → provider. `mock` has no provider and is never probed. */
 // constants-allow: typed with a module-local type and single-use
-const PROVIDER_BY_TOOL: Readonly<Record<string, LlmLayer['provider']>> = {
+const PROVIDER_BY_TOOL: Readonly<Record<string, DoctorLlmLayer['provider']>> = {
   router: 'router',
   'openrouter-free': 'openrouter',
   'openrouter-pool': 'openrouter',
@@ -24,7 +20,11 @@ export interface ProbeRun {
 }
 
 /** Layer for one stage probe; undefined for the offline mock backend. */
-export function stageProbeLayer(tool: string, model: string, use?: string): LlmLayer | undefined {
+export function stageProbeLayer(
+  tool: string,
+  model: string,
+  use?: string,
+): DoctorLlmLayer | undefined {
   const provider = PROVIDER_BY_TOOL[tool]
   if (!provider) return undefined
   return { provider, model, ...(use ? { use } : {}) }
@@ -57,7 +57,7 @@ function cacheKey(parts: Array<string | undefined>): string {
  * so two stages on the same model make one request.
  */
 export async function runProbes(
-  tools: ToolsModule,
+  tools: DoctorTools,
   ctx: ToolContext,
   stages: readonly DoctorStage[],
 ): Promise<ProbeRun> {

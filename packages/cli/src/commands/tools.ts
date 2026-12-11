@@ -75,6 +75,7 @@ function descriptionOf(tool: Tool<unknown, unknown>): string | null {
 async function loadBuiltinTools(): Promise<BuiltinTools> {
   let exports: Record<string, unknown>
   try {
+    // @ts-ignore -- @mt/tools is an optional devDependency; typecheck must pass without its dist.
     exports = (await import('@mt/tools')) as unknown as Record<string, unknown>
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)

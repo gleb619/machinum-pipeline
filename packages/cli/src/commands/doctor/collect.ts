@@ -22,9 +22,14 @@ import type {
   DoctorProbe,
   DoctorStage,
   DoctorStatus,
+  DoctorTools,
+  DoctorToolsLoader,
 } from './types.js'
 
-type ToolsModule = typeof import('@mt/tools')
+async function loadToolsPackage(): Promise<DoctorTools> {
+  // @ts-ignore -- @mt/tools is an optional devDependency; typecheck must pass without its dist.
+  return (await import('@mt/tools')) as DoctorTools
+}
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -143,7 +148,7 @@ function candidateOf(spec: {
 }
 
 function readStageCandidates(
-  tools: ToolsModule,
+  tools: DoctorTools,
   stage: string,
   env: Record<string, string | undefined>,
   configPath: string,
@@ -175,6 +180,7 @@ export async function collectDoctor(
   root: string,
   options: DoctorOptions,
   env: Record<string, string | undefined> = process.env,
+  loadTools: DoctorToolsLoader = loadToolsPackage,
 ): Promise<DoctorDocument> {
   const configPath = join(root, 'mt.json')
   const checks: DoctorCheck[] = []
@@ -201,9 +207,9 @@ export async function collectDoctor(
   const vault = await loadDoctorVault(root, env, checks)
   checks.push(...unresolvedSecretChecks(vault))
 
-  let tools: ToolsModule | undefined
+  let tools: DoctorTools | undefined
   try {
-    tools = await import('@mt/tools')
+    tools = await loadTools()
   } catch (error) {
     checks.push(check('tools', 'warn', `@mt/tools unavailable: ${messageOf(error)}`))
   }
@@ -264,7 +270,7 @@ export async function collectDoctor(
 }
 
 async function attachProbes(
-  tools: ToolsModule,
+  tools: DoctorTools,
   root: string,
   env: Record<string, string | undefined>,
   settings: Record<string, unknown>,
