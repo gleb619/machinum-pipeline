@@ -137,6 +137,20 @@ Ran all checks again on the final tree:
   to this change.
 - `pnpm smoke:bin` (rebuilds the `mt` binary, then 17 binary checks including `mt serve`) -> smoke OK.
 
+### Merge gate environment breakage
+
+The merge gate failed before it reached this change. `pnpm test:heavy` stopped in
+`sample1-tutorial` with `Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'pathe' imported from
+samples/sample1-tutorial/node_modules/vitest/dist/cli.js`.
+
+Cause: the samples' `node_modules` held real-directory copies of packages where pnpm keeps
+symlinks. A copied `vitest` carries none of its own dependencies, so its CLI cannot resolve
+`pathe`. The same copies broke `typecheck:samples` earlier, registered as T620.
+
+Fix: delete the copies, then reinstall. `pnpm install --offline --force` restores the symlinks.
+After the repair `pnpm run test` in `samples/sample1-tutorial` -> 18 files, 76 tests passed,
+exit 0. Registered as T622.
+
 ### Source notes
 
 `packages/waypoint/src/batch-scope.ts` already stated that its views are scope-local and named
