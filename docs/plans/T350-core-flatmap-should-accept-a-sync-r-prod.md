@@ -49,7 +49,7 @@ Call sites that pay the wrapper tax: `samples/sample1-tutorial/pipelines/pipe01-
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 45m
-Estimated: 45m
+Estimated: 11m15s
 
 ## API-change gate
 
