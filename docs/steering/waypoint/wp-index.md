@@ -40,6 +40,9 @@ invariants are enforced by `packages/waypoint/tests/annotations.test.ts`.
 `lines`, `words`). All but `batches` are source-only ladder rungs; `batches` is the non-ladder package
 buffer and stays bidirectional. See [Structure Ladder](#structure-ladder).
 
+`batch://` (WT014) is scope-local child views of the enclosing batch run; `batches://` (WT015) is the
+process-global named package buffer. The similar names point at unrelated scopes.
+
 ## Structure Ladder
 
 The **Structure Ladder** is the descent from a whole document to its smallest units. It is a tree: below

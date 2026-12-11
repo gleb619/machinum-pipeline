@@ -3,8 +3,8 @@
  *
  * `@mt/waypoint` is the source of truth and owns every registration; the webui does not import it
  * (import layers: webui -> core/plugins only). This table mirrors the schemes the package
- * registers, so `tests/api/waypoints.test.ts` compares it against the built registry whenever
- * `packages/waypoint/dist` exists.
+ * registers, so `tests/api/waypoints.test.ts` always compares it against the built registry
+ * (`packages/waypoint/dist`) and fails when that build is missing.
  */
 import type { Lifecycle } from '@mt/core'
 import {
@@ -61,14 +61,14 @@ export const WAYPOINT_SCHEMES: readonly WaypointScheme[] = [
     source: true,
     target: true,
     description:
-      'Child-side views of a batch subflow: group packages, members as single items, or the return channel.',
+      'Scope-local child-side views of a batch subflow (group, members, return); valid only inside a batch child.',
     example: 'batch://group',
     docs: [WAYPOINT_REFERENCE_DOC, WAYPOINT_INDEX_DOC],
     samples: [WAYPOINT_PIPE01],
   },
   buffer(
     'batches',
-    'Package buffer for whole batches; the only entity buffer with a write-side target.',
+    'Process-global, namespace-scoped package buffer for whole batches; the only entity buffer with a write-side target.',
   ),
   {
     scheme: 'book',

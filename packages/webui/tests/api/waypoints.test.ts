@@ -23,7 +23,6 @@ interface WaypointRow {
 const cleanups: Array<() => Promise<void>> = []
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../../../')
 const waypointDist = join(repoRoot, 'packages/waypoint/dist/index.js')
-const hasWaypointDist = existsSync(waypointDist)
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup()
@@ -79,7 +78,29 @@ describe('GET /api/waypoints', () => {
     }
   })
 
-  it.skipIf(!hasWaypointDist)('matches the schemes registered by @mt/waypoint', async () => {
+  it('separates the scope-local batch views from the process-global batches buffer', () => {
+    const batch = WAYPOINT_SCHEMES.find((row) => row.scheme === 'batch')
+    const batches = WAYPOINT_SCHEMES.find((row) => row.scheme === 'batches')
+    expect(batch).toBeDefined()
+    expect(batches).toBeDefined()
+
+    expect(batch?.description).not.toBe(batches?.description)
+    expect(batch?.example).not.toBe(batches?.example)
+
+    expect(batch?.description.toLowerCase()).toContain('scope-local')
+    expect(batch?.description.toLowerCase()).toContain('inside a batch child')
+    expect(batch?.example).toBe('batch://group')
+
+    expect(batches?.description.toLowerCase()).toContain('process-global')
+    expect(batches?.example).toBe('batches://default')
+  })
+
+  it('matches the schemes registered by @mt/waypoint', async () => {
+    if (!existsSync(waypointDist)) {
+      throw new Error(
+        `Missing ${waypointDist}. The drift guard compares the served rows against the live @mt/waypoint registry; build the package first (pnpm --filter @mt/waypoint build).`,
+      )
+    }
     await import(pathToFileURL(waypointDist).href)
     const { registry } = await import('@mt/core')
     const registered = new Set([...registry.getSourceSchemes(), ...registry.getTargetSchemes()])
