@@ -20,11 +20,11 @@
     },
     "lint": {},
     "test": {
-      "dependsOn": ["build"],
+      "dependsOn": ["build", "@mt/waypoint#build"],
       "inputs": ["$TURBO_DEFAULT$"]
     },
     "test:coverage": {
-      "dependsOn": ["build"],
+      "dependsOn": ["build", "@mt/waypoint#build"],
       "inputs": ["$TURBO_DEFAULT$"]
     },
     "clean": {
