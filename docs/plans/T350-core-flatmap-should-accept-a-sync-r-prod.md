@@ -1,6 +1,6 @@
 # T350 — core: flatMap should accept a sync R[] producer
 
-Status: **Proposed — awaiting approval** (API-change gate: `flatMap` is a public DSL op).
+Status: **Approved by the user on 2026-12-11** (API-change gate cleared: `flatMap` is a public DSL op).
 
 ## Keywords
 
@@ -55,5 +55,5 @@ Estimated: 45m
 
 The row comes from `docs/plans/chapter-input-source.md`, which states that T350 "Needs the same API-change gate as this slice".
 
-`flatMap` is a public DSL op. CLAUDE.md requires a design under `docs/plans/` and explicit user approval before implementation. This document is the design. The approval is still pending.
+`flatMap` is a public DSL op. CLAUDE.md requires a design under `docs/plans/` and explicit user approval before implementation. This document is the design. The user approved the change on 2026-12-11.
 <!-- provenance: row=d665115662e7 -->
