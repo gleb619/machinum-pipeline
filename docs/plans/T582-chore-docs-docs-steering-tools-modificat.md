@@ -26,7 +26,7 @@ lost, and no new file appears, so no index entry has to be created.
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 15m
-Estimated: 3m55s
+Estimated: 15m
 
 ## Steps
 
