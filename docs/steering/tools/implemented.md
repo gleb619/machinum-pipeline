@@ -1,4 +1,4 @@
-# Tools — implemented index, eval harness, book-stage tools
+# Tools — implemented index, eval harness, book-stage tools, sample-stage tools
 
 > Part of [the tools steering doc](../tools.md).
 
@@ -230,3 +230,60 @@ or malformed file means no gender pins.
   default `@chapters`); `tagWithGlossary` takes a directory string or
   `{ chaptersDir?, chaptersUri? }`. They resolve the directory at invoke time via
   `resolveChaptersDir` (`core/chapters-uri.ts`).
+
+## Sample-stage tools (moved from the old samples, T129)
+
+Reusable glue so sample pipelines only compose package tools (no bespoke `defineTool`).
+
+- `core/llm-picker.ts` — `pickLlmTool({ env, mockSource, configPath })` / `readLlmConfig` / `LLM_TOOLS`: single LLM
+  config point (`MT_LLM_TOOL`, `MT_LLM_MODEL`, `MT_LLM_USE`, mt.json `settings.llm.*`; default offline `mock`).
+  Returns `{ tool, model, gate, schemaCall, translate }`. Pass `configPath` = the project's `mt.json`
+  (default `./mt.json` of the cwd); its `imports` (e.g. a gitignored `mt.local.json`) are merged in first.
+  Used by both samples. `mockLlmChoice(source, model)` is the offline mock backend as
+  an `LlmChoice` (building block of `mockLlm`).
+- `core/llm-install.ts` — process-level mock install (`defineProcess().install(mockLlm({ source }))`):
+  a module registry holding the installed `LlmChoice` provider. LLM-backed factories
+  (`createSummaryTool` family via `runPromptWithRetry`, `createTitleTranslator` /
+  `createParagraphTranslator` via the default `translate` slot, plus `createGlossaryExtractor`,
+  `createBatchTitleTranslator`, `createPreprocessChapterTool` and the translation-stage
+  translators) call `resolveProcessLlm()` **at invoke time** when no explicit
+  `call`/`translate` was passed: explicit arg > `MT_LLM_TOOL` / mt.json naming a
+  real backend (lazy `pickLlmTool()`) > installed mock (pick = `mock`, the default) > factory default.
+  Helpers: `installLlmProvider` / `uninstallLlmProvider` / `getInstalledLlmProvider` / `resetProcessLlm`
+  (tests). Full write-up incl. the planned router-backed stub mode: [../guiding/mock-tools.md](../../guiding/mock-tools.md).
+- `normalization/chapter-record.ts` — `toChapterRecord`, `chapterRecordMapper` (raw `{key,value}` -> `"title\nbody"`,
+  `meta.chapterNum`), `lineTextToMarkdown` (first line -> `# title`, other lines -> paragraphs, `{ text }`),
+  `unwrapMarkdownText` (`{ text }` -> string, undoes remark `\[` escaping).
+- `normalization/llm-typo-fix.ts` — `createLlmTypoFix({ call, enabled })`: rejects replies that change the line count.
+- `normalization/llm-summary.ts` — `createLlmSummaryWithFallback({ call, enabled })`: LLM summary, heuristic summary
+  (`heuristicSummaryByItem` variable) when the loop guard fell back. `enabled: false` = pass-through.
+- `normalization/glossary-extractor.ts` — `readGlossaryFile(path)` (for `createGlossaryExtractor({ load })`).
+- `modification/analyze-outputs.ts` — `analyzeOutputs` / `createAnalyzeOutputs({ summaryDir, taggedDir, glossaryFile })`:
+  `mdOutputs` variable for `schema/chapter<N>.summary.md`, `en-tagged/chapter<N>.md`, `glossary.json`.
+- `normalization/translation-stage.ts` — `onlyChapters()` (`MT_ONLY_CHAPTERS`), `translateConcurrency()`
+  (`MT_TRANSLATE_CONCURRENCY`), `translateBlockLines()` / `translateBlockLinesWarning()`
+  (`MT_TRANSLATE_BLOCK_LINES`, helper default 6; above `TRANSLATE_BLOCK_LINES_SAFE_MAX` = 8 the body tool logs
+  one `warn`), `resolveTranslateBodyConfig(ctx, options)` + `TranslateBodyOptions` / `TranslateBodyConfig` and
+  `TRANSLATE_MAX_TOKENS_{LINE,BLOCK,CAP}`, `chaptersToTitleInputs`,
+  `createGlossaryTitleTranslator({ call, chaptersDir, mode })` (slot for `createTitleTranslator`),
+  `createChapterBodyTranslator({ call, chaptersDir, mode, blockLines, concurrency, maxTokens, terms, priorTerms })`
+  (per-line or block translate with glossary + summary injection and retry memo; every knob resolves through
+  `resolveTranslateBodyConfig`, `blockLines` default 1 = one call per line; `priorTerms: true` = lazy glossary
+  index; `mode` selects the `TranslateWorkMode`, default `'plain'` = unchanged behaviour),
+  `translateTaggedChapter` (collects every reply's `<terms>` report of the chapter into `onTerms`), `titleOf`.
+  A block whose reply does not mirror the source line count or fails the per-line parity check falls back to per-line requests (logged as a `warn`); every passed line is memoised.
+  Non-plain replies are parsed with `parseTranslationReply` (retryable parse
+  error on missing/duplicate ids/keys); the line-parity check compares against the source line. `chaptersDir` holds
+  `glossary.json` and `schema/chapter<N>.summary.md`. `scored: true` (or `MT_SCORED=1`) turns on the
+  block-path fan-out from `scored-stage.ts`; `scoredCandidates` overrides the backends.
+- `normalization/scored-stage.ts` — `createScoredLlmStage({ stage, candidates, buildCall })` (`MT_SCORED=1`):
+  sends one block prompt to up to `MT_SCORED_MAX_CANDIDATES` (default 2, cap 3) candidate backends in
+  parallel (`Promise.allSettled`), scores each reply (`scoreCandidateReply`: line-parity hard gates plus
+  soft penalties) and returns the winner. Each reply is cached under a candidate-specific key, and one
+  `metrics_events` row per candidate records latency/tokens/score. `MT_SCORED_MIN_GAP` (default 0.05)
+  keeps the first candidate when the top two are that close; `MT_SCORED_TIMEOUT_MS` bounds one request.
+  When every candidate fails, `ask()` returns `undefined` so the caller keeps the ordinary single-call path.
+  The default `scoredCandidates` come from `readCandidates('translate', ...)` (see
+  [llm-toolkit.md](llm-toolkit.md#scored-candidates-llm-candidatesstage)); the sample's `check-llm` probes every configured candidate.
+- `verification/chapter-pairs-linter.ts` — `chapterPairsLinter`: `lineParityLinter` over each `{ en, ru }` pair, `parityByChapter` variable.
+- `modification/translate-outputs.ts` — `createTranslateOutputs({ chaptersDir?, chaptersUri?, partSeparator? })`: `ru/chapter<N>.md` + merged `titles.json`. A pair carrying `terms` prepends a deduped `terms:` frontmatter block to its chapter file (read back by `readChapterDoc` as `chapter.terms`); without a report the file is byte-identical to before.

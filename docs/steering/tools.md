@@ -75,13 +75,13 @@ labels and a report cannot be influenced by them.
 
 - [catalogue](tools/catalogue.md) — tool catalogue and programmatic aliases
 - [core](tools/core.md) — chapter validator/doc, book compiler, schema-doc, translate-text
-- [modification](tools/modification.md) — stats, translation prompts, git tools, sample-stage tools
+- [modification](tools/modification.md) — stats, translation prompts, git tools
 - [llm](tools/llm.md) — chapter translator, browser-translate, OpenRouter/Ollama backends
 - [utilities](tools/utilities.md) — md-formatter, fs, docker-compose, LanguageTool, splitters
 - [llm-toolkit](tools/llm-toolkit.md) — resolve-constants, counters, LLM toolkit, config/prompt precedence
 - [patterns](tools/patterns.md) — key patterns (incl. staging a tool with `defineStage()`/`wrap()`), tests, dependencies
 - [tl-index](tools/tl-index.md) — TL index (planned-tool spec)
-- [implemented](tools/implemented.md) — implemented tool index (TL201+), eval harness, book-stage tools
+- [implemented](tools/implemented.md) — implemented tool index (TL201+), eval harness, book-stage tools, sample-stage tools
 
 ## Constants
 
