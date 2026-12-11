@@ -235,7 +235,7 @@ export abstract class RunnerStreams extends RunnerTrace {
           break
         }
         case 'flatmap': {
-          const fn = step.config.fn as (item: unknown) => Promise<unknown[]>
+          const fn = step.config.fn as (item: unknown) => unknown[] | Promise<unknown[]>
           if (!stream && !hasSourceStep) {
             stream = emptyEnvelope()
           }

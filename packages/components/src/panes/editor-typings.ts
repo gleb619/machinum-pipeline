@@ -66,7 +66,7 @@ declare module '@mt/core' {
 
   export interface PipelineBuilder<I = unknown, O = unknown> extends Pipeline<O> {
     from<T>(source: string): PipelineBuilder<T, O>
-    flatMap<R>(fn: (item: I) => Promise<R[]>): PipelineBuilder<R, O>
+    flatMap<R>(fn: (item: I) => R[] | Promise<R[]>): PipelineBuilder<R, O>
     tap(fn: (exchange: Exchange<I>) => void | Promise<void>): PipelineBuilder<I, O>
     use<T, R>(tool: unknown, params?: unknown): PipelineBuilder<R, O>
     subflow(pipeline: Pipeline<I, unknown>): PipelineBuilder<I, O>

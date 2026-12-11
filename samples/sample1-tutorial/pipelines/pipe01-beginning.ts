@@ -47,7 +47,7 @@ function toLineText(record: unknown): string {
 
 export const defaultPipeline = definePipeline({ id: 'pipe01-beginning' })
   .from('jsonl://./input/beginner.jsonl')
-  .flatMap(async (record: unknown) => [toLineText(record)])
+  .flatMap((record: unknown) => [toLineText(record)])
   .use(wordCounter)
   .use(toMarkdownTool)
   .tap((env) => {
@@ -68,11 +68,11 @@ export const defaultPipeline = definePipeline({ id: 'pipe01-beginning' })
  */
 export const typedContentPipeline = definePipeline({ id: 'pipe01-typed-content' })
   .from('jsonl://./input/beginner.jsonl')
-  .flatMap(async (record: unknown) => {
+  .flatMap((record: unknown) => {
     const { id } = record as LineRecord
     return [`# Line ${id}\n\n${toLineText(record)}`]
   })
-  .flatMap(async (md: string) => {
+  .flatMap((md: string) => {
     const tree = parseChapterTree(md, { id: 'typed-content', meta: { bookId: 'sample1-tutorial' } })
 
     // 1. Change the title — prepend a tag.
@@ -105,7 +105,7 @@ export const typedContentPipeline = definePipeline({ id: 'pipe01-typed-content' 
  */
 export const chapterDomainPipeline = definePipeline({ id: 'pipe01-chapter-domain' })
   .from('jsonl://./input/beginner.jsonl')
-  .flatMap(async (record: unknown) => {
+  .flatMap((record: unknown) => {
     const { id } = record as LineRecord
     const chapter = new Chapter({
       id: String(id),
@@ -140,7 +140,7 @@ const statsChild = definePipeline({ id: 'pipe01-stats-child' })
 
 export const statsPipeline = definePipeline({ id: 'pipe01-stats' })
   .from('jsonl://./input/beginner.jsonl')
-  .flatMap(async (record: unknown) => [toLineText(record)])
+  .flatMap((record: unknown) => [toLineText(record)])
   .subflow('batch://?size=100', statsChild)
 
 /**
@@ -151,7 +151,7 @@ export const statsPipeline = definePipeline({ id: 'pipe01-stats' })
  */
 export const consolePreviewPipeline = definePipeline({ id: 'pipe01-console-preview' })
   .from('jsonl://./input/beginner.jsonl')
-  .flatMap(async (record: unknown) => [toLineText(record)])
+  .flatMap((record: unknown) => [toLineText(record)])
   .to('console://?prefix=[preview] ')
 
 /**

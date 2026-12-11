@@ -22,13 +22,14 @@ Call sites that pay the wrapper tax: `samples/sample1-tutorial/pipelines/pipe01-
 
 ## Steps
 
-- [ ] Measure the defect. Write a scratch file that calls `.flatMap((item) => [item])` and run `pnpm --filter=@mt/core exec tsc -p . --noEmit`. Expect a type error on the sync producer.
-- [ ] Widen the signature in `packages/core/src/dsl/builder.ts` to `flatMap<R>(fn: (item: I) => R[] | Promise<R[]>): PipelineBuilder<R, O>`.
-- [ ] Keep the runner untouched. `packages/core/src/engine/runner/streams.ts` awaits the producer result already.
-- [ ] Add a test in `packages/core/tests/` that runs one pipeline with a sync producer and one with an async producer. Assert the same output envelopes in both runs.
-- [ ] Drop the `async` wrapper at the sample call sites whose producer is sync. Leave the async producers alone.
-- [ ] Update `docs/SKILL.md` for the changed DSL op. Bump `skill-version`, run `pnpm --filter=@mt/cli gen:skill`, and verify `mt skill` matches.
-- [ ] Run the gates: `pnpm exec biome ci . && pnpm typecheck && pnpm test:heavy`.
+- [x] Measure the defect. Write a scratch file that calls `.flatMap((item) => [item])` and run `pnpm --filter=@mt/core exec tsc -p . --noEmit`. Expect a type error on the sync producer.
+- [x] Widen the signature in `packages/core/src/dsl/builder.ts` to `flatMap<R>(fn: (item: I) => R[] | Promise<R[]>): PipelineBuilder<R, O>`.
+- [x] Keep the runner untouched. `packages/core/src/engine/runner/streams.ts` awaits the producer result already. The runner keeps its `await fn(item)` call — only the `config.fn` cast widened to `unknown[] | Promise<unknown[]>` so the type matches the new contract. No behavior change.
+- [x] Add a test in `packages/core/tests/` that runs one pipeline with a sync producer and one with an async producer. Assert the same output envelopes in both runs.
+- [x] Drop the `async` wrapper at the sample call sites whose producer is sync. Leave the async producers alone.
+- [x] Update `docs/SKILL.md` for the changed DSL op. Bump `skill-version`, run `pnpm --filter=@mt/cli gen:skill`, and verify `mt skill` matches.
+- [x] Widen the Monaco fallback typings in `packages/components/src/panes/editor-typings.ts` — it mirrors the core DSL shape, so it must accept the sync producer too.
+- [x] Run the gates: `pnpm exec biome ci . && pnpm typecheck && pnpm test:heavy`.
 
 ## Rejected alternatives
 

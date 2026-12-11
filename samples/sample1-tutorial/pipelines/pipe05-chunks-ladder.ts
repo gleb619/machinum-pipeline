@@ -71,7 +71,7 @@ const reuseStage = definePipeline({ id: 'pipe05-chunk-reuse' })
 
 export const treeMutationPipeline = definePipeline({ id: 'pipe05-tree-mutation' })
   .from('md://./input/chapter1.md')
-  .flatMap(async (markdown: unknown) => {
+  .flatMap((markdown: unknown) => {
     const tree = parseChapterTree(String(markdown), {
       id: 'chapter1-tree',
       meta: { bookId: 'sample1-tutorial' },
@@ -140,7 +140,7 @@ function renderLadderSummary(words: number): string {
 const documentStage = definePipeline({ id: 'pipe05-documents' })
   .from('jsonl://./input/ladder.jsonl')
   .tap(countRung('records'))
-  .flatMap(async (record: unknown) => {
+  .flatMap((record: unknown) => {
     const { title, number, paragraphs } = record as LadderRecord
     // The body is markdown: one paragraph per record paragraph, so the ladder's
     // paragraph/line rungs keep the record structure.
@@ -195,7 +195,7 @@ const tokensStage = definePipeline({ id: 'pipe05-tokens-stage' })
 // it into the single rendered summary, and the child owns the target (a sink — the words drain).
 const summaryChild = definePipeline({ id: 'pipe05-summary-child' })
   .tap(async () => logLadderCounts())
-  .flatMap(async (words: unknown) => [renderLadderSummary((words as unknown[]).length)])
+  .flatMap((words: unknown) => [renderLadderSummary((words as unknown[]).length)])
   .use(mdOutputEmitter({ name: 'ladder-summary', filename: () => 'ladder-summary.md' }))
   .to('md://./chapters')
 
@@ -227,7 +227,7 @@ function renderTokenSummary(tokens: number): string {
 
 const tokenSummaryChild = definePipeline({ id: 'pipe05-token-summary-child' })
   .tap(async () => logLadderCounts())
-  .flatMap(async (tokens: unknown) => [renderTokenSummary((tokens as unknown[]).length)])
+  .flatMap((tokens: unknown) => [renderTokenSummary((tokens as unknown[]).length)])
   .use(mdOutputEmitter({ name: 'token-ladder-summary', filename: () => 'token-ladder-summary.md' }))
   .to('md://./chapters')
 

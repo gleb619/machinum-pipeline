@@ -30,6 +30,8 @@ describe('Monaco fallback lib for @mt/core', () => {
     // `subflow`/`fork` consume pipelines, not URI strings (the drift that broke pipe03).
     expect(MT_CORE_TYPINGS_FALLBACK).toContain('subflow(pipeline: Pipeline<I, unknown>)')
     expect(MT_CORE_TYPINGS_FALLBACK).toContain('fork(...pipelines: readonly Pipeline[])')
+    // `flatMap` accepts a sync array or a promise of one (T350).
+    expect(MT_CORE_TYPINGS_FALLBACK).toContain('flatMap<R>(fn: (item: I) => R[] | Promise<R[]>)')
     // Tool helpers are contextually typed, so `async invoke(env)` has no implicit any.
     expect(MT_CORE_TYPINGS_FALLBACK).toContain('export function defineTool')
     expect(MT_CORE_TYPINGS_FALLBACK).toContain('export function defineProcess')

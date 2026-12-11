@@ -265,7 +265,11 @@ export class PipelineBuilder<I, O> implements Pipeline<I, O> {
     return this
   }
 
-  flatMap<R>(fn: (item: I) => Promise<R[]>): PipelineBuilder<R, O> {
+  /**
+   * Fan one envelope out into many — the producer may return the array directly or a promise
+   * of it. The Runner awaits the result, so both shapes run identically.
+   */
+  flatMap<R>(fn: (item: I) => R[] | Promise<R[]>): PipelineBuilder<R, O> {
     this.pushStep({ type: 'flatmap', config: { fn } })
     return this as unknown as PipelineBuilder<R, O>
   }

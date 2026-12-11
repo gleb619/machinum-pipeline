@@ -82,7 +82,7 @@ const translateChild = definePipeline({ id: 'pipe08-translate-child' })
 
 export const translatePipeline = definePipeline({ id: 'pipe08-translate' })
   .from('md://./chapters/en-tagged')
-  .flatMap(async (md: unknown) => {
+  .flatMap((md: unknown) => {
     const text = String(md)
     return only && !only.has(chapterNumberOf(text, 0)) ? [] : [text]
   })

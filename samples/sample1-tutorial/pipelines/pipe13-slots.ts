@@ -24,6 +24,6 @@ const gitPipe = definePipeline({ id: 'pipe13-git' })
 
 export default definePipeline({ id: 'pipe13-slots' }, gitPipe)
   .from('range://1..3')
-  .flatMap(async (n: unknown) => [`slot line ${String(n)}`])
+  .flatMap((n: unknown) => [`slot line ${String(n)}`])
   .tap((env) => log.info('pipe13 slot line', { slotLine: itemOf(env) }))
   .to('md://./chapters/slots.md')
