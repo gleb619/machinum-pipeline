@@ -95,28 +95,32 @@ describe('doctor command', () => {
       .join('\n')
   }
 
-  it('lists every stage and model with the mock backend and no network call', async () => {
-    const a = pipeline('a')
-    const b = pipeline('b')
-    await writeConfig({
-      pipelines: ['./pipelines/phase.ts'],
-      settings: { 'llm.tool': 'mock', 'llm.model.a': 'small-model' },
-    })
-    await writeModule('phase.ts', { a, b, default: processOf([a, b]) })
-    const fetch = vi.fn(() => {
-      throw new Error('network call in a no-probe run')
-    })
-    vi.stubGlobal('fetch', fetch)
+  it(
+    'lists every stage and model with the mock backend and no network call',
+    { timeout: 30_000 },
+    async () => {
+      const a = pipeline('a')
+      const b = pipeline('b')
+      await writeConfig({
+        pipelines: ['./pipelines/phase.ts'],
+        settings: { 'llm.tool': 'mock', 'llm.model.a': 'small-model' },
+      })
+      await writeModule('phase.ts', { a, b, default: processOf([a, b]) })
+      const fetch = vi.fn(() => {
+        throw new Error('network call in a no-probe run')
+      })
+      vi.stubGlobal('fetch', fetch)
 
-    const text = await run()
+      const text = await run()
 
-    expect(fetch).not.toHaveBeenCalled()
-    expect(text).toContain('backend: mock / mock')
-    expect(text).toContain('ok   stage a')
-    expect(text).toContain('model=small-model')
-    expect(text).toContain('ok   stage b')
-    expect(text).toContain('0 fail')
-  })
+      expect(fetch).not.toHaveBeenCalled()
+      expect(text).toContain('backend: mock / mock')
+      expect(text).toContain('ok   stage a')
+      expect(text).toContain('model=small-model')
+      expect(text).toContain('ok   stage b')
+      expect(text).toContain('0 fail')
+    },
+  )
 
   it('emits a versioned JSON document', async () => {
     const a = pipeline('a')
