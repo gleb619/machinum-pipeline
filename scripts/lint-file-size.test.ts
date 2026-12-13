@@ -36,23 +36,46 @@ function run(args: string[], cwd: string): { code: number; stdout: string } {
   }
 }
 
-function runAsync(
-  args: string[],
-  cwd: string,
-  env: NodeJS.ProcessEnv,
-): Promise<{ code: number; stdout: string }> {
-  return new Promise((resolve) => {
-    const child = spawn(TSX, [SCRIPT, ...args], { cwd, env: { ...process.env, ...env } })
-    let stdout = ''
-    child.stdout.on('data', (chunk: Buffer) => {
-      stdout += chunk.toString()
-    })
-    child.on('close', (code) => resolve({ code: code ?? 1, stdout }))
-  })
+interface AsyncRun {
+  /** Resolves once the child exits. */
+  done: Promise<{ code: number; stdout: string }>
+  /** Resolves once `marker` appears on the child's stderr (immediately if already seen). */
+  waitForStderr(marker: string): Promise<void>
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
+function runAsync(args: string[], cwd: string, env: NodeJS.ProcessEnv): AsyncRun {
+  const child = spawn(TSX, [SCRIPT, ...args], { cwd, env: { ...process.env, ...env } })
+  let stdout = ''
+  let stderr = ''
+  const waiters: { marker: string; resolve: () => void }[] = []
+  const flushWaiters = (): void => {
+    for (let i = waiters.length - 1; i >= 0; i--) {
+      const waiter = waiters[i]
+      if (waiter !== undefined && stderr.includes(waiter.marker)) {
+        waiter.resolve()
+        waiters.splice(i, 1)
+      }
+    }
+  }
+  child.stdout.on('data', (chunk: Buffer) => {
+    stdout += chunk.toString()
+  })
+  child.stderr.on('data', (chunk: Buffer) => {
+    stderr += chunk.toString()
+    flushWaiters()
+  })
+  const done = new Promise<{ code: number; stdout: string }>((resolve) => {
+    child.on('close', (code) => resolve({ code: code ?? 1, stdout }))
+  })
+  const waitForStderr = (marker: string): Promise<void> =>
+    new Promise((resolve) => {
+      if (stderr.includes(marker)) {
+        resolve()
+        return
+      }
+      waiters.push({ marker, resolve })
+    })
+  return { done, waitForStderr }
 }
 
 describe('globToRegExp', () => {
@@ -372,10 +395,13 @@ describe('CLI', () => {
 
   it('exits 0 and notes a transient oversize a concurrent writer shrank', async () => {
     write(root, 'docs/big.md', 400)
-    const pending = runAsync(['--kind', 'md'], root, { MT_SIZE_RESCAN_DELAY_MS: '1200' })
-    await delay(600)
+    const run = runAsync(['--kind', 'md'], root, {
+      MT_SIZE_RESCAN_DELAY_MS: '1200',
+      MT_SIZE_TRACE_SCAN: '1',
+    })
+    await run.waitForStderr('scan 1 done')
     write(root, 'docs/big.md', 100)
-    const result = await pending
+    const result = await run.done
     expect(result.code).toBe(0)
     expect(result.stdout).toContain('transient oversize: docs/big.md (400 lines)')
   }, 10_000)

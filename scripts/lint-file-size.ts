@@ -30,7 +30,7 @@
  *
  * Usage: tsx scripts/lint-file-size.ts [--kind md|ts] [--json] [--verbose]
  */
-import { type Stats, readFileSync, readdirSync, statSync } from 'node:fs'
+import { type Stats, readFileSync, readdirSync, statSync, writeSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
 export interface SizeLimit {
@@ -240,6 +240,15 @@ function sleepSync(ms: number): void {
 const RESCAN_DELAY_MS = Number(process.env.MT_SIZE_RESCAN_DELAY_MS ?? 200)
 
 /**
+ * Emit `scan N done` to stderr after scan N when `MT_SIZE_TRACE_SCAN=1`, so a caller
+ * can observe that a scan finished. A synchronous write is required: the following
+ * `sleepSync` blocks the event loop, which would delay a buffered pipe write.
+ */
+function traceScanDone(n: number): void {
+  if (process.env.MT_SIZE_TRACE_SCAN === '1') writeSync(2, `scan ${n} done\n`)
+}
+
+/**
  * Scan, and when an error-level violation exists scan once more: a file that a
  * concurrent writer shrank between the scans is `transient` and does not fail the
  * gate. The verdict is the second scan, so a still-oversize file keeps the red.
@@ -252,11 +261,13 @@ export function scanWithRescan(
   delayMs: number = RESCAN_DELAY_MS,
 ): RescanOutcome {
   const first = scan(config, root)
+  traceScanDone(1)
   const firstErrors = first.violations.filter((v) => v.level === 'error')
   if (firstErrors.length === 0) return { ...first, transient: [], rescanned: false }
 
   wait(delayMs)
   const second = scan(config, root)
+  traceScanDone(2)
   const secondErrorPaths = new Set(
     second.violations.filter((v) => v.level === 'error').map((v) => v.path),
   )
