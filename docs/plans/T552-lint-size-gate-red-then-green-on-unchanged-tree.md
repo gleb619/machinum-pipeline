@@ -78,5 +78,5 @@ is changing must not fail the gate, and every red must name the file that caused
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 35m
-Estimated: 9m19s
+Estimated: 8m45s
 <!-- provenance: row=b330f6248810 -->
