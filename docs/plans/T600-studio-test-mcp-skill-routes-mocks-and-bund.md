@@ -16,7 +16,7 @@ bundle hides every new panel while the source tests pass.
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 45m
-Estimated: -
+Estimated: 11m15s
 
 ## Steps
 
