@@ -15,7 +15,7 @@ pragma sites (ideally zero baseline entries), delete the ratchet file, and keep 
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 20m
-Estimated: -
+Estimated: 5m
 
 ## Steps
 
