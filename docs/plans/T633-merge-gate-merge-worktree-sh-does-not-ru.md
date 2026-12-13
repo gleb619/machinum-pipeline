@@ -1,6 +1,6 @@
 # T633 — the merge gate must run the size gate
 
-Status: **Planned**. Change the guardrail list, not the gate; no public API change.
+Status: **Done**. Change the guardrail list, not the gate; no public API change.
 
 ## Keywords
 
@@ -39,22 +39,22 @@ so an oversize file reaches `main` and turns `pnpm lint` red there.
 
 ## Steps
 
-- [ ] Add the size gate to the default guardrail list in `scripts/merge-worktree.sh` (line 176),
+- [x] Add the size gate to the default guardrail list in `scripts/merge-worktree.sh` (line 176),
   right after biome and before the two heavy commands: a cheap gate fails fast, before the
   build and the suite spend minutes. The list becomes
   `("pnpm exec biome ci ." "pnpm lint:size" "pnpm build:heavy" "pnpm typecheck" "pnpm test:heavy")`.
-- [ ] Keep the escape hatches unchanged: `AT_MERGE_GUARDRAILS` still replaces the whole list and
+- [x] Keep the escape hatches unchanged: `AT_MERGE_GUARDRAILS` still replaces the whole list and
   `--no-guardrails` still skips it. `AT_MERGE_GUARDRAILS` must not be set by the loop or by
   `at compose` — it leaks into nested `merge-worktree.sh` calls.
-- [ ] Extend `scripts/merge-worktree.test.ts` with a test that pins the new default list: run the
+- [x] Extend `scripts/merge-worktree.test.ts` with a test that pins the new default list: run the
   merge script with a stub `pnpm` on `PATH` that appends every invocation to a log file and exits
   0, then assert the log holds the size gate command and that the merge still reports `MERGED`.
   Add a second case where the stub exits 1 for the size gate only: the run must print
   `GUARDRAIL_FAIL` and must not merge. The stub goes on `PATH` for the script, so the real
   `pnpm` is never called.
-- [ ] Update the two places that name the guardrails: `docs/kanban-loop.md` (line 141) and
+- [x] Update the two places that name the guardrails: `docs/kanban-loop.md` (line 141) and
   `docs/steering/tech.md` (line 66).
-- [ ] Run the gates: `pnpm exec vitest run scripts/merge-worktree.test.ts`,
+- [x] Run the gates: `pnpm exec vitest run scripts/merge-worktree.test.ts`,
   `pnpm exec biome ci .`, `pnpm typecheck`, `pnpm lint:size`, `pnpm test:heavy`.
 
 ## Rejected alternatives
