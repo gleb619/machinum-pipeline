@@ -447,20 +447,26 @@ function onPolicyConcurrencyChange(event: Event): void {
     <section class="rounded-lg border border-gray-300 bg-gray-100/70 p-3">
       <h3 class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Sidebar</h3>
       <div class="mt-2 space-y-2 text-xs">
-        <label class="flex items-center gap-2">
-          <span class="w-32 shrink-0 text-gray-500">Default panel</span>
-          <select
-            data-testid="settings-sidebar-panel"
-            :value="sidebarPanel ?? ''"
-            :class="SELECT_CLASS"
-            @change="onPanelChange"
-          >
-            <option value="">(none)</option>
-            <option v-for="name in PANEL_OPTIONS" :key="name" :value="name">
-              {{ VIEW_TITLES[name] }}
-            </option>
-          </select>
-        </label>
+        <div class="flex flex-col gap-1">
+          <label class="flex items-center gap-2">
+            <span class="w-32 shrink-0 text-gray-500">Fallback panel</span>
+            <select
+              data-testid="settings-sidebar-panel"
+              :value="sidebarPanel ?? ''"
+              :class="SELECT_CLASS"
+              @change="onPanelChange"
+            >
+              <option value="">(none)</option>
+              <option v-for="name in PANEL_OPTIONS" :key="name" :value="name">
+                {{ VIEW_TITLES[name] }}
+              </option>
+            </select>
+          </label>
+          <p data-testid="settings-sidebar-panel-hint" class="pl-[8.5rem] text-[11px] text-gray-500">
+            Used while the open screen has no panel of its own (a tool tab or a stale document
+            tab).
+          </p>
+        </div>
 
         <label class="flex items-center gap-2">
           <input

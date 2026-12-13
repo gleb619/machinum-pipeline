@@ -67,6 +67,7 @@ export interface UiExplorerState {
 
 export interface UiSidebar {
   collapsed: boolean
+  /** Fallback panel body, used only while no active route screen fills the panel (tool tabs, stale doc ids). */
   panel: ViewName | null
   explorer: UiExplorerState
 }

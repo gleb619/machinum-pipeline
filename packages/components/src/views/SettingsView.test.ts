@@ -90,6 +90,16 @@ describe('SettingsView', () => {
     ])
   })
 
+  it('labels the panel picker as a fallback and explains when it applies', () => {
+    const wrapper = mountSettings()
+    expect(wrapper.text()).toContain('Fallback panel')
+    expect(wrapper.text()).not.toContain('Default panel')
+    const hint = wrapper.get('[data-testid="settings-sidebar-panel-hint"]')
+    expect(hint.text()).toBe(
+      'Used while the open screen has no panel of its own (a tool tab or a stale document tab).',
+    )
+  })
+
   it('emits a sidebar collapsed patch', async () => {
     const wrapper = mountSettings()
     await wrapper.get('[data-testid="settings-sidebar-collapsed"]').setValue(true)
