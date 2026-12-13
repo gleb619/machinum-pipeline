@@ -56,7 +56,9 @@ Pipelines tab active, sidebar expanded, first pipeline loaded.
 ### 10.2 Sidebar
 
 - Two states: **rail** (48 px, icons only, vertical line) and **expanded** (240 px, rail + panel with labels).
-- Rail icons, fixed order top to bottom: Explorer, Pipelines, Runs, Router, Workers; Settings pinned at the bottom.
+- Rail icons, fixed order top to bottom: Explorer, Info, Pipelines, Runs, Scripts, Router, Workers,
+  Lab, Tools, Waypoints, Filters, Annotations, Vault, Skill, MCP; Settings pinned at the bottom.
+  Lab sits immediately before Tools and is web-only (the TUI has no rail).
 - The Explorer panel (`sidebar-explorer`, T419) is a lazy project file tree over `/api/fs/tree`: chevron
   expansion, name filter, keyboard nav (arrows + Enter), a `visible/total files` footer, and expanded paths
   persisted in `settings.ui.sidebar.explorer.expanded`. Opening a row emits a document tab: declared
@@ -72,6 +74,12 @@ Pipelines tab active, sidebar expanded, first pipeline loaded.
   discovers matching children in unloaded folders by loading depth-1 listings sequentially for at most
   50 folders, shows a searching row while it walks, and notes `Filter stopped at 50 folders.` when the
   budget is reached. Discovery never expands a directory.
+- The Lab panel (`sidebar-lab`, web-only) is a tool picker over the `GET /api/tools` catalogue:
+  search by name, description, category or `usedBy`, and click a row to open-or-focus the
+  `view:lab` tab with that tool preselected. The Lab screen itself has two modes, **Structure**
+  (source, version, flags, categories, declared args, used-by pipelines) and **Flow** (the
+  `GET /api/pipelines/explain?declared=` model flattened to rows with the tool's steps
+  highlighted). It is read-only and never invokes a tool; T412 documents the screen.
 - Rail click = `openTab({ id: 'view:<screen>' })` (§10.9): first click opens the tab, every later click only focuses
   it. The rail is navigation chrome, never a tab itself — every screen must also be reachable without the sidebar
   (TUI has none, deep links exist).

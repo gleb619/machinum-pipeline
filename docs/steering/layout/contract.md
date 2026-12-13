@@ -20,6 +20,7 @@ Every top-level section states its status directly under the heading. A section 
 | Runs list + Pause/Resume (§4) | `shipped` | `shipped` | `shipped` (`/api/runs`) | `@mt/components`, `@mt/tui` |
 | Router panel (§4) | `shipped` | `shipped` | `shipped` (`/api/dashboard`, `/api/pool`, `/api/logs`) | `@mt/components`, `@mt/tui` |
 | Workers (§2) | `shipped` | `planned` | `shipped` (`/api/workers`) | `@mt/components`, `@mt/tui` |
+| Lab tool investigation (§2, §10.2) | `shipped` | — (web-only) | `shipped` (`/api/tools`, `/api/pipelines/explain`) | `@mt/components` |
 | Run detail tab (§10.10) | `planned` | `planned` | `shipped` (`/api/runs/:id`, `/items`, `/events`) | `@mt/components`, `@mt/tui` |
 | Studio shell: sidebar, toolbar, splitter, status bar (§10.1–§10.8) | `shipped` | `planned` (phase 3) | — | `@mt/components`, `@mt/tui` |
 | Workspace tabs / accordion, deep links, restore (§10.9) | `shipped` | `planned` (phase 3) | — | `@mt/components`, `@mt/tui` |
@@ -52,7 +53,8 @@ process", show it as an error toast, not a crash.
 
 ## 2. Screens and names
 
-**Status: shipped** (Run detail `planned`; Workers is web-only until the TUI builds it).
+**Status: shipped** (Run detail `planned`; Workers is web-only until the TUI builds it; Lab is
+web-only, see the rule below).
 
 Fixed names, fixed order. Same labels in both skins.
 
@@ -63,15 +65,19 @@ Fixed names, fixed order. Same labels in both skins.
 | 3 | **Router** | cost totals, pool status, recent calls (same-origin built-in router) | shipped |
 | 4 | **Run detail** | one run: metadata, steps, live events (§10.10) | planned |
 | 5 | **Workers** | registered `mt worker` peers: name, tags, online/lost, mirrored runs | shipped (web), TUI planned |
-| 6 | **Settings** | singleton theme/settings screen (`view:settings`, §10.9) | shipped (web) |
+| 6 | **Lab** | tool investigation: catalogue search, Structure facts, and the Flow of pipelines that run the tool | shipped (web only) |
+| 7 | **Settings** | singleton theme/settings screen (`view:settings`, §10.9) | shipped (web) |
 
 Rules:
 
 - Title: `Mt — Pipeline Admin` (web `<title>` + h1; TUI header line).
-- Sidebar order (and the order of tabs in a fresh workspace) is Pipelines, Runs, Router, Workers; Settings is
-  pinned at the rail bottom (§10.2). Default screen on
-  open: **Pipelines**. These five are singleton *view tabs*; Run detail opens as a document tab, not a sixth sidebar
+- Sidebar order (and the order of tabs in a fresh workspace) is Pipelines, Runs, Router, Workers,
+  Lab, then the registry screens (Tools … MCP); Settings is pinned at the rail bottom (§10.2 carries
+  the full rail order). Default screen on
+  open: **Pipelines**. Every screen is a singleton *view tab*; Run detail opens as a document tab, not a sidebar
   entry. Open order, not this list, orders the live tab strip — see §10.9.
+- Lab is web-only: the TUI has no sidebar rail and no Lab screen. Web reaches it through the rail
+  entry or the deep link `#/lab`.
 - No extra top-level screens without adding a row here first.
 
 ## 3. Page skeleton
