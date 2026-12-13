@@ -68,6 +68,38 @@ function glossaryOnlyFixture(): string {
   return dir
 }
 
+/** Chapter dir with two pinned terms; a chapter that uses only one must log `terms=1`, not 2. */
+function twoTermsFixture(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'mt-injected-terms-'))
+  tempDirs.push(dir)
+  writeFileSync(
+    join(dir, 'glossary.json'),
+    JSON.stringify({
+      terms: [
+        {
+          id: 'fiona-doyle',
+          term: 'Fiona Doyle',
+          type: 'character',
+          count: 3,
+          firstChapter: 1,
+          ru: 'Файона Доул',
+          aliases: [],
+        },
+        {
+          id: 'nadia',
+          term: 'Nadia',
+          type: 'character',
+          count: 12,
+          firstChapter: 1,
+          ru: 'Надя',
+          aliases: [],
+        },
+      ],
+    }),
+  )
+  return dir
+}
+
 function ctxFor(
   chaptersDir: string,
   env: Record<string, string>,
@@ -176,5 +208,18 @@ describe('chapter-body-translator glossary pin', () => {
     expect(prompts[0]).toContain('Fiona Doyle = Файона Доул')
     expect(logs).toContain('[translate] chapter=1 terms=1')
     expect(logs).toContain('[translate] chapter=1 slots=none')
+  })
+
+  it('logs the injected term count, not the glossary pool size', async () => {
+    const { logs } = await captureChapter({
+      chaptersDir: twoTermsFixture(),
+      env: {},
+      slots: ['priorTerms'],
+      text: '# Chapter 1\n\nFiona Doyle walked in.',
+      chapterNum: 1,
+      log: true,
+    })
+    expect(logs).toContain('[translate] chapter=1 terms=1')
+    expect(logs).not.toContain('[translate] chapter=1 terms=2')
   })
 })

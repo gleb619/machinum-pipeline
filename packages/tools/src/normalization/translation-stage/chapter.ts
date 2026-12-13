@@ -1,5 +1,7 @@
 import { mapConcurrent } from '@mt/core'
 import type { Glossary, GlossaryTerm } from '../term-tagger.js'
+import { resolveGlossaryAtChapter } from '../term-timeline.js'
+import { usedTermIds } from '../translation-prompt.js'
 import { debugDump } from './debug.js'
 import {
   type LineJob,
@@ -18,6 +20,20 @@ import {
 /** Terms a prompt can pin: entries carrying a RU rendering. */
 export function pinnedTerms(glossary: Glossary): GlossaryTerm[] {
   return glossary.terms.filter((t) => t.ru !== null && t.ru.trim() !== '')
+}
+
+/**
+ * Number of glossary entries this chapter's prompts inject: the terms its text uses
+ * ({@link usedTermIds}) plus the locked terms, each counted once. The glossary is first
+ * resolved at `chapter`, so a not-yet-introduced term is excluded exactly as the prompt
+ * builder excludes it.
+ */
+export function injectedTermCount(text: string, glossary: Glossary, chapter: number): number {
+  const resolved = resolveGlossaryAtChapter(glossary, chapter)
+  const present = new Set(resolved.terms.map((t) => t.id))
+  const usedIds = new Set(usedTermIds(text, resolved).filter((id) => present.has(id)))
+  const locked = resolved.terms.filter((t) => t.locked === true && !usedIds.has(t.id))
+  return usedIds.size + locked.length
 }
 
 /**

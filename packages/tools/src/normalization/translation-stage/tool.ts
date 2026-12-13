@@ -37,7 +37,7 @@ import type { Glossary } from '../term-tagger.js'
 import { dedupeReportedTerms } from '../translation-prompt.js'
 import type { TranslateWorkMode } from '../translation-prompt.js'
 import { ask, askRawContent } from './ask.js'
-import { pinnedTerms, translateTaggedChapter } from './chapter.js'
+import { injectedTermCount, translateTaggedChapter } from './chapter.js'
 import {
   resolveSlotsTokenBudget,
   resolveTranslateBodyConfig,
@@ -353,7 +353,9 @@ export function createChapterBodyTranslator(options: ChapterBodyTranslatorOption
         const resolved = await slotsFor(n)
         const glossary = await glossaryFor(chaptersDir)
         if (options.log !== false) {
-          ctx.run.logger.info(`[translate] chapter=${n} terms=${pinnedTerms(glossary).length}`)
+          ctx.run.logger.info(
+            `[translate] chapter=${n} terms=${injectedTermCount(job.tagged, glossary, n)}`,
+          )
         }
         /** Raw `<terms>` reports of this chapter's replies, in reply order (deduped at the end). */
         const reported: ReportedTerm[] = []
