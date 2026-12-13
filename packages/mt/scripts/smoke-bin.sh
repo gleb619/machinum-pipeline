@@ -344,7 +344,9 @@ for _ in $(seq 1 25); do kill -0 "$RPID" 2>/dev/null || break; sleep 0.2; done
 if kill -0 "$RPID" 2>/dev/null; then echo "detached router did not stop"; exit 1; fi
 
 echo "16/17 mt mcp answers JSON-RPC over stdio"
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize"}' | run mcp | grep -q '"mt-mcp"'
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize"}' > mcp-request.jsonl
+run mcp < mcp-request.jsonl > mcp-response.jsonl
+grep -q '"mt-mcp"' mcp-response.jsonl
 
 echo "17/17 no stray processes"
 for p in $PIDS; do if kill -0 "$p" 2>/dev/null; then echo "leaked pid $p"; exit 1; fi; done

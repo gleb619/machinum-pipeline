@@ -13,10 +13,15 @@ describe('mt mcp', () => {
     projectRoot = await mkdtemp(join(tmpdir(), 'mt-cli-mcp-'))
     vi.stubEnv('MT_PROJECT_ROOT', projectRoot)
     output = ''
-    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+    const writeStdout = ((
+      chunk: string | Uint8Array,
+      callback?: (error?: Error | null) => void,
+    ) => {
       output += String(chunk)
+      callback?.()
       return true
-    })
+    }) as unknown as typeof process.stdout.write
+    vi.spyOn(process.stdout, 'write').mockImplementation(writeStdout)
   })
 
   afterEach(async () => {

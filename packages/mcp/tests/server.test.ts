@@ -68,10 +68,15 @@ describe('resources/list error handling', () => {
     projectRoot = await mkdtemp(join(tmpdir(), 'mt-mcp-server-'))
     vi.stubEnv('MT_PROJECT_ROOT', projectRoot)
     output = ''
-    writeSpy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+    const writeStdout = ((
+      chunk: string | Uint8Array,
+      callback?: (error?: Error | null) => void,
+    ) => {
       output += String(chunk)
+      callback?.()
       return true
-    })
+    }) as unknown as typeof process.stdout.write
+    writeSpy = vi.spyOn(process.stdout, 'write').mockImplementation(writeStdout)
   })
 
   afterEach(async () => {

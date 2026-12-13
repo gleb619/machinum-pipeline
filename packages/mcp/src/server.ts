@@ -4,6 +4,7 @@ import * as readline from 'node:readline'
 // `vlt:` / `keepass:` backends of @mt/plugins must be registered before the first request.
 import '@mt/plugins'
 
+import { isBrokenPipe, writeJsonLine } from './broken-pipe.js'
 import {
   activeRuns,
   handleInitialize,
@@ -33,8 +34,8 @@ interface JsonRpcResponse {
 
 let projectRoot: string
 
-function writeResponse(response: JsonRpcResponse): void {
-  process.stdout.write(`${JSON.stringify(response)}\n`)
+function writeResponse(response: JsonRpcResponse): Promise<boolean> {
+  return writeJsonLine(process.stdout, response)
 }
 
 async function handleRequest(request: JsonRpcRequest): Promise<JsonRpcResponse> {
@@ -195,21 +196,36 @@ export async function drainActiveRuns(): Promise<void> {
 export async function startMcpServer(input: NodeJS.ReadableStream = process.stdin): Promise<void> {
   projectRoot = process.env.MT_PROJECT_ROOT || process.cwd()
 
-  const rl = readline.createInterface({
-    input,
-    output: process.stdout,
-    terminal: false,
-  })
+  // A client that closes its read end is not a server error: the next stdout write fails with
+  // EPIPE, and the server must exit quietly instead of dying with an uncaught error.
+  const onStdoutError = (error: unknown): void => {
+    if (!isBrokenPipe(error)) throw error
+  }
+  process.stdout.on('error', onStdoutError)
 
-  for await (const line of rl) {
-    if (line.trim() === '') {
-      continue
-    }
+  try {
+    const rl = readline.createInterface({
+      input,
+      output: process.stdout,
+      terminal: false,
+    })
 
-    const response = await handleMessage(line)
-    if (response !== undefined) {
-      writeResponse(response)
+    for await (const line of rl) {
+      if (line.trim() === '') {
+        continue
+      }
+
+      const response = await handleMessage(line)
+      if (response === undefined) {
+        continue
+      }
+      if (!(await writeResponse(response))) {
+        rl.close()
+        break
+      }
     }
+  } finally {
+    process.stdout.off('error', onStdoutError)
   }
 
   // The client is gone, but a background run may still be in flight: drain it
