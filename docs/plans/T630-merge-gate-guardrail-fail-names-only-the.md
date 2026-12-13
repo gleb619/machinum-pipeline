@@ -34,19 +34,19 @@ re-running the suite by hand. The gate should name the failing tests itself.
 
 ## Steps
 
-- [ ] In `run_guard`, when the guard fails, extract the failing test names from the temp log and
+- [x] In `run_guard`, when the guard fails, extract the failing test names from the temp log and
       print them before the tail: grep the vitest reporter's `FAIL` lines and the turbo
       `Failed: <pkg>#<task>` summary lines. Keep the existing `tail -n 40` output so the rest of
       the log stays visible.
-- [ ] Print the extracted names under a stable marker (for example `[guard] failing tests:`) so a
+- [x] Print the extracted names under a stable marker (for example `[guard] failing tests:`) so a
       reader — human or agent — can find them without parsing the whole tail.
-- [ ] Do not change the guard's exit code, the retry rule for the known vitest RPC flake, or the
+- [x] Do not change the guard's exit code, the retry rule for the known vitest RPC flake, or the
       guardrail list. The change is diagnostic output only.
-- [ ] Add a test in `scripts/merge-worktree.test.ts`: a stub guard on `PATH` that prints a
+- [x] Add a test in `scripts/merge-worktree.test.ts`: a stub guard on `PATH` that prints a
       `FAIL packages/webui/tests/x.test.ts > some test` line plus a `Failed: @mt/webui#test`
       summary and exits 1; assert that the gate's stdout contains the failing test name and the
       marker, and that the run still blocks the merge.
-- [ ] Run the gates: `pnpm exec vitest run scripts/merge-worktree.test.ts`,
+- [x] Run the gates: `pnpm exec vitest run scripts/merge-worktree.test.ts`,
       `pnpm exec biome ci .`, `pnpm typecheck`, `pnpm lint:size`, `pnpm test:heavy`.
 
 ## Rejected alternatives

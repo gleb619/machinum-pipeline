@@ -385,12 +385,20 @@ describe('merge-worktree.sh', () => {
     expect(existsSync(wt)).toBe(false)
   })
 
-  it('does not retry a vitest guardrail whose suite actually failed', () => {
+  it('does not retry a vitest guardrail whose suite actually failed, and names the failing test (T630)', () => {
     const { repo, wt } = setup()
     const scratch = mkdtempSync(join(tmpdir(), 'mw-fail-'))
     roots.push(scratch)
     const fake = join(scratch, 'fake-vitest-fail.sh')
-    writeFileSync(fake, '#!/usr/bin/env bash\necho "Tests  1 failed | 3019 passed"\nexit 1\n')
+    writeFileSync(
+      fake,
+      '#!/usr/bin/env bash\n' +
+        'echo " FAIL  packages/webui/tests/x.test.ts > renders the board"\n' +
+        'echo "@mt/webui:test:  FAIL  packages/webui/tests/y.test.ts > prefixed line"\n' +
+        'echo "Tests  1 failed | 3019 passed"\n' +
+        'echo "Failed: @mt/webui#test"\n' +
+        'exit 1\n',
+    )
     chmodSync(fake, 0o755)
     const env = { ...GIT_ENV, AT_MERGE_GUARDRAILS: `${fake} vitest run tests/` }
     const r = spawnSync('bash', [script, wt, 'feature'], {
@@ -400,7 +408,13 @@ describe('merge-worktree.sh', () => {
     })
     expect(r.status).toBe(1)
     expect(r.stdout).not.toContain('known RPC flake')
+    expect(r.stdout).toContain('[guard] failing tests:')
+    expect(r.stdout).toContain('packages/webui/tests/x.test.ts > renders the board')
+    expect(r.stdout).toContain('packages/webui/tests/y.test.ts > prefixed line')
+    expect(r.stdout).toContain('Failed: @mt/webui#test')
     expect(r.stdout).toContain('GUARDRAIL_FAIL')
+    expect(existsSync(wt)).toBe(true)
+    expect(sh('git branch', repo)).toContain('feature')
   })
 
   it('rebases and re-runs guardrails when the base advances during the gate, then merges (T557)', () => {

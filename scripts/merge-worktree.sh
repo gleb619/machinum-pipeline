@@ -152,9 +152,26 @@ main_dirty() {
   [[ -n "$(git -C "$MAIN_ROOT" status --porcelain --untracked-files=no -- ':!docs/kanban.md' ':!docs/plans/**')" ]]
 }
 
-# Run one guardrail command, capturing output; on failure, tail the last 40 lines.
-# A vitest command that exits 1 with a fully green suite is the known vitest-worker
-# RPC flake — retry it once before failing the merge.
+# Name the failing tests before the tail: the vitest reporter writes one `FAIL <file> > <test>`
+# line per failure, and turbo's summary adds `Failed: <pkg>#<task>`. Both already sit in the log
+# above the summary line that the tail otherwise buries. Turbo may prefix interleaved lines with
+# `<pkg>:<task>: `, so the match is not anchored to the line start.
+report_failing_tests() {
+  local log="$1" matches
+  matches="$(
+    grep -E '(^|[[:space:]])FAIL[[:space:]]{2,}.*\.(test|spec)\.[cm]?[jt]sx?' "$log" || true
+    grep -E '(^|[[:space:]])Failed:[[:space:]]+[^[:space:]]+#' "$log" || true
+  )"
+  if [[ -z "$matches" ]]; then
+    return 0
+  fi
+  echo "[guard] failing tests:"
+  printf '%s\n' "$matches"
+}
+
+# Run one guardrail command, capturing output; on failure, name the failing tests and tail
+# the last 40 lines. A vitest command that exits 1 with a fully green suite is the known
+# vitest-worker RPC flake — retry it once before failing the merge.
 run_guard() {
   local cmd="$1" log rc=0
   log=$(mktemp)
@@ -164,6 +181,9 @@ run_guard() {
     echo "[guard] vitest exited 1 with a fully green suite (known RPC flake) — retrying once"
     rc=0
     eval "$cmd" >"$log" 2>&1 || rc=$?
+  fi
+  if [[ $rc -ne 0 ]]; then
+    report_failing_tests "$log"
   fi
   tail -n 40 "$log"
   rm -f "$log"
