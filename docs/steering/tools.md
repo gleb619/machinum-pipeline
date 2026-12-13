@@ -42,11 +42,17 @@ per stage instead of only between tools. Custom/user tools stay on plain `define
   `stageErrorMessage()` so their output is unchanged.
 - Staged: `token-splitter`, `series-split` (`normalization/text-splitter.ts`), `chunk-split`,
   `chunk-clean` (`normalization/token-splitter.ts`), `split-chapter`, `write-split-outputs`,
-  `chapter-part-splitter` (`normalization/chapter-split.ts`), `md-formatter` (`modification/md-formatter.ts`).
+  `chapter-part-splitter` (`normalization/chapter-split.ts`).
 - Staged in `modification/`: `write-summaries`, `write-titles`, `tag-with-glossary`
   (`book-outputs.ts`), `preprocess-chapter`, `write-preprocess-report` (`preprocess.ts`),
   `schema-doc-build` (`schema-doc.ts`), `batch-title-translator` (`batch-title-translator.ts`),
-  and `git-stage`, `git-reset`, `git-commit` (`git-tools.ts`).
+  `git-stage`, `git-reset`, `git-commit` (`git-tools.ts`), `md-formatter` (`md-formatter.ts`),
+  `to-markdown` (`to-markdown.ts`), `chapter-doc-build`, `chapter-doc-emit` (`chapter-doc.ts`),
+  `book-compiler-build`, `book-compiler-validate` (`book-compiler.ts`), `analyze-outputs`
+  (`analyze-outputs.ts`), `translate-outputs` (`translate-outputs.ts`), `proofread` (all flavours
+  share one chain, `proofread.ts`), `title-translator:assemble`,
+  `paragraph-translator:translate`/`:assemble` (`chapter-translator.ts`), `browser-translate`
+  (`browser-translate/tool.ts`). Every one of these chains records its own per-stage metrics row.
 - LLM gates (`core/llm-gate/factory.ts`) run their slots as stages `prepare` (prompt assembly) ->
   `fit` (context build) -> `call` -> `parse` (parse/validate) -> `emit`. This covers `llm-gate`,
   `chat-completion`, `run-prompt`, `ollama` and `translate-text`. A `.with()` slot swap stays staged.

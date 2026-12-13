@@ -11,11 +11,11 @@ import {
   tool,
   variableArg,
   withItem,
-  wrap,
 } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import matter from 'gray-matter'
 import { FNV64_MASK, FNV64_OFFSET, FNV64_PRIME } from '../constants.js'
+import { toolStageChain } from '../core/stage-chain.js'
 import { readNumber as finiteNumber } from '../core/values.js'
 import { countWords } from '../normalization/word-counter.js'
 import { readChapterDoc, termsOfBody, toChapterBody } from './chapter-doc.js'
@@ -427,14 +427,10 @@ const bookRecordStage = defineStage('record', (s: BookRecordState) =>
 )
 
 /**
- * `book-compiler-build` as an interceptable stage chain: `read-chapters` → `toc` → `record`.
- * The `book` variable the `book://` target reads is written by the last stage.
+ * `book-compiler-build` stages: `read-chapters` → `toc` → `record`. The `book` variable the
+ * `book://` target reads is written by the last stage.
  */
-export const bookCompilerBuildChain = wrap<
-  Exchange<BookCompilerInput>,
-  Exchange<BookDoc>,
-  ToolContext
->('book-compiler-build', bookChaptersStage, bookTocStage, bookRecordStage)
+export const bookCompilerBuildStages = [bookChaptersStage, bookTocStage, bookRecordStage] as const
 
 /** Slot `build`: chapter inputs -> BookDoc; records the `book` variable. */
 export const bookCompilerBuild = defineTool<BookCompilerInput, BookDoc>({
@@ -463,18 +459,20 @@ export const bookCompilerBuild = defineTool<BookCompilerInput, BookDoc>({
     }),
     category(['serializer']),
   ],
-  invoke: (env, ctx) => bookCompilerBuildChain(env, ctx),
+  invoke: (env, ctx) =>
+    toolStageChain<Exchange<BookCompilerInput>, Exchange<BookDoc>, ToolContext>(
+      'book-compiler-build',
+      ctx,
+      env.id,
+      ...bookCompilerBuildStages,
+    )(env, ctx),
 })
 
 /**
- * `book-compiler-validate` as an interceptable stage chain: `validate` → `record`, so a metric
- * or checkpoint sees the findings pass separately from the envelope it is recorded into.
+ * `book-compiler-validate` stages: `validate` → `record`, so a metric or checkpoint sees the
+ * findings pass separately from the envelope it is recorded into.
  */
-export const bookCompilerValidateChain = wrap<Exchange<BookDoc>, Exchange<BookDoc>, ToolContext>(
-  'book-compiler-validate',
-  bookFindingsStage,
-  bookRecordStage,
-)
+export const bookCompilerValidateStages = [bookFindingsStage, bookRecordStage] as const
 
 /** Slot `validate`: deterministic completeness/ordering report; records the `book` variable. */
 export const bookCompilerValidate = defineTool<BookDoc, BookDoc>({
@@ -499,7 +497,13 @@ export const bookCompilerValidate = defineTool<BookDoc, BookDoc>({
     }),
     category(['validator']),
   ],
-  invoke: (env, ctx) => bookCompilerValidateChain(env, ctx),
+  invoke: (env, ctx) =>
+    toolStageChain<Exchange<BookDoc>, Exchange<BookDoc>, ToolContext>(
+      'book-compiler-validate',
+      ctx,
+      env.id,
+      ...bookCompilerValidateStages,
+    )(env, ctx),
 })
 
 /** Slot `emit`: BookDoc -> markdown text. Pure — no writes. */

@@ -7,7 +7,6 @@ import {
   tool,
   useCase,
   variableArg,
-  wrap,
 } from '@mt/core'
 import { getVariable, setVariables, withItem } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
@@ -17,6 +16,7 @@ import type { Options as StringifyOptions } from 'remark-stringify'
 export const VAR_MD_FORMAT_OPTIONS = 'mdFormatOptions'
 
 import { WIDTH_MAX, WIDTH_MIN } from '../constants.js'
+import { toolStageChain } from '../core/stage-chain.js'
 import {
   DEFAULT_EXCLUDES,
   type OrderedListStyle,
@@ -196,17 +196,10 @@ const mdFormatRecordStage = defineStage('record', (s: MdFormatDone) =>
 )
 
 /**
- * `md-formatter` as an interceptable stage chain: `options` → `format` → `record`. The `format`
- * stage is where a slow remark run shows up in a metric; the fallback stays in `invoke` so a
- * failed format keeps the original item instead of failing the exchange.
+ * `md-formatter` stages: `options` → `format` → `record`. The `format` stage is where a slow
+ * remark run shows up in a metric; the fallback stays in `invoke` so a failed format keeps the
+ * original item instead of failing the exchange.
  */
-export const mdFormatterChain = wrap<MdFormatInput, Exchange<string>, ToolContext>(
-  'md-formatter',
-  mdFormatOptionsStage,
-  mdFormatStage,
-  mdFormatRecordStage,
-)
-
 function makeMdFormatter(defaults?: FormatOptions) {
   return defineTool<string, string>({
     name: 'md-formatter',
@@ -252,7 +245,15 @@ function makeMdFormatter(defaults?: FormatOptions) {
     ],
     async invoke(env, ctx) {
       try {
-        return await mdFormatterChain({ env, defaults }, ctx)
+        const chain = toolStageChain<MdFormatInput, Exchange<string>, ToolContext>(
+          'md-formatter',
+          ctx,
+          env.id,
+          mdFormatOptionsStage,
+          mdFormatStage,
+          mdFormatRecordStage,
+        )
+        return await chain({ env, defaults }, ctx)
       } catch (err) {
         return setVariables(withItem(env, itemOf(env)), {
           mdFormatted: false,

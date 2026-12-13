@@ -8,11 +8,11 @@ import {
   itemOf,
   variableArg,
   withItem,
-  wrap,
 } from '@mt/core'
 import type { Exchange, ReportedTerm, ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { VAR_MD_OUTPUTS, appendMdOutput } from '../core/md-outputs.js'
+import { toolStageChain } from '../core/stage-chain.js'
 import { dedupeReportedTerms } from '../normalization/translation-prompt.js'
 import type { LineParityInput } from '../verification/line-parity-linter.js'
 import { termsFrontmatter } from './chapter-doc-frontmatter.js'
@@ -169,16 +169,6 @@ const translateReportStage = defineStage('report', (s: TranslateIntents, ctx: To
   return s.out
 })
 
-/** The `translate-outputs` chain, exported for `intercept(...)`. */
-export const translateOutputsChain = wrap<TranslateRun, Exchange<string>, ToolContext>(
-  'translate-outputs',
-  translateCollectStage,
-  translateGroupStage,
-  translateChapterIntentsStage,
-  translateTitlesIntentStage,
-  translateReportStage,
-)
-
 /**
  * Write intents for translated `{ en, ru }` pairs: `<ruDir>/chapter<N>.md` per chapter and,
  * unless `titles: false`, the merged `<titlesFile>`. Needs variables `chapterNums` and
@@ -189,9 +179,9 @@ export const translateOutputsChain = wrap<TranslateRun, Exchange<string>, ToolCo
  * order and joined with `partSeparator` (default `''`, which restores a lossless byte slice;
  * the fixated `---` flow passes `'\n\n'` because its chunks are trimmed).
  *
- * The invoke is the {@link translateOutputsChain} stage chain (`collect` → `group` →
- * `chapters` → `titles` → `report`), so the chapter-directory resolution, the titles-file read
- * and each artifact group can be intercepted separately.
+ * The invoke runs the stage chain (`collect` → `group` → `chapters` → `titles` → `report`), so
+ * the chapter-directory resolution, the titles-file read and each artifact group can be
+ * intercepted separately.
  *
  * A pair carrying the `<terms>` report of its replies adds a `terms:` frontmatter block to the
  * chapter file — the only place the report survives, since it is metadata and never part of the
@@ -234,6 +224,16 @@ export function createTranslateOutputs(options: TranslateOutputsOptions) {
         description: `\`${ruDir}/chapter<N>.md\`${writeTitles ? ` and ${titlesFile}` : ''} md:// write intents`,
       }),
     ],
-    invoke: (env, ctx) => translateOutputsChain({ env, layout }, ctx),
+    invoke: (env, ctx) =>
+      toolStageChain<TranslateRun, Exchange<string>, ToolContext>(
+        'translate-outputs',
+        ctx,
+        env.id,
+        translateCollectStage,
+        translateGroupStage,
+        translateChapterIntentsStage,
+        translateTitlesIntentStage,
+        translateReportStage,
+      )({ env, layout }, ctx),
   })
 }

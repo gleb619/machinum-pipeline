@@ -1,5 +1,6 @@
 import { StageError, createExchange, getVariable, itemOf } from '@mt/core'
 import type {
+  Exchange,
   StageAfterInterceptor,
   StageBeforeInterceptor,
   StageResultEvent,
@@ -7,20 +8,40 @@ import type {
 } from '@mt/core'
 import { describe, expect, it } from 'vitest'
 
+import { toolStageChain } from '../src/core/stage-chain.js'
 import {
-  chapterDocBuild,
-  chapterDocBuildChain,
-  chapterDocEmit,
-  chapterDocEmitChain,
+  type ChapterDocToolInput,
+  chapterDocBuildStages,
+  chapterDocEmitStages,
 } from '../src/modification/chapter-doc.js'
 
 type MdOut = { name: string; subdir: string; filename: string; content: string }
 type DocRef = { chapter: { title: string } }
 
 /**
- * Interceptors registered on a module-level chain stay for the whole module instance, so every
- * test installs its own recorder and asserts only on its own arrays: a recorder returns
- * `undefined`, so it never replaces a stage's input or output.
+ * The chains are built per invoke, so a test builds its own chain, registers its own
+ * interceptors and drives it directly: interceptors live on the chain object.
+ */
+function buildChain(ctx?: ToolContext) {
+  return toolStageChain<Exchange<ChapterDocToolInput>, Exchange<string>, ToolContext>(
+    'chapter-doc-build',
+    ctx,
+    'env-build',
+    ...chapterDocBuildStages,
+  )
+}
+
+function emitChain(ctx?: ToolContext) {
+  return toolStageChain<Exchange<string>, Exchange<string>, ToolContext>(
+    'chapter-doc-emit',
+    ctx,
+    'env-emit',
+    ...chapterDocEmitStages,
+  )
+}
+
+/**
+ * A recorder returns `undefined`, so it never replaces a stage's input or output.
  */
 function recorder() {
   const order: string[] = []
@@ -50,8 +71,9 @@ function recorder() {
 
 describe('chapter-doc build stage chain', () => {
   it('exposes the named stages in execution order', () => {
-    expect(chapterDocBuildChain.name).toBe('chapter-doc-build')
-    expect(chapterDocBuildChain.stages.map((stage) => stage.name)).toEqual([
+    const chain = buildChain()
+    expect(chain.name).toBe('chapter-doc-build')
+    expect(chain.stages.map((stage) => stage.name)).toEqual([
       'frontmatter',
       'build',
       'serialize',
@@ -59,11 +81,12 @@ describe('chapter-doc build stage chain', () => {
     ])
   })
 
-  it('fires one interception per stage, in order, through the tool invoke', async () => {
+  it('fires one interception per stage, in order', async () => {
     const rec = recorder()
-    rec.install(chapterDocBuildChain)
+    const chain = buildChain()
+    rec.install(chain)
 
-    const result = await chapterDocBuild.invoke(
+    const result = await chain(
       createExchange({ title: 'Staged', body: 'Body text.', number: 3 }, { id: 'st-1' }),
       {} as ToolContext,
     )
@@ -84,10 +107,11 @@ describe('chapter-doc build stage chain', () => {
 
   it('carries chain, path, index, ctx and timing in the hook payload', async () => {
     const rec = recorder()
-    rec.install(chapterDocBuildChain)
     const ctx = { run: { logger: { info: () => {} } } } as unknown as ToolContext
+    const chain = buildChain(ctx)
+    rec.install(chain)
 
-    await chapterDocBuild.invoke(createExchange({ title: 'Meta', body: 'Text.' }), ctx)
+    await chain(createExchange({ title: 'Meta', body: 'Text.' }), ctx)
 
     expect(rec.events).toHaveLength(4)
     rec.events.forEach((event, index) => {
@@ -104,9 +128,10 @@ describe('chapter-doc build stage chain', () => {
 
   it('hands the raw stage output to the interceptor, so a metric can read the doc mid-chain', async () => {
     const rec = recorder()
-    rec.install(chapterDocBuildChain)
+    const chain = buildChain()
+    rec.install(chain)
 
-    await chapterDocBuild.invoke(
+    await chain(
       createExchange(
         { title: 'Refs', body: 'Para one.\n\nPara two.' },
         { meta: { chapterNum: 7 } },
@@ -128,9 +153,10 @@ describe('chapter-doc build stage chain', () => {
     expect(recorded?.chapter.title).toBe('Refs')
   })
 
-  it('lets a `before` interceptor observe the exchange the tool received', async () => {
+  it('lets a `before` interceptor observe the exchange the chain received', async () => {
     const seen: unknown[] = []
-    chapterDocBuildChain.intercept({
+    const chain = buildChain()
+    chain.intercept({
       kind: 'before',
       fn: (event) => {
         // The first stage's input IS the incoming exchange; later stages see the state object.
@@ -138,26 +164,25 @@ describe('chapter-doc build stage chain', () => {
       },
     })
 
-    await chapterDocBuild.invoke(
-      createExchange({ title: 'Seen', body: 'x' }, { id: 'env-42' }),
-      {} as ToolContext,
-    )
+    await chain(createExchange({ title: 'Seen', body: 'x' }, { id: 'env-42' }), {} as ToolContext)
     expect(seen).toEqual(['env-42'])
   })
 })
 
 describe('chapter-doc emit stage chain', () => {
   it('exposes the named stages in execution order', () => {
-    expect(chapterDocEmitChain.name).toBe('chapter-doc-emit')
-    expect(chapterDocEmitChain.stages.map((stage) => stage.name)).toEqual(['target', 'intent'])
+    const chain = emitChain()
+    expect(chain.name).toBe('chapter-doc-emit')
+    expect(chain.stages.map((stage) => stage.name)).toEqual(['target', 'intent'])
   })
 
   it('fires per stage and reports the mdOutputs intent of the last stage', async () => {
     const rec = recorder()
-    rec.install(chapterDocEmitChain)
+    const chain = emitChain()
+    rec.install(chain)
 
     const env = createExchange('# Chapter\n\nBody.', { meta: { chapterNum: 4 } })
-    const result = await chapterDocEmit.invoke(env, {} as ToolContext)
+    const result = await chain(env, {} as ToolContext)
 
     expect(rec.order).toEqual(['before:target', 'after:target', 'before:intent', 'after:intent'])
     expect(rec.events.map((event) => event.index)).toEqual([0, 1])
@@ -172,10 +197,11 @@ describe('chapter-doc emit stage chain', () => {
 
   it('is a no-op (still intercepted) when meta carries no chapter number', async () => {
     const rec = recorder()
-    rec.install(chapterDocEmitChain)
+    const chain = emitChain()
+    rec.install(chain)
 
     const env = createExchange('Body.')
-    const result = await chapterDocEmit.invoke(env, {} as ToolContext)
+    const result = await chain(env, {} as ToolContext)
 
     expect(result).toBe(env)
     expect(rec.order).toEqual(['before:target', 'after:target', 'before:intent', 'after:intent'])
@@ -184,9 +210,7 @@ describe('chapter-doc emit stage chain', () => {
 
   it('attributes a stage failure to the stage that threw', async () => {
     const env = createExchange('Body.', { meta: { chapterNum: null } })
-    const failure = await chapterDocEmit
-      .invoke(env, {} as ToolContext)
-      .catch((error: unknown) => error)
+    const failure = await emitChain()(env, {} as ToolContext).catch((error: unknown) => error)
 
     expect(failure).toBeInstanceOf(StageError)
     const stageError = failure as StageError

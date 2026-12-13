@@ -7,7 +7,6 @@ import {
   tool,
   useCase,
   variableArg,
-  wrap,
 } from '@mt/core'
 import { setVariable, withItem } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
@@ -15,6 +14,8 @@ import type { Heading, Paragraph, Root, RootContent, Text } from 'mdast'
 import { remark } from 'remark'
 import remarkFrontmatter from 'remark-frontmatter'
 import remarkGfm from 'remark-gfm'
+
+import { toolStageChain } from '../core/stage-chain.js'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -95,16 +96,9 @@ const markdownRecordStage = defineStage('record', (s: MarkdownRendered) =>
 )
 
 /**
- * `to-markdown` as an interceptable stage chain: `normalize` → `render` → `record`. A metric or
- * checkpoint registered here sees the coerced input and the rendered text separately.
+ * `to-markdown` stages: `normalize` → `render` → `record`. A metric or checkpoint registered
+ * here sees the coerced input and the rendered text separately.
  */
-export const toMarkdownChain = wrap<Exchange<ToMarkdownInput>, Exchange<string>, ToolContext>(
-  'to-markdown',
-  markdownNormalizeStage,
-  markdownRenderStage,
-  markdownRecordStage,
-)
-
 export const toMarkdown = defineTool<ToMarkdownInput, string>({
   name: 'to-markdown',
   version: '1.0.0',
@@ -131,7 +125,15 @@ export const toMarkdown = defineTool<ToMarkdownInput, string>({
     useCase('UC058'),
     category(['formatter']),
   ],
-  invoke: (env, ctx) => toMarkdownChain(env, ctx),
+  invoke: (env, ctx) =>
+    toolStageChain<Exchange<ToMarkdownInput>, Exchange<string>, ToolContext>(
+      'to-markdown',
+      ctx,
+      env.id,
+      markdownNormalizeStage,
+      markdownRenderStage,
+      markdownRecordStage,
+    )(env, ctx),
 })
 
 export { toMarkdown as toMarkdownTool }

@@ -8,10 +8,10 @@ import {
   tool,
   variableArg,
   withItem,
-  wrap,
 } from '@mt/core'
 import type { Exchange, ToolContext } from '@mt/core'
 import { VAR_MD_OUTPUTS, appendMdOutput } from '../core/md-outputs.js'
+import { toolStageChain } from '../core/stage-chain.js'
 import { chapterNumberOf } from '../normalization/glossary-extractor.js'
 import { chapterTitle } from '../normalization/heuristic-summary.js'
 
@@ -116,15 +116,6 @@ const reportStage = defineStage('report', (s: AnalyzeIntents, ctx: ToolContext) 
   return s.out
 })
 
-/** The `analyze-outputs` chain, exported for `intercept(...)`. */
-export const analyzeOutputsChain = wrap<AnalyzeRun, Exchange<string>, ToolContext>(
-  'analyze-outputs',
-  collectStage,
-  chapterIntentsStage,
-  glossaryIntentsStage,
-  reportStage,
-)
-
 /**
  * Turns an analysis batch into `mdOutputs` write intents (for an `md://` target):
  *
@@ -134,7 +125,7 @@ export const analyzeOutputsChain = wrap<AnalyzeRun, Exchange<string>, ToolContex
  * - `<graphFile>`                          (variable `glossaryGraphJson`, when the extractor built one)
  *
  * Run after `heuristicSummaryTool` / `glossaryExtractor` / `termTagger`. Item becomes `''`.
- * The invoke is the {@link analyzeOutputsChain} stage chain (`collect` → `chapter-intents` →
+ * The invoke runs the stage chain (`collect` → `chapter-intents` →
  * `glossary-intents` → `report`), so every artifact group is separately interceptable.
  */
 export function createAnalyzeOutputs(options: AnalyzeOutputsOptions = {}) {
@@ -197,7 +188,16 @@ export function createAnalyzeOutputs(options: AnalyzeOutputsOptions = {}) {
       }),
       category(['analyzer']),
     ],
-    invoke: (env, ctx) => analyzeOutputsChain({ env, layout }, ctx),
+    invoke: (env, ctx) =>
+      toolStageChain<AnalyzeRun, Exchange<string>, ToolContext>(
+        'analyze-outputs',
+        ctx,
+        env.id,
+        collectStage,
+        chapterIntentsStage,
+        glossaryIntentsStage,
+        reportStage,
+      )({ env, layout }, ctx),
   })
 }
 

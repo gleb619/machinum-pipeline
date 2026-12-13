@@ -10,7 +10,6 @@ import {
   useCase,
   variableArg,
   withItem,
-  wrap,
 } from '@mt/core'
 import type { Annotation, Envelope, Tool, ToolContext } from '@mt/core'
 
@@ -25,6 +24,7 @@ import {
   resolveChunkBudget,
   toChunkRecord,
 } from '../core/chunk-processor.js'
+import { toolStageChain } from '../core/stage-chain.js'
 import { renderPrompt } from '../normalization/schema/doc.js'
 import { attemptMeta, resolveLlmOptions, runPromptWithRetry } from '../normalization/schema/llm.js'
 import type {
@@ -333,17 +333,16 @@ const proofreadAssembleStage = defineStage('assemble', (s: ProofreadDone) => {
 })
 
 /**
- * The proofreading flow as an interceptable stage chain: `prepare` → `plan` → `run` →
- * `assemble`. All three flavours share it, so an interceptor tells them apart through
- * `input.variant.name`; `run` is where the retry loop and chunk concurrency become visible.
+ * The proofreading flow stages: `prepare` → `plan` → `run` → `assemble`. All three flavours
+ * share it, so an interceptor tells them apart through `input.variant.name`; `run` is where the
+ * retry loop and chunk concurrency become visible.
  */
-export const proofreadVariantChain = wrap<ProofreadJob, Envelope<string>, ToolContext>(
-  'proofread',
+export const proofreadVariantStages = [
   proofreadPrepareStage,
   proofreadPlanStage,
   proofreadRunStage,
   proofreadAssembleStage,
-)
+] as const
 
 // ---------------------------------------------------------------------------
 // Shared factory
@@ -352,7 +351,7 @@ export const proofreadVariantChain = wrap<ProofreadJob, Envelope<string>, ToolCo
 /**
  * Builds a proofreading tool from a flavour description: one call over the whole input
  * (`shrink`), or one call per budget-sized group (`chunk` / `auto`) merged back by id. The
- * invoke is the {@link proofreadVariantChain} stage chain.
+ * invoke runs the stage chain (`prepare` → `plan` → `run` → `assemble`).
  */
 function createProofreadVariantTool(
   variant: ProofreadVariant,
@@ -406,7 +405,12 @@ function createProofreadVariantTool(
     annotations: variant.annotations,
     args,
     invoke: (env, ctx) =>
-      proofreadVariantChain({ env, variant, options: proofOptions, chunkMode }, ctx),
+      toolStageChain<ProofreadJob, Envelope<string>, ToolContext>(
+        'proofread',
+        ctx,
+        env.id,
+        ...proofreadVariantStages,
+      )({ env, variant, options: proofOptions, chunkMode }, ctx),
   })
 }
 

@@ -14,7 +14,6 @@ import {
   tool,
   variableArg,
   withItem,
-  wrap,
 } from '@mt/core'
 import type {
   ChapterBody,
@@ -28,6 +27,7 @@ import matter from 'gray-matter'
 
 import { DOC_BOOK_ID, DOC_CHAPTER_ID } from '../constants.js'
 import { VAR_MD_OUTPUTS, appendMdOutput } from '../core/md-outputs.js'
+import { toolStageChain } from '../core/stage-chain.js'
 import { toReportedTerms } from '../normalization/translation-prompt.js'
 import { serializeFrontmatter } from './chapter-doc-frontmatter.js'
 import { ChapterMetadata } from './chapter-metadata.js'
@@ -408,20 +408,14 @@ const chapterDocRecordStage = defineStage('record', (s: ChapterDocBuilt & { mark
 )
 
 /**
- * `chapter-doc-build` as an interceptable stage chain
- * (`frontmatter` → `build` → `serialize` → `record`).
+ * `chapter-doc-build` stages: `frontmatter` → `build` → `serialize` → `record`.
  */
-export const chapterDocBuildChain = wrap<
-  Exchange<ChapterDocToolInput>,
-  Exchange<string>,
-  ToolContext
->(
-  'chapter-doc-build',
+export const chapterDocBuildStages = [
   chapterDocFrontmatterStage,
   chapterDocBuildStage,
   chapterDocSerializeStage,
   chapterDocRecordStage,
-)
+] as const
 
 /** Slot `build`: chapter input -> YAML-frontmatter markdown; records the `chapterDoc` variable. */
 export const chapterDocBuild = defineTool<ChapterDocToolInput, string>({
@@ -447,7 +441,13 @@ export const chapterDocBuild = defineTool<ChapterDocToolInput, string>({
     }),
     category(['serializer']),
   ],
-  invoke: (env, ctx) => chapterDocBuildChain(env, ctx),
+  invoke: (env, ctx) =>
+    toolStageChain<Exchange<ChapterDocToolInput>, Exchange<string>, ToolContext>(
+      'chapter-doc-build',
+      ctx,
+      env.id,
+      ...chapterDocBuildStages,
+    )(env, ctx),
 })
 
 /** Stage payload of `chapter-doc-emit`: the envelope plus the target file (absent = nothing to emit). */
@@ -482,14 +482,10 @@ const chapterDocIntentStage = defineStage('intent', (target: ChapterDocTarget) =
 })
 
 /**
- * `chapter-doc-emit` as an interceptable stage chain: `target` → `intent`. The write intent is
- * observable per stage, which is where a checkpoint or a metric for emitted files belongs.
+ * `chapter-doc-emit` stages: `target` → `intent`. The write intent is observable per stage,
+ * which is where a checkpoint or a metric for emitted files belongs.
  */
-export const chapterDocEmitChain = wrap<Exchange<string>, Exchange<string>, ToolContext>(
-  'chapter-doc-emit',
-  chapterDocTargetStage,
-  chapterDocIntentStage,
-)
+export const chapterDocEmitStages = [chapterDocTargetStage, chapterDocIntentStage] as const
 
 /** Slot `emit`: only when meta carries a chapter number; intent targets the md:// root. */
 export const chapterDocEmit = defineTool<string, string>({
@@ -511,7 +507,13 @@ export const chapterDocEmit = defineTool<string, string>({
     }),
     category(['serializer']),
   ],
-  invoke: (env, ctx) => chapterDocEmitChain(env, ctx),
+  invoke: (env, ctx) =>
+    toolStageChain<Exchange<string>, Exchange<string>, ToolContext>(
+      'chapter-doc-emit',
+      ctx,
+      env.id,
+      ...chapterDocEmitStages,
+    )(env, ctx),
 })
 
 /** Slots: `build`, `emit`. Override with `chapterDoc.with({ emit: myTool })`. */

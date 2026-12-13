@@ -12,7 +12,6 @@ import {
   useCase,
   variableArg,
   withItem,
-  wrap,
 } from '@mt/core'
 import type { ComposableTool, Exchange, Tool, ToolContext } from '@mt/core'
 import { PARAGRAPH_MEMO_MAX_ENTRIES } from '../constants.js'
@@ -20,6 +19,7 @@ import type { ChunkModeOptions } from '../core/chunk-processor.js'
 import { resolveProcessLlm } from '../core/llm-install.js'
 import type { LruCache } from '../core/lru-cache.js'
 import { createLruCache } from '../core/lru-cache.js'
+import { toolStageChain } from '../core/stage-chain.js'
 import {
   type TranslateInput,
   type TranslateOutput,
@@ -260,14 +260,10 @@ const titlesRecordStage = defineStage('record', (s: TitlesBuilt) => {
 })
 
 /**
- * `title-translator:assemble` as an interceptable chain: `build` → `record`. A metric sees the
- * document serialization separately from the variables the slot records.
+ * `title-translator:assemble` stages: `build` → `record`. A metric sees the document
+ * serialization separately from the variables the slot records.
  */
-export const titleAssembleChain = wrap<
-  Exchange<TitleTranslatorState>,
-  Exchange<TitleTranslatorOutput>,
-  ToolContext
->('title-translator:assemble', titlesBuildStage, titlesRecordStage)
+export const titleAssembleStages = [titlesBuildStage, titlesRecordStage] as const
 
 const titleAssemble = defineTool<TitleTranslatorState, TitleTranslatorOutput>({
   name: 'title-translator:assemble',
@@ -278,7 +274,13 @@ const titleAssemble = defineTool<TitleTranslatorState, TitleTranslatorOutput>({
     variableArg({ name: 'titleTranslated', direction: 'out', description: 'true when translated' }),
     variableArg({ name: 'count', direction: 'out', description: 'processed title count' }),
   ],
-  invoke: (env, ctx) => titleAssembleChain(env, ctx),
+  invoke: (env, ctx) =>
+    toolStageChain<Exchange<TitleTranslatorState>, Exchange<TitleTranslatorOutput>, ToolContext>(
+      'title-translator:assemble',
+      ctx,
+      env.id,
+      ...titleAssembleStages,
+    )(env, ctx),
 })
 
 /**
@@ -441,14 +443,13 @@ const paragraphsTranslateRecordStage = defineStage('record', (s: ParagraphTransl
 )
 
 /**
- * `paragraph-translator:translate` as an interceptable chain: `translate` → `record`, so the
- * whole model loop of one chapter is one timed stage instead of an opaque slot invoke.
+ * `paragraph-translator:translate` stages: `translate` → `record`, so the whole model loop of
+ * one chapter is one timed stage instead of an opaque slot invoke.
  */
-export const paragraphTranslateChain = wrap<
-  ParagraphTranslateRun,
-  Exchange<ParagraphTranslatorState>,
-  ToolContext
->('paragraph-translator:translate', paragraphsTranslateStage, paragraphsTranslateRecordStage)
+export const paragraphTranslateStages = [
+  paragraphsTranslateStage,
+  paragraphsTranslateRecordStage,
+] as const
 
 function paragraphTranslateSlot(
   translator: Tool<TranslateInput, TranslateOutput>,
@@ -469,7 +470,13 @@ function paragraphTranslateSlot(
       'Translates every paragraph via the configured translator (bounded concurrency, ' +
       'per-paragraph memo so retries skip already-translated paragraphs).',
     args: [itemArg({ type: 'object', description: 'state carrying `paragraphs` + input' })],
-    invoke: (env, ctx) => paragraphTranslateChain({ env, translator, memo, concurrency }, ctx),
+    invoke: (env, ctx) =>
+      toolStageChain<ParagraphTranslateRun, Exchange<ParagraphTranslatorState>, ToolContext>(
+        'paragraph-translator:translate',
+        ctx,
+        env.id,
+        ...paragraphTranslateStages,
+      )({ env, translator, memo, concurrency }, ctx),
   })
 }
 
@@ -503,13 +510,9 @@ const paragraphsRecordStage = defineStage('record', (s: ParagraphsAssembled) =>
 )
 
 /**
- * `paragraph-translator:assemble` as an interceptable chain: `rebuild` → `record`.
+ * `paragraph-translator:assemble` stages: `rebuild` → `record`.
  */
-export const paragraphAssembleChain = wrap<
-  Exchange<ParagraphTranslatorState>,
-  Exchange<ParagraphTranslatorOutput>,
-  ToolContext
->('paragraph-translator:assemble', paragraphsRebuildStage, paragraphsRecordStage)
+export const paragraphAssembleStages = [paragraphsRebuildStage, paragraphsRecordStage] as const
 
 const paragraphAssemble = defineTool<ParagraphTranslatorState, ParagraphTranslatorOutput>({
   name: 'paragraph-translator:assemble',
@@ -523,7 +526,17 @@ const paragraphAssemble = defineTool<ParagraphTranslatorState, ParagraphTranslat
       description: 'translated paragraph count',
     }),
   ],
-  invoke: (env, ctx) => paragraphAssembleChain(env, ctx),
+  invoke: (env, ctx) =>
+    toolStageChain<
+      Exchange<ParagraphTranslatorState>,
+      Exchange<ParagraphTranslatorOutput>,
+      ToolContext
+    >(
+      'paragraph-translator:assemble',
+      ctx,
+      env.id,
+      ...paragraphAssembleStages,
+    )(env, ctx),
 })
 
 function defaultParagraphTranslator(

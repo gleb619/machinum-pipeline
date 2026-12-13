@@ -47,10 +47,10 @@ definePipeline({ id: 'extract-en' })
 Use `mdOutputEmitter` only when the target root must receive extra files beyond the chapter
 itself (schema docs, indexes, per-chapter sidecars).
 
-**Staging a tool with `defineStage()` / `wrap()`** (core API: [wrap stages](../core/wrap.md)):
+**Staging a tool with `defineStage()` / `toolStageChain()`** (core API: [wrap stages](../core/wrap.md)):
 
-A built-in tool whose `invoke` runs several sequential phases is written as a `wrap()` chain of small
-named stages instead of one function body, so metrics, checkpoints and debugging can hook each phase
+A built-in tool whose `invoke` runs several sequential phases is written as a chain of small named
+stages instead of one function body, so metrics, checkpoints and debugging can hook each phase
 through `chain.intercept({ kind, fn })`. User-facing custom tools keep the plain `defineTool` API;
 staging is an implementation detail of the built-ins.
 
@@ -60,15 +60,21 @@ const frontmatterStage = defineStage('frontmatter', (env: Exchange<In>) => ({ en
 const buildStage = defineStage('build', (s: DocFields): DocBuilt => ({ ...s, doc: ... }))
 const recordStage = defineStage('record', (s: DocBuilt) => setVariable(withItem(s.env, md), VAR_DOC, s.doc))
 
-export const chapterDocBuildChain = wrap<Exchange<In>, Exchange<Out>, ToolContext>(
-  'chapter-doc-build',
-  frontmatterStage,
-  buildStage,
-  recordStage,
-)
+// Stages are immutable values: build them once.
+export const chapterDocBuildStages = [frontmatterStage, buildStage, recordStage] as const
 
-invoke: (env, ctx) => chapterDocBuildChain(env, ctx)
+invoke: (env, ctx) =>
+  toolStageChain<Exchange<In>, Exchange<Out>, ToolContext>(
+    'chapter-doc-build',
+    ctx,
+    env.id,
+    ...chapterDocBuildStages,
+  )(env, ctx)
 ```
+
+`toolStageChain()` builds the chain per invoke and attaches `stageMetricsInterceptor` to
+`ctx.run.metrics` (a no-op when the context carries no recorder), so the chain self-records one
+`stepType: 'stage'` row per stage.
 
 Rules this repo follows (reference: `modification/chapter-doc.ts`, test
 `packages/tools/tests/chapter-doc-stages.test.ts`):
@@ -77,26 +83,27 @@ Rules this repo follows (reference: `modification/chapter-doc.ts`, test
   `Exchange`; intermediate fields ride along in intersected aliases (`type Built = Fields & { doc: X }`).
   `C` is always `ToolContext`, forwarded unchanged.
 - **Factory-created tools** thread what the instance owns through the chain input
-  (`{ env, options }`, `{ env, layout }`, `{ env, translator, memo, concurrency }`) so one
-  module-level chain backs every instance and stays interceptable.
+  (`{ env, options }`, `{ env, layout }`, `{ env, translator, memo, concurrency }`) and pass `env.id`.
+- **Build the chain per invoke**: interceptors (including the metrics one) live on the chain object,
+  so a chain cached on the tool would mix every run's identity into every stage event. The stages
+  themselves stay module level.
 - **Skip/no-op branches live inside stages**, not around the chain call — a stage that returns its
   input unchanged still fires its hooks.
-- **Export the chain as `<tool>Chain` from the source module only**, never from `src/exports/*`
-  (that would be a public API change).
+- **Export the stage list, never the chain**, from the source module only (tests import the stages;
+  `src/exports/*` carries neither).
 - **Envelope semantics must not change**: same `withItem` / `setVariable` order, same identity on the
   no-op path. A fallback that must survive a failing stage stays in `invoke` (`md-formatter`).
-- Single-phase (`prepare → return`) invokes stay plain; `wrap` is promise-based, so a tool whose sync
-  public signature must stay sync (`readChapterDoc`) is not staged.
+- Single-phase (`prepare → return`) invokes stay plain; `toolStageChain` is promise-based, so a tool
+  whose sync public signature must stay sync (`readChapterDoc`) is not staged.
 
 Staged so far: `chapter-doc` (build/emit), `book-compiler` (build/validate), `to-markdown`,
 `md-formatter`, `analyze-outputs`, `translate-outputs`, `browser-translate`, `proofread` (all three
-flavours share one chain), `chapter-translator` (paragraph `translate`/`assemble`, title `assemble`).
+flavours share one chain), `chapter-translator` (paragraph `translate`/`assemble`, title `assemble`),
+plus the T486 set `book-outputs`, `preprocess`, `schema-doc`, `batch-title-translator`, `git-tools`.
 Audited as not needing a chain: `book-compiler-emit` and `paste-chapter-title` (one step per item),
 `dataset-split` / `sft-triples` / `dataset-card` (one call into an already-tested pure helper, then
 envelope bookkeeping), `slot-tools` / `title-packet` / `batch-packet` (the phases are separate
-sub-tools already). Still open, multi-phase invokes: `book-outputs`, `preprocess`, `schema-doc`,
-`batch-title-translator`, `stat-translate-dict`, `git-tools` (verify → act → re-read → record)
-— kanban follow-up.
+sub-tools already). `stat-translate-dict` runs as a stage in the core `llm-gate/factory.ts` chain.
 **Stage chain inside one tool** (`verification/stage-chain.ts`): a validator that is really a sequence
 of named checks runs them through core `wrap()` / `defineStage()`, so each check is measurable and a
 failure is attributed to the check that produced it:

@@ -9,9 +9,9 @@ import {
   tool,
   variableArg,
   withItem,
-  wrap,
 } from '@mt/core'
 import type { Exchange, Tool, ToolContext } from '@mt/core'
+import { toolStageChain } from '../../core/stage-chain.js'
 import type { TranslateInput, TranslateOutput } from '../../core/translate-text.js'
 import { positiveInteger } from '../../core/values.js'
 import { DEFAULT_CONCURRENCY } from './constants.js'
@@ -153,15 +153,14 @@ const browserTranslateRecordStage = defineStage('record', (s: BrowserBatch) => {
 })
 
 /**
- * `browser-translate` as an interceptable stage chain: `engine` → `translate` → `record`. The
- * `translate` stage is where engine latency and per-chunk failures become observable.
+ * `browser-translate` stages: `engine` → `translate` → `record`. The `translate` stage is where
+ * engine latency and per-chunk failures become observable.
  */
-export const browserTranslateChain = wrap<BrowserRun, Exchange<TranslateOutput>, ToolContext>(
-  'browser-translate',
+export const browserTranslateStages = [
   engineStage,
   browserTranslateStage,
   browserTranslateRecordStage,
-)
+] as const
 
 /** Create a browser-backed translation tool; the engine is launched lazily per instance. */
 export function createBrowserTranslate(
@@ -232,7 +231,13 @@ export function createBrowserTranslate(
       }),
       category(['translator']),
     ],
-    invoke: (env, ctx) => browserTranslateChain({ env, options, concurrency, selectEngine }, ctx),
+    invoke: (env, ctx) =>
+      toolStageChain<BrowserRun, Exchange<TranslateOutput>, ToolContext>(
+        'browser-translate',
+        ctx,
+        env.id,
+        ...browserTranslateStages,
+      )({ env, options, concurrency, selectEngine }, ctx),
   })
 }
 
