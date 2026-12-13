@@ -38,4 +38,4 @@ Estimated: 5m2s
 
 - `pnpm exec biome ci packages/components` exits 0 and reports no `noUnusedVariables` warning.
 - `pnpm --filter=@mt/components run test` exits 0.
-<!-- provenance: row=9bb38febca72 -->
+<!-- provenance: row=becfd3c6c9b6 -->
