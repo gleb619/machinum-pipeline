@@ -4,6 +4,7 @@ import {
   annotate,
   category,
   defineComposableTool,
+  defineStage,
   defineTool,
   getVariable,
   itemArg,
@@ -13,11 +14,12 @@ import {
   variableArg,
   withItem,
 } from '@mt/core'
-import type { Exchange, ToolContext } from '@mt/core'
+import type { Exchange, Stage, ToolContext } from '@mt/core'
 import matter from 'gray-matter'
 
 import { ATX_HEADING_RE, FENCE_RE } from '../constants.js'
 import { VAR_MD_OUTPUTS, mdOutputEmitter } from '../core/md-outputs.js'
+import { toolStageChain } from '../core/stage-chain.js'
 import { withDeclaredArgs } from './composable-args.js'
 
 export interface ChapterDocWarning {
@@ -295,6 +297,79 @@ function extractTitleFromInput(item: unknown, chapterNum: number): string {
   return `Chapter ${chapterNum}`
 }
 
+/** Stage payload: the envelope variables the schema-doc envelope is built from. */
+interface SchemaDocSources {
+  env: Exchange<unknown>
+  chapterNum: number
+  summary: string
+  entities: { index: number; name: string }[]
+  vocabulary: string[]
+  schema: string | undefined
+  wordCount: number
+  tokenCount: number
+  charLength: number
+  payload: unknown
+}
+
+/** Stage payload after `compose`: the typed schema-doc envelope. */
+interface SchemaDocComposed extends SchemaDocSources {
+  doc: SchemaDocEnvelope
+}
+
+/** Stage payload after `render`: the schema-doc markdown. */
+interface SchemaDocRendered extends SchemaDocComposed {
+  markdown: string
+}
+
+const schemaDocBuildStages: [
+  Stage<Exchange<unknown>, SchemaDocSources, ToolContext>,
+  Stage<SchemaDocSources, SchemaDocComposed, ToolContext>,
+  Stage<SchemaDocComposed, SchemaDocRendered, ToolContext>,
+  Stage<SchemaDocRendered, Exchange<string>, ToolContext>,
+] = [
+  defineStage<Exchange<unknown>, SchemaDocSources, ToolContext>('collect', (env) => {
+    const meta = (env.meta || {}) as Record<string, unknown>
+    const payload = itemOf(env)
+    return {
+      env,
+      chapterNum: schemaDocChapterNum(meta),
+      summary: getVariable<string>(env, 'summary') || '',
+      entities: getVariable<{ index: number; name: string }[]>(env, 'entities') || [],
+      vocabulary: getVariable<string[]>(env, 'vocabulary') || [],
+      schema: getVariable<string>(env, 'schema'),
+      wordCount: getVariable<number>(env, 'wordCount') || 0,
+      tokenCount: getVariable<number>(env, 'tokenCount') || 0,
+      charLength:
+        getVariable<number>(env, 'charLength') ||
+        (typeof payload === 'string' ? payload.length : 0),
+      payload,
+    }
+  }),
+  defineStage<SchemaDocSources, SchemaDocComposed, ToolContext>('compose', (s) => ({
+    ...s,
+    doc: {
+      title: extractTitleFromInput(s.payload, s.chapterNum),
+      metadata: {
+        chapter: s.chapterNum,
+        wordCount: s.wordCount,
+        tokenCount: s.tokenCount,
+        charLength: s.charLength,
+      },
+      summary: s.summary,
+      entities: s.entities,
+      vocabulary: s.vocabulary,
+      schema: s.schema,
+    },
+  })),
+  defineStage<SchemaDocComposed, SchemaDocRendered, ToolContext>('render', (s) => ({
+    ...s,
+    markdown: writeDoc(s.doc),
+  })),
+  defineStage<SchemaDocRendered, Exchange<string>, ToolContext>('record', (s) =>
+    withItem(s.env, s.markdown),
+  ),
+]
+
 /** Slot `build`: exchange variables -> schema-doc markdown (pure, no mdOutputs). */
 export const schemaDocBuild = defineTool<unknown, string>({
   name: 'schema-doc-build',
@@ -339,29 +414,14 @@ export const schemaDocBuild = defineTool<unknown, string>({
     }),
     category(['serializer']),
   ],
-  async invoke(env: Exchange<unknown>, _ctx: ToolContext): Promise<Exchange<string>> {
-    const meta = (env.meta || {}) as Record<string, unknown>
-    const chapterNum = schemaDocChapterNum(meta)
-    const summary = getVariable<string>(env, 'summary') || ''
-    const entities = getVariable<{ index: number; name: string }[]>(env, 'entities') || []
-    const vocabulary = getVariable<string[]>(env, 'vocabulary') || []
-    const schema = getVariable<string>(env, 'schema')
-    const wordCount = getVariable<number>(env, 'wordCount') || 0
-    const tokenCount = getVariable<number>(env, 'tokenCount') || 0
-    const payload = itemOf(env)
-    const charLength =
-      getVariable<number>(env, 'charLength') || (typeof payload === 'string' ? payload.length : 0)
-
-    const doc: SchemaDocEnvelope = {
-      title: extractTitleFromInput(payload, chapterNum),
-      metadata: { chapter: chapterNum, wordCount, tokenCount, charLength },
-      summary,
-      entities,
-      vocabulary,
-      schema,
-    }
-
-    return withItem(env, writeDoc(doc))
+  async invoke(env: Exchange<unknown>, ctx: ToolContext): Promise<Exchange<string>> {
+    const chain = toolStageChain<Exchange<unknown>, Exchange<string>, ToolContext>(
+      'schema-doc-build',
+      ctx,
+      env.id,
+      ...schemaDocBuildStages,
+    )
+    return chain(env, ctx)
   },
 })
 

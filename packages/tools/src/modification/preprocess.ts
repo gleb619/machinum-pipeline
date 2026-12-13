@@ -1,11 +1,13 @@
 import { join } from 'node:path'
 import {
   type Exchange,
+  type Stage,
   type ToolContext,
   annotate,
   batchMembersOf,
   category,
   createExchange,
+  defineStage,
   defineTool,
   gateNeedsWork,
   getVariable,
@@ -21,7 +23,9 @@ import {
 import { resolveChaptersDir } from '../core/chapters-uri.js'
 import { LlmError } from '../core/llm-errors.js'
 import { resolveProcessLlm } from '../core/llm-install.js'
+import type { LlmChoice } from '../core/llm-picker.js'
 import { VAR_MD_OUTPUTS, appendMdOutput } from '../core/md-outputs.js'
+import { toolStageChain } from '../core/stage-chain.js'
 import { readGlossaryFile } from '../normalization/glossary-extractor.js'
 import { LLM_TYPO_FIX_PROMPT, createLlmTypoFix } from '../normalization/llm-typo-fix.js'
 import type { RuGender } from '../normalization/ru-grammar.js'
@@ -252,15 +256,15 @@ export function serializePreprocessReport(report: PreprocessReport): string {
   )}\n`
 }
 
-function passThrough(env: Exchange<string>, n: number): Exchange<string> {
-  return setVariable(env, VAR_PREPROCESS_ROW, {
+function passedRow(env: Exchange<string>, n: number): PreprocessRow {
+  return {
     n,
     text: itemOf(env),
     llmFixed: false,
     linesChanged: 0,
     digitsEqual: true,
     calls: 0,
-  } satisfies PreprocessRow)
+  } satisfies PreprocessRow
 }
 
 export const applyPreprocessRow = defineTool<string, string>({
@@ -295,8 +299,86 @@ const preprocessChapterToolAnnotation = tool('TL276', {
   refs: ['UC058'],
 })
 
+/** Stage payload: chapter number, gate name and the gate plan read from the artifact. */
+interface ChapterPlanned {
+  env: Exchange<string>
+  n: number
+  plan: ReturnType<typeof readGatePlan>
+}
+
+/** Stage payload after `decide`: whether the gate needs this chapter cleaned. */
+interface ChapterDecided {
+  env: Exchange<string>
+  n: number
+  needsWork: boolean
+}
+
+/**
+ * Stage payload after `llm`: the resolved backend when work is needed, or a no-op marker so the
+ * `clean`, `record` stages still run (a gate that needs no work is a flag, not an early return).
+ */
+type ChapterPrepared =
+  | { kind: 'work'; env: Exchange<string>; n: number; llm: PreprocessLlm | LlmChoice }
+  | { kind: 'noop'; env: Exchange<string>; n: number }
+
+/** Stage payload after `clean`: the measured preprocess row. */
+interface ChapterCleaned {
+  env: Exchange<string>
+  n: number
+  row: PreprocessRow
+}
+
 /** Per-chapter stage: copy the chapter, or run the merged typo/gender pass when it failed. */
 export function createPreprocessChapterTool(options: PreprocessChapterToolOptions = {}) {
+  const stages: [
+    Stage<Exchange<string>, ChapterPlanned, ToolContext>,
+    Stage<ChapterPlanned, ChapterDecided, ToolContext>,
+    Stage<ChapterDecided, ChapterPrepared, ToolContext>,
+    Stage<ChapterPrepared, ChapterCleaned, ToolContext>,
+    Stage<ChapterCleaned, Exchange<string>, ToolContext>,
+  ] = [
+    defineStage<Exchange<string>, ChapterPlanned, ToolContext>('plan', (env, ctx) => ({
+      env,
+      n: Number(env.meta.chapterNum ?? 0),
+      plan: readGatePlan(options.gate ?? 'preprocess', env, ctx),
+    })),
+    defineStage<ChapterPlanned, ChapterDecided, ToolContext>('decide', (s) => ({
+      env: s.env,
+      n: s.n,
+      needsWork: gateNeedsWork(s.plan, s.n),
+    })),
+    defineStage<ChapterDecided, ChapterPrepared, ToolContext>('llm', (s) => {
+      if (!s.needsWork) return { kind: 'noop', env: s.env, n: s.n }
+      const llm = options.llm?.() ?? resolveProcessLlm()
+      if (!llm) {
+        throw new LlmError(
+          'preprocess-chapter: no LLM backend available; pass options.llm or install/configure a process-level LLM provider',
+        )
+      }
+      return { kind: 'work', env: s.env, n: s.n, llm }
+    }),
+    defineStage<ChapterPrepared, ChapterCleaned, ToolContext>('clean', async (s, ctx) => {
+      if (s.kind === 'noop') return { env: s.env, n: s.n, row: passedRow(s.env, s.n) }
+      const glossary =
+        options.glossary?.() ??
+        (options.glossaryUri !== undefined
+          ? await glossaryFromUri(options.glossaryUri, ctx)
+          : { terms: [] })
+      const row = await preprocessText({
+        n: s.n,
+        markdown: itemOf(s.env),
+        call: 'call' in s.llm ? s.llm.call : s.llm.schemaCall,
+        ...(s.llm.model ? { model: s.llm.model } : {}),
+        glossary,
+        ctx,
+      })
+      return { env: s.env, n: s.n, row }
+    }),
+    defineStage<ChapterCleaned, Exchange<string>, ToolContext>('record', (s) =>
+      setVariable(s.env, VAR_PREPROCESS_ROW, s.row),
+    ),
+  ]
+
   return defineTool<string, string>({
     name: 'preprocess-chapter',
     version: '1.0.0',
@@ -318,29 +400,13 @@ export function createPreprocessChapterTool(options: PreprocessChapterToolOption
     ],
     annotations: [preprocessChapterToolAnnotation, category(['normalizer'])],
     async invoke(env, ctx) {
-      const n = Number(env.meta.chapterNum ?? 0)
-      const gate = options.gate ?? 'preprocess'
-      const plan = readGatePlan(gate, env, ctx)
-      if (!gateNeedsWork(plan, n)) return passThrough(env, n)
-      const llm = options.llm?.() ?? resolveProcessLlm()
-      if (!llm) {
-        throw new LlmError(
-          'preprocess-chapter: no LLM backend available; pass options.llm or install/configure a process-level LLM provider',
-        )
-      }
-      const row = await preprocessText({
-        n,
-        markdown: itemOf(env),
-        call: 'call' in llm ? llm.call : llm.schemaCall,
-        ...(llm.model ? { model: llm.model } : {}),
-        glossary:
-          options.glossary?.() ??
-          (options.glossaryUri !== undefined
-            ? await glossaryFromUri(options.glossaryUri, ctx)
-            : { terms: [] }),
+      const chain = toolStageChain<Exchange<string>, Exchange<string>, ToolContext>(
+        'preprocess-chapter',
         ctx,
-      })
-      return setVariable(env, VAR_PREPROCESS_ROW, row)
+        env.id,
+        ...stages,
+      )
+      return chain(env, ctx)
     },
   })
 }
@@ -398,8 +464,69 @@ const writePreprocessReportToolAnnotation = tool('TL278', {
   refs: ['UC058'],
 })
 
+/** Stage payload: the batch envelope and the gate plan read from the artifact. */
+interface ReportPlanned {
+  env: Exchange<unknown>
+  plan: ReturnType<typeof readGatePlan>
+}
+
+/** Stage payload after `collect`: the measured rows of every batch member. */
+interface ReportCollected extends ReportPlanned {
+  rows: PreprocessRow[]
+}
+
+/** Stage payload after `aggregate`: the serialized report bytes and the counted totals. */
+interface ReportAggregated extends ReportCollected {
+  content: string
+}
+
 /** Aggregation stage: writes `chapters/schema/preprocess-report.json` from the batch rows. */
 export function createWritePreprocessReport(gate = 'preprocess') {
+  const stages: [
+    Stage<Exchange<unknown>, ReportPlanned, ToolContext>,
+    Stage<ReportPlanned, ReportCollected, ToolContext>,
+    Stage<ReportCollected, ReportAggregated, ToolContext>,
+    Stage<ReportAggregated, Exchange<unknown>, ToolContext>,
+  ] = [
+    defineStage<Exchange<unknown>, ReportPlanned, ToolContext>('plan', (env, ctx) => ({
+      env,
+      plan: readGatePlan(gate, env, ctx),
+    })),
+    defineStage<ReportPlanned, ReportCollected, ToolContext>('collect', (s) => {
+      const members = batchMembersOf<unknown>(s.env) ?? []
+      const rows = members
+        .map((member) => getVariable<PreprocessRow>(member, VAR_PREPROCESS_ROW))
+        .filter((row): row is PreprocessRow => row !== undefined)
+        .sort((left, right) => left.n - right.n)
+      return { ...s, rows }
+    }),
+    defineStage<ReportCollected, ReportAggregated, ToolContext>('aggregate', (s, ctx) => {
+      const processed = s.rows.filter((row) => row.calls > 0).length
+      const calls = s.rows.reduce((sum, row) => sum + row.calls, 0)
+      const fixed = s.rows.filter((row) => row.llmFixed).length
+      ctx.run.logger.info(
+        `preprocess chapters=${s.rows.length} processed=${processed} calls=${calls} llmFixed=${fixed}`,
+      )
+      return {
+        ...s,
+        content: serializePreprocessReport({
+          version: PREPROCESS_VERSION,
+          verdict: s.plan.verdict,
+          forced: s.plan.forced,
+          chapters: s.rows,
+        }),
+      }
+    }),
+    defineStage<ReportAggregated, Exchange<unknown>, ToolContext>('emit', (s) =>
+      appendMdOutput(s.env, {
+        name: 'preprocess-report',
+        subdir: 'schema',
+        filename: 'preprocess-report.json',
+        content: s.content,
+      }),
+    ),
+  ]
+
   return defineTool<unknown, unknown>({
     name: 'write-preprocess-report',
     version: '1.0.0',
@@ -423,31 +550,13 @@ export function createWritePreprocessReport(gate = 'preprocess') {
     ],
     annotations: [writePreprocessReportToolAnnotation, category(['analyzer'])],
     async invoke(env, ctx) {
-      const plan = readGatePlan(gate, env, ctx)
-      const members = batchMembersOf<unknown>(env) ?? []
-      const rows = members
-        .map((member) => getVariable<PreprocessRow>(member, VAR_PREPROCESS_ROW))
-        .filter((row): row is PreprocessRow => row !== undefined)
-        .sort((left, right) => left.n - right.n)
-
-      const processed = rows.filter((row) => row.calls > 0).length
-      const calls = rows.reduce((sum, row) => sum + row.calls, 0)
-      const fixed = rows.filter((row) => row.llmFixed).length
-      ctx.run.logger.info(
-        `preprocess chapters=${rows.length} processed=${processed} calls=${calls} llmFixed=${fixed}`,
+      const chain = toolStageChain<Exchange<unknown>, Exchange<unknown>, ToolContext>(
+        'write-preprocess-report',
+        ctx,
+        env.id,
+        ...stages,
       )
-
-      return appendMdOutput(env, {
-        name: 'preprocess-report',
-        subdir: 'schema',
-        filename: 'preprocess-report.json',
-        content: serializePreprocessReport({
-          version: PREPROCESS_VERSION,
-          verdict: plan.verdict,
-          forced: plan.forced,
-          chapters: rows,
-        }),
-      })
+      return chain(env, ctx)
     },
   })
 }

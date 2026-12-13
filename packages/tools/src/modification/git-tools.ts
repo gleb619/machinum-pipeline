@@ -1,5 +1,15 @@
-import { category, defineTool, execGit, itemArg, metaArg, tool, withMeta } from '@mt/core'
-import type { Exchange, ExchangeMeta, Tool, ToolContext } from '@mt/core'
+import {
+  category,
+  defineStage,
+  defineTool,
+  execGit,
+  itemArg,
+  metaArg,
+  tool,
+  withMeta,
+} from '@mt/core'
+import type { Exchange, ExchangeMeta, Stage, Tool, ToolContext } from '@mt/core'
+import { toolStageChain } from '../core/stage-chain.js'
 
 /** Options for {@link createGitStage} / the default `gitStage` tool. */
 export interface GitStageOptions {
@@ -58,6 +68,18 @@ function gitFailure(action: string, stderr: string): Error {
   return new Error(`git ${action} failed: ${stderr.trim() || 'unknown error'}`)
 }
 
+/** Stage payload: the verified repository and the pathspecs to stage. */
+interface GitStageVerified {
+  env: Exchange<string>
+  repoRoot: string
+  pathspecs: string[] | undefined
+}
+
+/** Stage payload after `count`: the number of staged files. */
+interface GitStageCounted extends GitStageVerified {
+  count: number
+}
+
 /**
  * Creates a `git-stage` tool (TL258). Stages changes in a git repository via `git add`.
  *
@@ -67,6 +89,37 @@ function gitFailure(action: string, stderr: string): Error {
  * stderr on failure. Items pass through unchanged.
  */
 export function createGitStage(options: GitStageOptions = {}): Tool<string, string> {
+  const stages: [
+    Stage<Exchange<string>, GitStageVerified, ToolContext>,
+    Stage<GitStageVerified, GitStageVerified, ToolContext>,
+    Stage<GitStageVerified, GitStageCounted, ToolContext>,
+    Stage<GitStageCounted, Exchange<string>, ToolContext>,
+  ] = [
+    defineStage<Exchange<string>, GitStageVerified, ToolContext>('verify', async (env, ctx) => {
+      const repoRoot = resolveRepoRoot(ctx, options)
+      await assertGitRepo(repoRoot)
+      return { env, repoRoot, pathspecs: options.pathspecs ?? pathspecsFromMeta(env.meta) }
+    }),
+    defineStage<GitStageVerified, GitStageVerified, ToolContext>('stage', async (s, ctx) => {
+      ctx.run.logger.info(
+        `[git-stage] staging ${s.pathspecs ? s.pathspecs.join(' ') : '-A'} in ${s.repoRoot}`,
+      )
+      const add = s.pathspecs
+        ? await execGit(s.repoRoot, ['add', '--', ...s.pathspecs])
+        : await execGit(s.repoRoot, ['add', '-A'])
+      if (add.exitCode !== 0) throw gitFailure('add', add.stderr)
+      return s
+    }),
+    defineStage<GitStageVerified, GitStageCounted, ToolContext>('count', async (s) => {
+      const staged = await execGit(s.repoRoot, ['diff', '--cached', '--name-only'])
+      const count = staged.exitCode === 0 ? staged.stdout.split('\n').filter(Boolean).length : 0
+      return { ...s, count }
+    }),
+    defineStage<GitStageCounted, Exchange<string>, ToolContext>('record', (s) =>
+      withMeta(s.env, { gitStaged: s.count }),
+    ),
+  ]
+
   return defineTool<string, string>({
     name: 'git-stage',
     version: '1.0.0',
@@ -97,21 +150,21 @@ export function createGitStage(options: GitStageOptions = {}): Tool<string, stri
       category(['git']),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
-      const repoRoot = resolveRepoRoot(ctx, options)
-      await assertGitRepo(repoRoot)
-      const pathspecs = options.pathspecs ?? pathspecsFromMeta(env.meta)
-      ctx.run.logger.info(
-        `[git-stage] staging ${pathspecs ? pathspecs.join(' ') : '-A'} in ${repoRoot}`,
+      const chain = toolStageChain<Exchange<string>, Exchange<string>, ToolContext>(
+        'git-stage',
+        ctx,
+        env.id,
+        ...stages,
       )
-      const add = pathspecs
-        ? await execGit(repoRoot, ['add', '--', ...pathspecs])
-        : await execGit(repoRoot, ['add', '-A'])
-      if (add.exitCode !== 0) throw gitFailure('add', add.stderr)
-      const staged = await execGit(repoRoot, ['diff', '--cached', '--name-only'])
-      const count = staged.exitCode === 0 ? staged.stdout.split('\n').filter(Boolean).length : 0
-      return withMeta(env, { gitStaged: count })
+      return chain(env, ctx)
     },
   })
+}
+
+/** Stage payload: the verified repository. */
+interface GitResetVerified {
+  env: Exchange<string>
+  repoRoot: string
 }
 
 /**
@@ -125,6 +178,28 @@ export function createGitStage(options: GitStageOptions = {}): Tool<string, stri
 export function createGitReset(options: GitResetOptions = {}): Tool<string, string> {
   const mode = options.mode ?? 'mixed'
   const ref = options.ref ?? 'HEAD'
+  const stages: [
+    Stage<Exchange<string>, GitResetVerified, ToolContext>,
+    Stage<GitResetVerified, GitResetVerified, ToolContext>,
+    Stage<GitResetVerified, Exchange<string>, ToolContext>,
+  ] = [
+    defineStage<Exchange<string>, GitResetVerified, ToolContext>('verify', async (env, ctx) => {
+      const repoRoot = resolveRepoRoot(ctx, options)
+      await assertGitRepo(repoRoot)
+      return { env, repoRoot }
+    }),
+    defineStage<GitResetVerified, GitResetVerified, ToolContext>('reset', async (s, ctx) => {
+      const args = ['reset', `--${mode}`, ref]
+      if (options.pathspecs && options.pathspecs.length > 0) args.push('--', ...options.pathspecs)
+      ctx.run.logger.info(`[git-reset] git ${args.join(' ')} in ${s.repoRoot}`)
+      const res = await execGit(s.repoRoot, args)
+      if (res.exitCode !== 0) throw gitFailure('reset', res.stderr)
+      return s
+    }),
+    defineStage<GitResetVerified, Exchange<string>, ToolContext>('record', (s) =>
+      withMeta(s.env, { gitReset: mode }),
+    ),
+  ]
   return defineTool<string, string>({
     name: 'git-reset',
     version: '1.0.0',
@@ -151,17 +226,38 @@ export function createGitReset(options: GitResetOptions = {}): Tool<string, stri
       category(['git']),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
-      const repoRoot = resolveRepoRoot(ctx, options)
-      await assertGitRepo(repoRoot)
-      const args = ['reset', `--${mode}`, ref]
-      if (options.pathspecs && options.pathspecs.length > 0) args.push('--', ...options.pathspecs)
-      ctx.run.logger.info(`[git-reset] git ${args.join(' ')} in ${repoRoot}`)
-      const res = await execGit(repoRoot, args)
-      if (res.exitCode !== 0) throw gitFailure('reset', res.stderr)
-      return withMeta(env, { gitReset: mode })
+      const chain = toolStageChain<Exchange<string>, Exchange<string>, ToolContext>(
+        'git-reset',
+        ctx,
+        env.id,
+        ...stages,
+      )
+      return chain(env, ctx)
     },
   })
 }
+
+/** Stage payload: the verified repository and the pathspecs to stage. */
+interface GitCommitVerified {
+  env: Exchange<string>
+  repoRoot: string
+  pathspecs: string[] | undefined
+}
+
+/** Stage payload after `status`: whether the working tree has anything to commit. */
+type GitCommitStatus =
+  | (GitCommitVerified & { nothingToCommit: true })
+  | (GitCommitVerified & { nothingToCommit: false })
+
+/** Stage payload after `message`: the resolved commit message, or the nothing-to-commit marker. */
+type GitCommitReady =
+  | (GitCommitVerified & { nothingToCommit: true })
+  | (GitCommitVerified & { nothingToCommit: false; message: string })
+
+/** Stage payload after `commit`: the committed hash (or `null` when nothing was committed). */
+type GitCommitCommitted =
+  | (GitCommitVerified & { nothingToCommit: true; commit: null })
+  | (GitCommitVerified & { nothingToCommit: false; message: string; commit: string | null })
 
 /**
  * Creates a `git-commit` tool (TL260). Stages (unless `stage: false`) and commits.
@@ -174,6 +270,67 @@ export function createGitReset(options: GitResetOptions = {}): Tool<string, stri
  */
 export function createGitCommit(options: GitCommitOptions = {}): Tool<string, string> {
   let envelopeCount = 0
+  const stages: [
+    Stage<Exchange<string>, GitCommitVerified, ToolContext>,
+    Stage<GitCommitVerified, GitCommitVerified, ToolContext>,
+    Stage<GitCommitVerified, GitCommitStatus, ToolContext>,
+    Stage<GitCommitStatus, GitCommitReady, ToolContext>,
+    Stage<GitCommitReady, GitCommitCommitted, ToolContext>,
+    Stage<GitCommitCommitted, Exchange<string>, ToolContext>,
+  ] = [
+    defineStage<Exchange<string>, GitCommitVerified, ToolContext>('verify', async (env, ctx) => {
+      envelopeCount += 1
+      const repoRoot = resolveRepoRoot(ctx, options)
+      await assertGitRepo(repoRoot)
+      return { env, repoRoot, pathspecs: options.pathspecs ?? pathspecsFromMeta(env.meta) }
+    }),
+    defineStage<GitCommitVerified, GitCommitVerified, ToolContext>('stage', async (s) => {
+      if (options.stage === false) return s
+      const add = s.pathspecs
+        ? await execGit(s.repoRoot, ['add', '--', ...s.pathspecs])
+        : await execGit(s.repoRoot, ['add', '-A'])
+      if (add.exitCode !== 0) throw gitFailure('add', add.stderr)
+      return s
+    }),
+    defineStage<GitCommitVerified, GitCommitStatus, ToolContext>('status', async (s, ctx) => {
+      const statusArgs = s.pathspecs
+        ? ['status', '--porcelain', '--', ...s.pathspecs]
+        : ['status', '--porcelain']
+      const status = await execGit(s.repoRoot, statusArgs)
+      if (status.exitCode !== 0) throw gitFailure('status', status.stderr)
+      if (status.stdout.trim() === '') {
+        ctx.run.logger.info('[git-commit] nothing to commit')
+        return { ...s, nothingToCommit: true }
+      }
+      return { ...s, nothingToCommit: false }
+    }),
+    defineStage<GitCommitStatus, GitCommitReady, ToolContext>('message', (s, ctx) => {
+      if (s.nothingToCommit) return s
+      const metaMessage = s.env.meta.commitMessage ?? s.env.meta.message
+      const message =
+        options.message ??
+        (typeof metaMessage === 'string' ? metaMessage : undefined) ??
+        `mt(${ctx.run.pipelineId ?? 'pipeline'}): ${envelopeCount} envelopes`
+      return { ...s, message }
+    }),
+    defineStage<GitCommitReady, GitCommitCommitted, ToolContext>('commit', async (s, ctx) => {
+      if (s.nothingToCommit) return { ...s, commit: null }
+      ctx.run.logger.info(`[git-commit] committing in ${s.repoRoot}: ${s.message}`)
+      const commitArgs = ['commit', '-m', s.message]
+      if (s.pathspecs && options.stage === false) commitArgs.push('--', ...s.pathspecs)
+      const commit = await execGit(s.repoRoot, commitArgs)
+      if (commit.exitCode !== 0) throw gitFailure('commit', commit.stderr)
+      const rev = await execGit(s.repoRoot, ['rev-parse', '--short', 'HEAD'])
+      const hash = rev.exitCode === 0 ? rev.stdout.trim() : null
+      return { ...s, commit: hash }
+    }),
+    defineStage<GitCommitCommitted, Exchange<string>, ToolContext>('record', (s) =>
+      s.nothingToCommit
+        ? withMeta(s.env, { commit: null })
+        : withMeta(s.env, { commit: s.commit, commitMessage: s.message }),
+    ),
+  ]
+
   return defineTool<string, string>({
     name: 'git-commit',
     version: '1.0.0',
@@ -219,42 +376,13 @@ export function createGitCommit(options: GitCommitOptions = {}): Tool<string, st
       category(['git']),
     ],
     async invoke(env: Exchange<string>, ctx: ToolContext): Promise<Exchange<string>> {
-      envelopeCount += 1
-      const repoRoot = resolveRepoRoot(ctx, options)
-      await assertGitRepo(repoRoot)
-      const pathspecs = options.pathspecs ?? pathspecsFromMeta(env.meta)
-
-      if (options.stage !== false) {
-        const add = pathspecs
-          ? await execGit(repoRoot, ['add', '--', ...pathspecs])
-          : await execGit(repoRoot, ['add', '-A'])
-        if (add.exitCode !== 0) throw gitFailure('add', add.stderr)
-      }
-
-      const statusArgs = pathspecs
-        ? ['status', '--porcelain', '--', ...pathspecs]
-        : ['status', '--porcelain']
-      const status = await execGit(repoRoot, statusArgs)
-      if (status.exitCode !== 0) throw gitFailure('status', status.stderr)
-      if (status.stdout.trim() === '') {
-        ctx.run.logger.info('[git-commit] nothing to commit')
-        return withMeta(env, { commit: null })
-      }
-
-      const metaMessage = env.meta.commitMessage ?? env.meta.message
-      const message =
-        options.message ??
-        (typeof metaMessage === 'string' ? metaMessage : undefined) ??
-        `mt(${ctx.run.pipelineId ?? 'pipeline'}): ${envelopeCount} envelopes`
-      ctx.run.logger.info(`[git-commit] committing in ${repoRoot}: ${message}`)
-      const commitArgs = ['commit', '-m', message]
-      if (pathspecs && options.stage === false) commitArgs.push('--', ...pathspecs)
-      const commit = await execGit(repoRoot, commitArgs)
-      if (commit.exitCode !== 0) throw gitFailure('commit', commit.stderr)
-
-      const rev = await execGit(repoRoot, ['rev-parse', '--short', 'HEAD'])
-      const hash = rev.exitCode === 0 ? rev.stdout.trim() : null
-      return withMeta(env, { commit: hash, commitMessage: message })
+      const chain = toolStageChain<Exchange<string>, Exchange<string>, ToolContext>(
+        'git-commit',
+        ctx,
+        env.id,
+        ...stages,
+      )
+      return chain(env, ctx)
     },
   })
 }

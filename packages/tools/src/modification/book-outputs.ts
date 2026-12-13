@@ -1,6 +1,7 @@
 import {
   annotate,
   category,
+  defineStage,
   defineTool,
   getVariable,
   itemArg,
@@ -9,16 +10,62 @@ import {
   variableArg,
   withItem,
 } from '@mt/core'
-import type { ToolContext } from '@mt/core'
+import type { Exchange, Stage, ToolContext } from '@mt/core'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { VAR_MD_OUTPUTS, appendMdOutput } from '../core/md-outputs.js'
+import { toolStageChain } from '../core/stage-chain.js'
 import { chapterNumberOf } from '../normalization/glossary-extractor.js'
 import type { SchemaDocLlmOptions } from '../normalization/schema/llm.js'
 import { type SummaryChunkOptions, createSummaryTool } from '../normalization/schema/summary.js'
 import { assertSummaryIsShort } from '../normalization/summary-bullets.js'
-import { tagTerms } from '../normalization/term-tagger.js'
+import { type Glossary, tagTerms } from '../normalization/term-tagger.js'
 import { loadGlossaryOrEmpty, titleOf } from '../normalization/translation-stage.js'
 import type { TitleTranslatorOutput } from './chapter-translator.js'
+
+/** Stage payload: the batch inputs and the variables the summaries are built from. */
+interface SummarySources {
+  env: Exchange<unknown>
+  chapters: string[]
+  perItem: string[] | undefined
+  single: string | undefined
+  llmFailure: string | undefined
+}
+
+/** Stage payload after `compose`: the envelope carrying one summary intent per chapter. */
+interface SummaryComposed extends SummarySources {
+  out: Exchange<string>
+}
+
+const writeSummariesStages: [
+  Stage<Exchange<unknown>, SummarySources, ToolContext>,
+  Stage<SummarySources, SummaryComposed, ToolContext>,
+  Stage<SummaryComposed, Exchange<string>, ToolContext>,
+] = [
+  defineStage<Exchange<unknown>, SummarySources, ToolContext>('collect', (env) => ({
+    env,
+    chapters: (env.items ?? [itemOf(env)]).flat() as string[],
+    perItem: getVariable<string[]>(env, 'summaryByItem'),
+    single: getVariable<string>(env, 'summary'),
+    llmFailure: getVariable<{ lastFailure?: string }>(env, 'summaryLlm')?.lastFailure,
+  })),
+  defineStage<SummarySources, SummaryComposed, ToolContext>('compose', (s) => {
+    let out = withItem(s.env, '')
+    s.chapters.forEach((markdown, index) => {
+      const number = chapterNumberOf(markdown, index + 1)
+      const title = /^#\s+(.+)$/m.exec(markdown)?.[1]?.trim() ?? `Chapter ${number}`
+      const summary = s.perItem?.[index] ?? (s.chapters.length === 1 ? (s.single ?? '') : '')
+      const bullets = assertSummaryIsShort(number, title, summary, markdown, s.llmFailure)
+      out = appendMdOutput(out, {
+        name: 'summary',
+        subdir: 'schema',
+        filename: `chapter${number}.summary.md`,
+        content: `# ${title}\n\n## Summary\n\n${bullets.join('\n')}\n`,
+      })
+    })
+    return { ...s, out }
+  }),
+  defineStage<SummaryComposed, Exchange<string>, ToolContext>('emit', (s) => s.out),
+]
 
 /**
  * Emits one `schema/chapter<N>.summary.md` per batched chapter.
@@ -66,25 +113,14 @@ export const writeSummaries = defineTool<unknown, string>({
     }),
     category(['serializer']),
   ],
-  async invoke(env) {
-    const chapters = (env.items ?? [itemOf(env)]).flat() as string[]
-    const perItem = getVariable<string[]>(env, 'summaryByItem')
-    const single = getVariable<string>(env, 'summary')
-    const llmFailure = getVariable<{ lastFailure?: string }>(env, 'summaryLlm')?.lastFailure
-    let out = withItem(env, '')
-    chapters.forEach((markdown, index) => {
-      const number = chapterNumberOf(markdown, index + 1)
-      const title = /^#\s+(.+)$/m.exec(markdown)?.[1]?.trim() ?? `Chapter ${number}`
-      const summary = perItem?.[index] ?? (chapters.length === 1 ? (single ?? '') : '')
-      const bullets = assertSummaryIsShort(number, title, summary, markdown, llmFailure)
-      out = appendMdOutput(out, {
-        name: 'summary',
-        subdir: 'schema',
-        filename: `chapter${number}.summary.md`,
-        content: `# ${title}\n\n## Summary\n\n${bullets.join('\n')}\n`,
-      })
-    })
-    return out
+  async invoke(env, ctx) {
+    const chain = toolStageChain<Exchange<unknown>, Exchange<string>, ToolContext>(
+      'write-summaries',
+      ctx,
+      env.id,
+      ...writeSummariesStages,
+    )
+    return chain(env, ctx)
   },
 })
 
@@ -160,6 +196,54 @@ export const writeGlossary = defineTool<unknown, string>({
   },
 })
 
+/** Stage payload: the EN chapters and the translated title batch in source order. */
+interface TitlesSources {
+  env: Exchange<unknown>
+  chapters: string[]
+  list: TitleTranslatorOutput[]
+}
+
+/** Stage payload after `compose`: the `titles.json` map. */
+interface TitlesComposed extends TitlesSources {
+  titles: Record<string, { en: string; ru: string }>
+}
+
+const writeTitlesStages: [
+  Stage<Exchange<unknown>, TitlesSources, ToolContext>,
+  Stage<TitlesSources, TitlesComposed, ToolContext>,
+  Stage<TitlesComposed, Exchange<string>, ToolContext>,
+] = [
+  defineStage<Exchange<unknown>, TitlesSources, ToolContext>('collect', (env) => {
+    const outputs = (env.items ?? (Array.isArray(itemOf(env)) ? itemOf(env) : [itemOf(env)])) as
+      | TitleTranslatorOutput[]
+      | TitleTranslatorOutput
+    return {
+      env,
+      chapters: getVariable<string[]>(env, 'chapters') ?? [],
+      list: Array.isArray(outputs) ? outputs : [outputs],
+    }
+  }),
+  defineStage<TitlesSources, TitlesComposed, ToolContext>('compose', (s) => {
+    const titles: Record<string, { en: string; ru: string }> = {}
+    s.chapters.forEach((markdown, index) => {
+      const number = chapterNumberOf(markdown, index + 1)
+      titles[String(number)] = {
+        en: titleOf(markdown),
+        ru: s.list[index] ? titleOf(s.list[index].text) : '',
+      }
+    })
+    return { ...s, titles }
+  }),
+  defineStage<TitlesComposed, Exchange<string>, ToolContext>('emit', (s) =>
+    appendMdOutput(withItem(s.env, ''), {
+      name: 'titles',
+      subdir: '',
+      filename: 'titles.json',
+      content: `${JSON.stringify(s.titles, null, 2)}\n`,
+    }),
+  ),
+]
+
 /** Emits `titles.json` (`{ "<n>": { en, ru } }`) from a title-translator batch. */
 export const writeTitles = defineTool<unknown, string>({
   name: 'write-titles',
@@ -190,26 +274,14 @@ export const writeTitles = defineTool<unknown, string>({
     }),
     category(['serializer']),
   ],
-  async invoke(env) {
-    const chapters = getVariable<string[]>(env, 'chapters') ?? []
-    const outputs = (env.items ?? (Array.isArray(itemOf(env)) ? itemOf(env) : [itemOf(env)])) as
-      | TitleTranslatorOutput[]
-      | TitleTranslatorOutput
-    const list = Array.isArray(outputs) ? outputs : [outputs]
-    const titles: Record<string, { en: string; ru: string }> = {}
-    chapters.forEach((markdown, index) => {
-      const number = chapterNumberOf(markdown, index + 1)
-      titles[String(number)] = {
-        en: titleOf(markdown),
-        ru: list[index] ? titleOf(list[index].text) : '',
-      }
-    })
-    return appendMdOutput(withItem(env, ''), {
-      name: 'titles',
-      subdir: '',
-      filename: 'titles.json',
-      content: `${JSON.stringify(titles, null, 2)}\n`,
-    })
+  async invoke(env, ctx) {
+    const chain = toolStageChain<Exchange<unknown>, Exchange<string>, ToolContext>(
+      'write-titles',
+      ctx,
+      env.id,
+      ...writeTitlesStages,
+    )
+    return chain(env, ctx)
   },
 })
 
@@ -219,12 +291,49 @@ const tagWithGlossaryToolAnnotation = tool('TL271', {
   refs: ['UC060'],
 })
 
+/** Stage payload: the envelope and the resolved chapter directory. */
+interface TagResolved {
+  env: Exchange<unknown>
+  glossaryDir: string
+}
+
+/** Stage payload after `load`: the glossary read from the chapter directory. */
+interface TagLoaded extends TagResolved {
+  glossary: Glossary
+}
+
 /**
  * Tags every batched chapter with the glossary terms (the translator reads the tags).
  * Pass a directory, or `{ chaptersDir?, chaptersUri? }` so the directory can come from an
  * mt.json alias (default `@chapters`).
  */
 export function tagWithGlossary(chapters: string | { chaptersDir?: string; chaptersUri?: string }) {
+  const options: ChaptersDirOptions =
+    typeof chapters === 'string' ? { chaptersDir: chapters } : chapters
+
+  const stages: [
+    Stage<Exchange<unknown>, TagResolved, ToolContext>,
+    Stage<TagResolved, TagLoaded, ToolContext>,
+    Stage<TagLoaded, Exchange<string | string[]>, ToolContext>,
+  ] = [
+    defineStage<Exchange<unknown>, TagResolved, ToolContext>('resolve', (env, ctx) => ({
+      env,
+      glossaryDir: resolveChaptersDir(ctx, options),
+    })),
+    defineStage<TagResolved, TagLoaded, ToolContext>('load', async (s) => ({
+      ...s,
+      glossary: await loadGlossaryOrEmpty(s.glossaryDir),
+    })),
+    defineStage<TagLoaded, Exchange<string | string[]>, ToolContext>('tag', (s) => {
+      const tag = (markdown: string) => tagTerms(markdown, s.glossary)
+      if (s.env.items) {
+        const tagged = (s.env.items as unknown[]).flat().map((item) => tag(String(item)))
+        return { ...withItem(s.env, tagged[0] as string), items: tagged }
+      }
+      return withItem(s.env, tag(String(itemOf(s.env))))
+    }),
+  ]
+
   return defineTool<unknown, string | string[]>({
     name: 'tag-with-glossary',
     version: '1.0.0',
@@ -237,16 +346,13 @@ export function tagWithGlossary(chapters: string | { chaptersDir?: string; chapt
     ],
     annotations: [tagWithGlossaryToolAnnotation, category(['translator'])],
     async invoke(env, ctx: ToolContext) {
-      const options: ChaptersDirOptions =
-        typeof chapters === 'string' ? { chaptersDir: chapters } : chapters
-      const glossaryDir = resolveChaptersDir(ctx, options)
-      const glossary = await loadGlossaryOrEmpty(glossaryDir)
-      const tag = (markdown: string) => tagTerms(markdown, glossary)
-      if (env.items) {
-        const tagged = (env.items as unknown[]).flat().map((item) => tag(String(item)))
-        return { ...withItem(env, tagged[0] as string), items: tagged }
-      }
-      return withItem(env, tag(String(itemOf(env))))
+      const chain = toolStageChain<Exchange<unknown>, Exchange<string | string[]>, ToolContext>(
+        'tag-with-glossary',
+        ctx,
+        env.id,
+        ...stages,
+      )
+      return chain(env, ctx)
     },
   })
 }

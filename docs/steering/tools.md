@@ -43,6 +43,10 @@ per stage instead of only between tools. Custom/user tools stay on plain `define
 - Staged: `token-splitter`, `series-split` (`normalization/text-splitter.ts`), `chunk-split`,
   `chunk-clean` (`normalization/token-splitter.ts`), `split-chapter`, `write-split-outputs`,
   `chapter-part-splitter` (`normalization/chapter-split.ts`), `md-formatter` (`modification/md-formatter.ts`).
+- Staged in `modification/`: `write-summaries`, `write-titles`, `tag-with-glossary`
+  (`book-outputs.ts`), `preprocess-chapter`, `write-preprocess-report` (`preprocess.ts`),
+  `schema-doc-build` (`schema-doc.ts`), `batch-title-translator` (`batch-title-translator.ts`),
+  and `git-stage`, `git-reset`, `git-commit` (`git-tools.ts`).
 - LLM gates (`core/llm-gate/factory.ts`) run their slots as stages `prepare` (prompt assembly) ->
   `fit` (context build) -> `call` -> `parse` (parse/validate) -> `emit`. This covers `llm-gate`,
   `chat-completion`, `run-prompt`, `ollama` and `translate-text`. A `.with()` slot swap stays staged.

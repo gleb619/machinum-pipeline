@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import {
   annotate,
   category,
+  defineStage,
   defineTool,
   getVariable,
   itemArg,
@@ -11,12 +12,13 @@ import {
   tool,
   withItem,
 } from '@mt/core'
-import type { Exchange, ToolContext } from '@mt/core'
+import type { Exchange, Stage, ToolContext } from '@mt/core'
 import { TITLE_ENV_KEY, TITLE_SETTINGS_KEY } from '../constants.js'
 import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-uri.js'
 import { readCtx } from '../core/llm-config.js'
 import { LlmError } from '../core/llm-errors.js'
 import { resolveProcessLlm } from '../core/llm-install.js'
+import { toolStageChain } from '../core/stage-chain.js'
 import { chapterNumberOf } from '../normalization/glossary-extractor.js'
 import type { SchemaDocLlmCall } from '../normalization/schema/llm.js'
 import { compileTermMatcher } from '../normalization/term-tagger.js'
@@ -229,6 +231,50 @@ const batchTitleTranslatorToolAnnotation = tool('TL279', {
   refs: ['UC059'],
 })
 
+/** Stage payload: the batch, its titles and the resolved title file. */
+interface TitleBatch {
+  env: Exchange<TitleInput>
+  inputs: TitleInput[]
+  titles: string[]
+  chapterNumbers: number[] | undefined
+  chaptersDir: string
+  titlesFile: string
+}
+
+/** Stage payload after `reuse`: the RU titles already known and the titles still to translate. */
+interface TitleReuse extends TitleBatch {
+  ru: string[]
+  missing: { index: number; title: string }[]
+}
+
+/** The single batch request (backend, prompt, budget) when any title is missing. */
+interface TitleRequest {
+  call: SchemaDocLlmCall
+  prompt: ReturnType<typeof buildTranslationPrompt>
+  maxTokens: number
+}
+
+/** Stage payload after `prompt`: the loaded glossary and the request, or `undefined` when nothing is missing. */
+interface TitlePrompt extends TitleReuse {
+  glossary: Glossary
+  request: TitleRequest | undefined
+}
+
+/** Stage payload after `call`: the raw reply, or `undefined` when nothing was sent. */
+interface TitleCalled extends TitlePrompt {
+  response: Awaited<ReturnType<SchemaDocLlmCall>> | undefined
+}
+
+/** Stage payload after `parse`: the reply lines, one per missing title. */
+interface TitleParsed extends TitleCalled {
+  lines: string[]
+}
+
+/** Stage payload after `lint`: a fully populated RU title list. */
+interface TitleLinted extends TitleParsed {
+  ru: string[]
+}
+
 /**
  * Translates the whole title batch of a `batch://?size=5` subflow in ONE `xml` request instead
  * of one request per chapter (~21 title calls per book otherwise). The prompt keeps the title
@@ -236,6 +282,137 @@ const batchTitleTranslatorToolAnnotation = tool('TL279', {
  * own and a bad batch throws a retryable error, so the engine retries the batch.
  */
 export function createBatchTitleTranslator(options: BatchTitleTranslatorOptions) {
+  const stages: [
+    Stage<Exchange<TitleInput>, TitleBatch, ToolContext>,
+    Stage<TitleBatch, TitleReuse, ToolContext>,
+    Stage<TitleReuse, TitlePrompt, ToolContext>,
+    Stage<TitlePrompt, TitleCalled, ToolContext>,
+    Stage<TitleCalled, TitleParsed, ToolContext>,
+    Stage<TitleParsed, TitleLinted, ToolContext>,
+    Stage<TitleLinted, Exchange<{ text: string }>, ToolContext>,
+  ] = [
+    defineStage<Exchange<TitleInput>, TitleBatch, ToolContext>('collect', (env, ctx) => {
+      const chaptersDir = resolveChaptersDir(ctx, options)
+      const payload = itemOf(env)
+      const inputs: TitleInput[] = env.items ?? (Array.isArray(payload) ? payload : [payload])
+      // `chaptersToTitleInputs` emits the whole `# heading` line; the translator sees the title
+      // without the markdown marker (same as `titleExtract` does for the per-title tool).
+      const titles = inputs.map((input) => input.text.replace(/^#\s+/, '').trim())
+      return {
+        env,
+        inputs,
+        titles,
+        chapterNumbers: chapterNumbersOf(env, titles.length),
+        chaptersDir,
+        titlesFile: join(chaptersDir, options.titlesFile ?? 'titles.json'),
+      }
+    }),
+    defineStage<TitleBatch, TitleReuse, ToolContext>('reuse', (s, ctx) => {
+      const reused =
+        options.reuseTitles === false
+          ? new Map<string, string>()
+          : loadReusedTitles(s.titlesFile, ctx)
+      const ru: string[] = []
+      const missing: { index: number; title: string }[] = []
+      s.titles.forEach((title, index) => {
+        const hit = reused.get(title)
+        if (hit === undefined) missing.push({ index, title })
+        else ru[index] = hit
+      })
+      return { ...s, ru, missing }
+    }),
+    defineStage<TitleReuse, TitlePrompt, ToolContext>('prompt', async (s, ctx) => {
+      if (s.missing.length === 0) return { ...s, glossary: { terms: [] }, request: undefined }
+      const call = options.call ?? resolveProcessLlm()?.schemaCall
+      if (!call) {
+        throw new LlmError(
+          'batch-title-translator: no LLM backend available; pass options.call or install/configure a process-level LLM provider',
+        )
+      }
+      const glossary = await loadGlossaryOrEmpty(s.chaptersDir)
+      const prompt = buildTranslationPrompt({
+        text: s.missing.map((entry) => entry.title).join('\n'),
+        glossary,
+        extraRules: TITLE_RULES,
+        mode: 'xml',
+      })
+      const maxTokens = resolveTitleMaxTokens(ctx, options.maxTokens)
+      return { ...s, glossary, request: { call, prompt, maxTokens } }
+    }),
+    defineStage<TitlePrompt, TitleCalled, ToolContext>('call', async (s, ctx) => {
+      if (s.request === undefined) return { ...s, response: undefined }
+      const res = await s.request.call(
+        {
+          systemPrompt: s.request.prompt.systemPrompt,
+          messages: [{ role: 'user', content: s.request.prompt.userPrompt }],
+          temperature: 0.2,
+          maxTokens: s.request.maxTokens,
+        },
+        ctx,
+      )
+      if (res.finishReason === 'length') {
+        throw new LlmError('title batch truncated at maxTokens (finishReason: length)', {
+          retryable: true,
+        })
+      }
+      if (res.content.trim() === '') {
+        throw new LlmError(
+          `title batch returned empty content (finishReason: ${res.finishReason ?? 'unknown'}, completionTokens: ${res.completionTokens}) — the model spent the ${s.request.maxTokens}-token budget on reasoning; raise settings translate.title.maxTokens / MT_TRANSLATE_TITLE_MAX_TOKENS or lower llm.reasoningEffort`,
+          { retryable: true },
+        )
+      }
+      return { ...s, response: res }
+    }),
+    defineStage<TitleCalled, TitleParsed, ToolContext>('parse', (s) => {
+      if (s.response === undefined) return { ...s, lines: [] }
+      const lines = parseTranslationReply(s.response.content, 'xml').lines
+      if (lines.length !== s.missing.length) {
+        throw new LlmError(`title batch returned ${lines.length} line(s) for ${s.missing.length}`, {
+          retryable: true,
+        })
+      }
+      return { ...s, lines }
+    }),
+    defineStage<TitleParsed, TitleLinted, ToolContext>('lint', async (s, ctx) => {
+      const ru = [...s.ru]
+      for (const [i, { index, title }] of s.missing.entries()) {
+        const line = (s.lines[i] ?? '').trim()
+        const verdict = lintLineParity(title, line, { cyrillicSeverity: 'error' })
+        if (verdict.ok) {
+          ru[index] = line
+          continue
+        }
+        // A proper noun that stays Latin only lowers the share of Cyrillic letters; the
+        // batch keeps that title instead of failing every chapter in it (T550). Any other
+        // hard error is still a retryable batch failure.
+        if (line === '' || !isCyrillicFloorOnly(verdict)) {
+          throw new LineParityError(verdict, `title ${index + 1}`)
+        }
+        ru[index] = await fallbackTitle(
+          {
+            titleEn: title,
+            line,
+            chaptersDir: s.chaptersDir,
+            chapterNum: s.chapterNumbers?.[index],
+            glossary: s.glossary,
+            report: verdict,
+          },
+          index,
+          ctx,
+        )
+      }
+      return { ...s, ru }
+    }),
+    defineStage<TitleLinted, Exchange<{ text: string }>, ToolContext>('assemble', (s, ctx) => {
+      const reusedCount = s.titles.length - s.missing.length
+      if (reusedCount > 0) {
+        ctx.run.logger.info(`[titles] reused ${reusedCount}/${s.titles.length} from titles.json`)
+      }
+      const outs = s.titles.map((_, i) => ({ text: `# ${s.ru[i] ?? ''}` }))
+      return withItem(s.env, (s.env.items ? outs : outs[0]) as { text: string })
+    }),
+  ]
+
   return annotate(
     defineTool<TitleInput, { text: string }>({
       name: 'batch-title-translator',
@@ -250,100 +427,13 @@ export function createBatchTitleTranslator(options: BatchTitleTranslatorOptions)
         }),
       ],
       async invoke(env, ctx) {
-        const chaptersDir = resolveChaptersDir(ctx, options)
-        const payload = itemOf(env)
-        const inputs = env.items ?? (Array.isArray(payload) ? payload : [payload])
-        // `chaptersToTitleInputs` emits the whole `# heading` line; the translator sees the title
-        // without the markdown marker (same as `titleExtract` does for the per-title tool).
-        const titles = inputs.map((input) => input.text.replace(/^#\s+/, '').trim())
-        const chapterNumbers = chapterNumbersOf(env, titles.length)
-        const titlesFile = join(chaptersDir, options.titlesFile ?? 'titles.json')
-        const reused =
-          options.reuseTitles === false
-            ? new Map<string, string>()
-            : loadReusedTitles(titlesFile, ctx)
-        const ru: string[] = []
-        const missing: { index: number; title: string }[] = []
-        titles.forEach((title, index) => {
-          const hit = reused.get(title)
-          if (hit === undefined) missing.push({ index, title })
-          else ru[index] = hit
-        })
-        if (missing.length > 0) {
-          const call = options.call ?? resolveProcessLlm()?.schemaCall
-          if (!call) {
-            throw new LlmError(
-              'batch-title-translator: no LLM backend available; pass options.call or install/configure a process-level LLM provider',
-            )
-          }
-          const glossary = await loadGlossaryOrEmpty(chaptersDir)
-          const prompt = buildTranslationPrompt({
-            text: missing.map((entry) => entry.title).join('\n'),
-            glossary,
-            extraRules: TITLE_RULES,
-            mode: 'xml',
-          })
-          const maxTokens = resolveTitleMaxTokens(ctx, options.maxTokens)
-          const res = await call(
-            {
-              systemPrompt: prompt.systemPrompt,
-              messages: [{ role: 'user', content: prompt.userPrompt }],
-              temperature: 0.2,
-              maxTokens,
-            },
-            ctx,
-          )
-          if (res.finishReason === 'length') {
-            throw new LlmError('title batch truncated at maxTokens (finishReason: length)', {
-              retryable: true,
-            })
-          }
-          if (res.content.trim() === '') {
-            throw new LlmError(
-              `title batch returned empty content (finishReason: ${res.finishReason ?? 'unknown'}, completionTokens: ${res.completionTokens}) — the model spent the ${maxTokens}-token budget on reasoning; raise settings translate.title.maxTokens / MT_TRANSLATE_TITLE_MAX_TOKENS or lower llm.reasoningEffort`,
-              { retryable: true },
-            )
-          }
-          const lines = parseTranslationReply(res.content, 'xml').lines
-          if (lines.length !== missing.length) {
-            throw new LlmError(
-              `title batch returned ${lines.length} line(s) for ${missing.length}`,
-              { retryable: true },
-            )
-          }
-          for (const [i, { index, title }] of missing.entries()) {
-            const line = (lines[i] ?? '').trim()
-            const verdict = lintLineParity(title, line, { cyrillicSeverity: 'error' })
-            if (verdict.ok) {
-              ru[index] = line
-              continue
-            }
-            // A proper noun that stays Latin only lowers the share of Cyrillic letters; the
-            // batch keeps that title instead of failing every chapter in it (T550). Any other
-            // hard error is still a retryable batch failure.
-            if (line === '' || !isCyrillicFloorOnly(verdict)) {
-              throw new LineParityError(verdict, `title ${index + 1}`)
-            }
-            ru[index] = await fallbackTitle(
-              {
-                titleEn: title,
-                line,
-                chaptersDir,
-                chapterNum: chapterNumbers?.[index],
-                glossary,
-                report: verdict,
-              },
-              index,
-              ctx,
-            )
-          }
-        }
-        const reusedCount = titles.length - missing.length
-        if (reusedCount > 0) {
-          ctx.run.logger.info(`[titles] reused ${reusedCount}/${titles.length} from titles.json`)
-        }
-        const outs = titles.map((_, i) => ({ text: `# ${ru[i] ?? ''}` }))
-        return withItem(env, (env.items ? outs : outs[0]) as { text: string })
+        const chain = toolStageChain<Exchange<TitleInput>, Exchange<{ text: string }>, ToolContext>(
+          'batch-title-translator',
+          ctx,
+          env.id,
+          ...stages,
+        )
+        return chain(env, ctx)
       },
     }),
     batchTitleTranslatorToolAnnotation,
