@@ -114,6 +114,9 @@ Check `at kanban show <ID> --with-plan`. Missing → `at kanban add --id <ID> --
 then as the planner agent fill the whole plan: `Goal` (from the task description, expanded with repo
 context), `Steps` (one action per checkbox, smallest shippable slice), `Done when` (a command and its
 expected output), `Planned: <duration>` (>= 2m per step), then `at kanban estimate <ID>`.
+Editing a plan desyncs its provenance stamp, and `at kanban estimate` writes the `Estimated:` line
+after the stamp, so run `at kanban restamp <ID>` last and keep the stamp as the final line of the
+plan.
 `docs/plans/` is gitignored, so force-add the plan file and commit it on `main` before RUN:
 `git add -f docs/plans/<ID>*.md && git commit -m "chore(kanban): track <ID> plan"`. The T525 guard
 (`scripts/kanban-plan-files-tracked.test.ts`) fails when a board-referenced plan is untracked, and a
