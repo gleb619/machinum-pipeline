@@ -580,4 +580,11 @@ export abstract class RunnerState {
   getRunId(): string | null {
     return this.runId
   }
+
+  /**
+   * Get the current run state.
+   */
+  getState(): RunState {
+    return this.stateMachine.current
+  }
 }

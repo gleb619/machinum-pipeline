@@ -63,7 +63,7 @@ packages/webui/server/routes/api/
 │       ├── events.ts                 # GET SSE stream / POST NDJSON worker event ingest
 │       ├── artifacts.ts              # GET /api/runs/:id/artifacts — T203 output manifest
 │       ├── inspect.ts                # GET /api/runs/:id/inspect — mt inspect as JSON
-│       ├── pause.ts                  # POST /api/runs/:id/pause — 404 unless the Runner is live here
+│       ├── pause.ts                  # POST /api/runs/:id/pause — 404 unless live here; 409 unless running/checkpoint
 │       ├── resume.ts                 # POST /api/runs/:id/resume — same registry lookup
 │       └── stop.ts                   # POST /api/runs/:id/stop — pause/checkpoint, never deletes run data
 └── sync/
