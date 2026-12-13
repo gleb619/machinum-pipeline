@@ -141,8 +141,8 @@ Pin a job to one row with `--task <ID>` instead of `--loop`: two `--loop` jobs c
 rows, which can hand a dependent row (T272 after T271) to a parallel job. Pass `--agent ds-code` — the
 tier-2 default `pi` backend (borispc3.ai:5013) is often down and aborts the row without a fallback.
 
-The merge gate is `scripts/merge-worktree.sh`: guardrails `pnpm exec biome ci .`, `pnpm build:heavy`,
-`pnpm typecheck`, `pnpm test:heavy`. Build and test share the `scripts/heavy-run.sh` lock
+The merge gate is `scripts/merge-worktree.sh`: guardrails `pnpm exec biome ci .`, `pnpm lint:size`,
+`pnpm build:heavy`, `pnpm typecheck`, `pnpm test:heavy`. Build and test share the `scripts/heavy-run.sh` lock
 (`HEAVY_SLOTS`, `/tmp/heavy-tests`), so concurrent merges queue instead of stacking full suites.
 With two free slots they still run at once, and `samples/sample1-tutorial` binds port 9876 → stagger
 the two job starts by a few minutes, and retry a merge that fails only on the sample port. Do not set

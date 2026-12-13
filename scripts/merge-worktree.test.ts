@@ -248,6 +248,73 @@ describe('merge-worktree.sh', () => {
     expect(sh('git branch', repo)).toContain('feature')
   })
 
+  it('default guardrails run the size gate (T633)', () => {
+    const { repo, wt } = setup()
+    writeFileSync(join(wt, 'package.json'), '{}')
+    sh('git add package.json && git commit -qm package', wt)
+    mkdirSync(join(wt, 'node_modules'))
+    const scratch = mkdtempSync(join(tmpdir(), 'mw-size-ok-'))
+    roots.push(scratch)
+    const log = join(scratch, 'calls.log')
+    const bin = join(scratch, 'bin')
+    mkdirSync(bin)
+    const fakePnpm = join(bin, 'pnpm')
+    writeFileSync(fakePnpm, `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >>"${log}"\nexit 0\n`)
+    chmodSync(fakePnpm, 0o755)
+    const env: NodeJS.ProcessEnv = {
+      ...GIT_ENV,
+      PATH: `${bin}:${process.env.PATH ?? ''}`,
+      AT_MERGE_GUARDRAILS: undefined,
+    }
+    const out = execFileSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env,
+      encoding: 'utf8',
+    })
+    expect(out).toContain('MERGED')
+    const calls = readFileSync(log, 'utf8')
+    expect(calls).toContain('lint:size')
+    expect(calls).toContain('build:heavy')
+    expect(calls).toContain('test:heavy')
+  })
+
+  it('blocks the merge when the size gate fails (T633)', () => {
+    const { repo, wt } = setup()
+    writeFileSync(join(wt, 'package.json'), '{}')
+    sh('git add package.json && git commit -qm package', wt)
+    mkdirSync(join(wt, 'node_modules'))
+    const scratch = mkdtempSync(join(tmpdir(), 'mw-size-fail-'))
+    roots.push(scratch)
+    const log = join(scratch, 'calls.log')
+    const bin = join(scratch, 'bin')
+    mkdirSync(bin)
+    const fakePnpm = join(bin, 'pnpm')
+    writeFileSync(
+      fakePnpm,
+      `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >>"${log}"\ncase "$1" in\n  lint:size) echo "packages/tools/src/modification/chapter-translator.ts: 607 lines (error, limit 600)"; exit 1 ;;\nesac\nexit 0\n`,
+    )
+    chmodSync(fakePnpm, 0o755)
+    const env: NodeJS.ProcessEnv = {
+      ...GIT_ENV,
+      PATH: `${bin}:${process.env.PATH ?? ''}`,
+      AT_MERGE_GUARDRAILS: undefined,
+    }
+    const r = spawnSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env,
+      encoding: 'utf8',
+    })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('GUARDRAIL_FAIL: pnpm lint:size')
+    expect(r.stdout).toContain('607 lines')
+    expect(existsSync(wt)).toBe(true)
+    expect(sh('git branch', repo)).toContain('feature')
+    // The cheap gate fails before the build and the test suite spend minutes.
+    const calls = readFileSync(log, 'utf8')
+    expect(calls).not.toContain('build:heavy')
+    expect(calls).not.toContain('test:heavy')
+  })
+
   it('runs AT_MERGE_GUARDRAILS in the worktree after rebase, and blocks on failure', () => {
     const { repo, wt } = setup()
     const env = { ...GIT_ENV, AT_MERGE_GUARDRAILS: 'false' }
