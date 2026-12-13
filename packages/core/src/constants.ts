@@ -294,8 +294,6 @@ export const REDACTED = '***'
 
 // -- Chapters ----------------------------------------------------------------
 
-export const CHAPTER_FILE_RE = /^chapter[-_ ]?(\d+)(?:[._-]([a-z]{2,3}))?\.md$/i
-
 export const SUFFIX_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789'
 
 export const SECRET_AAD_PREFIX = 'mt-secrets-v3-secret'

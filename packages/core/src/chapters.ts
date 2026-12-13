@@ -1,3 +1,4 @@
+import { sep } from 'node:path'
 import { CHAPTER_HEADING_RE, CHAPTER_NUMBER_RE, CHAPTER_RANGE_RE } from './constants.js'
 
 /**
@@ -13,6 +14,22 @@ export function chapterHeadingNumber(markdown: string): number | undefined {
   if (digits === undefined) return undefined
   const value = Number.parseInt(digits, 10)
   return Number.isFinite(value) ? value : undefined
+}
+
+/** Chapter number and inline language from a chapter file name; `undefined` when the name carries none. */
+export function chapterFileMatch(name: string): { num: number; lang?: string } | undefined {
+  const matched = /^chapter[-_ ]?(\d+)(?:[._-]([a-z]{2,3}))?\.md$/i.exec(name)
+  const digits = matched?.[1]
+  if (digits === undefined) return undefined
+  const num = Number.parseInt(digits, 10)
+  if (!Number.isFinite(num)) return undefined
+  const lang = matched?.[2]
+  return lang === undefined ? { num } : { num, lang }
+}
+
+/** Language folder: the deepest path segment; `undefined` for the root directory. */
+export function chapterLanguageFromDir(relativeDir: string): string | undefined {
+  return relativeDir === '' ? undefined : relativeDir.split(sep).at(-1)
 }
 
 /** Options of {@link parseChapterSelection}. */

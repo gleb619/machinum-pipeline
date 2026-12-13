@@ -314,7 +314,8 @@ export type {
   LineWordSplitter,
   ParagraphBodySplitter,
 } from './domain-tree.js'
-export { chapterHeadingNumber, chapterSelection, parseChapterSelection } from './chapters.js'
+export { chapterFileMatch, chapterHeadingNumber, chapterLanguageFromDir } from './chapters.js'
+export { chapterSelection, parseChapterSelection } from './chapters.js'
 export type { ChapterSelectionOptions } from './chapters.js'
 export {
   readBookContent,

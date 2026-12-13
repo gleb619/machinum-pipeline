@@ -1,7 +1,6 @@
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { chapterHeadingNumber } from './chapters.js'
-import { CHAPTER_FILE_RE } from './constants.js'
+import { chapterFileMatch, chapterHeadingNumber, chapterLanguageFromDir } from './chapters.js'
 import { Chapter } from './types/domain.js'
 
 /**
@@ -309,15 +308,12 @@ async function readChapterFiles(
 ): Promise<ChapterFile[]> {
   const named: ChapterFile[] = []
   for (const file of files) {
-    const matched = CHAPTER_FILE_RE.exec(file.name)
-    const digits = matched?.[1]
-    if (digits === undefined) continue
-    const num = Number.parseInt(digits, 10)
-    if (!Number.isFinite(num)) continue
+    const matched = chapterFileMatch(file.name)
+    if (matched === undefined) continue
     named.push({
       file: relative(projectRoot, file.path),
-      num,
-      lang: matched?.[2] ?? langOfDir(file.relativeDir),
+      num: matched.num,
+      lang: matched.lang ?? chapterLanguageFromDir(file.relativeDir),
       text: await readFile(file.path, 'utf-8'),
     })
   }
@@ -331,7 +327,7 @@ async function readChapterFiles(
     byHeading.push({
       file: relative(projectRoot, file.path),
       num,
-      lang: langOfDir(file.relativeDir),
+      lang: chapterLanguageFromDir(file.relativeDir),
       text,
     })
   }
@@ -364,12 +360,6 @@ async function markdownFiles(root: string): Promise<ChapterSourceFile[]> {
 
   await walk(root, '')
   return found
-}
-
-/** Language folder: the deepest subdirectory name (`''` at the root has none). */
-function langOfDir(relativeDir: string): string | undefined {
-  if (relativeDir === '') return undefined
-  return relativeDir.split(sep).at(-1)
 }
 
 // -- Text helpers ------------------------------------------------------------

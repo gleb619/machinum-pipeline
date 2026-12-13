@@ -1,17 +1,18 @@
 import { stat } from 'node:fs/promises'
-import { basename, sep } from 'node:path'
+import { basename } from 'node:path'
 import type { ExchangeInput, ParsedUri, Source, SourceContext } from '@mt/core'
 import {
   DEFAULT_CHUNK_SEPARATOR,
   category,
+  chapterFileMatch,
   chapterHeadingNumber,
+  chapterLanguageFromDir,
   chapterSelection,
   parseChapterSelection,
   parseChunks,
   useCase,
 } from '@mt/core'
-import { chapterNumFromFileName } from './chapter-files.js'
-import { AUTHORED_CHAPTER_RE, FRONTMATTER_RE } from './constants.js'
+import { FRONTMATTER_RE } from './constants.js'
 import { readFileCached } from './discovery-cache.js'
 import type { WalkedFile } from './file-walk.js'
 import { walkFiles } from './file-walk.js'
@@ -57,11 +58,6 @@ interface ChapterDoc {
   chapterNum: number
   lang: string | undefined
   text: string | undefined
-}
-
-/** Language folder: the deepest subdirectory name (`''` at the root has no lang). */
-function langOfDir(relativeDir: string): string | undefined {
-  return relativeDir === '' ? undefined : relativeDir.split(sep).at(-1)
 }
 
 /** `?only=` as a chapter list. Empty = no narrowing; a malformed entry throws at factory time. */
@@ -137,7 +133,7 @@ async function discoverChapters(
 function numberedByName(files: WalkedFile[]): ChapterDoc[] {
   const docs: ChapterDoc[] = []
   for (const file of files) {
-    const named = chapterFromName(file.name, langOfDir(file.relativeDir))
+    const named = chapterFromName(file.name, chapterLanguageFromDir(file.relativeDir))
     if (named === undefined) continue
     docs.push({ path: file.path, chapterNum: named.chapterNum, lang: named.lang, text: undefined })
   }
@@ -155,7 +151,7 @@ async function numberedByHeading(
     const text = await readFileCached(file.path)
     const chapterNum = chapterHeadingNumber(text)
     if (chapterNum === undefined || (only !== undefined && !only.has(chapterNum))) continue
-    docs.push({ path: file.path, chapterNum, lang: langOfDir(file.relativeDir), text })
+    docs.push({ path: file.path, chapterNum, lang: chapterLanguageFromDir(file.relativeDir), text })
   }
   return docs
 }
@@ -165,14 +161,9 @@ function chapterFromName(
   name: string,
   dirLang: string | undefined,
 ): { chapterNum: number; lang: string | undefined } | undefined {
-  const byName = chapterNumFromFileName(name)
-  if (byName !== undefined) return { chapterNum: byName, lang: dirLang }
-  const authored = AUTHORED_CHAPTER_RE.exec(name)
-  if (authored?.[1] === undefined) return undefined
-  return {
-    chapterNum: Number.parseInt(authored[1], 10),
-    lang: authored[2] ?? dirLang,
-  }
+  const matched = chapterFileMatch(name)
+  if (matched === undefined) return undefined
+  return { chapterNum: matched.num, lang: matched.lang ?? dirLang }
 }
 
 /** The corpus: a `.md` file root is a one-file corpus, anything else is walked recursively. */

@@ -9,10 +9,7 @@
  */
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parseChunks } from '@mt/core'
-
-/** `chapter42.md`, `chapter-42.md`, `chapter-42.en.md` — a chapter file with an optional language tag. */
-const CHAPTER_FILE_RE = /^chapter[-_ ]?(\d+)(?:[._-]([a-z]{2,3}))?\.md$/i
+import { chapterFileMatch, parseChunks } from '@mt/core'
 
 /** The normalized layout the chapter target writes. */
 const CANONICAL_FILE_RE = /^chapter\d+\.md$/i
@@ -29,10 +26,7 @@ const CHUNK_SEPARATOR = '---'
  * Files without a chapter number (`index.md`, `plot.md`, summaries) are not chapters.
  */
 export function chapterNumberOfFile(name: string): number | undefined {
-  const digits = CHAPTER_FILE_RE.exec(name)?.[1]
-  if (digits === undefined) return undefined
-  const value = Number.parseInt(digits, 10)
-  return Number.isFinite(value) ? value : undefined
+  return chapterFileMatch(name)?.num
 }
 
 /**

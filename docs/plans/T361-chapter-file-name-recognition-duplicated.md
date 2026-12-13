@@ -29,14 +29,14 @@ Estimated: 15m32s
 
 ## Steps
 
-- [ ] Add `chapterFileMatch(name)` to `packages/core/src/chapters.ts`. It applies the wide regex and returns `{ num: number; lang?: string }` or `undefined`. Keep the regex inside the function — do not export a constant, so the pinned public constant surface in `packages/core/src/constants-public.ts` stays unchanged.
-- [ ] Add `chapterLanguageFromDir(relativeDir)` to `packages/core/src/chapters.ts`, returning the deepest path segment or `undefined` for the root directory.
-- [ ] Export both functions from `packages/core/src/index.ts`.
-- [ ] Re-point `packages/core/src/project-content.ts` at `chapterFileMatch` and `chapterLanguageFromDir`. Delete its local `langOfDir` and its use of the internal `CHAPTER_FILE_RE`.
-- [ ] Re-point `packages/waypoint/src/chapter-input.ts` at the two core functions. Delete its local `langOfDir` and its `AUTHORED_CHAPTER_RE` import from `./constants.js`.
-- [ ] Delete `AUTHORED_CHAPTER_RE` from `packages/waypoint/src/constants.ts`. Leave waypoint's own `CHAPTER_FILE_RE` untouched.
-- [ ] Add `packages/core/tests/chapter-file-match.test.ts`: match `chapter7.md`, `chapter-1.en.md`, `chapter_03.md`, `chapter 4.md`, `chapters.md` and `notes.md` against `chapterFileMatch`. Assert the number and the language capture for each, and assert `chapterLanguageFromDir` returns `undefined` for `''` and the deepest segment for `en/ru'`.
-- [ ] Run the gates: `pnpm exec biome ci . && pnpm typecheck && pnpm test:heavy`.
+- [x] Add `chapterFileMatch(name)` to `packages/core/src/chapters.ts`. It applies the wide regex and returns `{ num: number; lang?: string }` or `undefined`. Keep the regex inside the function — do not export a constant, so the pinned public constant surface in `packages/core/src/constants-public.ts` stays unchanged.
+- [x] Add `chapterLanguageFromDir(relativeDir)` to `packages/core/src/chapters.ts`, returning the deepest path segment or `undefined` for the root directory.
+- [x] Export both functions from `packages/core/src/index.ts`.
+- [x] Re-point `packages/core/src/project-content.ts` at `chapterFileMatch` and `chapterLanguageFromDir`. Delete its local `langOfDir` and its use of the internal `CHAPTER_FILE_RE`.
+- [x] Re-point `packages/waypoint/src/chapter-input.ts` at the two core functions. Delete its local `langOfDir` and its `AUTHORED_CHAPTER_RE` import from `./constants.js`.
+- [x] Delete `AUTHORED_CHAPTER_RE` from `packages/waypoint/src/constants.ts`. Leave waypoint's own `CHAPTER_FILE_RE` untouched.
+- [x] Add `packages/core/tests/chapter-file-match.test.ts`: match `chapter7.md`, `chapter-1.en.md`, `chapter_03.md`, `chapter 4.md`, `chapters.md` and `notes.md` against `chapterFileMatch`. Assert the number and the language capture for each, and assert `chapterLanguageFromDir` returns `undefined` for `''` and the deepest segment for `en/ru'`.
+- [x] Run the gates: `pnpm exec biome ci . && pnpm typecheck && pnpm test:heavy`.
 
 ## Rejected alternatives
 

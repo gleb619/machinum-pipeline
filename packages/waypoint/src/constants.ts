@@ -22,8 +22,6 @@ export const CHAPTER_FILE_RE = /^chapter(\d+)\.md$/i
  */
 export const CHAPTER_KEY_RE = /^[\p{L}\p{N}_-]+$/u
 
-export const AUTHORED_CHAPTER_RE = /^chapter[-_ ]?(\d+)(?:[._-]([a-z]{2,3}))?\.md$/i
-
 /**
  * A YAML frontmatter block is `---` … `---` at the very start of the file. The closing
  * delimiter must be its own line, so body separators after it stay intact — a body that
