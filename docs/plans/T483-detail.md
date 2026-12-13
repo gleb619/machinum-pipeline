@@ -1,0 +1,1 @@
+smoke:bin step 16/17 (mt mcp stdio) failed once with EPIPE on write fd 12; the step pipes into grep -q, which closes the pipe early. Make the step deterministic and stop the server crashing on a broken stdout pipe
