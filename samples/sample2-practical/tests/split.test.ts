@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type StatsArtifact, chapterBodyOf, chapterNumberOf } from '@mt/tools'
+import { type StatsArtifact, chapterBodyOf, chapterNumberOf, readChapterDoc } from '@mt/tools'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { CHAPTERS, SAMPLE_DIR, clean, run, writeFileAt } from './helpers.js'
 
@@ -32,17 +32,25 @@ function headingOf(markdown: string): string {
   return /^#[ \t]+([^\r\n]*)/m.exec(markdown)?.[1]?.trim() ?? ''
 }
 
+const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/
+
+/** The body below the normalized YAML frontmatter (a no-op without one). */
+function withoutFrontmatter(markdown: string): string {
+  return markdown.replace(FRONTMATTER, '')
+}
+
 /** Every `chapter<id>.md` under `dir`, ascending by id. */
 async function readNormalized(dir: string): Promise<NormalizedChapter[]> {
   const files = (await readdir(dir)).filter((file) => /^chapter\d+\.md$/.test(file))
   const chapters = await Promise.all(
     files.map(async (file) => {
       const markdown = await readFile(join(dir, file), 'utf-8')
+      const source = withoutFrontmatter(markdown)
       return {
         id: Number(/^chapter(\d+)\.md$/.exec(file)?.[1]),
         markdown,
-        body: chapterBodyOf(markdown),
-        heading: headingOf(markdown),
+        body: chapterBodyOf(source),
+        heading: headingOf(source),
       }
     }),
   )
@@ -151,14 +159,18 @@ afterAll(async () => {
 })
 
 describe('split', () => {
-  it('writes the whole book as a renumbered identity copy', async () => {
+  it('writes the whole book as a renumbered identity copy with chapter frontmatter', async () => {
     const chapters = await readNormalized(NORMALIZED_DIR)
     expect(chapters.map((chapter) => chapter.id)).toEqual(
       Array.from({ length: CHAPTER_COUNT }, (_, index) => index + 1),
     )
     for (const chapter of chapters) {
       const source = await readFile(join(BOOK_DIR, `chapter-${chapter.id}.en.md`), 'utf-8')
-      expect(chapter.markdown).toBe(source)
+      expect(withoutFrontmatter(chapter.markdown)).toBe(source)
+      const doc = readChapterDoc(chapter.markdown)
+      expect(doc.number).toBe(chapter.id)
+      expect(doc.meta?.language).toBe('en')
+      expect(doc.chapter.title).toBe(headingOf(source))
     }
   })
 

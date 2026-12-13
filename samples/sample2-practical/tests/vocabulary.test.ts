@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { readFile, readdir, rm } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   VOCAB_MAX_NGRAM,
@@ -17,7 +17,6 @@ import { CHAPTERS, NORMALIZED_DIR, SAMPLE_DIR, clean, normalizeBook, run } from 
 
 const SCHEMA_DIR = join(CHAPTERS, 'schema')
 const VOCAB_FILE = join(SCHEMA_DIR, 'vocabulary.json')
-const BOOK_DIR = join(SAMPLE_DIR, '..', '..', 'books', 'book2')
 const CHAPTER_COUNT = 21
 const KIND_ORDER: readonly VocabKind[] = ['proper', 'rare-repeat', 'phrase']
 
@@ -39,15 +38,15 @@ let ruBefore: Record<string, string> = {}
 let normalizedBefore: Record<string, string> = {}
 
 function chapterNumber(name: string): number {
-  return Number.parseInt(name.match(/^chapter-(\d+)\.en\.md$/)?.[1] ?? '0', 10)
+  return Number.parseInt(name.match(/^chapter(\d+)\.md$/)?.[1] ?? '0', 10)
 }
 
-/** Chapter texts in number order (the stage sees the same source). */
+/** The normalized chapter texts in number order — the exact corpus the stage reads. */
 async function bookTexts(): Promise<string[]> {
-  const names = (await readdir(BOOK_DIR))
-    .filter((name) => /^chapter-\d+\.en\.md$/.test(name))
+  const names = (await readdir(NORMALIZED_DIR))
+    .filter((name) => /^chapter\d+\.md$/.test(name))
     .sort((left, right) => chapterNumber(left) - chapterNumber(right))
-  return Promise.all(names.map((name) => readFile(join(BOOK_DIR, name), 'utf-8')))
+  return Promise.all(names.map((name) => readFile(join(NORMALIZED_DIR, name), 'utf-8')))
 }
 
 /** Recursive text snapshot of a directory (a stage must not touch it). */

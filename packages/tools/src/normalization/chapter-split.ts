@@ -1,5 +1,6 @@
 import { splitTargetChars } from '@mt/common'
 import {
+  Chapter,
   annotate,
   batchMembersOf,
   category,
@@ -20,6 +21,7 @@ import {
 import type { Exchange, Stage, ToolContext } from '@mt/core'
 import { appendMdOutput } from '../core/md-outputs.js'
 import { toolStageChain } from '../core/stage-chain.js'
+import { serializeFrontmatter } from '../modification/chapter-doc-frontmatter.js'
 import { type StatsPathOptions, readStats, resolveStatsPath } from './stats-path.js'
 import { createSeriesSplitTool } from './text-splitter.js'
 import { resolveTranslateBudget } from './translation-stage/config.js'
@@ -86,10 +88,29 @@ export function rewriteHeading(markdown: string, title: string): string {
 }
 
 /**
+ * Normalized chapter frontmatter: sequential id, renumbered title and `language: en`, fenced by
+ * the same serializer `chapter-doc` uses. `serializeFrontmatter` writes `number` first, then the
+ * extra `meta` keys alphabetically (`language`, `title`).
+ */
+export function normalizedChapterFrontmatter(id: number, title: string): string {
+  return serializeFrontmatter({
+    number: id,
+    warnings: [],
+    meta: { language: 'en', title },
+    chapter: new Chapter({
+      id: 'normalized-chapter',
+      meta: { bookId: 'book' },
+      text: `# ${title}`,
+    }),
+  })
+}
+
+/**
  * Renumber the book id-sequentially in source order and emit every chapter, split or not.
  * Parts of one source chapter keep a contiguous id range; the map round-trips (`orig` +
- * `part`/`of` reconstructs the original numbering). No timestamps, no randomness: the same
- * units serialize byte-identically.
+ * `part`/`of` reconstructs the original numbering). Every file opens with the normalized
+ * frontmatter (`number`, `language: en`, `title`), followed by the renumbered H1 and body. No
+ * timestamps, no randomness: the same units serialize byte-identically.
  */
 export function planSplit(units: readonly SplitUnit[]): SplitPlan {
   const ordered = [...units].sort((left, right) => left.orig - right.orig)
@@ -104,8 +125,10 @@ export function planSplit(units: readonly SplitUnit[]): SplitPlan {
     for (let index = 0; index < of; index++) {
       id += 1
       map[String(id)] = { orig: unit.orig, part: index + 1, of }
-      const part = unit.parts[index] ?? ''
-      files.push({ id, markdown: rewriteHeading(part, partTitleOf(base, id, index + 1, of)) })
+      const title = partTitleOf(base, id, index + 1, of)
+      const body = splitChapterFrontmatter(unit.parts[index] ?? '').body
+      const markdown = `${normalizedChapterFrontmatter(id, title)}\n${rewriteHeading(body, title)}`
+      files.push({ id, markdown })
     }
   }
 

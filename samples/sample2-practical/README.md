@@ -91,9 +91,9 @@ in the `stats` and `split` streams. The length filter resolves its threshold fro
 or the core default before the first decision. Preparation never writes back: `seedPrepared` copies
 `@normalized` into `@prepared` and every later repair stays there. `split` splits the chapters over
 the stats threshold and renumbers the full book 1..N into
-`chapters/normalized/chapter<N>.md` (`@normalized`). The directory is always written — when
-nothing is oversized it is a renumbered identity copy — so later phases read one static
-alias instead of probing a side artefact.
+`chapters/normalized/chapter<N>.md` (`@normalized`). Each file opens with YAML frontmatter
+(`number`, `language: en`, `title`) above the H1. The directory is always written — when nothing
+is oversized it is a renumbered identity copy — so later phases read one static alias.
 
 `stats` and `split` read `@book2` through the `chapter://` source: it recognises chapter files
 (authored or normalized names), skips `index.md`/`plot.md` and stamps `meta.chapterNum`. `@book2`

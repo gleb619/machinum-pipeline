@@ -16,6 +16,7 @@ import {
   VAR_SPLIT_UNIT,
   baseTitleOf,
   createSplitChapterTool,
+  normalizedChapterFrontmatter,
   partTitleOf,
   planSplit,
   readStats,
@@ -99,14 +100,49 @@ describe('planSplit', () => {
       '3': { orig: 2, part: 1, of: 1 },
     })
     expect(plan.files.map((file) => file.id)).toEqual([1, 2, 3])
-    expect(plan.files[0]?.markdown.startsWith('# Chapter 1: Salt Row (part 1/2)')).toBe(true)
-    expect(plan.files[2]?.markdown.startsWith('# Chapter 3: Ash')).toBe(true)
+    expect(plan.files[0]?.markdown).toContain('# Chapter 1: Salt Row (part 1/2)')
+    expect(plan.files[2]?.markdown).toContain('# Chapter 3: Ash')
+  })
+
+  it('opens every normalized chapter with number, language and title frontmatter', () => {
+    const plan = planSplit([
+      unit(1, 'Chapter 3: Salt Row', [
+        '# Chapter 3: Salt Row\n\nA.\n',
+        '# Chapter 3: Salt Row\n\nB.\n',
+      ]),
+    ])
+    const [first, second] = plan.files
+    expect(first?.markdown).toBe(
+      [
+        '---',
+        'number: 1',
+        'language: en',
+        'title: "Chapter 1: Salt Row (part 1/2)"',
+        '---',
+        '# Chapter 1: Salt Row (part 1/2)',
+        '',
+        'A.',
+        '',
+      ].join('\n'),
+    )
+    expect(second?.markdown.split('\n').slice(0, 5)).toEqual([
+      '---',
+      'number: 2',
+      'language: en',
+      'title: "Chapter 2: Salt Row (part 2/2)"',
+      '---',
+    ])
   })
 
   it('always emits the full book in the identity case', () => {
     const plan = planSplit([unit(1, 'Chapter 1: A', ['# Chapter 1: A\n\nX.\n'])])
     expect(plan.split).toBe(false)
-    expect(plan.files).toEqual([{ id: 1, markdown: '# Chapter 1: A\n\nX.\n' }])
+    expect(plan.files).toEqual([
+      {
+        id: 1,
+        markdown: `${normalizedChapterFrontmatter(1, 'Chapter 1: A')}\n# Chapter 1: A\n\nX.\n`,
+      },
+    ])
     expect(plan.map).toEqual({ '1': { orig: 1, part: 1, of: 1 } })
   })
 })
@@ -263,8 +299,9 @@ describe('writeSplitOutputs', () => {
       'normalized/chapter2.md',
       'normalized/chapter3.md',
     ])
-    expect(outputs[0]?.content.startsWith('# Chapter 1: Salt Row (part 1/2)')).toBe(true)
-    expect(outputs[2]?.content.startsWith('# Chapter 3: Ash')).toBe(true)
+    expect(outputs[0]?.content.startsWith('---\nnumber: 1\nlanguage: en\n')).toBe(true)
+    expect(outputs[0]?.content).toContain('# Chapter 1: Salt Row (part 1/2)')
+    expect(outputs[2]?.content).toContain('# Chapter 3: Ash')
   })
 
   it('emits the renumbered identity book when nothing was split', async () => {
@@ -283,7 +320,9 @@ describe('writeSplitOutputs', () => {
     const outputs = getVariable<MdOutputEntry[]>(out, MD_OUTPUTS_VARIABLE) ?? []
     expect(outputs).toHaveLength(1)
     expect(outputs[0]).toMatchObject({ subdir: 'normalized', filename: 'chapter1.md' })
-    expect(outputs[0]?.content).toBe('# Chapter 1: A\n\nX.\n')
+    expect(outputs[0]?.content).toBe(
+      `${normalizedChapterFrontmatter(1, 'Chapter 1: A')}\n# Chapter 1: A\n\nX.\n`,
+    )
   })
 
   it('throws when the split stage did not run', async () => {

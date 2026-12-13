@@ -112,7 +112,8 @@ describe('quality gate', () => {
   it('keeps chapters/normalized byte-identical through both quality stages', () => {
     expect(normalizedFirst).toBe(normalizedAfter)
     expect(readChapterQualityFields(normalizedFirst)).toBeUndefined()
-    expect(normalizedFirst.startsWith('---')).toBe(false)
+    expect(normalizedFirst).toMatch(/^---\nnumber: 1\nlanguage: en\n/)
+    expect(normalizedFirst).not.toContain('\nquality:')
   })
 
   it('stores the CPU-only signals and the stats ratio in the schema sidecar', () => {

@@ -15,6 +15,13 @@ let promptLog: string
 
 let hasFailure = false
 
+const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/
+
+/** Compare the translated body, not the EN metadata the RU chapter does not carry. */
+function withoutFrontmatter(markdown: string): string {
+  return markdown.replace(FRONTMATTER, '')
+}
+
 /** Seed `@prepared` from `@normalized`, then fixate every chapter in one pass. */
 function seedAndFixate(env: Record<string, string> = {}, timeout = 120_000): void {
   run('03-preparation.ts', { pipeline: 'seedPrepared', env, cwd: root, timeout })
@@ -95,7 +102,7 @@ describe('translate-chapters', () => {
     for (const name of ['chapter1.md', 'chapter2.md']) {
       const en = await readFile(join(preparedDir, name), 'utf-8')
       const ru = await readFile(join(ruDir, name), 'utf-8')
-      const report = lintLineParity(en, ru)
+      const report = lintLineParity(withoutFrontmatter(en), ru)
       expect(report.ok, JSON.stringify(report.issues.slice(0, 3))).toBe(true)
       expect(report.cyrillicRatio).toBeGreaterThan(0.5)
     }
