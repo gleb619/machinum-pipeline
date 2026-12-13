@@ -106,11 +106,6 @@ function tabTitles(wrapper: ReturnType<typeof mount>): string[] {
     .map((tab) => tab.text().replace('×', '').replace(/\s+/g, ' ').trim())
 }
 
-function activeTitle(wrapper: ReturnType<typeof mount>): string {
-  const active = wrapper.find('[aria-label="Workspace tabs"] [role="tab"][aria-selected="true"]')
-  return active.text().replace('×', '').replace(/\s+/g, ' ').trim()
-}
-
 /**
  * `ExplainPanel` is an async chunk and since T469 it mounts only while `explainOpen` is set, so its
  * dynamic import starts at the action under test. vite-node needs several event-loop turns to

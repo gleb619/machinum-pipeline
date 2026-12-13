@@ -101,11 +101,6 @@ function handle(wrapper: { vm: unknown }): EditorPaneHandle {
   return wrapper.vm as unknown as EditorPaneHandle
 }
 
-async function edit(wrapper: Awaited<ReturnType<typeof loaded>>, text: string): Promise<void> {
-  child(wrapper).vm.$emit('update:value', text)
-  await settle()
-}
-
 beforeEach(() => {
   vi.useFakeTimers()
   fetchMock.mockReset()

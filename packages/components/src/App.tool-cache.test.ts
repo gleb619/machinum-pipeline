@@ -127,12 +127,6 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
   } as unknown as typeof ResizeObserver
 }
 
-function tabTitles(wrapper: ReturnType<typeof mount>): string[] {
-  return wrapper
-    .findAll('[aria-label="Workspace tabs"] [role="tab"]')
-    .map((tab) => tab.text().replace('×', '').replace(/\s+/g, ' ').trim())
-}
-
 beforeEach(() => {
   window.localStorage.clear()
   window.history.replaceState(null, '', '/')
