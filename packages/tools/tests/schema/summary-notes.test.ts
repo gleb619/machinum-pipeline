@@ -220,6 +220,50 @@ describe('summary notes json format', () => {
     })
   })
 
+  it('renders the json contract, not the bullet-list contract, in json mode', async () => {
+    router = installRouter([JSON.stringify({ notes: cleanNotes(3) })])
+
+    await createNotesSummaryTool({ count: 3, notesFormat: 'json' }).invoke(
+      envelopeOf(CHAPTER),
+      toolContext(),
+    )
+
+    const system = router.calls[0]?.messages[0]?.content ?? ''
+    expect(system).toContain('## Output contract (JSON notes mode)')
+    expect(system).toContain('{"notes"')
+    expect(system).not.toContain('## Output contract (bullet-list mode)')
+  })
+
+  it('renders the json contract after the summary.system bullet example', async () => {
+    router = installRouter([JSON.stringify({ notes: cleanNotes(3) })])
+
+    await createNotesSummaryTool({ count: 3, notesFormat: 'json' }).invoke(
+      envelopeOf(CHAPTER),
+      toolContext(),
+    )
+
+    const system = router.calls[0]?.messages[0]?.content ?? ''
+    const bulletExample = system.indexOf('Example of Output (Plain Text Summary Notes)')
+    const jsonContract = system.indexOf('## Output contract (JSON notes mode)')
+    expect(bulletExample).toBeGreaterThanOrEqual(0)
+    expect(jsonContract).toBeGreaterThan(bulletExample)
+  })
+
+  it('rejects a bullet-line reply in json mode with a named reason', async () => {
+    router = installRouter([NOTES_REPLY, JSON.stringify({ notes: cleanNotes(3) })])
+
+    const result = await createNotesSummaryTool({ count: 3, notesFormat: 'json' }).invoke(
+      envelopeOf(CHAPTER),
+      toolContext(),
+    )
+
+    expect(getVariable(result, 'summaryNotesLlm')).toMatchObject({
+      attempts: 2,
+      fallbackUsed: false,
+    })
+    expect(router.lastPrompt()).toContain('the answer is not valid JSON')
+  })
+
   it('rejects the measured fused element, naming the fusion', () => {
     const notes = [FUSED_NOTE, ...cleanNotes(14)]
     const result = validateNotesJson(JSON.stringify({ notes }), 15)

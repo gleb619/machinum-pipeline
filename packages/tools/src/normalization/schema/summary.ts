@@ -34,6 +34,9 @@ export const SUMMARY_SYSTEM_PROMPT =
 
 export const SUMMARY_USER_PROMPT = 'Summarise this chapter.\n\n# {{title}}\n\n{{body}}'
 
+/** Output contract of the notes tool in `notesFormat: 'json'`: the object `validateNotesJson` accepts. */
+export const SUMMARY_OUTPUT_JSON_BLOCK = 'summary.output.json'
+
 /**
  * Default system prompt of the summary family: the bundled `summary.system` block + the global
  * `llm.format.plain` input block + an output contract from `packages/tools/prompts/*.md`
@@ -402,7 +405,9 @@ function createNotesSpec(
   return {
     key: 'summaryNotes',
     defaults: () => ({
-      systemPrompt: defaultSummarySystemPrompt('summary.output.bullets'),
+      systemPrompt: defaultSummarySystemPrompt(
+        json ? SUMMARY_OUTPUT_JSON_BLOCK : 'summary.output.bullets',
+      ),
       ...NOTES_DEFAULTS,
       ...(json
         ? {
