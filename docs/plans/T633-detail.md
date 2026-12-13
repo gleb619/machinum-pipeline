@@ -1,0 +1,1 @@
+T491 merged a file past the 600-line ts size limit and main went red: scripts/merge-worktree.sh runs biome ci, build:heavy, typecheck and test:heavy, but never lint:size. Add the size gate (or lint:size:ts) to the guardrails so an oversize merge is rejected at the gate instead of landing on main.

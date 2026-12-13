@@ -1,0 +1,1 @@
+pnpm lint is RED on main: lint:size (ts): 3 error(s), 202 warning(s), limits warn>300 error>600. Errors: packages/tools/src/modification/chapter-translator.ts 607 (T491 grew it 594->607), packages/core/src/engine/runner/state.ts 642, packages/core/src/index.ts 608. Split the three files below the 600-line error limit; T621 covers the md side.
