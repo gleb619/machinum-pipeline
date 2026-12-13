@@ -21,7 +21,7 @@ belongs to the file.
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 20m
-Estimated: 5m2s
+Estimated: 5m
 
 ## Steps
 
