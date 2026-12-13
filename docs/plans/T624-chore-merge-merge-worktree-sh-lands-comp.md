@@ -27,16 +27,16 @@ Estimated: 7m30s
 
 ## Steps
 
-- [ ] Measure the defect: `git log --oneline main | grep '^.*wip(feat/'` lists the landed subjects.
-- [ ] Add a rewrite step to `scripts/merge-worktree.sh`, before the fast-forward. The step reads the
+- [x] Measure the defect: `git log --oneline main | grep '^.*wip(feat/'` lists the landed subjects.
+- [x] Add a rewrite step to `scripts/merge-worktree.sh`, before the fast-forward. The step reads the
   branch HEAD subject. A subject that matches `wip(<branch>): checkpoint before rebase onto main`
   becomes `chore(<task>): compose work from <branch>`, where `<task>` comes from the branch name
   (`feat/t582` → `t582`). Every other subject stays unchanged.
-- [ ] Keep the rewrite inside the existing rebase-and-amend flow. The board copy reset still runs
+- [x] Keep the rewrite inside the existing rebase-and-amend flow. The board copy reset still runs
   after it, so the tree stays clean and the fast-forward still succeeds.
-- [ ] Add a test for the rewrite. The repo has a guardrail test suite for `scripts/`; cover both the
+- [x] Add a test for the rewrite. The repo has a guardrail test suite for `scripts/`; cover both the
   matching subject and a subject that must stay untouched.
-- [ ] Verify: run the merge script against a scratch branch with a `wip(...)` subject and check the
+- [x] Verify: run the merge script against a scratch branch with a `wip(...)` subject and check the
   merged commit subject. Run `pnpm exec vitest run scripts/` and the guardrail test.
 
 ## Rejected alternatives

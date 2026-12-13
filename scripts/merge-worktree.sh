@@ -121,6 +121,20 @@ if [[ -n "$(git status --porcelain)" ]]; then
   exit 1
 fi
 
+# `at compose` checkpoints with a `wip(<branch>): checkpoint before rebase onto main` subject.
+# That subject must not reach the base branch, so rewrite the branch HEAD to a conventional one
+# (`chore(<task>): compose work from <branch>`). Any other subject stays untouched. Runs before
+# the board amend below, so that amend keeps the new subject.
+rewrite_checkpoint_subject() {
+  local branch="$1" subject task
+  subject="$(git log -1 --format=%s)"
+  if [[ "$subject" != "wip(${branch}): checkpoint before rebase onto main" ]]; then
+    return 0
+  fi
+  task="${branch##*/}"
+  git commit -q --amend --allow-empty -m "chore(${task}): compose work from ${branch}"
+}
+
 rebase_onto_base() {
   local base="$1" steps=0 unmerged
   if git rebase "$base"; then
@@ -237,6 +251,8 @@ while true; do
     exit 1
   fi
   BASE_HEAD="$(git -C "$MAIN_ROOT" rev-parse --verify "${BASE_BRANCH}^{commit}")"
+
+  rewrite_checkpoint_subject "$BRANCH"
 
   # The board never rides the merge: reset the worktree copy to the base version so main-side
   # row flips (claims, status changes) survive the ff-merge. Amend so the tree stays clean.

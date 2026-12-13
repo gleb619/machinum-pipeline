@@ -72,6 +72,33 @@ describe('merge-worktree.sh', () => {
     expect(sh('git log --oneline', repo)).toContain('feature')
   })
 
+  it('rewrites a compose checkpoint subject to a conventional one (T624)', () => {
+    const { repo, wt } = setup()
+    sh('git branch -m feature feat/t582', wt)
+    sh('git commit -q --allow-empty -m "wip(feat/t582): checkpoint before rebase onto main"', wt)
+    const out = execFileSync('bash', [script, '--no-guardrails', wt, 'feat/t582'], {
+      cwd: repo,
+      env: GIT_ENV,
+      encoding: 'utf8',
+    })
+    expect(out).toContain('MERGED')
+    expect(sh('git log -1 --format=%s', repo)).toBe('chore(t582): compose work from feat/t582\n')
+    // The checkpoint subject does not reach the base branch.
+    expect(sh('git log --format=%s', repo)).not.toContain('wip(feat/t582)')
+  })
+
+  it('keeps a normal commit subject unchanged (T624)', () => {
+    const { repo, wt } = setup()
+    sh('git branch -m feature feat/t582', wt)
+    const out = execFileSync('bash', [script, '--no-guardrails', wt, 'feat/t582'], {
+      cwd: repo,
+      env: GIT_ENV,
+      encoding: 'utf8',
+    })
+    expect(out).toContain('MERGED')
+    expect(sh('git log -1 --format=%s', repo)).toBe('feature\n')
+  })
+
   it('refuses a dirty worktree and keeps it', () => {
     const { repo, wt } = setup()
     writeFileSync(join(wt, 'new.txt'), 'untracked\n')
