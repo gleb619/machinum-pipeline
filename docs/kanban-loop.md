@@ -20,7 +20,7 @@ Substitute these wherever the prompt says `<LINT>` / `<TEST>`:
 | Name   | Command |
 | ------ | ------- |
 | `LINT` | `pnpm exec biome ci . && pnpm typecheck` |
-| `TEST` | `CI=true pnpm install --frozen-lockfile && pnpm turbo build --filter=@mt/cli && npx vitest run` |
+| `TEST` | `CI=true pnpm install --frozen-lockfile && pnpm turbo build --filter=@mt/cli && pnpm test:heavy` |
 
 `TEST` installs first because a task may add a dependency (`@types/chai` in T497): without the install the next
 `typecheck` fails on missing types and the merge gate would look broken when only `node_modules` was stale.
@@ -28,6 +28,13 @@ Substitute these wherever the prompt says `<LINT>` / `<TEST>`:
 `TEST` builds `@mt/cli` next because `scripts/annotations.test.ts` reads `packages/cli/dist/commands`. A task
 worktree starts without `dist` (only `node_modules` is shared), so the test gate fails on a missing directory
 whenever the worktree has not been built. The build is turbo-cached, so it is cheap once warm.
+
+`TEST` runs the full suite with `pnpm test:heavy`, not a root `npx vitest run`. The root `vitest.config.ts`
+includes only `scripts/**/*.test.ts`, so a root vitest run touches no package suite (cli, core, webui, mcp,
+waypoint) and reports green on a tree the merge gate then rejects. `pnpm test:heavy` is the
+`scripts/heavy-run.sh` wrapper around `pnpm test` (`turbo test` per package plus the root script suite). It
+holds the same 2-slot lock (`HEAVY_SLOTS`, `/tmp/heavy-tests`) as the merge gate's build and test, so the
+compose gate and the merge gate never run two full suites at once.
 
 ## Required Skills
 
@@ -120,8 +127,12 @@ as a tracked change on `main`, so the next merge exits `MAIN_DIRTY`. Then → **
 
 ```bash
 at compose --loop --worktree --merge --max-tasks 1 --stop-on-fail \
-  --test-cmd '<TEST>' --background --name <loop-N>
+  --test-cmd '<TEST>' --lint-cmd 'pnpm exec biome ci . && pnpm typecheck' \
+  --background --name <loop-N>
 ```
+
+Pass `--lint-cmd '<LINT>'` explicitly: the `at compose` default is `npx tsc --noEmit`, which is not the repo
+typecheck (`pnpm typecheck` runs a turbo per-package pass plus `pnpm typecheck:samples`).
 
 Pin a job to one row with `--task <ID>` instead of `--loop`: two `--loop` jobs claim the scheduler's next
 rows, which can hand a dependent row (T272 after T271) to a parallel job. Pass `--agent ds-code` — the
