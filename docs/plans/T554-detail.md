@@ -1,0 +1,1 @@
+Observed 2026-12-06 by the T550 implementer: pnpm -C samples/sample2-practical run book -- --only 5 aborts at the glossary stage because a one-chapter corpus produces no glossary.json. Registered in the t550 worktree board and lost with it; re-filed here.
