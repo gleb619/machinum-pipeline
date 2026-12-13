@@ -1600,6 +1600,7 @@ async function onProjectChanged(): Promise<void> {
   void loadProjects()
 }
 
+// vue-watch-allow: a project switch tears down and reloads every project-scoped transport.
 watch(activeProjectRef, (next, prev) => {
   if (next === prev) return
   void onProjectChanged()

@@ -1,14 +1,9 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-  type WatchBaseline,
-  diffBaseline,
-  extractScriptBlocks,
-  findWatchSites,
-} from './lint-no-vue-watch'
+import { extractScriptBlocks, findWatchSites } from './lint-no-vue-watch'
 
 const SCRIPT = join(__dirname, 'lint-no-vue-watch.ts')
 const TSX = join(__dirname, '..', 'node_modules', '.bin', 'tsx')
@@ -103,35 +98,7 @@ describe('findWatchSites', () => {
   })
 })
 
-describe('diffBaseline', () => {
-  const baseline: WatchBaseline = {
-    version: 1,
-    files: {
-      'a.vue': { calls: 2, imports: 1 },
-      'b.vue': { calls: 1, imports: 1 },
-      'gone.vue': { calls: 1, imports: 1 },
-    },
-  }
-
-  it('reports growth, new files, shrink and removal', () => {
-    const diff = diffBaseline(baseline, {
-      'a.vue': { calls: 3, imports: 1 },
-      'b.vue': { calls: 0, imports: 0 },
-      'new.vue': { calls: 1, imports: 1 },
-    })
-    expect(diff.grown.map((entry) => entry.file)).toEqual(['a.vue'])
-    expect(diff.shrunk.map((entry) => entry.file)).toEqual(['b.vue'])
-    expect(diff.added.map((entry) => entry.file)).toEqual(['new.vue'])
-    expect(diff.removed.map((entry) => entry.file)).toEqual(['gone.vue'])
-  })
-
-  it('does not treat a new zero-count file as growth', () => {
-    const diff = diffBaseline(baseline, { ...baseline.files, 'empty.ts': { calls: 0, imports: 0 } })
-    expect(diff.added).toEqual([])
-  })
-})
-
-describe('CLI ratchet', () => {
+describe('CLI strict mode', () => {
   let root: string
 
   function write(rel: string, text: string): void {
@@ -146,53 +113,56 @@ describe('CLI ratchet', () => {
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'lint-vue-watch-'))
-    write('src/a.vue', component("import { watch } from 'vue'\nwatch(x, fn)"))
-    write(
-      'baseline.json',
-      JSON.stringify({ version: 1, files: { 'src/a.vue': { calls: 1, imports: 1 } } }),
-    )
   })
 
   afterEach(() => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  it('passes at baseline, fails on one new call, and --warn downgrades', () => {
-    const ok = run(['src', '--baseline', 'baseline.json'], root)
-    expect(ok).toMatchObject({ code: 0 })
-    expect(ok.output).toContain('1 call(s), 1 import(s)')
-
-    write('src/a.vue', component("import { watch } from 'vue'\nwatch(x, fn)\nwatch(y, fn)"))
-    const grown = run(['src', '--baseline', 'baseline.json'], root)
-    expect(grown.code).toBe(1)
-    expect(grown.output).toContain('grew from 1 call(s), 1 import(s) to 2 call(s), 1 import(s)')
-
-    expect(run(['src', '--baseline', 'baseline.json', '--warn'], root).code).toBe(0)
+  it('passes when every watch carries a valid pragma', () => {
+    write(
+      'src/a.vue',
+      component(
+        "import { watch } from 'vue'\n// vue-watch-allow: the editor handle is created on mount\nwatch(x, fn)",
+      ),
+    )
+    const result = run(['src'], root)
+    expect(result.code).toBe(0)
+    expect(result.output).toContain('1 call(s), 1 import(s)')
+    expect(result.output).toContain('0 error(s)')
   }, 30_000)
 
-  it('refuses to raise the baseline without --force and lowers it freely', () => {
-    write('src/a.vue', component("import { watch } from 'vue'\nwatch(x, fn)\nwatch(y, fn)"))
-    const refused = run(['src', '--baseline', 'baseline.json', '--update-baseline'], root)
-    expect(refused.code).toBe(1)
-    expect(refused.output).toContain('--force')
+  it('fails on a bare watch and --warn downgrades it', () => {
+    write('src/a.vue', component("import { watch } from 'vue'\nwatch(x, fn)"))
+    const strict = run(['src'], root)
+    expect(strict.code).toBe(1)
+    expect(strict.output).toContain('watch is not allowed')
 
-    expect(
-      run(['src', '--baseline', 'baseline.json', '--update-baseline', '--force'], root).code,
-    ).toBe(0)
-    expect(JSON.parse(readFileSync(join(root, 'baseline.json'), 'utf8'))).toMatchObject({
-      files: { 'src/a.vue': { calls: 2, imports: 1 } },
-    })
+    expect(run(['src', '--warn'], root).code).toBe(0)
+  }, 30_000)
 
-    write('src/a.vue', component("import { ref } from 'vue'\nconst x = ref(0)"))
-    expect(run(['src', '--baseline', 'baseline.json', '--update-baseline'], root).code).toBe(0)
-    expect(JSON.parse(readFileSync(join(root, 'baseline.json'), 'utf8')).files).toEqual({})
+  it('fails on an invalid (short) pragma reason', () => {
+    write(
+      'src/a.vue',
+      component("import { watch } from 'vue'\n// vue-watch-allow: short\nwatch(x, fn)"),
+    )
+    const result = run(['src'], root)
+    expect(result.code).toBe(1)
+    expect(result.output).toContain('invalid pragma')
   }, 30_000)
 
   it('warns about an unused pragma without failing', () => {
     write('src/a.vue', component('// vue-watch-allow: stale escape hatch\nconst x = 1'))
-    write('baseline.json', JSON.stringify({ version: 1, files: {} }))
-    const result = run(['src', '--baseline', 'baseline.json'], root)
+    const result = run(['src'], root)
     expect(result.code).toBe(0)
     expect(result.output).toContain('unused vue-watch-allow pragma')
+  }, 30_000)
+
+  it('fails a new watch added to a previously clean file', () => {
+    write('src/a.vue', component('const x = 1'))
+    expect(run(['src'], root).code).toBe(0)
+
+    write('src/a.vue', component("import { watch } from 'vue'\nwatch(x, fn)"))
+    expect(run(['src'], root).code).toBe(1)
   }, 30_000)
 })

@@ -42,6 +42,7 @@ onMounted(() => {
   })
 })
 
+// vue-watch-allow: Monaco is an async side effect; the editor handle may not exist at prop time.
 watch(
   () => [props.value, props.language] as const,
   ([value, language]) => {
@@ -54,6 +55,7 @@ watch(
   },
 )
 
+// vue-watch-allow: the Monaco theme is a global editor side effect, not render state.
 watch(
   () => props.theme,
   (theme) => {

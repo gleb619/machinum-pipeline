@@ -1,7 +1,8 @@
 # Vue emit-first policy: no `watch` in the frontend
 
-Status: proposed by the user request of 2026-11-27. Investigation only — implementation is
-tracked by T466–T472. No code changed by this plan.
+Status: implemented by T466–T472. The gate is strict: `pnpm lint:vue-watch` fails any Vue
+`watch`/`watchEffect` call without a valid `// vue-watch-allow:` pragma. The baseline ratchet was
+drained and deleted by T472.
 
 ## Decision
 
@@ -58,14 +59,14 @@ Custom gate `scripts/lint-no-vue-watch.ts`, modeled on `scripts/lint-file-size.t
   `CallExpression`s on those bindings (and `namespace.watch`). All 40 SFCs use `<script setup
   lang="ts">`; fall back to `@vue/compiler-sfc` only if shapes diverge.
 - Pragma `// vue-watch-allow: <reason>` suppresses a site; empty/short reason is an error.
-- Baseline ratchet `scripts/vue-watch-baseline.json` per file (`calls`, `imports`): growth errors,
-  shrink warns, `--update-baseline` lowers counts and refuses to raise without `--force`.
-- CLI: `[paths…] [--json] [--staged] [--baseline <file>] [--update-baseline] [--force] [--warn]`.
+- Strict gate (T472): every call site needs a valid pragma; there is no baseline ratchet. T472
+  drained and deleted `scripts/vue-watch-baseline.json` after the migration slices landed.
+- CLI: `[paths…] [--json] [--staged] [--warn]`.
 - Wiring: `"lint:vue-watch": "tsx scripts/lint-no-vue-watch.ts"` and add it to `pnpm lint`, which
   `pnpm ci:local` and CI already call. Tests live in `scripts/lint-no-vue-watch.test.ts` and are
   auto-collected by the root vitest config.
 - Rollout: P1 ratchet (error on growth) → P2 pragma policy documented → P3 migrate slices →
-  P4 T472 drains the baseline and deletes the ratchet; strict mode remains.
+  P4 (T472) drained the baseline, deleted the ratchet, and left the gate strict.
 - Future: on the next Biome 2.x upgrade, replace import-name detection with
   `style.noRestrictedImports`; keep the script only for namespace calls/pragmas or retire it.
 
@@ -97,8 +98,9 @@ baseline can shrink below its exceptions. The rest are independent after T466; T
 pragma semantics.
 
 Sites that legitimately stay under `// vue-watch-allow:`: `EditorPane` async Monaco ref
-(`revealLine`), `PipelineCodeEditor` `value`→`editor.setValue` and `theme`→`monaco.editor.setTheme`,
-and optionally `TabStrip` `activeId`→`scrollIntoView` (convertible to `onUpdated`).
+(`revealLine`), `FileCodeViewer` and `PipelineCodeEditor` `value`/`language`→`editor.setValue` and
+`theme`→`monaco.editor.setTheme`, `App` project switch→transport reload, and `FileView` route-driven
+`path`→async reload.
 
 ## Non-goals
 

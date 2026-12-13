@@ -2,8 +2,8 @@
  * Scanner core for the no-`watch` gate (`scripts/lint-no-vue-watch.ts`).
  *
  * Extracts `<script>` blocks with line offsets, resolves Vue import aliases/namespaces with the
- * TypeScript AST, finds watch-family calls, evaluates `// vue-watch-allow:` pragmas, and diffs
- * per-file counts against the ratchet baseline.
+ * TypeScript AST, finds watch-family calls, and evaluates `// vue-watch-allow:` pragmas. The gate
+ * is strict: every call site needs a valid pragma, so there is no baseline ratchet.
  */
 import ts from 'typescript'
 
@@ -32,18 +32,6 @@ export interface WatchSite {
 export interface WatchCounts {
   calls: number
   imports: number
-}
-
-export interface WatchBaseline {
-  version: 1
-  files: Record<string, WatchCounts>
-}
-
-export interface BaselineDiff {
-  added: Array<{ file: string; current: WatchCounts }>
-  grown: Array<{ file: string; baseline: WatchCounts; current: WatchCounts }>
-  shrunk: Array<{ file: string; baseline: WatchCounts; current: WatchCounts }>
-  removed: Array<{ file: string; baseline: WatchCounts }>
 }
 
 export interface PragmaUse {
@@ -176,28 +164,4 @@ export function scanFile(file: string, source: string): FileScan {
 /** Every Vue watch-family call site in `source`, `file` used as the reported path. */
 export function findWatchSites(file: string, source: string): WatchSite[] {
   return scanFile(file, source).sites
-}
-
-/** Compare per-file counts: growth/new fail, shrink is informational. */
-export function diffBaseline(
-  baseline: WatchBaseline,
-  current: Record<string, WatchCounts>,
-): BaselineDiff {
-  const diff: BaselineDiff = { added: [], grown: [], shrunk: [], removed: [] }
-  for (const [file, counts] of Object.entries(current).sort(([a], [b]) => a.localeCompare(b))) {
-    const before = baseline.files[file]
-    if (!before) {
-      if (counts.calls > 0 || counts.imports > 0) diff.added.push({ file, current: counts })
-    } else if (counts.calls > before.calls || counts.imports > before.imports) {
-      diff.grown.push({ file, baseline: before, current: counts })
-    } else if (counts.calls < before.calls || counts.imports < before.imports) {
-      diff.shrunk.push({ file, baseline: before, current: counts })
-    }
-  }
-  for (const [file, counts] of Object.entries(baseline.files).sort(([a], [b]) =>
-    a.localeCompare(b),
-  )) {
-    if (!(file in current)) diff.removed.push({ file, baseline: counts })
-  }
-  return diff
 }

@@ -109,11 +109,10 @@ pnpm lint:size          # file-size gate (scripts/lint-file-size.ts), both kinds
                         #     samples/**/runs|out
                         # oversized file = original path becomes a barrel + same-named dir of focused modules
 pnpm lint:size:ts       # ts size gate only (`--kind ts`)
-pnpm lint:vue-watch     # no-watch gate (scripts/lint-no-vue-watch.ts): Vue `watch`/`watchEffect`
-                        #   calls in packages/components/src vs scripts/vue-watch-baseline.json;
-                        #   growth/new files fail, shrink warns. Escape hatch: `// vue-watch-allow: <reason>`
-                        #   on the same or previous line (reason >= 8 non-space chars); `--update-baseline`
-                        #   lowers counts, raising needs `--force`
+pnpm lint:vue-watch     # no-watch gate (scripts/lint-no-vue-watch.ts), strict — no baseline:
+                        #   every Vue `watch`/`watchEffect` call in packages/components/src needs a
+                        #   `// vue-watch-allow: <reason>` pragma on the same or previous line (reason
+                        #   >= 8 non-space chars); an unmarked call fails, an unused pragma warns
 pnpm format             # Biome auto-fix
 pnpm typecheck          # install preflight (`pnpm check:install`: lockfile vs
                         # node_modules/.pnpm/lock.yaml) + tsc across workspace + `pnpm typecheck:samples`

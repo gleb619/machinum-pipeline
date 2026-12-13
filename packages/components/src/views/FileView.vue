@@ -210,6 +210,7 @@ async function load(path: string): Promise<void> {
   }
 }
 
+// vue-watch-allow: the route-driven path prop triggers an async reload plus local reset.
 watch(
   () => props.path,
   (path) => {

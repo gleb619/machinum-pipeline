@@ -19,11 +19,11 @@ Estimated: 5m
 
 ## Steps
 
-- [ ] Run `--update-baseline`; confirm counts only shrink and every remaining site has a
-      `// vue-watch-allow:` reason.
-- [ ] Delete `scripts/vue-watch-baseline.json` (or keep it empty) and make the script strict by
-      default; stale/unused pragma warnings stay.
-- [ ] Update the policy doc status and `docs/steering/tech.md` with the final rule.
+- [x] Every remaining site carries a `// vue-watch-allow:` reason (4 added: App.vue project
+      switch, FileCodeViewer value/language + theme, FileView path reload).
+- [x] Deleted `scripts/vue-watch-baseline.json`; the script is strict by default (no baseline,
+      no `--update-baseline`/`--force`); unused/invalid pragma warnings stay.
+- [x] Updated the policy doc status and `docs/steering/tech.md` with the final rule.
 
 ## Done when
 
