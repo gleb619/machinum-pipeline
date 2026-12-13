@@ -49,7 +49,18 @@ NEW WORKTREE ──► BRANCH ──► CODE ──► TEST/LINT ──► COMMI
 3. **Pre-commit gate** — run `pnpm test` + `pnpm lint` (scoped to the change) **before** committing.
    Red → fix, do not commit. The merge gate is `pnpm test:coverage` (coverage report for
    `@mt/core` + `@mt/tools` with thresholds; paste the report in the merge note).
-4. **Commit** — only when the pre-commit gate is green.
+4. **Commit** — only when the pre-commit gate is green. Stage explicit paths, never `git add -A`.
+   Before committing, declare the scopes you meant to touch and let the guard check the index:
+
+   ```bash
+   pnpm commit:scope --expect packages/core --expect packages/cli
+   ```
+
+   It prints the staged files grouped by scope and exits 1 when a staged file belongs to a scope
+   you did not declare. A scope covers itself and its children (`--expect packages/components`
+   also covers `packages/components/src/…`). Unstage anything it reports. The guard exists because
+   a sibling agent's `git add -A` swept this session's uncommitted GraphPane work into a docs
+   commit (`e1c9ec6`, T410).
 5. **Pre-merge gate** — rebase/FF-merge **only after** integration tests for `samples/` pass
    (`samples/*/tests/` run inside the cached `turbo test` graph, so they repeat only when a sample
    or a package it depends on changes) **and** the GPU gate `pnpm test:gpu` has been **run**. Red →

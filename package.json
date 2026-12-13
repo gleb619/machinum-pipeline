@@ -22,6 +22,7 @@
     "lint:vue-watch": "tsx scripts/lint-no-vue-watch.ts",
     "format": "biome check --write .",
     "check:install": "tsx scripts/check-install.ts",
+    "commit:scope": "tsx scripts/commit-scope.ts",
     "typecheck": "pnpm check:install && tsx scripts/clean-tsbuildinfo.ts && turbo build --filter=@mt/core --filter=@mt/waypoint --filter=@mt/tools --filter=@mt/filters && tsc -p packages/tools/tsconfig.json --noEmit && turbo typecheck && pnpm typecheck:samples && tsc -p scripts",
     "typecheck:samples": "tsc -p samples/sample1-tutorial --noEmit && tsc -p samples/sample2-practical --noEmit",
     "build:bin": "turbo build --filter=mt && pnpm --filter=mt run build:bin",
