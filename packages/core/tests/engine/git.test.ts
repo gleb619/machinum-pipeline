@@ -1,5 +1,5 @@
-import { exec as execSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { autoCommit, execGit } from '../../src/engine/git.js'
@@ -10,9 +10,9 @@ describe('git', { timeout: 60_000 }, () => {
   beforeEach(() => {
     // Create a temp directory and initialize a git repo
     tempDir = mkdtempSync('/tmp/test-git-')
-    execSync('git init', { cwd: tempDir })
-    execSync('git config user.email "test@test.com"', { cwd: tempDir })
-    execSync('git config user.name "Test"', { cwd: tempDir })
+    execFileSync('git', ['init'], { cwd: tempDir })
+    execFileSync('git', ['config', 'user.email', 'test@test.com'], { cwd: tempDir })
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: tempDir })
   })
 
   afterEach(() => {
@@ -27,13 +27,32 @@ describe('git', { timeout: 60_000 }, () => {
   describe('execGit', () => {
     it('should execute git command and return result', async () => {
       const result = await execGit(tempDir, ['status'])
-      expect(result.exitCode).toBe(0)
+      expect(result.exitCode, result.stderr).toBe(0)
       expect(result.stdout).toContain('No commits yet')
     })
 
     it('should return non-zero exit code for invalid command', async () => {
       const result = await execGit(tempDir, ['invalid-command'])
       expect(result.exitCode).not.toBe(0)
+    })
+
+    it('finishes fixture setup before the test body runs', () => {
+      expect(existsSync(join(tempDir, '.git'))).toBe(true)
+      expect(() => execFileSync('git', ['rev-parse', '--git-dir'], { cwd: tempDir })).not.toThrow()
+    })
+
+    it('handles concurrent status calls in the same fixture', async () => {
+      writeFileSync(join(tempDir, 'seed.txt'), 'seed')
+      await execGit(tempDir, ['add', 'seed.txt'])
+      await execGit(tempDir, ['commit', '-m', 'seed'])
+
+      const results = await Promise.all([
+        execGit(tempDir, ['status', '--porcelain']),
+        execGit(tempDir, ['status', '--porcelain']),
+      ])
+
+      expect(results.map((result) => result.exitCode)).toEqual([0, 0])
+      expect(results.map((result) => result.stdout)).toEqual(['', ''])
     })
   })
 
