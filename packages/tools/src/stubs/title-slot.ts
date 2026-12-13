@@ -1,5 +1,5 @@
 import { category, defineTool, itemArg, itemOf, tool, withItem } from '@mt/core'
-import type { TitleTranslatorState } from '../modification/chapter-translator.js'
+import type { TitleTranslatorState } from '../modification/title-translator.js'
 
 /**
  * Stub title translation slot for dry runs.

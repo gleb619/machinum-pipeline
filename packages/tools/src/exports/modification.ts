@@ -64,20 +64,22 @@ export {
 } from '../modification/stat-translate-dict.js'
 export {
   titleTranslator,
-  paragraphTranslator,
   createTitleTranslator,
-  createParagraphTranslator,
   type TitleTranslatorInput,
   type TitleTranslatorOutput,
+  type TitleTranslatorOptions,
+  type TitleTranslatorSlot,
+  type TitleTranslatorState,
+} from '../modification/title-translator.js'
+export {
+  paragraphTranslator,
+  createParagraphTranslator,
   type ParagraphTranslatorInput,
   type ParagraphTranslatorOutput,
-  type TitleTranslatorOptions,
   type ParagraphTranslatorOptions,
-  type TitleTranslatorSlot,
   type ParagraphTranslatorSlot,
-  type TitleTranslatorState,
   type ParagraphTranslatorState,
-} from '../modification/chapter-translator.js'
+} from '../modification/paragraph-translator.js'
 export {
   createBatchApply,
   createBatchCollect,

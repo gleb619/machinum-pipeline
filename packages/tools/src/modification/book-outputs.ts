@@ -20,7 +20,7 @@ import { type SummaryChunkOptions, createSummaryTool } from '../normalization/sc
 import { assertSummaryIsShort } from '../normalization/summary-bullets.js'
 import { type Glossary, tagTerms } from '../normalization/term-tagger.js'
 import { loadGlossaryOrEmpty, titleOf } from '../normalization/translation-stage.js'
-import type { TitleTranslatorOutput } from './chapter-translator.js'
+import type { TitleTranslatorOutput } from './title-translator.js'
 
 /** Stage payload: the batch inputs and the variables the summaries are built from. */
 interface SummarySources {

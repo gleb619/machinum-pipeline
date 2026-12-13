@@ -1,5 +1,6 @@
-import { paragraphTranslator, titleTranslator } from '../modification/chapter-translator.js'
+import { paragraphTranslator } from '../modification/paragraph-translator.js'
 import { schemaDocWriter } from '../modification/schema-doc.js'
+import { titleTranslator } from '../modification/title-translator.js'
 import { stubSchemaEmit } from './emit.js'
 import { stubParagraphTranslateSlot } from './paragraph-slot.js'
 import { stubTitleTranslateSlot } from './title-slot.js'

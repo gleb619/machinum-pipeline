@@ -11,12 +11,14 @@ import {
 } from '../src/core/translate-text.js'
 import {
   type ParagraphTranslatorState,
-  type TitleTranslatorState,
   createParagraphTranslator,
-  createTitleTranslator,
   paragraphTranslator,
+} from '../src/modification/paragraph-translator.js'
+import {
+  type TitleTranslatorState,
+  createTitleTranslator,
   titleTranslator,
-} from '../src/modification/chapter-translator.js'
+} from '../src/modification/title-translator.js'
 import { varsOf } from './helpers/llm-vars.js'
 
 const ctx = {} as ToolContext

@@ -1,5 +1,5 @@
 import { category, defineTool, itemArg, itemOf, tool, withItem } from '@mt/core'
-import type { ParagraphTranslatorState } from '../modification/chapter-translator.js'
+import type { ParagraphTranslatorState } from '../modification/paragraph-translator.js'
 
 /**
  * Stub paragraph translation slot for dry runs.

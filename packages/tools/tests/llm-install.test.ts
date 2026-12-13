@@ -8,7 +8,7 @@ import {
   resolveProcessLlm,
   uninstallLlmProvider,
 } from '../src/core/llm-install.js'
-import { createTitleTranslator } from '../src/modification/chapter-translator.js'
+import { createTitleTranslator } from '../src/modification/title-translator.js'
 import { runPromptWithRetry } from '../src/normalization/schema/llm.js'
 
 const ctx = { run: { global: { settings: {}, env: {} } } } as unknown as ToolContext
