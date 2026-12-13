@@ -21,9 +21,16 @@
  *   `packages/cli/scripts/gen-skill.mjs`; splitting breaks the skill contract.
  * - `docs/kanban.md` — machine-mutated board that grows with task count.
  *
+ * Concurrency: other agents write this tree while the gate runs. A file that
+ * vanishes mid-walk is skipped; a file that changes between the stat before and
+ * after its read is `unstable` and skipped (it was never measured). When the first
+ * scan finds an error-level file, a second scan runs after a short delay: a file
+ * that is clean on the second scan was transient oversize from a concurrent writer
+ * and does not fail the gate. `MT_SIZE_RESCAN_DELAY_MS` tunes that delay.
+ *
  * Usage: tsx scripts/lint-file-size.ts [--kind md|ts] [--json] [--verbose]
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { type Stats, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
 export interface SizeLimit {
@@ -113,14 +120,31 @@ export function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${re}$`)
 }
 
+/** `statSync`, or `null` when the path vanished between listing and stat. */
+function statOrNull(path: string): Stats | null {
+  try {
+    return statSync(path)
+  } catch {
+    return null
+  }
+}
+
 /** Recursively list repo-relative POSIX paths of all files under `root`. */
 export function listFiles(root: string): string[] {
   const out: string[] = []
   const walk = (dir: string): void => {
-    for (const entry of readdirSync(dir)) {
+    let entries: string[]
+    try {
+      entries = readdirSync(dir)
+    } catch {
+      return
+    }
+    for (const entry of entries) {
       if (entry === 'node_modules' || entry === '.git' || entry === 'dist') continue
       const abs = join(dir, entry)
-      if (statSync(abs).isDirectory()) walk(abs)
+      const stats = statOrNull(abs)
+      if (stats === null) continue
+      if (stats.isDirectory()) walk(abs)
       else out.push(relative(root, abs).split(sep).join('/'))
     }
   }
@@ -128,15 +152,41 @@ export function listFiles(root: string): string[] {
   return out
 }
 
-/** Physical line count of a text file. */
-export function countLines(path: string): number {
-  const text = readFileSync(path, 'utf8')
+/** Physical line count of text. */
+export function countLinesInText(text: string): number {
   if (text.length === 0) return 0
   let lines = 0
   for (let i = 0; i < text.length; i++) {
     if (text[i] === '\n') lines++
   }
   return text.endsWith('\n') ? lines : lines + 1
+}
+
+/** Physical line count of a text file. */
+export function countLines(path: string): number {
+  return countLinesInText(readFileSync(path, 'utf8'))
+}
+
+/** A file's line count plus whether it stayed the same size and mtime across the read. */
+interface Measurement {
+  lines: number
+  stable: boolean
+}
+
+/** Measure a file, or `null` when it vanished. `stable` is false when it changed under the read. */
+function measureFile(path: string): Measurement | null {
+  const before = statOrNull(path)
+  if (before === null) return null
+  let text: string
+  try {
+    text = readFileSync(path, 'utf8')
+  } catch {
+    return null
+  }
+  const after = statOrNull(path)
+  if (after === null) return null
+  const stable = before.size === after.size && before.mtimeMs === after.mtimeMs
+  return { lines: countLinesInText(text), stable }
 }
 
 /** Files matching `config` globs minus ignores, sorted, repo-relative. */
@@ -148,18 +198,70 @@ export function matchFiles(config: KindConfig, files: string[]): string[] {
     .sort()
 }
 
-/** Count lines for every matched file and bucket into violations. */
-export function collectViolations(config: KindConfig, root: string): Violation[] {
+/** One scan of the tree: the size verdict plus the files skipped because they moved under it. */
+export interface ScanResult {
+  violations: Violation[]
+  unstable: string[]
+}
+
+/** A scan result after the confirmation scan that proves an error-level red is transient. */
+export interface RescanOutcome extends ScanResult {
+  transient: Violation[]
+  rescanned: boolean
+}
+
+/** Scan `root`: count every matched file, bucketing into violations and skipping unstable ones. */
+export function scanKind(config: KindConfig, root: string): ScanResult {
   const violations: Violation[] = []
+  const unstable: string[] = []
   for (const file of matchFiles(config, listFiles(root))) {
-    const lines = countLines(join(root, file))
-    if (lines > config.error) {
-      violations.push({ path: file, lines, level: 'error', limit: config.error })
-    } else if (lines > config.warn) {
-      violations.push({ path: file, lines, level: 'warn', limit: config.warn })
+    const measured = measureFile(join(root, file))
+    if (measured === null) continue
+    if (!measured.stable) {
+      unstable.push(file)
+      continue
+    }
+    if (measured.lines > config.error) {
+      violations.push({ path: file, lines: measured.lines, level: 'error', limit: config.error })
+    } else if (measured.lines > config.warn) {
+      violations.push({ path: file, lines: measured.lines, level: 'warn', limit: config.warn })
     }
   }
-  return violations
+  return { violations, unstable }
+}
+
+/** Block the process for `ms` milliseconds. */
+function sleepSync(ms: number): void {
+  if (ms <= 0) return
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+/** Delay before the confirmation scan that proves an error-level red is transient. */
+const RESCAN_DELAY_MS = Number(process.env.MT_SIZE_RESCAN_DELAY_MS ?? 200)
+
+/**
+ * Scan, and when an error-level violation exists scan once more: a file that a
+ * concurrent writer shrank between the scans is `transient` and does not fail the
+ * gate. The verdict is the second scan, so a still-oversize file keeps the red.
+ */
+export function scanWithRescan(
+  config: KindConfig,
+  root: string,
+  scan: (config: KindConfig, root: string) => ScanResult = scanKind,
+  wait: (ms: number) => void = sleepSync,
+  delayMs: number = RESCAN_DELAY_MS,
+): RescanOutcome {
+  const first = scan(config, root)
+  const firstErrors = first.violations.filter((v) => v.level === 'error')
+  if (firstErrors.length === 0) return { ...first, transient: [], rescanned: false }
+
+  wait(delayMs)
+  const second = scan(config, root)
+  const secondErrorPaths = new Set(
+    second.violations.filter((v) => v.level === 'error').map((v) => v.path),
+  )
+  const transient = firstErrors.filter((v) => !secondErrorPaths.has(v.path))
+  return { ...second, transient, rescanned: true }
 }
 
 function parseArgs(args: string[]): { kind: string; json: boolean; verbose: boolean } {
@@ -194,19 +296,29 @@ function main(): void {
     process.exit(1)
   }
 
-  const violations = collectViolations(config, process.cwd())
+  const outcome = scanWithRescan(config, process.cwd())
+  const { violations, transient, unstable } = outcome
   const errors = violations.filter((v) => v.level === 'error')
   const warns = violations.filter((v) => v.level === 'warn')
 
   if (json) {
     console.log(
-      JSON.stringify({ kind, warn: config.warn, error: config.error, violations }, null, 2),
+      JSON.stringify(
+        { kind, warn: config.warn, error: config.error, violations, transient, unstable },
+        null,
+        2,
+      ),
     )
   } else {
     for (const v of violations) {
       console.log(`${v.path}: ${v.lines} lines (${v.level}, limit ${v.limit})`)
     }
-    if (verbose || warns.length > 0 || errors.length > 0) {
+    for (const v of transient) {
+      console.log(
+        `transient oversize: ${v.path} (${v.lines} lines) — a concurrent writer changed it, the second scan is clean`,
+      )
+    }
+    if (verbose || warns.length > 0 || errors.length > 0 || transient.length > 0) {
       console.log(
         `lint:size (${kind}): ${errors.length} error(s), ` +
           `${warns.length} warning(s), limits warn>${config.warn} error>${config.error}`,

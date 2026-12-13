@@ -1,14 +1,16 @@
-import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   KINDS,
   type KindConfig,
-  collectViolations,
+  type ScanResult,
   countLines,
   globToRegExp,
+  scanKind,
+  scanWithRescan,
 } from './lint-file-size'
 
 const SCRIPT = join(__dirname, 'lint-file-size.ts')
@@ -32,6 +34,25 @@ function run(args: string[], cwd: string): { code: number; stdout: string } {
     const err = error as { status?: number; stdout?: string }
     return { code: err.status ?? 1, stdout: err.stdout ?? '' }
   }
+}
+
+function runAsync(
+  args: string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+): Promise<{ code: number; stdout: string }> {
+  return new Promise((resolve) => {
+    const child = spawn(TSX, [SCRIPT, ...args], { cwd, env: { ...process.env, ...env } })
+    let stdout = ''
+    child.stdout.on('data', (chunk: Buffer) => {
+      stdout += chunk.toString()
+    })
+    child.on('close', (code) => resolve({ code: code ?? 1, stdout }))
+  })
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 describe('globToRegExp', () => {
@@ -76,7 +97,7 @@ describe('countLines', () => {
   })
 })
 
-describe('collectViolations boundaries', () => {
+describe('scanKind boundaries', () => {
   let root: string
   const config: KindConfig = {
     kind: 'md',
@@ -97,7 +118,7 @@ describe('collectViolations boundaries', () => {
     write(root, 'docs/warn1.md', 151)
     write(root, 'docs/warn2.md', 300)
     write(root, 'docs/err.md', 301)
-    const violations = collectViolations(config, root)
+    const violations = scanKind(config, root).violations
     expect(violations).toHaveLength(3)
     expect(violations.filter((v) => v.level === 'warn').map((v) => v.path)).toEqual([
       'docs/warn1.md',
@@ -113,10 +134,10 @@ describe('collectViolations boundaries', () => {
     write(root, 'docs/big.ignore.md', 500)
     write(root, 'docs/plans/big.md', 500)
     write(root, 'docs/real.md', 301)
-    const violations = collectViolations(
+    const violations = scanKind(
       { ...config, ignores: ['**/*.ignore.md', 'docs/plans/**'] },
       root,
-    )
+    ).violations
     expect(violations).toHaveLength(1)
     expect(violations[0]?.path).toBe('docs/real.md')
   })
@@ -139,7 +160,7 @@ describe('md kind exclusions (repo layout)', () => {
     write(root, 'docs/plans/p.md', 900)
     write(root, 'docs/guide.md', 301)
     const config = KINDS_MD(root)
-    const violations = collectViolations(config, root)
+    const violations = scanKind(config, root).violations
     expect(violations.map((v) => v.path)).toEqual(['docs/guide.md'])
   })
 
@@ -180,7 +201,7 @@ describe('ts kind boundaries', () => {
     write(root, 'packages/a/src/warn1.ts', 301)
     write(root, 'packages/a/src/warn2.ts', 600)
     write(root, 'packages/a/src/err.ts', 601)
-    const violations = collectViolations(config, root)
+    const violations = scanKind(config, root).violations
     expect(violations).toHaveLength(3)
     expect(violations.filter((v) => v.level === 'warn').map((v) => v.path)).toEqual([
       'packages/a/src/warn1.ts',
@@ -198,7 +219,7 @@ describe('ts kind boundaries', () => {
     write(root, 'packages/a/dist/big.ts', 900)
     write(root, 'packages/a/src/big.d.ts', 900)
     write(root, 'packages/a/src/real.ts', 601)
-    expect(collectViolations(ts, root).map((v) => v.path)).toEqual(['packages/a/src/real.ts'])
+    expect(scanKind(ts, root).violations.map((v) => v.path)).toEqual(['packages/a/src/real.ts'])
   })
 
   it('excludes generated sample run and out output', () => {
@@ -206,7 +227,87 @@ describe('ts kind boundaries', () => {
     write(root, 'samples/s1/runs/generated.ts', 900)
     write(root, 'samples/s1/out/generated.ts', 900)
     write(root, 'samples/s1/scripts/real.ts', 601)
-    expect(collectViolations(ts, root).map((v) => v.path)).toEqual(['samples/s1/scripts/real.ts'])
+    expect(scanKind(ts, root).violations.map((v) => v.path)).toEqual(['samples/s1/scripts/real.ts'])
+  })
+})
+
+describe('scanKind resilience', () => {
+  let root: string
+  const config: KindConfig = {
+    kind: 'md',
+    warn: 150,
+    error: 300,
+    globs: ['docs/**/*.md'],
+    ignores: [],
+  }
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'lint-size-'))
+  })
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('skips an entry that vanishes during the walk instead of crashing', () => {
+    write(root, 'docs/ok.md', 10)
+    symlinkSync(join(root, 'gone-target'), join(root, 'docs/ghost.md'))
+    expect(() => scanKind(config, root)).not.toThrow()
+    expect(scanKind(config, root).violations).toEqual([])
+  })
+})
+
+describe('scanWithRescan', () => {
+  const config: KindConfig = {
+    kind: 'md',
+    warn: 150,
+    error: 300,
+    globs: ['docs/**/*.md'],
+    ignores: [],
+  }
+  const over: ScanResult = {
+    violations: [{ path: 'docs/big.md', lines: 400, level: 'error', limit: 300 }],
+    unstable: [],
+  }
+  const clean: ScanResult = { violations: [], unstable: [] }
+
+  it('marks an oversize file that clears on rescan as transient', () => {
+    const results = [over, clean]
+    let index = 0
+    const outcome = scanWithRescan(
+      config,
+      '/x',
+      () => results[index++] ?? clean,
+      () => {},
+    )
+    expect(outcome.rescanned).toBe(true)
+    expect(outcome.transient.map((v) => v.path)).toEqual(['docs/big.md'])
+    expect(outcome.violations).toEqual([])
+  })
+
+  it('keeps the red when the second scan still finds it', () => {
+    const outcome = scanWithRescan(
+      config,
+      '/x',
+      () => over,
+      () => {},
+    )
+    expect(outcome.transient).toEqual([])
+    expect(outcome.violations).toHaveLength(1)
+    expect(outcome.violations[0]?.level).toBe('error')
+  })
+
+  it('does not rescan when the first scan is clean', () => {
+    let calls = 0
+    const outcome = scanWithRescan(
+      config,
+      '/x',
+      () => {
+        calls++
+        return clean
+      },
+      () => {},
+    )
+    expect(calls).toBe(1)
+    expect(outcome.rescanned).toBe(false)
   })
 })
 
@@ -268,4 +369,14 @@ describe('CLI', () => {
       'packages/a/src/warn.ts:warn',
     ])
   })
+
+  it('exits 0 and notes a transient oversize a concurrent writer shrank', async () => {
+    write(root, 'docs/big.md', 400)
+    const pending = runAsync(['--kind', 'md'], root, { MT_SIZE_RESCAN_DELAY_MS: '1200' })
+    await delay(600)
+    write(root, 'docs/big.md', 100)
+    const result = await pending
+    expect(result.code).toBe(0)
+    expect(result.stdout).toContain('transient oversize: docs/big.md (400 lines)')
+  }, 10_000)
 })
