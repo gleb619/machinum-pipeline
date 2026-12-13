@@ -69,3 +69,27 @@ unpushed span (2026-12-05 -> today) is written down.
 No rebase, no reset, no force. Plain `git push origin main` from a fast-forward state only. If the
 push is refused for a non-fast-forward, stop and report: another machine has pushed, and the
 reconciliation is the owner's call.
+
+## Result (2026-12-13) — pushed, fast-forward, verified
+
+Re-gated the exact commit after the peer landed on top of the first gate:
+
+```
+$ bash scripts/heavy-run.sh bash -c 'pnpm typecheck; pnpm test; pnpm ci:local'
+typecheck=0
+test=0            Test Files 23 passed (23) · Tests 159 passed (159)
+cilocal=0         wrkflw-guard[full]: validate=ok job:skill-drift=ok actionlint=ok shellcheck=ok
+                  hadolint=ok total=7s RESULT=GREEN
+$ git rev-parse --short HEAD   # gated sha, unchanged between gate and push
+5545e612
+$ git push origin main
+   1a6e280a..5545e612  main -> main
+$ git rev-list --count origin/main..HEAD
+0
+$ git ls-remote origin main
+5545e612ad096f20d4953be640e9b2f19f8d9b0c\trefs/heads/main
+```
+
+303 commits left the machine (the 297 measured at 14:05 plus the loop's kanban bookkeeping and this
+row's own commits). The remote had not moved for eight days; `ls-remote` before and after brackets
+the range, and equal shas before and after the push say nothing landed on top mid-flight.
