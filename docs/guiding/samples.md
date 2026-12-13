@@ -250,6 +250,9 @@ after every stage (so a crash keeps the measurements) and freezes the artefacts 
 `quality-signals` stage, before phase 03's `quality` gate. `pnpm run compare` then builds a
 read-only markdown report from two frozen runs.
 
+`pnpm run book -- --only 5` narrows the run to source chapter 5. The `split` stage renumbers the
+selected chapters 1..N, so the runner passes those produced ids to every later stage.
+
 ```bash
 pnpm run book -- --label A
 pnpm run book -- --label B

@@ -12,10 +12,10 @@
  * config and the timings.
  */
 import { spawn } from 'node:child_process'
-import { access, mkdir, rename, writeFile } from 'node:fs/promises'
+import { access, mkdir, readdir, rename, stat, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseChapterSelection } from '@mt/core'
+import { chapterFileMatch, parseChapterSelection } from '@mt/core'
 import { readLlmConfig } from '@mt/tools'
 import { ROOT, assertRealBackend } from '../lib/llm.js'
 import { applyNames } from './apply-names.js'
@@ -159,20 +159,52 @@ async function exists(path: string): Promise<boolean> {
 }
 
 /**
+ * Stages that read the raw `@book2` corpus. Every later stage reads the normalized corpus, which
+ * `split` renumbers 1..N, so the source selection must not narrow them by its original numbers:
+ * `--only 5` lands as `chapter1.md` and a repeat `MT_ONLY_CHAPTERS=5` filter would empty the
+ * stream.
+ */
+const BOOK_SOURCE_STAGES: ReadonlySet<BookStage> = new Set(['stats', 'split'])
+
+/** Per-chapter write identity under `chapter<N>.md`; the atomic rename changes the inode. */
+type ChapterProvenance = Map<number, string>
+
+async function chapterProvenance(dir: string): Promise<ChapterProvenance> {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+  const provenance: ChapterProvenance = new Map()
+  for (const entry of entries) {
+    const chapter = entry.isFile() ? chapterFileMatch(entry.name) : undefined
+    if (chapter === undefined) continue
+    const info = await stat(join(dir, entry.name)).catch(() => undefined)
+    if (info === undefined) continue
+    provenance.set(chapter.num, `${info.ino}:${info.mtimeMs}:${info.size}`)
+  }
+  return provenance
+}
+
+/** Chapter ids the `split` stage rewrote: a new file, or a fresh inode/mtime/size. */
+function writtenSince(before: ChapterProvenance, after: ChapterProvenance): Set<number> {
+  const written = new Set<number>()
+  for (const [id, identity] of after) {
+    if (before.get(id) !== identity) written.add(id)
+  }
+  return written
+}
+
+/**
  * Turn the extractor's glossary proposal into the editorial table. A missing `names.json` is not
- * an error (the sample stays runnable without the table): it logs `names-applied=0`.
+ * an error (the sample stays runnable without the table): it logs `names-applied=0`. A missing
+ * `glossary.json` is not an error either: an empty corpus makes the glossary stage succeed
+ * without writing the file, and the names pass has nothing to rewrite.
  */
 async function applyNamesAfterGlossary(root: string, log: (line: string) => void): Promise<void> {
   const namesPath = resolve(root, 'chapters', 'names.json')
-  if (!(await exists(namesPath))) {
+  const glossaryPath = resolve(root, 'chapters', 'glossary.json')
+  if (!(await exists(namesPath)) || !(await exists(glossaryPath))) {
     log('stage=glossary names-applied=0')
     return
   }
-  const result = await applyNames({
-    glossaryPath: resolve(root, 'chapters', 'glossary.json'),
-    namesPath,
-    log,
-  })
+  const result = await applyNames({ glossaryPath, namesPath, log })
   log(`stage=glossary names-applied=${result.applied} ignored=${result.ignored}`)
 }
 
@@ -221,8 +253,19 @@ export async function runBook(options: RunBookOptions): Promise<RunBookResult> {
 
   const previousOnlyChapters = process.env.MT_ONLY_CHAPTERS
   if (onlyChapters !== undefined) process.env.MT_ONLY_CHAPTERS = onlyChapters
-  const stageEnv =
-    onlyChapters === undefined ? undefined : { ...process.env, MT_ONLY_CHAPTERS: onlyChapters }
+  // `split` renumbers the selected chapters 1..N; the later stages read that corpus, so they
+  // need the produced ids, not the source numbers.
+  const normalizedDir = resolve(root, 'chapters', 'normalized')
+  let producedChapters: Set<number> | undefined
+  const producedSelection = (): string | undefined => {
+    if (producedChapters === undefined || producedChapters.size === 0) return undefined
+    return [...producedChapters].sort((left, right) => left - right).join(',')
+  }
+  const environmentFor = (stage: BookStage): NodeJS.ProcessEnv | undefined => {
+    if (onlyChapters === undefined) return undefined
+    const selection = BOOK_SOURCE_STAGES.has(stage) ? onlyChapters : producedSelection()
+    return { ...process.env, MT_ONLY_CHAPTERS: selection ?? onlyChapters }
+  }
 
   try {
     const runStage =
@@ -249,14 +292,21 @@ export async function runBook(options: RunBookOptions): Promise<RunBookResult> {
         record.stages[stage] = { ms: 0, status: 'skipped', exitCode: null }
         continue
       }
+      const beforeSplit =
+        stage === 'split' && onlyChapters !== undefined
+          ? await chapterProvenance(normalizedDir)
+          : undefined
       const start = clock()
-      const exitCode = await runStage(stage, stageEnv)
+      const exitCode = await runStage(stage, environmentFor(stage))
       const ms = toMs(clock() - start)
       const status: StageStatus = exitCode === 0 ? 'ok' : 'failed'
       record.stages[stage] = { ms, status, exitCode }
       if (status === 'failed') {
         failed = true
         record.failedStage = stage
+      }
+      if (beforeSplit !== undefined && status === 'ok') {
+        producedChapters = writtenSince(beforeSplit, await chapterProvenance(normalizedDir))
       }
       record.totalMs = toMs(clock() - chainStart)
       await writeTimings(dir, record)

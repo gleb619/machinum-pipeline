@@ -1,6 +1,6 @@
 # T554 — `book --only 5` must not abort at the glossary stage
 
-Status: **Planned**. Sample-side fix; no package public API change.
+Status: **Implemented**. Sample-side fix; no package public API change.
 
 ## Keywords
 
@@ -43,27 +43,36 @@ produced.
   line 45). A regression test can therefore run the real pipeline without a paid backend.
 - The observation came from the T550 implementer on 2026-12-06 and was lost with that worktree; the
   exact abort point was never pinned down. Step 1 reproduces it.
+- Reproduction (2026-12-13, worktree t554, `--stages stats,split,glossary --only 5`): the glossary
+  stage exits 0 and writes nothing, then `applyNamesAfterGlossary` throws. The stage sees an empty
+  corpus: `split` selects source chapter 5 and renumbers it to `chapters/normalized/chapter1.md`
+  (`planSplit`, `packages/tools/src/normalization/chapter-split.ts` line 95), and every later stage
+  re-applies `MT_ONLY_CHAPTERS=5` to that renumbered `chapter://` corpus, so the source yields zero
+  chapters. `glossaryExtractor` and `writeGlossary` handle a real one-chapter corpus correctly
+  (verified by running the stage without the selection).
+- Tolerance alone is not enough: the full chain then exits 0 and produces no prepared chapters, no
+  RU chapters and no book. The runner must pass the post-split stages the ids `split` produced.
 
 ## Steps
 
-- [ ] Reproduce in the worktree with the mock backend and pin the abort: run the glossary stage with
+- [x] Reproduce in the worktree with the mock backend and pin the abort: run the glossary stage with
   one chapter (`cd samples/sample2-practical && MT_LLM_TOOL=mock MT_ONLY_CHAPTERS=5 pnpm run runner:glossary`),
   then check whether `chapters/glossary.json` appears and what the stage logs. Record whether the
   stage exits non-zero or exits 0 without writing the file.
-- [ ] Make the runner tolerant of a missing glossary file, exactly like the missing names table:
+- [x] Make the runner tolerant of a missing glossary file, exactly like the missing names table:
   `applyNamesAfterGlossary` (`scripts/run-book.ts` line 165) checks that `chapters/glossary.json`
   exists and logs `stage=glossary names-applied=0` when it does not. The chain continues.
-- [ ] Add the regression test to `samples/sample2-practical/tests/run-book.test.ts`: a root with
+- [x] Add the regression test to `samples/sample2-practical/tests/run-book.test.ts`: a root with
   `chapters/names.json` but no `chapters/glossary.json`, a stage runner that returns 0, and the
   assertion that the run does not throw and logs `stage=glossary names-applied=0`.
-- [ ] Keep the failure contract: a glossary stage that exits non-zero must still stop the chain
+- [x] Keep the failure contract: a glossary stage that exits non-zero must still stop the chain
   (`record.failedStage` set, the CLI exits 1). Add that case to the same test file.
-- [ ] If the reproduction shows the glossary stage itself fails or writes nothing for a one-chapter
+- [x] If the reproduction shows the glossary stage itself fails or writes nothing for a one-chapter
   corpus, fix that root cause in the pipeline or the tool — and keep the public API of `@mt/tools`
   and `@mt/core` unchanged. A change to an exported function, a tool contract or a DSL op needs a
   design under `docs/plans/` and explicit approval first; the sample-side fix alone must already
   remove the abort.
-- [ ] Run the gates: `pnpm --filter=sample2-practical test`,
+- [x] Run the gates: `pnpm --filter=sample2-practical test`,
   `pnpm --filter=sample2-practical exec vitest run tests/run-book.test.ts`,
   `pnpm exec biome ci .`, `pnpm typecheck`, `pnpm lint:size`, `pnpm test:heavy`.
 

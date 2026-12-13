@@ -218,6 +218,54 @@ describe('runBook', () => {
     expect(glossary.terms.find((entry) => entry.term === 'Lock')?.ignored).toBe(true)
   })
 
+  it('logs names-applied=0 when the glossary stage wrote no glossary file', async () => {
+    const root = await makeRoot()
+    await mkdir(join(root, 'chapters'), { recursive: true })
+    await writeFile(
+      join(root, 'chapters', 'names.json'),
+      JSON.stringify({ people: { Nadia: { ru: 'Надя', gen: 'Нади', type: 'character' } } }),
+    )
+
+    const lines: string[] = []
+    const result = await runBook({
+      label: 'no-glossary',
+      root,
+      stages: 'glossary',
+      noBackup: true,
+      checkBackend: false,
+      log: (line) => lines.push(line),
+      runStage: async () => 0,
+    })
+
+    expect(result.timings.failedStage).toBeUndefined()
+    expect(lines.some((line) => line.startsWith('stage=glossary ok '))).toBe(true)
+    expect(lines).toContain('stage=glossary names-applied=0')
+  })
+
+  it('stops the chain when the glossary stage fails and skips the names pass', async () => {
+    const root = await makeRoot()
+    await mkdir(join(root, 'chapters'), { recursive: true })
+    await writeFile(
+      join(root, 'chapters', 'names.json'),
+      JSON.stringify({ people: { Nadia: { ru: 'Надя', gen: 'Нади', type: 'character' } } }),
+    )
+
+    const lines: string[] = []
+    const result = await runBook({
+      label: 'glossary-failed',
+      root,
+      stages: 'glossary,assemble',
+      noBackup: true,
+      checkBackend: false,
+      log: (line) => lines.push(line),
+      runStage: async (stage) => (stage === 'glossary' ? 1 : 0),
+    })
+
+    expect(result.timings.failedStage).toBe('glossary')
+    expect(result.timings.stages.assemble?.status).toBe('skipped')
+    expect(lines.some((line) => line.includes('names-applied'))).toBe(false)
+  })
+
   it('logs names-applied=0 when the names table is missing', async () => {
     const root = await makeRoot()
     await mkdir(join(root, 'chapters'), { recursive: true })
@@ -237,7 +285,7 @@ describe('runBook', () => {
     expect(lines).toContain('stage=glossary names-applied=0')
   })
 
-  it('passes canonical MT_ONLY_CHAPTERS to every stage', async () => {
+  it('passes canonical MT_ONLY_CHAPTERS to every stage when no chapters are renumbered', async () => {
     const root = await makeRoot()
     const seen: Array<string | undefined> = []
     await runBook({
@@ -255,6 +303,38 @@ describe('runBook', () => {
     })
 
     expect(seen).toEqual(['1,2,3', '1,2,3', '1,2,3'])
+  })
+
+  it('maps the selection to the chapters the split stage renumbers', async () => {
+    const root = await makeRoot()
+    const normalized = join(root, 'chapters', 'normalized')
+    await mkdir(normalized, { recursive: true })
+    await writeFile(join(normalized, 'chapter1.md'), 'stale\n')
+    await writeFile(join(normalized, 'chapter2.md'), 'stale\n')
+
+    const seen: Array<[string, string | undefined]> = []
+    await runBook({
+      label: 'only-split',
+      root,
+      stages: 'stats,split,summary',
+      only: '5',
+      noBackup: true,
+      checkBackend: false,
+      log: () => {},
+      runStage: async (stage, env) => {
+        seen.push([stage, env?.MT_ONLY_CHAPTERS])
+        if (stage === 'split') {
+          await writeFile(join(normalized, 'chapter1.md'), '# Chapter 1: Kestrel Point\n')
+        }
+        return 0
+      },
+    })
+
+    expect(seen).toEqual([
+      ['stats', '5'],
+      ['split', '5'],
+      ['summary', '1'],
+    ])
   })
 
   it('records canonical MT_ONLY_CHAPTERS in meta.json knobs', async () => {
