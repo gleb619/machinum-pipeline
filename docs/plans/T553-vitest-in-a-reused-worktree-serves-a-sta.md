@@ -75,4 +75,4 @@ failure: the merge gate must drop the Vite cache after the rebase, before the gu
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 30m
 Estimated: 7m33s
-<!-- provenance: row=4d7fef292841 -->
+<!-- provenance: row=ae417f489e45 -->
