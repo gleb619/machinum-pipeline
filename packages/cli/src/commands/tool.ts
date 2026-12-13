@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { annotate, toExchange, useCase } from '@mt/core'
-import type { Exchange, ExchangeInput } from '@mt/core'
-import { findTool, listToolNames } from '../utils/find-tool.js'
-import type { ToolMatch } from '../utils/find-tool.js'
+import { annotate, findTool, listToolNames, toExchange, useCase } from '@mt/core'
+import type { Exchange, ExchangeInput, ToolMatch } from '@mt/core'
 import { createStandaloneToolContext } from './utils/standalone-tool-context.js'
 
 /**
@@ -10,7 +8,7 @@ import { createStandaloneToolContext } from './utils/standalone-tool-context.js'
  *
  * Reads a JSON envelope from stdin, invokes the tool, writes the JSON result to stdout.
  * The tool is found by scanning the tool steps of the pipelines declared in mt.json
- * (see utils/find-tool.ts); `--pipeline` restricts the search to a single pipeline file.
+ * (see @mt/core tool resolution); `--pipeline` restricts the search to a single pipeline file.
  */
 export async function toolCommand(args: string[]): Promise<void> {
   const toolName = args[0]

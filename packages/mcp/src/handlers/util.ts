@@ -1,5 +1,4 @@
 import { delimiter, isAbsolute, relative, resolve, sep } from 'node:path'
-import type { Pipeline, PipelineStep, Tool } from '@mt/core'
 import type { ToolCallResult } from './types.js'
 
 export function errorMessage(error: unknown): string {
@@ -68,29 +67,4 @@ export function readRequiredString(
     throw new Error(`Invalid arguments for '${tool}': '${key}' must be a non-empty string`)
   }
   return value
-}
-
-/** True when the value looks like a Tool (name + invoke). */
-export function isTool(value: unknown): value is Tool<unknown, unknown> {
-  if (typeof value !== 'object' || value === null) return false
-  const candidate = value as { name?: unknown; invoke?: unknown }
-  return typeof candidate.name === 'string' && typeof candidate.invoke === 'function'
-}
-
-/** Tools used by the tool steps of one pipeline. */
-export function toolsOf(pipeline: Pipeline): Tool<unknown, unknown>[] {
-  const tools: Tool<unknown, unknown>[] = []
-  for (const step of pipeline.steps as PipelineStep[]) {
-    if (step.type !== 'tool') continue
-    const tool = (step.config as { tool?: unknown }).tool
-    if (isTool(tool)) tools.push(tool)
-  }
-  return tools
-}
-
-/** True when the value looks like a `Pipeline` (has an id and a step list). */
-export function isPipeline(value: unknown): value is Pipeline {
-  if (typeof value !== 'object' || value === null) return false
-  const candidate = value as { id?: unknown; steps?: unknown }
-  return typeof candidate.id === 'string' && Array.isArray(candidate.steps)
 }

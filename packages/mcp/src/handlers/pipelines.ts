@@ -1,8 +1,14 @@
 import { relative } from 'node:path'
 import type { Pipeline } from '@mt/core'
-import { Runner, discoverPipelines, importPipelineModule, loadGlobalContext } from '@mt/core'
+import {
+  Runner,
+  discoverPipelines,
+  importPipelineModule,
+  isPipeline,
+  loadGlobalContext,
+} from '@mt/core'
 import type { PipelineInfo } from './types.js'
-import { isPipeline, readOptionalArgs, resolveInsideRoot } from './util.js'
+import { readOptionalArgs, resolveInsideRoot } from './util.js'
 
 /** List the pipelines declared in the project's `mt.json`. */
 export async function listPipelines(

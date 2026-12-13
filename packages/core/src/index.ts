@@ -450,6 +450,14 @@ export {
 export type { SchemeAliasBuilder, WaypointAliasBuilder } from './waypoint-aliases.js'
 export { discoverPipelines } from './discovery.js'
 export { derivePipelineId } from './dsl.js'
+export {
+  findTool,
+  isTool,
+  listToolMatches,
+  listToolNames,
+  toolsOf,
+} from './tool-resolution.js'
+export type { ToolMatch } from './tool-resolution.js'
 export { StageError, defineStage, wrap } from './wrap.js'
 export type {
   Stage,

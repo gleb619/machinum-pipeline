@@ -1,6 +1,7 @@
 import {
   discoverPipelines,
   importPipelineModule,
+  isPipeline,
   listFilterAliases,
   listFilters,
   loadConfiguredFilters,
@@ -9,7 +10,6 @@ import {
   resolveFilter,
 } from '@mt/core'
 import type { Filter, FilterParamSpec, Pipeline, PipelineStep } from '@mt/core'
-import { isPipeline } from './find-tool.js'
 import { withProjectRootEnv } from './project-root-env.js'
 
 /**

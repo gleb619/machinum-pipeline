@@ -4,21 +4,15 @@ import type {
   Exchange,
   ExchangeInput,
   Logger,
-  Pipeline,
   RunContext,
   Tool,
   ToolContext,
+  ToolMatch,
 } from '@mt/core'
-import {
-  discoverPipelines,
-  formatLogLine,
-  importPipelineModule,
-  loadGlobalContext,
-  toExchange,
-} from '@mt/core'
+import { formatLogLine, isTool, listToolMatches, loadGlobalContext, toExchange } from '@mt/core'
 import { BUILTIN_TOOLS_PACKAGE } from '../constants.js'
-import type { ToolMatch, ToolResolution } from './types.js'
-import { errorMessage, isPipeline, isTool, toolsOf } from './util.js'
+import type { ToolResolution } from './types.js'
+import { errorMessage } from './util.js'
 
 /**
  * Optional built-in tool package. The specifier lives in a constant because
@@ -31,19 +25,12 @@ async function findDeclaredTools(
   projectRoot: string,
   name: string,
 ): Promise<{ matches: ToolMatch[]; names: Set<string> }> {
-  const matches: ToolMatch[] = []
+  const declared = await listToolMatches(projectRoot)
   const names = new Set<string>()
-  for (const pipeline of await discoverPipelines(projectRoot)) {
-    const mod = await importPipelineModule(pipeline.path)
-    for (const value of Object.values(mod)) {
-      if (!isPipeline(value)) continue
-      for (const tool of toolsOf(value)) {
-        names.add(tool.name)
-        if (tool.name === name) {
-          matches.push({ tool, pipelineId: value.id, pipelinePath: pipeline.path })
-        }
-      }
-    }
+  const matches: ToolMatch[] = []
+  for (const match of declared) {
+    names.add(match.tool.name)
+    if (match.tool.name === name) matches.push(match)
   }
   return { matches, names }
 }

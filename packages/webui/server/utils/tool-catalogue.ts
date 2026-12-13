@@ -1,6 +1,12 @@
-import { annotationsOf, discoverPipelines, importPipelineModule, isProcess } from '@mt/core'
+import {
+  annotationsOf,
+  discoverPipelines,
+  importPipelineModule,
+  isPipeline,
+  isProcess,
+  toolsOf,
+} from '@mt/core'
 import type { CategoryAnnotation, Pipeline, Tool, ToolArg } from '@mt/core'
-import { isPipeline, toolsOf } from './find-tool.js'
 import { withProjectRootEnv } from './project-root-env.js'
 
 /**

@@ -2,15 +2,16 @@ import { readFileSync } from 'node:fs'
 import {
   annotate,
   annotationsOf,
+  findTool,
+  isTool,
   itemOf,
+  listToolMatches,
   toExchange,
   useCase,
   variable,
   withVariable,
 } from '@mt/core'
-import type { Exchange, ExchangeInput, ExchangeMeta, Tool, ToolArg } from '@mt/core'
-import { findTool, listToolMatches } from '../utils/find-tool.js'
-import type { ToolMatch } from '../utils/find-tool.js'
+import type { Exchange, ExchangeInput, ExchangeMeta, Tool, ToolArg, ToolMatch } from '@mt/core'
 import { createStandaloneToolContext } from './utils/standalone-tool-context.js'
 
 /**
@@ -43,13 +44,6 @@ interface BuiltinTool {
 interface BuiltinTools {
   tools: BuiltinTool[]
   warning: string | null
-}
-
-/** True when the value looks like a Tool (name + invoke). */
-function isTool(value: unknown): value is Tool<unknown, unknown> {
-  if (typeof value !== 'object' || value === null) return false
-  const candidate = value as { name?: unknown; invoke?: unknown }
-  return typeof candidate.name === 'string' && typeof candidate.invoke === 'function'
 }
 
 /** Categories of a tool, from its `category([...])` annotation (comma separated). */

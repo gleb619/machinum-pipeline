@@ -1,4 +1,4 @@
-import type { Tool } from '@mt/core'
+import type { ToolMatch } from '@mt/core'
 
 export interface InitializeResult {
   protocolVersion: '2024-11-05'
@@ -78,13 +78,6 @@ export interface RunInfo {
 export interface ToolEntry {
   definition: ToolDefinition
   handler: (args: Record<string, unknown>, projectRoot: string) => Promise<unknown>
-}
-
-/** A tool resolved from a declared pipeline or from the optional `@mt/tools` package. */
-export interface ToolMatch {
-  tool: Tool<unknown, unknown>
-  pipelineId: string
-  pipelinePath?: string
 }
 
 /** Result of resolving a tool name; the miss case carries the hint data. */
