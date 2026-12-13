@@ -6,6 +6,7 @@ import {
   getVariable,
   itemArg,
   itemOf,
+  setVariable,
   tool,
   variableArg,
   withItem,
@@ -15,8 +16,13 @@ import { type ChaptersDirOptions, resolveChaptersDir } from '../core/chapters-ur
 import { VAR_MD_OUTPUTS, appendMdOutput } from '../core/md-outputs.js'
 import { toolStageChain } from '../core/stage-chain.js'
 import { chapterNumberOf } from '../normalization/glossary-extractor.js'
-import type { SchemaDocLlmOptions } from '../normalization/schema/llm.js'
-import { type SummaryChunkOptions, createSummaryTool } from '../normalization/schema/summary.js'
+import {
+  type NotesSummaryOptions,
+  type SummaryChunkOptions,
+  createNotesSummaryTool,
+  createSummaryTool,
+  renderSummaryNotes,
+} from '../normalization/schema/summary.js'
 import { assertSummaryIsShort } from '../normalization/summary-bullets.js'
 import { type Glossary, tagTerms } from '../normalization/term-tagger.js'
 import { loadGlossaryOrEmpty, titleOf } from '../normalization/translation-stage.js'
@@ -124,18 +130,38 @@ export const writeSummaries = defineTool<unknown, string>({
   },
 })
 
+/** Maps the notes tool's per-item / LLM variables onto the variables `write-summaries` reads. */
+function notesForWriteSummaries(env: Exchange<unknown>): Exchange<unknown> {
+  const notesByItem = getVariable<string[][]>(env, 'summaryNotesByItem')
+  const llm = getVariable<{ lastFailure?: string }>(env, 'summaryNotesLlm')
+  let out = env
+  if (notesByItem !== undefined) {
+    out = setVariable(out, 'summaryByItem', notesByItem.map(renderSummaryNotes))
+  }
+  if (llm !== undefined) out = setVariable(out, 'summaryLlm', llm)
+  return out
+}
+
 /**
  * Builds the summary stage: summarises each batched chapter and emits `schema/chapter<N>.summary.md`.
+ *
+ * With `notesFormat` set, the stage runs `createNotesSummaryTool` for `count` notes per chapter
+ * (`'json'` requests the strict `{ notes }` schema); without it, the default `createSummaryTool`
+ * paragraph route is unchanged.
  */
-export function createSummaryWriter(options?: SchemaDocLlmOptions & SummaryChunkOptions) {
-  const summarize = createSummaryTool(options)
+export function createSummaryWriter(options?: NotesSummaryOptions & SummaryChunkOptions) {
+  const { notesFormat, ...rest } = options ?? {}
+  const summarize =
+    notesFormat === undefined
+      ? createSummaryTool(rest)
+      : createNotesSummaryTool({ notesFormat, ...rest })
   const mdOutputsArg = writeSummaries.args?.find((arg) => arg.name === VAR_MD_OUTPUTS)
   if (mdOutputsArg === undefined) {
     throw new Error('summary-writer: write-summaries declares no mdOutputs argument')
   }
   return defineTool<unknown, string>({
     name: 'summary-writer',
-    version: '1.0.0',
+    version: '1.1.0',
     description: 'Summarizes each chapter and emits schema/chapter<N>.summary.md.',
     args: [...(summarize.args ?? []), mdOutputsArg],
     annotations: [
@@ -143,13 +169,14 @@ export function createSummaryWriter(options?: SchemaDocLlmOptions & SummaryChunk
         name: 'summary-writer',
         description: 'Summarizes each chapter and writes its schema summary file.',
         refs: [],
-        meta: { alsoCovers: ['TL034', 'TL268'] },
+        meta: { alsoCovers: ['TL034', 'TL268', 'TL221'] },
       }),
       category(['serializer']),
     ],
     async invoke(env, ctx) {
       const summarized = await summarize.invoke(env as never, ctx)
-      return writeSummaries.invoke(summarized as never, ctx) as never
+      const writable = notesFormat === undefined ? summarized : notesForWriteSummaries(summarized)
+      return writeSummaries.invoke(writable as never, ctx) as never
     },
   })
 }

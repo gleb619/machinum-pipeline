@@ -7,6 +7,7 @@ import {
   createCollectChapterQuality,
   createGlossaryIndexTool,
   createPreprocessChapterTool,
+  createSummaryWriter,
   createWritePreprocessReport,
   glossaryExtractor,
   statFreq,
@@ -26,9 +27,16 @@ import { installSampleMock } from '../lib/mock-llm.js'
  * `schema/quality.json` at run time. LLM tools resolve the backend at run time.
  */
 
+/** `MT_SUMMARY_NOTES_COUNT=N` requests N strict JSON summary notes per chapter. */
+const summaryNoteCount = Number.parseInt(process.env.MT_SUMMARY_NOTES_COUNT ?? '', 10)
+
 /** Per-chapter summary: `chapters/schema/chapter<N>.summary.md`. */
 const summaryChild = definePipeline({ id: 'practical-summary-child' })
-  .use(summaryWriter)
+  .use(
+    Number.isInteger(summaryNoteCount) && summaryNoteCount > 0
+      ? createSummaryWriter({ notesFormat: 'json', count: summaryNoteCount })
+      : summaryWriter,
+  )
   .to('@chapters')
 
 export const summary = definePipeline({ id: 'practical-summary' })
