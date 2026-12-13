@@ -141,6 +141,43 @@ vi.mock('./lib/secrets-api', () => ({
     .mockResolvedValue({ schemaVersion: 1, backends: [], plaintext: [], warnings: [] }),
 }))
 
+// One known row per surface proves the route selected the panel and the panel rendered data.
+vi.mock('./lib/mcp-api', () => ({
+  fetchMcpSurface: vi.fn().mockResolvedValue({
+    schemaVersion: 1,
+    server: { name: 'mt', version: '0.1.0', protocolVersion: '2024-11-05' },
+    transports: [{ kind: 'stdio', command: 'mt mcp', description: 'stdio', default: true }],
+    capabilities: { tools: true, resources: true, prompts: false },
+    methods: [{ method: 'tools/list', description: 'List tools.' }],
+    tools: [{ name: 'run_pipeline', description: 'Start a run.', args: [] }],
+    resources: [
+      { uri: 'mt://runs', name: 'runs', description: 'Runs.', mimeType: 'application/json' },
+    ],
+    prompts: [],
+    client: { path: '.mcp.json', config: '{}' },
+    configured: true,
+    configFiles: ['.mcp.json'],
+    configWarnings: [],
+  }),
+}))
+
+vi.mock('./lib/skill-api', () => ({
+  fetchSkillSurface: vi.fn().mockResolvedValue({
+    schemaVersion: 1,
+    source: 'docs/SKILL.md',
+    sourceKind: 'doc',
+    available: true,
+    version: '1.58.0',
+    text: '# mt',
+    hash: 'a'.repeat(64),
+    bytes: 2048,
+    drift: { status: 'ok', detail: 'docs/SKILL.md matches the copy mt skill prints.' },
+    installTargets: [
+      { name: 'agents', dir: '.agent/skills/mt', command: 'mt skill --install --target agents' },
+    ],
+  }),
+}))
+
 // jsdom has no ResizeObserver; Vue Flow creates one as soon as a graph pane mounts.
 if (typeof globalThis.ResizeObserver === 'undefined') {
   globalThis.ResizeObserver = class {
@@ -276,6 +313,45 @@ describe('App sidebar route', () => {
     expect(activeTitle(wrapper)).toBe('tool 1234')
     expect(wrapper.find('[data-testid="sidebar-runs"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="sidebar-pipelines"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('maps #/mcp to the MCP sidebar panel and screen', async () => {
+    window.history.replaceState(null, '', '/#/mcp')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    const panel = wrapper.get('[data-testid="sidebar-mcp-panel"]')
+    expect(panel.text()).toContain('run_pipeline')
+    expect(wrapper.text()).not.toContain('No documents.')
+    expect(wrapper.find('[data-testid="sidebar-pipelines"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="mcp-view"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('maps #/skill to the Skill sidebar panel and screen', async () => {
+    window.history.replaceState(null, '', '/#/skill')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    const panel = wrapper.get('[data-testid="sidebar-skill-panel"]')
+    expect(panel.text()).toContain('docs/SKILL.md')
+    expect(panel.text()).toContain('v1.58.0')
+    expect(wrapper.text()).not.toContain('No documents.')
+    expect(wrapper.find('[data-testid="sidebar-pipelines"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="skill-view"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('maps #/vault to the Vault sidebar panel and screen', async () => {
+    window.history.replaceState(null, '', '/#/vault')
+    const wrapper = mount(App)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="sidebar-vault-panel"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('No documents.')
+    expect(wrapper.find('[data-testid="sidebar-pipelines"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="vault-view"]').exists()).toBe(true)
     wrapper.unmount()
   })
 })

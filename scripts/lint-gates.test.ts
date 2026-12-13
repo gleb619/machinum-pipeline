@@ -105,6 +105,7 @@ describe('lint chain leaves', () => {
       'tsx scripts/lint-file-size.ts --kind ts',
       'vitest run scripts/package-ownership.test.ts scripts/constants-ownership.test.ts',
       'tsx scripts/lint-no-vue-watch.ts',
+      'tsx scripts/check-components-bundle.ts',
     ])
   })
 
@@ -160,9 +161,9 @@ describe('lint-gates.ts cli', () => {
       encoding: 'utf8',
     })
     const lines = stdout.trim().split('\n')
-    expect(lines).toHaveLength(8)
+    expect(lines).toHaveLength(9)
     expect(lines[0]).toBe('lint:chain\tbiome check .')
-    expect(lines.at(-1)).toBe('lint:vue-watch\ttsx scripts/lint-no-vue-watch.ts')
+    expect(lines.at(-1)).toBe('lint:bundle\ttsx scripts/check-components-bundle.ts')
   })
 
   it('routes pnpm lint through the runner instead of a raw && chain', () => {

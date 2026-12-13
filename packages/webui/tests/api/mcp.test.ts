@@ -203,6 +203,34 @@ describe('MCP catalogue drift', () => {
     }
   })
 
+  it('mirrors every method the JSON-RPC dispatcher answers', async () => {
+    const source = await readFile(join(repoPackages, 'mcp', 'src', 'server.ts'), 'utf8')
+    const header = source.indexOf('switch (method) {')
+    expect(header, 'handleRequest must dispatch on the method').toBeGreaterThan(-1)
+
+    const open = source.indexOf('{', header)
+    let depth = 0
+    let close = -1
+    for (let i = open; i < source.length; i++) {
+      if (source[i] === '{') depth += 1
+      else if (source[i] === '}') {
+        depth -= 1
+        if (depth === 0) {
+          close = i
+          break
+        }
+      }
+    }
+    expect(close, 'the method switch must close').toBeGreaterThan(-1)
+
+    const dispatched = [...source.slice(open + 1, close).matchAll(/case\s+'([^']+)'\s*:/g)].flatMap(
+      (match) => (match[1] === undefined ? [] : [match[1]]),
+    )
+
+    expect(dispatched).not.toHaveLength(0)
+    expect(dispatched.sort()).toEqual(MCP_METHODS.map((method) => method.method).sort())
+  })
+
   it('mirrors every resource URI prefix the handler reads', async () => {
     const source = await readFile(
       join(repoPackages, 'mcp', 'src', 'handlers', 'resources.ts'),

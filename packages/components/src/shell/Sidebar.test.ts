@@ -20,6 +20,13 @@ function stubFetch(rootEntries: FsTreeEntry[] = DEFAULT_ROOT): void {
     if (url.pathname === '/api/scripts') {
       return { ok: true, status: 200, json: async () => ({ scripts: [] }) }
     }
+    if (url.pathname === '/api/secrets') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ schemaVersion: 1, backends: [], plaintext: [], warnings: [] }),
+      }
+    }
     const path = url.searchParams.get('path') ?? ''
     if (path === '') {
       return {
@@ -542,5 +549,34 @@ describe('Sidebar', () => {
     await wrapper.find('button[aria-label="Open sidebar"]').trigger('click')
     await wrapper.trigger('keydown', { key: 'Escape' })
     expect(wrapper.get('aside').classes()).toContain('hidden')
+  })
+})
+
+describe('Sidebar panel body follows the route', () => {
+  it('renders the MCP panel for the MCP screen even when the boot panel is Pipelines', async () => {
+    const wrapper = mountSidebar({ panel: 'pipelines', activeView: 'mcp' })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="sidebar-mcp-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="sidebar-pipelines"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('No documents.')
+  })
+
+  it('renders the Skill panel for the Skill screen even when the boot panel is Pipelines', async () => {
+    const wrapper = mountSidebar({ panel: 'pipelines', activeView: 'skill' })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="sidebar-skill-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="sidebar-pipelines"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('No documents.')
+  })
+
+  it('renders the Vault panel for the Vault screen even when the boot panel is Pipelines', async () => {
+    const wrapper = mountSidebar({ panel: 'pipelines', activeView: 'vault' })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="sidebar-vault-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="sidebar-pipelines"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('No documents.')
   })
 })

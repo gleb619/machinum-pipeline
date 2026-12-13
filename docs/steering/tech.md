@@ -114,6 +114,10 @@ pnpm lint:vue-watch     # no-watch gate (scripts/lint-no-vue-watch.ts), strict â
                         #   every Vue `watch`/`watchEffect` call in packages/components/src needs a
                         #   `// vue-watch-allow: <reason>` pragma on the same or previous line (reason
                         #   >= 8 non-space chars); an unmarked call fails, an unused pragma warns
+pnpm lint:bundle        # bundle-freshness gate (scripts/check-components-bundle.ts): compares the
+                        #   newest non-test file under packages/components/src with
+                        #   packages/components/dist/index.html, prints the build age, and warns only
+                        #   (exit 0); `pnpm lint:bundle:strict` fails on a stale bundle
 pnpm format             # Biome auto-fix
 pnpm typecheck          # install preflight (`pnpm check:install`: lockfile vs
                         # node_modules/.pnpm/lock.yaml) + tsc across workspace + `pnpm typecheck:samples`
@@ -129,7 +133,7 @@ pnpm test:chrome      # Chrome extension e2e (UC042/UC043): builds dist/, drives
                       #   CDP with Extensions.loadUnpacked; opt-in, loud skip when no browser
 pnpm dev --filter=@mt/core           # Watch mode
 pnpm ci:check           # wrkflw validate only (fast loop when editing workflows)
-pnpm ci:local           # pre-merge gate: lint (md + ts size gates) + typecheck + wrkflw guard (validate + Docker jobs)
+pnpm ci:local           # pre-merge gate: lint (md + ts size + bundle freshness strict) + typecheck + wrkflw guard (validate + Docker jobs)
 pnpm build:bin          # Single-file binary (incl. `mt serve` + UI) -> packages/mt/dist/bin/mt (needs bun)
 pnpm smoke:bin          # Build binary + smoke test: run/imports/serve/SSE/UI (no node_modules, no node on PATH)
 bun packages/mt/scripts/build-bin.ts --target bun-linux-arm64   # cross build -> dist/bin/mt-linux-arm64
