@@ -48,6 +48,16 @@ afterEach(() => {
   for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true })
 })
 
+/** Seed a stale Vite transform cache, ignored so it never reads as a dirty worktree. */
+function seedViteCache(wt: string): void {
+  writeFileSync(join(wt, '.gitignore'), 'node_modules/\n')
+  sh('git add .gitignore && git commit -qm ignore-node-modules', wt)
+  mkdirSync(join(wt, 'node_modules', '.vite', 'vitest'), { recursive: true })
+  writeFileSync(join(wt, 'node_modules', '.vite', 'vitest', 'x.json'), '{}\n')
+  mkdirSync(join(wt, 'packages', 'tools', 'node_modules', '.vite', 'vitest'), { recursive: true })
+  writeFileSync(join(wt, 'packages', 'tools', 'node_modules', '.vite', 'vitest', 'y.json'), '{}\n')
+}
+
 describe('merge-worktree.sh', () => {
   it('rebases, ff-merges, then removes worktree and branch', () => {
     const { repo, wt } = setup()
@@ -530,5 +540,42 @@ esac
     expect(existsSync(wt)).toBe(true)
     expect(sh('git branch', repo)).toContain('feature')
     expect(sh('git log --oneline', repo)).not.toContain('feature')
+  })
+
+  it('drops a stale Vite transform cache after the rebase, before the guardrails (T553)', () => {
+    const { repo, wt } = setup()
+    seedViteCache(wt)
+    const env = { ...GIT_ENV, AT_MERGE_GUARDRAILS: 'false' }
+    const r = spawnSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env,
+      encoding: 'utf8',
+    })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('[cache] dropped stale Vite transform caches')
+    expect(r.stdout).toContain('node_modules/.vite')
+    expect(r.stdout).toContain('packages/tools/node_modules/.vite')
+    expect(r.stdout).toContain('GUARDRAIL_FAIL')
+    expect(existsSync(join(wt, 'node_modules', '.vite'))).toBe(false)
+    expect(existsSync(join(wt, 'packages', 'tools', 'node_modules', '.vite'))).toBe(false)
+    expect(existsSync(wt)).toBe(true)
+  })
+
+  it('drops the Vite cache before a passing guardrail and the merge (T553)', () => {
+    const { repo, wt } = setup()
+    seedViteCache(wt)
+    const env = {
+      ...GIT_ENV,
+      AT_MERGE_GUARDRAILS:
+        'test ! -d node_modules/.vite && test ! -d packages/tools/node_modules/.vite',
+    }
+    const out = execFileSync('bash', [script, wt, 'feature'], {
+      cwd: repo,
+      env,
+      encoding: 'utf8',
+    })
+    expect(out).toContain('[cache] dropped stale Vite transform caches')
+    expect(out).toContain('MERGED')
+    expect(existsSync(wt)).toBe(false)
   })
 })

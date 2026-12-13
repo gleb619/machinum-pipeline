@@ -170,6 +170,21 @@ run_guard() {
   return "$rc"
 }
 
+# A reused worktree keeps its Vite transform cache across a rebase, so the suite can run
+# against a transform of the old code. Drop it (worktree only) before the guardrails run.
+drop_vite_cache() {
+  local dropped=() dir
+  for dir in node_modules/.vite node_modules/.vite-temp packages/*/node_modules/.vite; do
+    if [[ -d "$dir" ]]; then
+      rm -rf "$dir"
+      dropped+=("$dir")
+    fi
+  done
+  if [[ ${#dropped[@]} -gt 0 ]]; then
+    echo "[cache] dropped stale Vite transform caches: ${dropped[*]}"
+  fi
+}
+
 if [[ -z "$NO_GUARDRAILS" ]]; then
   if [[ -n "${AT_MERGE_GUARDRAILS:-}" ]]; then
     IFS=';' read -r -a GUARDRAIL_CMDS <<< "$AT_MERGE_GUARDRAILS"
@@ -233,6 +248,7 @@ while true; do
   fi
 
   if [[ -z "$NO_GUARDRAILS" ]]; then
+    drop_vite_cache
     for cmd in ${GUARDRAIL_CMDS[@]+"${GUARDRAIL_CMDS[@]}"}; do
       if [[ -z "$cmd" ]]; then continue; fi
       echo "[guard] $cmd"
