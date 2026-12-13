@@ -16,7 +16,7 @@ Update the docs so a future agent does not rebuild or remove Lab by accident.
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->
 Planned: 30m
-Estimated: 7m33s
+Estimated: 7m30s
 
 ## Steps
 
