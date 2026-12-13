@@ -30,6 +30,12 @@ export interface LlmMessage {
 
 export type LlmResponseFormat = 'text' | 'json'
 
+/** Strict JSON-schema output contract: the provider must return an object matching `schema`. */
+export interface LlmJsonSchema {
+  name: string
+  schema: Record<string, unknown>
+}
+
 export interface LlmRequest {
   messages: LlmMessage[]
   model: string
@@ -39,6 +45,8 @@ export interface LlmRequest {
   maxTokens?: number
   /** `'json'` asks the provider for JSON output where supported. */
   responseFormat?: LlmResponseFormat
+  /** Strict JSON-schema output; wins over `responseFormat: 'json'` when both are set. */
+  jsonSchema?: LlmJsonSchema
   /**
    * `reasoning_effort` for thinking-capable models (ollama: Qwen3.5/3.8, Gemma 4, ...).
    * `'none'` is the one that matters here: ollama's OpenAI-compatible endpoint ignores
@@ -127,6 +135,21 @@ function joinUrl(base: string, path: string): string {
   return `${base.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`
 }
 
+/** OpenAI-compatible `response_format` body: a strict schema wins over plain JSON mode. */
+export function openAiResponseFormat(req: LlmRequest): Record<string, unknown> | undefined {
+  if (req.jsonSchema) {
+    return {
+      type: 'json_schema',
+      json_schema: {
+        name: req.jsonSchema.name,
+        strict: true,
+        schema: req.jsonSchema.schema,
+      },
+    }
+  }
+  return req.responseFormat === 'json' ? { type: 'json_object' } : undefined
+}
+
 // ---------------------------------------------------------------------------
 // OpenAI-compatible adapter (OpenAI, OpenRouter, Ollama, router proxy, custom)
 // ---------------------------------------------------------------------------
@@ -186,7 +209,8 @@ export class OpenAiCompatClient implements LlmClient {
     const body: Record<string, unknown> = { model: req.model, messages }
     if (req.temperature !== undefined) body.temperature = req.temperature
     if (req.maxTokens !== undefined) body.max_tokens = req.maxTokens
-    if (req.responseFormat === 'json') body.response_format = { type: 'json_object' }
+    const responseFormat = openAiResponseFormat(req)
+    if (responseFormat) body.response_format = responseFormat
     if (req.reasoningEffort !== undefined) body.reasoning_effort = req.reasoningEffort
 
     const headers: Record<string, string> = {

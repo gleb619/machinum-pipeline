@@ -1,11 +1,15 @@
+import { createHash } from 'node:crypto'
 import { createExchange, getVariable, itemOf } from '@mt/core'
 import type { Exchange } from '@mt/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   DEFAULT_NOTE_COUNT,
+  NOTES_ELEMENT_MAX_CHARS,
   createNotesSummaryTool,
+  notesJsonSchema,
   notesSummaryTool,
   renderSummaryNotes,
+  validateNotesJson,
 } from '../../src/normalization/schema/summary.js'
 import { exchangeOf } from '../exchange-helper.js'
 import { CHAPTER, CHAPTER_TWO, installRouter, toolContext } from './mock-router.js'
@@ -179,5 +183,101 @@ describe('createNotesSummaryTool (LLM summary notes)', () => {
     expect(getVariable(result, 'summaryNotes')).toEqual([])
     expect(getVariable(result, 'summary')).toBe('earlier summary')
     expect(getVariable(result, 'summaryNotesLlm')).toMatchObject({ fallbackUsed: true })
+  })
+})
+
+const FUSED_NOTE =
+  'Emeka called Cormac, who advised him to choose between being a witness or a dead man.,' +
+  'Emeka explained that Cormac took the Pelargic out while he went into a skiff.,' +
+  'Cormac told Nadia and Emeka that the boy had gone out with him and fallen.'
+
+function cleanNotes(count: number): string[] {
+  return Array.from({ length: count }, (_, index) => `Note ${index + 1} records one chapter fact.`)
+}
+
+function sha256(text: string): string {
+  return createHash('sha256').update(text).digest('hex')
+}
+
+describe('summary notes json format', () => {
+  it('sends the strict notes schema and returns the clean notes in order', async () => {
+    const notes = cleanNotes(15)
+    router = installRouter([JSON.stringify({ notes })])
+
+    const result = await createNotesSummaryTool({ count: 15, notesFormat: 'json' }).invoke(
+      envelopeOf(CHAPTER),
+      toolContext(),
+    )
+
+    expect(router.calls[0]?.response_format).toEqual({
+      type: 'json_schema',
+      json_schema: { name: 'summary_notes', strict: true, schema: notesJsonSchema(15) },
+    })
+    expect(getVariable(result, 'summaryNotes')).toEqual(notes)
+    expect(getVariable(result, 'summaryNotesLlm')).toMatchObject({
+      attempts: 1,
+      fallbackUsed: false,
+    })
+  })
+
+  it('rejects the measured fused element, naming the fusion', () => {
+    const notes = [FUSED_NOTE, ...cleanNotes(14)]
+    const result = validateNotesJson(JSON.stringify({ notes }), 15)
+
+    expect(result).toMatchObject({ ok: false })
+    expect(result.ok ? '' : result.reason).toContain("fuses several notes with the '.,' separator")
+  })
+
+  it('rejects a clean element over the length limit, naming the length', () => {
+    const long = 'a'.repeat(NOTES_ELEMENT_MAX_CHARS + 1)
+    const result = validateNotesJson(JSON.stringify({ notes: [long] }), 1)
+
+    expect(result).toMatchObject({ ok: false })
+    expect(result.ok ? '' : result.reason).toContain(`${NOTES_ELEMENT_MAX_CHARS + 1} characters`)
+    expect(result.ok ? '' : result.reason).toContain(`${NOTES_ELEMENT_MAX_CHARS}-character limit`)
+  })
+
+  it('rejects a 14-element reply for count 15', () => {
+    const result = validateNotesJson(JSON.stringify({ notes: cleanNotes(14) }), 15)
+
+    expect(result).toEqual({ ok: false, reason: 'expected 15 notes, got 14' })
+  })
+
+  it('never renders the fused element: retries end at the heuristic fallback', async () => {
+    const fusedReply = JSON.stringify({ notes: [FUSED_NOTE, ...cleanNotes(14)] })
+    router = installRouter([fusedReply])
+
+    const result = await createNotesSummaryTool({ count: 15, notesFormat: 'json' }).invoke(
+      envelopeOf(CHAPTER),
+      toolContext(),
+    )
+
+    const notes = getVariable(result, 'summaryNotes') as string[]
+    expect(notes.length).toBeLessThan(15)
+    expect(notes.some((note) => note.includes('Emeka called Cormac'))).toBe(false)
+    expect(getVariable(result, 'summary')).toBe(renderSummaryNotes(notes))
+    expect(getVariable(result, 'summaryNotesLlm')).toMatchObject({
+      attempts: 3,
+      fallbackUsed: true,
+    })
+    const retryPrompts = router.calls.map((call) => call.messages.at(-1)?.content ?? '')
+    expect(retryPrompts.some((prompt) => prompt.includes('fuses several notes'))).toBe(true)
+  })
+
+  it('keeps the default bullets prompt render byte-identical', async () => {
+    router = installRouter([NOTES_REPLY])
+
+    await createNotesSummaryTool({ count: 3 }).invoke(envelopeOf(CHAPTER), toolContext())
+
+    const system = router.calls[0]?.messages[0]?.content ?? ''
+    const user = router.lastPrompt()
+    expect({ length: system.length, sha256: sha256(system) }).toEqual({
+      length: 4934,
+      sha256: '4b152757b94b335af68e8e5f505feb2cf9a9adbda2f5154662166c62146e03d2',
+    })
+    expect({ length: user.length, sha256: sha256(user) }).toEqual({
+      length: 993,
+      sha256: '8a2493d2f942bb081b78941ec623f4f371b9442d973a2f06b9ca7960180f83eb',
+    })
   })
 })

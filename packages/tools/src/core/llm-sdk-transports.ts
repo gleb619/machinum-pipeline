@@ -14,7 +14,13 @@
  * 429-block / 402-disable behaviour.
  */
 import { createRequire } from 'node:module'
-import type { LlmClient, LlmMessage, LlmRequest, LlmResponse } from './llm-client.js'
+import {
+  type LlmClient,
+  type LlmMessage,
+  type LlmRequest,
+  type LlmResponse,
+  openAiResponseFormat,
+} from './llm-client.js'
 import type { LlmProvider, ResolvedLlmConfig } from './llm-config.js'
 import { DEFAULT_TIMEOUT_MS } from './llm-config.js'
 import {
@@ -294,7 +300,8 @@ export function createOpenAiSdkClient(options: OpenAiSdkClientOptions): LlmClien
     const params: Record<string, unknown> = { model: req.model, messages }
     if (req.temperature !== undefined) params.temperature = req.temperature
     if (req.maxTokens !== undefined) params.max_tokens = req.maxTokens
-    if (req.responseFormat === 'json') params.response_format = { type: 'json_object' }
+    const responseFormat = openAiResponseFormat(req)
+    if (responseFormat) params.response_format = responseFormat
     return params
   }
 

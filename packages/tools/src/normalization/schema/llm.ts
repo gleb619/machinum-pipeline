@@ -1,4 +1,6 @@
 import type { Exchange, ToolContext } from '@mt/core'
+import type { LlmJsonSchema, LlmMessage } from '../../core/llm-client.js'
+import { OpenAiCompatClient } from '../../core/llm-client.js'
 import { resolveProcessLlm } from '../../core/llm-install.js'
 import { chatCompletionSingle } from '../../core/openrouter-tool.js'
 import type { ChatCompletionInput, ChatCompletionOutput } from '../../core/openrouter-tool.js'
@@ -31,6 +33,10 @@ export interface SchemaDocLlmOptions {
   /** Loop-guard budget: LLM calls per chapter before the deterministic fallback. */
   maxAttempts?: number
   routerUrl?: string
+  /** Strict JSON-schema output contract; the reply content is a JSON object. */
+  responseSchema?: Record<string, unknown>
+  /** Name sent with `responseSchema`. Default `'response'`. */
+  responseSchemaName?: string
   /** Custom LLM backend; when set, the router proxy is not called. */
   call?: SchemaDocLlmCall
 }
@@ -89,12 +95,18 @@ export async function runPromptWithRetry<T>(
       systemPrompt: options.systemPrompt,
       temperature: options.temperature,
       maxTokens: options.maxTokens,
+      ...(options.responseSchema ? { responseFormat: 'json' as const } : {}),
     }
 
     try {
       const result = call
         ? await call(chatInput, ctx)
-        : await chatCompletionSingle(chatInput, routerUrl)
+        : options.responseSchema
+          ? await chatCompletionWithSchema(chatInput, routerUrl, {
+              name: options.responseSchemaName ?? 'response',
+              schema: options.responseSchema,
+            })
+          : await chatCompletionSingle(chatInput, routerUrl)
       tokens += result.tokens
       model = result.model
       content = result.content.trim()
@@ -131,6 +143,32 @@ export async function runPromptWithRetry<T>(
     lastFailure: failures[failures.length - 1],
     model,
     tokens,
+  }
+}
+
+async function chatCompletionWithSchema(
+  input: ChatCompletionInput,
+  routerUrl: string,
+  jsonSchema: LlmJsonSchema,
+): Promise<ChatCompletionOutput> {
+  const messages: LlmMessage[] = []
+  if (input.systemPrompt) messages.push({ role: 'system', content: input.systemPrompt })
+  messages.push(...input.messages)
+  const client = new OpenAiCompatClient({ baseUrl: routerUrl, chatPath: '/api/chat/completions' })
+  const res = await client.chatCompletion({
+    model: input.model ?? DEFAULT_LLM_MODEL,
+    messages,
+    temperature: input.temperature,
+    maxTokens: input.maxTokens,
+    jsonSchema,
+  })
+  return {
+    content: res.content,
+    model: res.model,
+    tokens: res.usage.totalTokens,
+    promptTokens: res.usage.promptTokens,
+    completionTokens: res.usage.completionTokens,
+    finishReason: res.finishReason,
   }
 }
 

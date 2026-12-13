@@ -7,6 +7,7 @@ export interface RouterCall {
   messages: { role: string; content: string }[]
   temperature?: number
   max_tokens?: number
+  response_format?: unknown
 }
 
 /** A reply: markdown/CSV text, a thrown transport error, or an HTTP failure. */
@@ -42,6 +43,7 @@ export function installRouter(
     }
     if (typeof payload.temperature === 'number') call.temperature = payload.temperature
     if (typeof payload.max_tokens === 'number') call.max_tokens = payload.max_tokens
+    if (payload.response_format !== undefined) call.response_format = payload.response_format
     calls.push(call)
 
     const reply = resolver(call, calls.length - 1)

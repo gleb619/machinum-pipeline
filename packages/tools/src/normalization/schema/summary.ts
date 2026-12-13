@@ -258,7 +258,22 @@ export const summaryTool = createSummaryTool()
 export interface NotesSummaryOptions extends SchemaDocLlmOptions {
   /** Number of summary notes to ask for (and to keep at most). Default: 10. */
   count?: number
+  /**
+   * Reply shape requested from the model. `'bullets'` (default) parses a plain `- ` list;
+   * `'json'` requests a strict `{ notes: string[] }` schema and guards each element.
+   */
+  notesFormat?: 'bullets' | 'json'
 }
+
+/** Longest accepted element of a JSON notes reply. */
+export const NOTES_ELEMENT_MAX_CHARS = 320
+
+// constants-allow: schema name of this reply format only
+const NOTES_SCHEMA_NAME = 'summary_notes'
+
+/** Several fused notes carry the literal `.,` separator between them. */
+// constants-allow: guard pattern of this reply format only
+const NOTES_FUSION = /\.\s*,/
 
 /** The bullet-note prompts ported from machinum-llm `SummarySystem.ST` / `Summary.ST`. */
 // constants-allow: typed with a module-local type
@@ -286,6 +301,65 @@ function validateNotes(content: string): PromptValidation<string[]> {
     }
   }
   return { ok: true, value: lines.map((line) => line.slice(1).trim()) }
+}
+
+/** Strict JSON-schema contract of the json notes format: exactly `count` strings. */
+export function notesJsonSchema(count: number): Record<string, unknown> {
+  return {
+    type: 'object',
+    properties: {
+      notes: {
+        type: 'array',
+        items: { type: 'string' },
+        minItems: count,
+        maxItems: count,
+      },
+    },
+    required: ['notes'],
+    additionalProperties: false,
+  }
+}
+
+/**
+ * Guards a JSON notes reply: exactly `count` non-empty strings, none fused with the `.,`
+ * separator and none longer than {@link NOTES_ELEMENT_MAX_CHARS}. A rejection names the reason
+ * so the retry feedback can fix it.
+ */
+export function validateNotesJson(content: string, count: number): PromptValidation<string[]> {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(stripCodeFence(content))
+  } catch {
+    return { ok: false, reason: 'the answer is not valid JSON' }
+  }
+  const notes = parsed && typeof parsed === 'object' && 'notes' in parsed ? parsed.notes : undefined
+  if (!Array.isArray(notes)) {
+    return { ok: false, reason: 'the answer has no `notes` array' }
+  }
+  if (notes.length !== count) {
+    return { ok: false, reason: `expected ${count} notes, got ${notes.length}` }
+  }
+  const cleaned: string[] = []
+  for (let index = 0; index < notes.length; index++) {
+    const note: unknown = notes[index]
+    if (typeof note !== 'string' || note.trim() === '') {
+      return { ok: false, reason: `note ${index + 1} is not a non-empty string` }
+    }
+    const trimmed = note.trim()
+    if (NOTES_FUSION.test(trimmed)) {
+      return { ok: false, reason: `note ${index + 1} fuses several notes with the '.,' separator` }
+    }
+    if (trimmed.length > NOTES_ELEMENT_MAX_CHARS) {
+      return {
+        ok: false,
+        reason:
+          `note ${index + 1} is ${trimmed.length} characters, over the ` +
+          `${NOTES_ELEMENT_MAX_CHARS}-character limit`,
+      }
+    }
+    cleaned.push(trimmed)
+  }
+  return { ok: true, value: cleaned }
 }
 
 /** Offline fallback: the lead sentences of the chapter, one note each. */
@@ -320,16 +394,27 @@ interface NotesState {
 }
 
 /** The notes tool: `count` plain-text `- ` notes instead of one flowing paragraph. */
-function createNotesSpec(noteCount: number): ExtractorSpec<string[], NotesState> {
+function createNotesSpec(
+  noteCount: number,
+  notesFormat: 'bullets' | 'json',
+): ExtractorSpec<string[], NotesState> {
+  const json = notesFormat === 'json'
   return {
     key: 'summaryNotes',
     defaults: () => ({
       systemPrompt: defaultSummarySystemPrompt('summary.output.bullets'),
       ...NOTES_DEFAULTS,
+      ...(json
+        ? {
+            responseSchema: notesJsonSchema(noteCount),
+            responseSchemaName: NOTES_SCHEMA_NAME,
+          }
+        : {}),
     }),
     createState: () => ({ count: noteCount }),
     vars: (run) => ({ count: run.state.count, text: run.source.body }),
-    validate: (content) => validateNotes(content),
+    validate: (content, run) =>
+      json ? validateNotesJson(content, run.state.count) : validateNotes(content),
     fallback: (run) => heuristicNotes(run.source.body, run.state.count),
     merge: (values, run) => mergeNotes(values, run.state.count),
     postProcess: (value, run) => value.slice(0, run.state.count),
@@ -359,6 +444,7 @@ function createNotesSpec(noteCount: number): ExtractorSpec<string[], NotesState>
 export function createNotesSummaryTool(options?: NotesSummaryOptions & SummaryChunkOptions) {
   const {
     count = DEFAULT_NOTE_COUNT,
+    notesFormat = 'bullets',
     chunkMode = 'shrink',
     outputReserve,
     reserve,
@@ -367,7 +453,7 @@ export function createNotesSummaryTool(options?: NotesSummaryOptions & SummaryCh
     ...llmOptions
   } = options ?? {}
   const noteCount = Math.max(1, Math.floor(count))
-  const spec = createNotesSpec(noteCount)
+  const spec = createNotesSpec(noteCount, notesFormat)
 
   return defineTool<string, string>({
     name: 'summary-notes',

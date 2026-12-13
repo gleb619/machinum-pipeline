@@ -189,6 +189,22 @@ describe('createOpenAiSdkClient', () => {
     expect(params.model).toBe('m')
   })
 
+  it('sends strict json_schema and it wins over responseFormat json', async () => {
+    const c = createOpenAiSdkClient({ apiKey: 'sk', baseUrl: 'http://x/v1' })
+    openAiCreate.mockResolvedValueOnce(okOpenAi('{}'))
+    const schema = { type: 'object', properties: { notes: { type: 'array' } } }
+    await c.chatCompletion({
+      ...req,
+      responseFormat: 'json',
+      jsonSchema: { name: 'summary_notes', schema },
+    })
+    const params = openAiCreate.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(params.response_format).toEqual({
+      type: 'json_schema',
+      json_schema: { name: 'summary_notes', strict: true, schema },
+    })
+  })
+
   it('maps SDK errors (429 retry-after, 402, 401, context 400, 5xx)', async () => {
     const c = createOpenAiSdkClient({})
     openAiCreate.mockRejectedValueOnce(

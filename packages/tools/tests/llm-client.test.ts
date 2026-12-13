@@ -81,6 +81,22 @@ describe('OpenAiCompatClient', () => {
     })
   })
 
+  it('sends strict json_schema and it wins over responseFormat json', async () => {
+    const { transport, seen } = scripted([{ status: 200, body: okBody('{}') }])
+    const c = new OpenAiCompatClient({ baseUrl: 'http://h/v1', transport })
+    const schema = { type: 'object', properties: { notes: { type: 'array' } } }
+    await c.chatCompletion({
+      ...req,
+      responseFormat: 'json',
+      jsonSchema: { name: 'summary_notes', schema },
+    })
+    const body = JSON.parse(seen[0]?.body ?? '{}')
+    expect(body.response_format).toEqual({
+      type: 'json_schema',
+      json_schema: { name: 'summary_notes', strict: true, schema },
+    })
+  })
+
   it('classifies errors', async () => {
     const mk = (status: number, body = 'x', headers: Record<string, string> = {}) =>
       new OpenAiCompatClient({
