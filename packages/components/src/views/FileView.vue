@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue'
 import { fsFile } from '../lib/api'
 import {
   type JsonParseResult,
@@ -73,6 +81,9 @@ const EXTENSION_LANGUAGES: Readonly<Record<string, string>> = {
 
 const text = ref<string | null>(null)
 const truncated = ref(false)
+const nextOffset = ref<number | null>(null)
+const loadedBytes = ref(0)
+const loadingMore = ref(false)
 const error = ref<string | null>(null)
 const selectedMode = ref<FileViewMode | null>(null)
 const compareOpen = ref(false)
@@ -134,6 +145,18 @@ const activeMode = computed<FileViewMode>(() => {
   if (selected !== null && modes.value.includes(selected)) return selected
   return modes.value[0] ?? 'text'
 })
+
+/** Largest total the viewer accumulates across Load more clicks. */
+const MAX_FULL_FILE_BYTES = 2 * 1024 * 1024
+/** Bytes requested per Load more click; the server caps one slice at 1 MiB. */
+const LOAD_MORE_BYTES = 1024 * 1024
+
+const canLoadMore = computed(
+  () => truncated.value && nextOffset.value !== null && loadedBytes.value < MAX_FULL_FILE_BYTES,
+)
+const fullFileExceeds = computed(
+  () => truncated.value && nextOffset.value !== null && loadedBytes.value >= MAX_FULL_FILE_BYTES,
+)
 
 function selectMode(mode: FileViewMode): void {
   selectedMode.value = mode
@@ -199,14 +222,48 @@ async function load(path: string): Promise<void> {
   text.value = null
   error.value = null
   truncated.value = false
+  nextOffset.value = null
+  loadedBytes.value = 0
+  loadingMore.value = false
   try {
     const result = await fsFile(path)
     if (request !== requestId.value) return
     text.value = result.text
     truncated.value = result.truncated
+    nextOffset.value = result.nextOffset
+    loadedBytes.value = result.nextOffset ?? result.size
   } catch (cause) {
     if (request !== requestId.value) return
     error.value = cause instanceof Error ? cause.message : 'Failed to load file'
+  }
+}
+
+async function loadMore(): Promise<void> {
+  const start = nextOffset.value
+  if (start === null || loadingMore.value) return
+  const remaining = MAX_FULL_FILE_BYTES - loadedBytes.value
+  const limit = Math.min(LOAD_MORE_BYTES, remaining)
+  if (limit <= 0) return
+  loadingMore.value = true
+  error.value = null
+  const request = requestId.value
+  const scrollTop = contentScroll.value?.scrollTop ?? null
+  try {
+    const result = await fsFile(props.path, { offset: start, limit })
+    if (request !== requestId.value) return
+    text.value = (text.value ?? '') + result.text
+    truncated.value = result.truncated
+    nextOffset.value = result.nextOffset
+    loadedBytes.value = result.nextOffset ?? result.size
+    await nextTick()
+    if (scrollTop !== null && contentScroll.value !== null) {
+      contentScroll.value.scrollTop = scrollTop
+    }
+  } catch (cause) {
+    if (request !== requestId.value) return
+    error.value = cause instanceof Error ? cause.message : 'Failed to load more'
+  } finally {
+    if (request === requestId.value) loadingMore.value = false
   }
 }
 
@@ -241,6 +298,23 @@ onBeforeUnmount(() => {
       <span v-if="truncated" data-testid="file-view-truncated" class="shrink-0 text-yellow-600">
         truncated
       </span>
+      <span
+        v-if="fullFileExceeds"
+        data-testid="file-view-full-cap"
+        class="shrink-0 text-yellow-600"
+      >
+        full file exceeds 2 MiB
+      </span>
+      <button
+        v-if="canLoadMore"
+        type="button"
+        data-testid="file-view-load-more"
+        :disabled="loadingMore"
+        class="shrink-0 rounded border border-gray-300 bg-white px-2 py-0.5 text-[10px] text-gray-600 hover:bg-gray-100 disabled:cursor-wait disabled:opacity-60"
+        @click="loadMore"
+      >
+        {{ loadingMore ? 'Loading…' : 'Load more' }}
+      </button>
       <span class="shrink-0">read-only</span>
     </div>
 

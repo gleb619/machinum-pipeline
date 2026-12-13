@@ -186,6 +186,10 @@ The read-only `file:<path>` tab (`views/FileView.vue`) selects its modes from th
   Top and bottom spacer rows keep the full scroll height. The footer (`file-table-row-count`) shows
   the total row count. Sorting runs on the full dataset and is stable: equal keys keep document order.
 - YAML, log, text and code files offer Source / Text. Monaco stays lazy-loaded.
+- `GET /api/fs/file` returns one byte slice (`offset`, `limit`; 256 KiB default, 1 MiB cap). A
+  truncated file shows **Load more** in the header; each click appends the next slice and keeps the
+  current mode and scroll position. Accumulation stops at 2 MiB, then the header shows
+  `full file exceeds 2 MiB`.
 
 The viewer never writes. The top bar keeps the path, truncation marker and `read-only` label.
 

@@ -23,7 +23,7 @@ packages/webui/server/routes/api/
 ├── install.ts                        # POST /api/install — run mt.json scripts.install
 ├── fs/
 │   ├── tree.ts                       # GET /api/fs/tree?path= — depth-1 dir listing (T419 explorer)
-│   └── file.ts                       # GET /api/fs/file?path= — read-only file body, capped
+│   └── file.ts                       # GET /api/fs/file?path=&offset=&limit= — byte-slice body
 ├── tools/
 │   ├── index.ts                      # GET /api/tools — tool catalogue for the registry screen (T376)
 │   └── run.ts                        # POST /api/tools/run — invoke one tool standalone (mt tool path)

@@ -157,7 +157,18 @@ export interface FsTreeResult {
 export interface FsFileResult {
   path: string
   text: string
+  /** Byte offset `text` starts at. */
+  offset: number
+  /** Offset of the next unread byte, or `null` when the file is fully read. */
+  nextOffset: number | null
+  /** Whole-file size in bytes. */
+  size: number
   truncated: boolean
+}
+
+export interface FsFileRange {
+  offset?: number
+  limit?: number
 }
 
 async function fsError(res: Response): Promise<Error> {
@@ -177,9 +188,12 @@ export async function fsTree(path: string): Promise<FsTreeResult> {
   return (await res.json()) as FsTreeResult
 }
 
-/** Read-only file body for the `file:<path>` viewer tab. */
-export async function fsFile(path: string): Promise<FsFileResult> {
-  const res = await apiFetch(`/api/fs/file?path=${encodeURIComponent(path)}`)
+/** Read-only file body for the `file:<path>` viewer tab; `range` reads one byte slice. */
+export async function fsFile(path: string, range: FsFileRange = {}): Promise<FsFileResult> {
+  const params = new URLSearchParams({ path })
+  if (range.offset !== undefined) params.set('offset', String(range.offset))
+  if (range.limit !== undefined) params.set('limit', String(range.limit))
+  const res = await apiFetch(`/api/fs/file?${params.toString()}`)
   if (!res.ok) throw await fsError(res)
   return (await res.json()) as FsFileResult
 }

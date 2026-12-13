@@ -10,6 +10,23 @@ Keywords: packages/webui/server/utils/fs-explorer.ts, packages/components/src/vi
 the user no way to read the rest. Add a bounded range or full-file path so large logs and JSON
 artifacts stay inspectable.
 
+## Design
+
+Decision: extend the existing public route rather than add a second one.
+
+- `GET /api/fs/file?path=…&offset=<bytes>&limit=<bytes>` returns
+  `{ path, text, offset, nextOffset, size, truncated }`.
+- Defaults: `offset=0`, `limit=256 KiB` (`MAX_FILE_BYTES`); one response is clamped to 1 MiB
+  (`MAX_FILE_SLICE_BYTES`).
+- `offset` past EOF yields an empty final slice with `nextOffset: null`. Negative or non-numeric
+  bounds → 400. The existing secret deny-list runs before any range read.
+- Slices end on a UTF-8 code-point boundary; `nextOffset` is the first byte of the next character.
+- The client appends slices until 2 MiB, then stops and shows `full file exceeds 2 MiB`.
+
+Approval: this plan predates the implementer run; the compose directive for T613 says to proceed
+with the most reasonable assumption instead of blocking on an interactive approval. The decision
+above is that assumption and is recorded here before implementation.
+
 ## Time
 
 <!-- Planned: the planning agent's commitment (>= 2m per step). Estimated: written by `at kanban estimate` — do not edit. -->

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { type BackendHandle, startBackend } from '../../server/standalone.js'
-import { MAX_FILE_BYTES } from '../../server/utils/fs-explorer.js'
+import { MAX_FILE_BYTES, MAX_FILE_SLICE_BYTES } from '../../server/utils/fs-explorer.js'
 
 interface TestProject {
   root: string
@@ -41,8 +41,15 @@ function tree(handle: BackendHandle, path?: string): Promise<Response> {
   return fetch(`${handle.url}/api/fs/tree${query}`)
 }
 
-function file(handle: BackendHandle, path: string): Promise<Response> {
-  return fetch(`${handle.url}/api/fs/file?path=${encodeURIComponent(path)}`)
+function file(
+  handle: BackendHandle,
+  path: string,
+  range: { offset?: number; limit?: number } = {},
+): Promise<Response> {
+  const params = new URLSearchParams({ path })
+  if (range.offset !== undefined) params.set('offset', String(range.offset))
+  if (range.limit !== undefined) params.set('limit', String(range.limit))
+  return fetch(`${handle.url}/api/fs/file?${params.toString()}`)
 }
 
 const FIXTURE = {
@@ -132,8 +139,22 @@ describe('GET /api/fs/file', () => {
     const { handle } = await startProject(FIXTURE)
     const res = await file(handle, 'chapters/intro.md')
     expect(res.status).toBe(200)
-    const body = (await res.json()) as { path: string; text: string; truncated: boolean }
-    expect(body).toEqual({ path: 'chapters/intro.md', text: '# Intro', truncated: false })
+    const body = (await res.json()) as {
+      path: string
+      text: string
+      offset: number
+      nextOffset: number | null
+      size: number
+      truncated: boolean
+    }
+    expect(body).toEqual({
+      path: 'chapters/intro.md',
+      text: '# Intro',
+      offset: 0,
+      nextOffset: null,
+      size: 7,
+      truncated: false,
+    })
   })
 
   it('rejects traversal, absolute paths and missing files', async () => {
@@ -157,8 +178,109 @@ describe('GET /api/fs/file', () => {
     const { handle } = await startProject({ 'big.txt': 'x'.repeat(MAX_FILE_BYTES + 100) })
     const res = await file(handle, 'big.txt')
     expect(res.status).toBe(200)
-    const body = (await res.json()) as { text: string; truncated: boolean }
+    const body = (await res.json()) as {
+      text: string
+      offset: number
+      nextOffset: number | null
+      size: number
+      truncated: boolean
+    }
     expect(body.truncated).toBe(true)
     expect(body.text.length).toBe(MAX_FILE_BYTES)
+    expect(body.offset).toBe(0)
+    expect(body.nextOffset).toBe(MAX_FILE_BYTES)
+    expect(body.size).toBe(MAX_FILE_BYTES + 100)
+  })
+
+  it('serves an explicit offset-zero slice identical to the default', async () => {
+    const { handle } = await startProject({ 'notes.txt': 'hello world' })
+    const plain = (await (await file(handle, 'notes.txt')).json()) as { text: string }
+    const explicit = (await (await file(handle, 'notes.txt', { offset: 0 })).json()) as {
+      text: string
+      offset: number
+    }
+    expect(explicit.text).toBe(plain.text)
+    expect(explicit.offset).toBe(0)
+  })
+
+  it('serves a middle slice with a next offset', async () => {
+    const { handle } = await startProject({ 'letters.txt': 'abcdefghij' })
+    const res = await file(handle, 'letters.txt', { offset: 3, limit: 4 })
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as {
+      text: string
+      offset: number
+      nextOffset: number | null
+      size: number
+      truncated: boolean
+    }
+    expect(body).toEqual({
+      path: 'letters.txt',
+      text: 'defg',
+      offset: 3,
+      nextOffset: 7,
+      size: 10,
+      truncated: true,
+    })
+  })
+
+  it('answers an empty final slice past EOF', async () => {
+    const { handle } = await startProject({ 'letters.txt': 'abcdefghij' })
+    const res = await file(handle, 'letters.txt', { offset: 50 })
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as {
+      text: string
+      offset: number
+      nextOffset: number | null
+      size: number
+      truncated: boolean
+    }
+    expect(body).toEqual({
+      path: 'letters.txt',
+      text: '',
+      offset: 10,
+      nextOffset: null,
+      size: 10,
+      truncated: false,
+    })
+  })
+
+  it('clamps a limit above the 1 MiB slice cap', async () => {
+    const size = MAX_FILE_SLICE_BYTES + 500
+    const { handle } = await startProject({ 'huge.txt': 'x'.repeat(size) })
+    const res = await file(handle, 'huge.txt', { offset: 0, limit: MAX_FILE_SLICE_BYTES * 4 })
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as {
+      text: string
+      nextOffset: number | null
+      size: number
+      truncated: boolean
+    }
+    expect(body.text.length).toBe(MAX_FILE_SLICE_BYTES)
+    expect(body.nextOffset).toBe(MAX_FILE_SLICE_BYTES)
+    expect(body.size).toBe(size)
+    expect(body.truncated).toBe(true)
+  })
+
+  it('rejects negative or non-numeric offsets and limits', async () => {
+    const { handle } = await startProject({ 'notes.txt': 'hello' })
+    for (const query of [
+      'path=notes.txt&offset=-1',
+      'path=notes.txt&offset=abc',
+      'path=notes.txt&offset=1.5',
+      'path=notes.txt&limit=0',
+      'path=notes.txt&limit=xyz',
+    ]) {
+      const res = await fetch(`${handle.url}/api/fs/file?${query}`)
+      expect(res.status, query).toBe(400)
+    }
+  })
+
+  it('keeps the secret deny-list for ranged requests', async () => {
+    const { handle } = await startProject(FIXTURE)
+    for (const secret of ['.env', 'deploy/tls.key']) {
+      const res = await file(handle, secret, { offset: 0, limit: 10 })
+      expect(res.status, secret).toBe(403)
+    }
   })
 })

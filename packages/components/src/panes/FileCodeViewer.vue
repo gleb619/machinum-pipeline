@@ -51,7 +51,11 @@ watch(
     if (model && model.getLanguageId() !== language) {
       monaco.editor.setModelLanguage(model, language)
     }
-    if (editor.getValue() !== value) editor.setValue(value)
+    if (editor.getValue() !== value) {
+      const scrollTop = editor.getScrollTop()
+      editor.setValue(value)
+      editor.setScrollTop(scrollTop)
+    }
   },
 )
 

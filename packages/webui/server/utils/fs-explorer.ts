@@ -1,5 +1,4 @@
-import { readFile, readdir, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { open, readdir, stat } from 'node:fs/promises'
 import { normalizeSyncPath } from '@mt/core'
 import { type H3Event, setResponseStatus } from 'h3'
 import { EXCLUDED_SEGMENTS } from '../constants.js'
@@ -17,8 +16,11 @@ import { PathOutsideRootError, resolveInsideRoot } from './resolve-inside-root.j
 /** Largest directory listing; beyond it the response carries `truncated: true`. */
 export const MAX_TREE_ENTRIES = 500
 
-/** Largest file body served to the viewer; longer files arrive cut with `truncated: true`. */
+/** Default slice served when the request names no `limit`; longer remains arrive `truncated: true`. */
 export const MAX_FILE_BYTES = 256 * 1024
+
+/** Hard cap on one `GET /api/fs/file` slice; a larger `limit` is clamped to this. */
+export const MAX_FILE_SLICE_BYTES = 1024 * 1024
 
 /** Route-level failure with an HTTP status; anything else propagates as a 500. */
 export class FsExplorerError extends Error {
@@ -121,17 +123,57 @@ export async function listFsTree(root: string, requested: string): Promise<FsTre
   return { path: rel, entries: entries.slice(0, MAX_TREE_ENTRIES), truncated }
 }
 
+export interface FsFileSlice {
+  /** Byte offset the slice starts at; defaults to 0. */
+  offset?: number
+  /** Requested slice size in bytes; defaults to {@link MAX_FILE_BYTES}. */
+  limit?: number
+}
+
 export interface FsFileResult {
   path: string
   text: string
+  /** Byte offset `text` starts at, clamped to the file size. */
+  offset: number
+  /** Offset of the next unread byte, or `null` when the file is fully read. */
+  nextOffset: number | null
+  /** Whole-file size in bytes. */
+  size: number
   truncated: boolean
 }
 
-/** Read one file as UTF-8, capped at {@link MAX_FILE_BYTES}. */
-export async function readFsFile(root: string, requested: string): Promise<FsFileResult> {
+/**
+ * Trim a non-final slice so it ends on a UTF-8 code-point boundary; the excluded byte at
+ * `end` is the first byte of the next character. Keeps at least one byte of progress.
+ */
+function safeSliceEnd(buffer: Buffer, end: number): number {
+  let safe = end
+  while (safe > 0) {
+    const byte = buffer[safe]
+    if (byte === undefined || (byte & 0xc0) !== 0x80) break
+    safe -= 1
+  }
+  return safe === 0 ? end : safe
+}
+
+/** Read one byte slice of a file as UTF-8; the default slice is {@link MAX_FILE_BYTES}. */
+export async function readFsFile(
+  root: string,
+  requested: string,
+  slice: FsFileSlice = {},
+): Promise<FsFileResult> {
   if (requested === '' || requested === '.') {
     throw new FsExplorerError(400, 'path is required')
   }
+  const offset = slice.offset ?? 0
+  if (!Number.isInteger(offset) || offset < 0) {
+    throw new FsExplorerError(400, 'offset must be a non-negative integer')
+  }
+  const requestedLimit = slice.limit ?? MAX_FILE_BYTES
+  if (!Number.isInteger(requestedLimit) || requestedLimit <= 0) {
+    throw new FsExplorerError(400, 'limit must be a positive integer')
+  }
+  const limit = Math.min(requestedLimit, MAX_FILE_SLICE_BYTES)
   const { rel, abs } = resolveExplorerPath(root, requested)
   let info: Awaited<ReturnType<typeof stat>>
   try {
@@ -145,10 +187,24 @@ export async function readFsFile(root: string, requested: string): Promise<FsFil
   if (!info.isFile()) {
     throw new FsExplorerError(400, `Not a file: ${requested}`)
   }
-  const buffer = await readFile(abs)
-  const truncated = buffer.byteLength > MAX_FILE_BYTES
-  const text = buffer.subarray(0, MAX_FILE_BYTES).toString('utf8')
-  return { path: rel, text, truncated }
+  const size = info.size
+  const start = Math.min(offset, size)
+  if (start >= size) {
+    return { path: rel, text: '', offset: start, nextOffset: null, size, truncated: false }
+  }
+  const length = Math.min(limit, size - start)
+  const handle = await open(abs, 'r')
+  try {
+    const buffer = Buffer.alloc(length)
+    const { bytesRead } = await handle.read(buffer, 0, length, start)
+    const final = start + bytesRead >= size
+    const end = final ? bytesRead : safeSliceEnd(buffer, bytesRead)
+    const text = buffer.subarray(0, end).toString('utf8')
+    const nextOffset = final ? null : start + end
+    return { path: rel, text, offset: start, nextOffset, size, truncated: nextOffset !== null }
+  } finally {
+    await handle.close()
+  }
 }
 
 /** Map explorer failures onto `{ error }` + status; unknown errors keep the h3 500 path. */

@@ -9,8 +9,13 @@ Read-only project file access behind the sidebar Explorer panel.
 - `GET /api/fs/tree?path=<rel>` → `{ path, entries: [{ name, path, type: 'file' | 'dir' }], truncated }` —
   depth-1 listing under the serve root (missing `path` = root), directories first, then files, each sorted
   by name; capped at 500 entries (`truncated: true` beyond).
-- `GET /api/fs/file?path=<rel>` → `{ path, text, truncated }` — UTF-8 body capped at 256 KiB
-  (`MAX_FILE_BYTES`); longer files arrive cut with `truncated: true`.
+- `GET /api/fs/file?path=<rel>[&offset=<bytes>][&limit=<bytes>]` →
+  `{ path, text, offset, nextOffset, size, truncated }` — one UTF-8 byte slice. Without
+  `offset`/`limit` it serves the first 256 KiB; each slice is capped at 1 MiB
+  (`MAX_FILE_SLICE_BYTES`). `nextOffset` is the next unread byte, or `null` at EOF; `truncated`
+  mirrors `nextOffset !== null`. An `offset` past EOF returns an empty final slice. Slices end on a
+  UTF-8 code-point boundary so `nextOffset` never splits a character. Negative or non-numeric bounds
+  → 400.
 
 ## Safety
 
@@ -39,6 +44,9 @@ unloaded folders. A project switch clears cached children before loading the new
 
 `views/FileView.vue` selects a view by extension: markdown renders with a YAML frontmatter header and a
 Rendered/Source switch; JSON/JSONL offer Table/Tree/Pretty/Raw; log/text/code files offer Source/Text.
+A truncated file shows **Load more** (`file-view-load-more`), which appends the next slice at
+`nextOffset` (1 MiB per click) without changing the view mode or scroll position. The viewer stops
+accumulating at 2 MiB and then shows `full file exceeds 2 MiB` instead of growing memory without bound.
 The JSON Table mode detects arrays of objects and object maps, so artifacts such as `vocabulary.json`,
 `stats.json`, `entities.json`, `book.json`, `names.json`, `chapter-map.json` and `titles.json` read as
 sortable HTML tables. Chapter markdown exposes **Compare**, which loads the EN/RU counterpart and syncs
